@@ -63,24 +63,24 @@
     (if (>= (char->integer c) #x10000) (begin (vector-set! v (add1 u) i) (+ u 2)) (add1 u)))
   v)
 
-(define (check text lang)
-  (for/list ([m (in-list (check-words text (lambda (words) (check-text words lang))))]) (apply misspelling m)))
+(define (check text lang suggestions?)
+  (for/list ([m (in-list (check-words text (lambda (words) (check-text words lang suggestions?))))]) (apply misspelling m)))
 ;; text: the words alone. With no language named the checker finds out which one each part of the text is in, and where it cannot tell,
 ;; as for a word or two, the user's first preferred one is taken. checkSpellingOfString: with nil would take every installed language at once, and
 ;; let "teh" pass because one of them has it (#528).
-(define (check-text text lang)
+(define (check-text text lang suggestions?)
   (define index (utf16-index text))
   (define found
-    (cond [lang (misspelled text index (mac-language lang))]
-          [(by-its-own-language text index)]
-          [else (misspelled text index (preferred-language))]))
+    (cond [lang (misspelled text index (mac-language lang) suggestions?)]
+          [(by-its-own-language text index suggestions?)]
+          [else (misspelled text index (preferred-language) suggestions?)]))
   (for/list ([f (in-list found)])
     (define r (car f))
     (list (vector-ref index (NSRange-location r)) (vector-ref index (+ (NSRange-location r) (NSRange-length r))) (cdr f))))
 (define (units-of index) (sub1 (vector-length index)))
 
 ;; -> a list of (cons range suggestions)
-(define (misspelled text index language)
+(define (misspelled text index language suggestions?)
   (define units (units-of index))
   (let loop ([start 0])
     (define found      ; the next one, or #f
@@ -93,13 +93,13 @@
                              inSpellDocumentWithTag: #:type _long 0
                              wordCount: #:type _pointer #f))
              (and (< (NSRange-location r) NSNotFound) (positive? (NSRange-length r)) (<= (range-end r) units)
-                  (cons r (guesses text r language))))))
+                  (cons r (if suggestions? (guesses text r language) '()))))))
     (if found (cons found (loop (range-end (car found)))) '())))
 (define (range-end r) (+ (NSRange-location r) (NSRange-length r)))
 
 (define orthography-type 1) (define spelling-type 2)      ; NSTextCheckingType
 ;; The same, or #f when the checker cannot tell the language
-(define (by-its-own-language text index)
+(define (by-its-own-language text index suggestions?)
   (define units (units-of index))
   (define found        ; a list of (cons range language), or #f
     (with-autorelease
@@ -125,7 +125,7 @@
              (cons r (and language (cast language _id _NSString)))))))
   (and found
        (for/list ([f (in-list found)])
-         (cons (car f) (with-autorelease (guesses text (car f) (cdr f)))))))
+         (cons (car f) (if suggestions? (with-autorelease (guesses text (car f) (cdr f))) '())))))
 
 ;; In a pool of the caller's. language: a string, or #f for the checker's own
 (define (guesses text r language)

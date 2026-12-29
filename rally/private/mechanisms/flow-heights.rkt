@@ -17,6 +17,7 @@
 ;;   (heights-know! h f from to)      lays that out, by f: the flow of h, or one like it (flow-afresh)
 ;;   (heights-down! h f pos y)        -> the row that is y, from 0, below the top of the block at pos, a block's start, and how far below its own
 ;;                                    top that is, once all between is laid out; #f and what is left of y when the text ends before
+;;   (heights-apart h f a b)          how far below the top of row a, of f as there, the top of row b is, once all between is known
 ;;   (flow-heights-change h)          for those that came by flow-heights-next, the change set they came by, else #f
 ;;
 ;; What is known is what laying the whole text out afresh would give, with one exception. A source of decorations that is a procedure
@@ -40,6 +41,7 @@
   [heights-known-in? (-> flow-heights? exact-nonnegative-integer? exact-nonnegative-integer? boolean?)]
   [heights-know! (-> flow-heights? text-flow? exact-nonnegative-integer? exact-nonnegative-integer? any)]
   [heights-down! (-> flow-heights? text-flow? exact-nonnegative-integer? (>=/c 0) (values (or/c #f flow-row?) (>=/c 0)))]
+  [heights-apart (-> flow-heights? text-flow? flow-row? flow-row? real?)]
   [flow-heights-change (-> flow-heights? (or/c #f changes?))]
   ;; for tests
   [flow-heights-index (-> flow-heights? any/c)]
@@ -122,6 +124,13 @@
          [else
           (define-values (_p before) (index-find (flow-heights-index h) (lambda (s) (> (- (sums-height s) start) y))))
           (flow-block-row f (sums-chars before) (- y (- (sums-height before) start)))])])))
+
+(define (heights-apart h f a b)
+  (define (top r)
+    (define-values (start y) (flow-row-in-block f r))
+    (define-values (_p before) (index-at (flow-heights-index h) start))
+    (+ (sums-height before) y))
+  (- (top b) (top a)))
 
 ;; What an edit changed is mostly in view, and laid out for that already. More than a few paragraphs wait for heights-measure!.
 (define at-once 5000)

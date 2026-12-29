@@ -13,7 +13,7 @@
 
 (define (never) #f)
 (define (page-info->list i) (list (page-info-number i) (page-info-sheet i) (page-info-section i) (page-info-section-page i) (page-info-section-count i)))
-(define (plan-for d setup [high #f]) (page-plan (sections-in (rich-text-rope d) (rich-text-properties d) setup) high (and high 'one)))
+(define (plan-for d setup [high #f]) (page-plan (sections-in (rich-text-rope d) (rich-text-properties d) setup) high (and high 'one) #f))
 (define (flow-in d setup [sources '()]) (flow-of d sources #:width (sections-widths (sections-in (rich-text-rope d) (rich-text-properties d) setup))))
 (define (all-pages h f plan) (define p (make-paged h plan)) (paged-measure! p f never) p)
 (define (afresh f plan) (all-pages (make-flow-heights f) f plan))

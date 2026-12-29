@@ -25,21 +25,30 @@ immutable value.
 While the list is open the keyboard focus and the input method stay with the text. Up, Down, Page Up and Page Down move
 in the list, Return and Tab put the chosen entry into the text, and Escape closes the list; every other key is the
 text's, and typing on asks again. Until the new answer is there the list is the one from before: Return and Tab then accept
-an entry only when its text goes on from what is typed, and otherwise do what they do with no list. A click on an entry accepts it. Moving the caret, an edit by the program and losing the
+an entry only when its text, or for one with a procedure its label, goes on from what is typed, and otherwise do what they do with no list. A click on an entry accepts it. Moving the caret, an edit by the program and losing the
 focus close the list. Accepting replaces the text from the completions' @racket[_from] to the caret in one edit, which
 Undo takes back in one step. A screen reader is told that the list is open and follows the chosen entry.
 
 @defproc[(completions [from exact-nonnegative-integer?] [choices (listof (or/c string? completion?))]) completions?]{What could be typed:
 the text from @racket[from] to the caret is what a choice replaces, and the list opens below @racket[from]. A choice is
 a string, or a @racket[completion] where the list should show something other than what goes into the text.}
-@defproc[(completion [label string?] [text string?]) completion?]{A choice that the list shows as @racket[label] and that puts
-@racket[text] into the text.}
+@defproc[(completion [label string?] [text (or/c string? (-> text-view? exact-nonnegative-integer? exact-nonnegative-integer? any))]) completion?]{A choice
+that the list shows as @racket[label] and that puts @racket[text] into the text.
+
+With a procedure for @racket[text] the choice puts nothing in. The list closes, and the procedure is called on the interface thread with the view and
+the two ends of what was typed: the completions' @racket[_from] and the caret (rally #625). It changes the text itself, at once or later, or does something else. Undo takes
+back what it did and nothing more. Use it for a choice that asks a question first, or that puts in more than plain text:
+@racketblock[
+(completion ";sig" (lambda (view from to)
+                     (text-view-dispatch!
+                      view
+                      (make-transaction (text-view-document view) #:changes (list (list from to "Yours sincerely,"))))))]}
 @deftogether[(@defproc[(completions? [v any/c]) boolean?]
               @defproc[(completions-from [c completions?]) exact-nonnegative-integer?]
               @defproc[(completions-choices [c completions?]) (listof (or/c string? completion?))]
               @defproc[(completion? [v any/c]) boolean?]
               @defproc[(completion-label [c completion?]) string?]
-              @defproc[(completion-text [c completion?]) string?])]{Whether a value is one of these, and what it was made from.}
+              @defproc[(completion-text [c completion?]) (or/c string? procedure?)])]{Whether a value is one of these, and what it was made from.}
 @defproc[(word-completions [document editor-state?] [position exact-nonnegative-integer?]
                            [#:least least exact-positive-integer? 2] [#:most most exact-positive-integer? 50])
          (or/c #f completions?)]{The words of the document's own text that go on from the word that ends at

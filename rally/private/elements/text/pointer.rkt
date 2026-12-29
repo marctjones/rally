@@ -2,7 +2,7 @@
 ;; What the pointer does, and the text view's other events.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" units-selected) "../../runtime/element-services.rkt" "../../paint-kit/scroll-bar.rkt"
-         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "column.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt")
+         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "column.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt" "margin.rkt")
 (provide on-event cursor)
 
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
@@ -17,6 +17,11 @@
           (values (rope-line->offset t line) (min (if cell (cdr cell) (rope-length t)) (add1 (rope-line-end t line))))]))
 
 (define (on-pointer-down el e)
+  (cond
+    [(and (eq? (pointer-event-button e) 'left) (not (on-bar? el (event-x e))) (press-margin! el (unzoomed el (event-x e)) (unzoomed el (event-y e)) (pointer-event-clicks e)))
+     (claim-press! el)]
+    [else (unless (on-bar? el (event-x e)) (close-margin! el)) (press-text! el e)]))
+(define (press-text! el e)
   (define drags? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift))
                       (drags-at? el (event-x e) (event-y e))))
   (set-text-state-pressed-on! (state el) drags?)
@@ -129,7 +134,7 @@
   (define on? (and (element-enabled? el)
                    (not (and (memq (event-type e) '(key-down compose commit copy cut paste select-all undo redo)) (focus-inside? el)))))
   (case (event-type e)
-    [(key-down) (and on? (on-key el e))]
+    [(key-down) (cond [(and (text-view-margin-view el) (eq? (key-event-key e) 'escape) (focus-inside? el)) (close-margin! el) #t] [else (and on? (on-key el e))])]
     [(compose commit) (and on? (on-text el e))]
     [(copy cut paste select-all undo redo) (and on? (on-edit el (event-type e)))]
     [(pointer-down) (when on? (on-pointer-down el e)) on?]

@@ -4,6 +4,8 @@
          "../rally-demo/gallery.rkt" "../rally-demo/gallery/page.rkt" "../rally/private/tree/action.rkt" "../rally/private/controls/choice.rkt" "../rally/private/controls/simple.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/runtime/root.rkt" (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) "../rally/private/tree/invoker.rkt" (only-in "../rally/private/drawing/theme.rkt" default-theme) "../rally/private/theme/default.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/mechanisms/layout.rkt")
 
+(void (putenv "RALLY_HOST" "headless"))      ; a page may use a service of the host, which starts it
+
 (for ([p (in-list gallery-pages)])
   (test-case (page-title p)
     (for ([r (in-list (run-checks p))])

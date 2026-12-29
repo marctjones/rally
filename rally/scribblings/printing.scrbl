@@ -86,7 +86,8 @@ width and height in points, as it lies, and gives the pages to print, as with @r
 @racket[for-paper], pages larger than the paper are made smaller. On macOS the dialog offers no other paper: a program's own page setup does (@racket[page-setup-dialog]).
 
 The program goes on while pages are sent to the printer. When it ends before all are, it sends the rest first. On
-Windows a page goes to the printer as a picture, at most 300 dots to the inch.}
+Windows the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of
+documents goes as outlines, and blurred shadows and letters in colours go as pictures. Should Windows take no such document, each page goes as a picture.}
 
 @defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
 pages, whose text can be searched and copied.}

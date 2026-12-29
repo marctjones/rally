@@ -67,6 +67,15 @@
   (check-equal? (for/sum ([p (parts fresh)]) (measured-rows (cdr p))) (length all) (say "every row in one block"))
   (check-equal? (heights-total fresh) (for/sum ([r all]) (inexact->exact (flow-row-height r))) (say "as high as its rows")))
 
+(test-case "in a long line whose rows start under its first word, marks that get wider move all of its rows (#571)"
+  (define words (string-join (for/list ([i 5000]) "some") " "))
+  (define (of marks) (flow-of (doc (string-append marks words "\nend")) (list (decoration-set (list (line-decoration 0 #:wrap-prefix (wrap-under (string-length marks))))))))
+  (define h (flow-heights-next (whole (of "1. ")) (of "1000000. ")))
+  (check-heights h (lambda (what) what))
+  (heights-measure! h (lambda () #f))
+  (check-equal? (heights-total h) (heights-total (whole (of "1000000. "))))
+  (check-true (> (heights-total h) (heights-total (whole (of "1. "))))))
+
 (test-case "after any edits what is known is what laying out afresh gives, and the rest is found"
   (random-seed 20)
   (for ([run 80])

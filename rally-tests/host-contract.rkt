@@ -59,7 +59,7 @@
     ((backend-window-set-input-enabled! b) h #f)
     ((backend-window-set-title! b) h "Héllo ✓")
     ((backend-window-set-menu-bar! b) h #f)
-    (for ([shape '(text pointer col-resize row-resize crosshair grab grabbing not-allowed default)])
+    (for ([shape '(text pointer col-resize row-resize crosshair grab grabbing not-allowed none default)])
       ((backend-window-set-cursor! b) h shape))
     (check-true #t))
 

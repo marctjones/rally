@@ -41,7 +41,7 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list "event-queue.rkt" (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../base/host-os.rkt" host-os/c machine-host-os))
+(require racket/contract/base racket/list "event-queue.rkt" (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) (only-in "../../tree/keep-awake.rkt" memory-keeper) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../base/host-os.rkt" host-os/c machine-host-os))
 (provide current-file-choice current-choice-answer new-test-backend
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
@@ -75,7 +75,7 @@
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
                            #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
                            #:os [os (machine-host-os)] #:native-menu-bar? [native-menu-bar? #f]
-                           #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray) (memory-app-progress)
+                           #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray) (memory-app-progress) (memory-keeper)
                                                       (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
   (define queue (make-event-queue))

@@ -8,6 +8,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
+(require (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))
@@ -66,6 +67,10 @@
           'icon (lambda (f) (f 'folder))
           'page-break (lambda (f) (f))
           'switch (lambda (f) (f "a"))
+          'ring (lambda (f) (f))
+          'hint-line (lambda (f) (f))
+          'object-question (lambda (f) (f #:marks (list (shown-object 'ada "Ada" (rect 10 60 40 16)) (shown-object 'ben "Ben" (rect 80 90 40 16)))
+                                          ((hash-ref constructors 'ring)) (text "Which one?")))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
           'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
@@ -158,7 +163,7 @@
           changed?))
 
 ;; Those that show nothing of what is done to them. A sample that does not belong here has to be one that can be used.
-(define inert '(button canvas dock-tab icon icon-button image popup progress stepper text))
+(define inert '(button canvas dock-tab hint-line icon icon-button image popup progress ring stepper text))
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
       #:when (hash-ref samples name #f)
       [sample (in-list (samples-of name))])
@@ -172,9 +177,10 @@
       (when loss (fail (format "~s" loss)))
       (when long? (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows")))))
 
-;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit.
+;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit. Not so in the question of a linked
+;; name (#647): the last thing pointed at keeps the ring, since Return takes it.
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
-      #:when (hash-ref samples name #f)
+      #:when (hash-ref samples name #f) #:unless (eq? name 'object-question)
       [sample (in-list (samples-of name))])
   (test-case (format "~a looks as before when the pointer has left" name)
     (define hl (show (column #:align 'stretch (sample (hash-ref constructors name)))))

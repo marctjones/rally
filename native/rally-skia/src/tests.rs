@@ -753,3 +753,45 @@ fn a_pdf_with_dashes_waves_and_raised_text() {
     let pdf = kept(|p| unsafe { rs_pdf(pages.as_ptr(), 1, ops.as_ptr(), ops.len(), null(), 0, p) });
     assert!(pdf.starts_with(b"%PDF"), "{}", why());
 }
+
+/// A page with some of everything, its picture as XPS says it (with mutool, where there is one) beside our own, and the text found in it.
+#[test]
+fn an_xps_document_shows_what_the_list_draws() {
+    let words = "Findable (fi) {x} office, wrapped into lines that are justified to both edges of the column";
+    let justified = shape_as(&[plain(words)], 200.0, 0.0, 0, 1).0;
+    let mixed = shape(&[plain("ab "), Run("under", 1.0, RED, [0.0; 3]), plain(" "), Run("مرحبا بك", 0.0, -1.0, [0.0; 3]), plain(" 日本 é"), Run(" ❤️", 0.0, -1.0, [0.0; 3])], -1.0, 0).0;
+    let ops = [
+        vec![2.0, 1.0, 10.0, 0.0, 190.0, 0.0, 2.0, 0.0, RED, 1.0, 0xFF0000FFu32 as f64, 10.0, 100.0, 180.0, 30.0, 8.0],
+        vec![7.0, justified as f64, -1.0, 10.0, 5.0, BLACK],
+        vec![10.0, 200.0, 0.0], text_op(mixed, BLACK), vec![12.0],
+        vec![20.0, 300.0, 100.0, 30.0, 1.0, 1.0], vec![9.0, 280.0, 80.0, 40.0, 40.0], vec![1.0, 0.0, 0xFF008000u32 as f64, 270.0, 70.0, 60.0, 60.0], vec![12.0], vec![12.0],
+        vec![11.0, 0.5, 200.0, 140.0, 60.0, 40.0], vec![1.0, 0.0, BLACK, 200.0, 140.0, 60.0, 40.0], vec![12.0],
+        vec![8.0, 0x80000000u32 as f64, 0.0, 2.0, 8.0, 0.0, 20.0, 150.0, 60.0, 30.0, 4.0],
+        vec![5.0, 0.0, BLACK, 3.0, 100.0, 150.0, 60.0, 30.0, 6.0],
+        dashes([300.0, 160.0, 380.0, 160.0], 4.0, BUTT, &[10.0, 5.0]),
+    ].concat();
+    let id = rs_xps();
+    let page = |ops: &[f64]| kept(|p| unsafe { rs_xps_page(id, W as f64, H as f64, ops.as_ptr(), ops.len(), p) });
+    let end = |id| kept(|p| unsafe { rs_xps_end(id, b"A <title>".as_ptr(), 9, p) });
+    let (first, second) = (page(&ops), page(&ops));
+    assert!(second.len() < first.len() / 2, "the second page has its fonts from the first");
+    let xps = [first, second, end(id)].concat();
+    // the end says where the list of the parts is, and the list where the first of them is
+    let place = u32::from_le_bytes(xps[xps.len() - 6..xps.len() - 2].try_into().unwrap()) as usize;
+    assert_eq!(&xps[place..place + 4], b"PK\x01\x02");
+    assert!(xps.starts_with(b"PK"), "{}", why());
+    let has = |s: &str| xps.windows(s.len()).any(|w| w == s.as_bytes());
+    assert!(has("A &lt;title&gt;") && has("BidiLevel=\"1\"") && has("LinearGradientBrush") && has("Opacity=\"0.5\"") && has("RenderTransform=\"0.866,0.5,-0.5,0.866,"), "parts are missing");
+    let mut p = null();
+    assert_eq!(unsafe { rs_xps_end(id, null(), 0, &mut p) }, 0, "it has ended");
+    let id = rs_xps();
+    assert_eq!(unsafe { rs_xps_page(id, 400.0, 200.0, [1.0, 0.0].as_ptr(), 2, &mut p) }, 0);
+    assert!(why().contains("word 0"), "{}", why());
+    assert!(!end(id).is_empty(), "one that is given up");
+    let Some(dir) = std::env::var_os("RALLY_SKIA_XPS").map(std::path::PathBuf::from) else { return };
+    std::fs::write(dir.join("page.xps"), xps).unwrap();
+    let mut ours = Vec::from(format!("P6 {W} {H} 255\n"));
+    let s = Shot::of(&ops);
+    for y in 0..H { for x in 0..W { let (b, g, r) = s.at(x, y); ours.extend([r, g, b]) } }
+    std::fs::write(dir.join("ours.ppm"), ours).unwrap();
+}

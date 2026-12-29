@@ -17,7 +17,9 @@
 ;;                       the paper is between its margins: #:wrap?, #:measure and #:gutter have no say then. A point of the paper is one
 ;;                       pixel. #f, the default: one column as wide as the view
 ;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
-;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
+;;       #:on-margin     (lambda (view) ...) when a text in a margin or at a page's foot is opened, with the text view that edits it, and with #f when that is closed (rally #622)
+;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels; 'all: as high as its text is,
+;;                       at the width it gets, and higher or lower as the text changes. #:max-height stops that, and the rest is scrolled to (rally #582)
 ;;       #:zoom          how many times as large the text is shown: its font, and the indents, spaces, tab stops, borders and column widths that a
 ;;                       rich text says (rally #477). What a program's decorations say is as it says it. Sheets of paper are drawn that many times as large, with all
 ;;                       that is on them (rally #521)
@@ -48,7 +50,8 @@
 ;;                       choices) of text-view-state.rkt, or #f. It is asked as the person types a word, and by the command
 ;;                       'complete, on a thread of its own; an answer for a text or a caret that has changed since
 ;;                       is dropped. The choices show in a list at the caret, which leaves the keys with the text: only
-;;                       Up, Down, Page Up, Page Down, Return, Tab and Escape are the list's while it is open (#352)
+;;                       Up, Down, Page Up, Page Down, Return, Tab and Escape are the list's while it is open (#352). A choice may run a
+;;                       procedure of the view and the place instead of putting text in (#625)
 ;;       #:overlay       (lambda (g where) ...) draws over the text and what is in it, each time the view is painted, and
 ;;                       so as it scrolls and as the text changes (#351). (where position) is text-view-position-rect of
 ;;                       this view and (where from to) its text-view-range-rects. It is cut at the text's column, takes no
@@ -64,6 +67,9 @@
 ;;                                     without #:pages
 ;;   (text-view-page-info el page)     a page-info: the number that page has, its section, and which of the section's pages it is, or #f
 ;;   (text-view-page-at el position)   the page, from 1, that shows position, or #f; (text-view-scroll-to-page! el page) shows one from its upper edge
+;;   (text-view-edit-margin! el 'header page)   opens a page's header or footer, or with 'foot and a name what is at the foot for that, to be edited where it stands (margin.rkt), when it
+;;                                     is a margin-text; -> the text view that it is edited in, or #f. A double click does it for a header or a footer, and a click at the foot
+;;   (text-view-margin-view el)        that view, or #f while none is open; (text-view-close-margin! el) closes it, as Escape and a press on the text do
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
 ;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
@@ -97,7 +103,7 @@
 ;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs.
 ;;
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
-;; those before it: state, document, column, edge-lines, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
+;; those before it: state, document, column, edge-lines, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics; margin, before inlines. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
@@ -106,8 +112,8 @@
          (only-in "text/completions.rkt" text-view-completions text-view-completion-list completion-chosen)
          (only-in "text/change.rkt" watch-document! dispatch! text-view-styles text-view-refusal text-view-scroll-to! text-view-select! text-view-set-selection! text-view-run! set-view!)
          (only-in "text/column.rkt" paper flow-of) (only-in "text/sheets.rkt" page-of pages-of state-at-page) (only-in "text/state.rkt" laid-out?)
-         (only-in "text/scroll.rkt" pans) (only-in "text/inlines.rkt" natural-size lay-out) (only-in "text/drag.rkt" drag-of drop-of)
-         (only-in "text/keys.rkt" own-menu edits-of) (only-in "text/pointer.rkt" on-event cursor) (only-in "text/paint.rkt" paint paint-overlay)
+         (only-in "text/scroll.rkt" pans) (only-in "text/inlines.rkt" natural-size lay-out as-high-as-text?) (only-in "text/drag.rkt" drag-of drop-of)
+         (only-in "text/margin.rkt" edit-margin! close-margin! text-view-margin-view) (only-in "text/keys.rkt" own-menu edits-of) (only-in "text/pointer.rkt" on-event cursor) (only-in "text/paint.rkt" paint paint-overlay)
          (only-in "text/semantics.rkt" shown-nodes text-view-semantics))
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type text-view-style-names
@@ -126,6 +132,9 @@
           [text-view-page-info (-> text-view? exact-positive-integer? (or/c #f page-info?))]
           [text-view-page-setup (-> text-view? exact-positive-integer? page-setup?)]
           [text-view-scroll-to-page! (-> text-view? exact-positive-integer? any)]
+          [text-view-edit-margin! (-> text-view? (or/c 'header 'footer 'foot) any/c (or/c #f text-view?))]
+          [text-view-margin-view (-> text-view? (or/c #f text-view?))]
+          [text-view-close-margin! (-> text-view? any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
           [text-view-refusal (-> text-view? symbol? (or/c #f string?))]
@@ -178,6 +187,12 @@
 (define (text-view-scroll-to-page! el page)
   (when (in-pages? el) (set-view! el #:reveal? #f (state-at-page el (as:text-view-state-of el) (sub1 page)))))
 
+(define (text-view-edit-margin! el side where)
+  (unless (or (eq? side 'foot) (exact-positive-integer? where)) (raise-argument-error 'text-view-edit-margin! "exact-positive-integer?" where))
+  (watch-document! el)
+  (edit-margin! el side where))
+(define (text-view-close-margin! el) (close-margin! el))
+
 (define-element text-view
   #:style-names (#:parts (selection scroll-bar table-line table-guide page desk))
   #:keeps '(document view)
@@ -188,7 +203,7 @@
                             [context-menu own-menu #:undescribed #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() #:undescribed arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [scroll-marks '() paint #:contract (listof exact-nonnegative-integer?)]
-                            [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
+                            [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f 'all exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
                             [zoom 1 #:undescribed arrange paint accessibility #:contract (and/c rational? (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)]
@@ -201,6 +216,7 @@
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
                             [on-pages #f #:contract (or/c #f (takes/c (-> exact-positive-integer? any)))]
+                            [on-margin #f #:contract (or/c #f (takes/c (-> (or/c #f element?) any)))]
                             [on-zoom #f #:contract (or/c #f (takes/c (-> (and/c real? positive?) any)))]
                             [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]
                             [completions #f accessibility #:contract (or/c #f (takes/c (-> editor-state? exact-nonnegative-integer? any/c)))]
@@ -217,7 +233,7 @@
   #:drop drop-of
   #:cursor cursor
   #:focusable? #t
-  #:relayout-boundary? #t
+  #:relayout-boundary? (lambda (el) (not (as-high-as-text? el)))
   #:repaint-boundary? #t
   #:damage-differences? #t
   #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) (ring-reach el) 0))   ; the ring

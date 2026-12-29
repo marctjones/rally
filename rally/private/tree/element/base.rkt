@@ -2,7 +2,7 @@
 ;; Lists of properties, the ones that every element has, and an element type made of a list and hooks over those.
 (require racket/contract/base (for-syntax racket/base "../../base/option-names.rkt") "../property.rkt" "../../base/geom.rkt" "../../base/cursor.rkt"
          (only-in "../drag.rkt" drag? drop-target?) (only-in "../../drawing/theme.rkt" theme?) (only-in "../../drawing/effect.rkt" filter-value?)
-         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
+         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" key-spec/c) (only-in "../command.rkt" command?) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
          "type.rkt" "node.rkt")
 (provide properties define-properties (for-syntax option-names) size/c base-properties inherited-names context-names base-type make-element-type)
 
@@ -107,6 +107,12 @@
          [labelled-by '() accessibility #:contract list?] [described-by '() accessibility #:contract list?]
          [live #f #:inherits accessibility #:contract live/c]
          [presents #f accessibility]
+         ;; (value) -> the entries that come first in the context menu of such a thing, shown by the element or one in it, or #f
+         [object-menu #f #:undescribed #:contract (or/c #f (takes/c (-> any/c (or/c #f list?))))]
+         ;; what can be done with the things that the element, and what is in it, shows (tree/command.rkt): in their menus, by keys and by clicks
+         [commands '() accessibility #:undescribed #:contract (listof command?)]
+         ;; what the element shows of the program's own things, for a text or a canvas: (el) -> a list of object-marks (tree/semantics.rkt)
+         [objects #f accessibility #:undescribed #:contract (or/c #f (takes/c (-> element? list?)))]
          ;; control: the element style that styles the element, when not its type's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it
          ;; ('parent) or one part (a checkbox's mark draws the checkbox's 'box part), so content
@@ -169,6 +175,7 @@
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
   (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:row-texts row-texts 2) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
+  (when (procedure? relayout-boundary?) (hook '#:relayout-boundary? relayout-boundary? 1))
   (unless (or (not role) (role/c role)) (raise-argument-error name (format "one of ~a for #:role" roles) role))
   (define base base-type)
   (element-type* name source
@@ -179,7 +186,7 @@
                  (or on-event (element-type-on-event base))
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows row-texts active-row out-of-flow?
-                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
+                 (if (procedure? relayout-boundary?) relayout-boundary? (and relayout-boundary? #t)) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
                  (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))

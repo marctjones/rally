@@ -18,12 +18,13 @@
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
-  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, its look")
+  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
   (rally/draw "rally/draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "rally/element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
+  (rally/objects "rally/objects.rkt" "a program whose names on the screen stay linked to its own things: menus by the thing, and commands that ask for one by pointing")
   (rally/test "rally/test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
@@ -48,6 +49,21 @@
     text-table-cell-ref text-table-cell-row text-table-cell-row-span text-table-cell-to text-table-cell? text-table-cells-between
     text-table-column-count text-table-column-widths text-table-from text-table-properties text-table-row-break text-table-row-cells
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
+  ("rally/private/windows/objects.rkt"   ; what is shown, linked to its thing (#647): new
+   ((rally/objects may-change)
+    ask-for-object! asking-for-object? command-action focused-object shown-object-at shown-objects))
+  ("rally/private/controls/ask-object.rkt"   ; #647: new
+   ((rally/objects may-change)
+    allow-asking-for!))
+  ("rally/private/controls/commands.rkt"   ; #653, #654: new
+   ((rally/objects may-change)
+    command command-id command-title command? conversion conversion? need need?))
+  ("rally/private/runtime/shown-objects.rkt"   ; #647: new
+   ((rally/objects may-change)
+    shown-object-bounds shown-object-name shown-object-value shown-object?))
+  ("rally/private/elements/hint-line.rkt"   ; #655: new
+   ((rally/objects may-change)
+    hint-line))
   ("rally/live.rkt"
    ((rally/dev may-change)
     run-live))
@@ -357,7 +373,7 @@
     text-view-state-of text-view-style-names text-view?)
    ((rally/editor may-change)
     text-view-completion-list text-view-completions text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal
-    text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
+    text-view-close-margin! text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/entry/inspector.rkt"
@@ -404,7 +420,7 @@
     accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content
     accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
-    accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+    accessibility-tree* element-semantics element-text-range set-element-text-range! vnode vnode?)
    ((rally/element rally/test may-change)     ; which control a node is (#462): new
     accessibility-node-control)
    ((rally/door rally/element may-change)     ; in both, so that a program can mark a part and have no door (#527)
@@ -548,7 +564,7 @@
   ("rally/private/tree/clipboard.rkt"   ; what is copied, in several forms (#43): new
    ((rally/transfer may-change)
     as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? current-text-limit request-clipboard request-clipboard-forms
-    set-clipboard!)
+    set-clipboard! clipboard clipboard-forms clipboard-read clipboard-write)
    ((rally/transfer rally/test may-change)
     clipboard? current-clipboard memory-clipboard))
   ("rally/private/tree/drag.rkt"
@@ -565,7 +581,7 @@
     element-absolute-bounds element-binding element-bounds element-data element-descendants element-enabled? element-focusable? element-id
     element-inputs element-key element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name
     element-type-properties element-type? element-visible? focus-in focus-in-element focus-in? has-state? inputs->element inputs-arguments
-    inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
+    inputs-children inputs-key inputs-with-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
     element-owner)
@@ -579,6 +595,11 @@
     remove-global-key! set-global-key!)
    ((rally/test may-change)
     headless-global-key!))
+  ("rally/private/tree/keep-awake.rkt"   ; the display or the computer kept awake (#494): new
+   ((rally/system may-change)
+    awake? keep-awake! let-sleep!)
+   ((rally/test may-change)
+    headless-kept-awake))
   ("rally/private/tree/invoker.rkt"
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
@@ -593,6 +614,8 @@
    ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
   ("rally/private/tree/semantics.rkt"
+   ((rally/objects may-change)     ; a thing that an element shows (#647): new
+    object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
    ((rally/element rally/test settled)
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name
     semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs
@@ -623,7 +646,7 @@
     line-look-wrap-prefix line-look? line-number-source replace-range search-source shown-as shown-as-content shown-as-style shown-as? style-range
     styled styled-priority styled-style styled? virtual-text)
    ((rally/editor may-change)
-    line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
+    wrap-under wrap-under-count wrap-under? line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))
@@ -642,17 +665,18 @@
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents may-change)
-    document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept
-    document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents!
+    document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
+    document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
     door-clients door-close! door-file door-port door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
+    margin-text margin-text-decorations margin-text-document margin-text-name margin-text-on-change margin-text-on-selection margin-text?
     page-info-number page-info-section page-info-section-count page-info-section-page page-info-setup page-info-sheet page-info?
     page-line page-line-left page-line-middle page-line-right page-line?
-    page-setup page-setup-first-number page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
+    page-setup page-setup-first-number page-setup-foot page-setup-foot-separator page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
     page-setup-scale page-setup-sections page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally/print may-change)

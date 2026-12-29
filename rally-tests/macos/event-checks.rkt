@@ -50,6 +50,12 @@
   (check-eq? (shape h) 'text)
   (tellv nswin resetCursorRects)
   (move-to! ok)
+  (check-eq? (shape h) 'default)
+  ;; one that hides it: the view's rectangle has a cursor of no colour (#493)
+  (set-property! ok 'cursor 'none) (settle)
+  (check-eq? (shape h) 'none)
+  (tellv nswin resetCursorRects)
+  (set-property! ok 'cursor #f) (settle)
   (check-eq? (shape h) 'default))
 
 ;; ---- the input method ---------------------------------------------------------------------------------

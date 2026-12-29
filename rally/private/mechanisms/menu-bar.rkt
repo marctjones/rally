@@ -57,7 +57,7 @@
 (require "../base/contract.rkt" racket/list racket/string
          (only-in "../tree/action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "../tree/signal.rkt" signal? signal-ref)
-         (only-in "../drawing/icon.rkt" icon-name?) (only-in "../base/words.rkt" word)
+         (only-in "../drawing/icon.rkt" icon-name?) (only-in "../base/words.rkt" word) (only-in "../tree/command.rkt" press/c)
          (only-in "../tree/keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chords key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? key-spec/c)))
@@ -91,6 +91,7 @@
   [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
   [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
   [shortcut->string (->* ((or/c #f key-spec/c)) (#:os os/c) string?)]
+  [press->string (->* (press/c) (#:os os/c) string?)]
   [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
 (struct menu-bar* (menus) #:transparent)
@@ -263,16 +264,18 @@
     [(not s) ""]
     [else
      (define keys (if (pair? s) s (list s)))   ; F5 by itself
-     (define ms (os-mods (shortcut-mods keys) os))
-     (define k (key-text (shortcut-key keys) os))
-     (if (eq? os 'macosx)
-         (string-append (apply string-append (for/list ([m (in-list '(control alt shift meta))] #:when (memq m ms))
-                                               (case m [(control) "⌃"] [(alt) "⌥"] [(shift) "⇧"] [(meta) "⌘"])))
-                        k)
-         (string-join (append (for/list ([m (in-list '(control alt shift))] #:when (memq m ms))
-                                (word m))
-                              (list k))
-                      "+"))]))
+     (with-mods (shortcut-mods keys) (key-text (shortcut-key keys) os) os)]))
+;; A click with the keys held, as a command's #:press has it
+(define (press->string p #:os [os (this-os)])
+  (define all (if (pair? p) p (list p)))
+  (with-mods (drop-right all 1) (word (last all)) os))
+(define (with-mods mods what os)
+  (define ms (os-mods mods os))
+  (if (eq? os 'macosx)
+      (string-append (apply string-append (for/list ([m (in-list '(control alt shift meta))] #:when (memq m ms))
+                                            (case m [(control) "⌃"] [(alt) "⌥"] [(shift) "⇧"] [(meta) "⌘"])))
+                     what)
+      (string-join (append (for/list ([m (in-list '(control alt shift))] #:when (memq m ms)) (word m)) (list what)) "+")))
 
 ;; A letter's case comes from Shift, so it is compared without case; the modifiers as a set.
 (define (shortcut-matches? s key mods #:os [os (this-os)])

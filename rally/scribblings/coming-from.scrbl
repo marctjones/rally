@@ -157,7 +157,8 @@ after the dialog goes into the function they are given.}
 (list @gui{yield} @elem{@racket[wait-for-windows] at the end of a program; for a dialog's answer, @racket[wait-for-answer]})
 (list @gui{get-display-size} @racket[screens])
 (list @gui{get-text-from-user, get-choices-from-user} @elem{a @racket[dialog] with a field or a list in it})
-(list @gui{get-color-from-user, get-font-from-user} @elem{@tt{color-picker} and @tt{font-picker} of @tt{rally-kit}, in a @racket[dialog]; the second gives a family only})
+(list @gui{get-color-from-user, get-font-from-user} @elem{@tt{color-picker} and @tt{font-picker} of @tt{rally-kit}, in a @racket[dialog];
+the second gives a family, and with a font for its value the size, weight and slant too})
 (list @gui{get-page-setup-from-user} @racket[page-setup-dialog])
 (list @gui{printer-dc%} @elem{@racket[paginate] of a tree or @racket[paginate-text] of a document gives pages; @racket[print-pages!] shows the system's print dialog})
 (list @elem{@tt{pdf-dc%}, of @tt{racket/draw}} @elem{@racket[write-pdf], of the same pages})]

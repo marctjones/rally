@@ -57,7 +57,6 @@ its value, or with @racket[#f] twice.}
 holds, best first. A form of another program's own is listed when its name is a reverse domain name.}
 For plain text alone there are @racket[set-clipboard-text!] and @racket[request-clipboard-text].
 
-@defproc[(clipboard? [v any/c]) boolean?]{Whether @racket[v] is a clipboard.}
 
 All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
 the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.
@@ -73,7 +72,34 @@ character. What is left out is logged as a warning.}
 @declare-exporting[rally/test rally/transfer]
 @margin-note{Everything here may still change before the first stable release.}
 
+@defproc[(clipboard? [v any/c]) boolean?]{Whether @racket[v] is a clipboard.}
 @defproc[(memory-clipboard [content (or/c #f string? clip?) #f]) clipboard?]{A clipboard that keeps its clip in memory
 and answers at once, for a program or a test that wants its own. The headless host has one.}
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
 and one in memory in a program without, such as a headless test.}
+
+@subsection{A clipboard of the program's own}
+@declare-exporting[rally/transfer]
+@margin-note{Everything here may still change before the first stable release.}
+
+@deftogether[(@defproc[(clipboard [read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)] [write (-> clip? any)]
+                                  [forms (-> (-> (listof clip-form/c) any) any)]) clipboard?]
+              @defproc[(clipboard-read [c clipboard?]) procedure?]
+              @defproc[(clipboard-write [c clipboard?]) procedure?]
+              @defproc[(clipboard-forms [c clipboard?]) procedure?])]{A clipboard of the program's own, made of three procedures, none of which waits.
+@racket[read] calls the procedure that it is given with the first of the wanted forms that the clipboard holds and the value, or with @racket[#f] twice;
+@racket[write] sets the clip; @racket[forms] gives the procedure that it is given the forms that it holds, best first. Each calls once, at once or later.
+
+One that passes everything on to the clipboard in use sees all that the program copies, from every control and every call of
+@racket[set-clipboard!], and nothing that another program copies:
+@racketblock[
+(define copied (signal '()))
+(define usual (current-clipboard))
+(current-clipboard
+ (clipboard (clipboard-read usual)
+            (lambda (c)
+              ((clipboard-write usual) c)
+              (signal-update! copied (lambda (before) (cons c before))))
+            (clipboard-forms usual)))]
+Set it before the first window opens, or around @racket[run-application], so that every window's callbacks have it. A clip may be large, and may hold what
+a person copied to use once, such as a password: keep few, and in memory.}

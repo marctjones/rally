@@ -14,7 +14,7 @@
 //! Justified text is laid out as any other, and then the spaces of each line that wraps are made wider (Shaped::justify), so it
 //! wraps where the same text does at its start. Skia can justify too, but it leaves out the spaces a line starts with, takes a
 //! tab for a space, and tells only some of its callers where the letters went.
-use skia_safe::{font_style, textlayout::*, Data, FontMgr, FontStyle, Path, PathBuilder, Point, Rect, TextBlob, TextBlobBuilder};
+use skia_safe::{font_style, textlayout::*, Data, Font, FontMgr, FontStyle, Path, PathBuilder, Point, Rect, TextBlob, TextBlobBuilder};
 use std::{collections::HashMap, ops::Range, panic};
 
 pub const RUN: usize = 11;
@@ -78,9 +78,25 @@ struct Tab { at: usize, space: f64, wider: f64 }
 /// Something the caret passes: its line, the byte it starts at, x, width, and whether it is right to left.
 type Cluster = (usize, usize, f64, f64, bool);
 struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32>, raised: f32, under: Option<u32> }
-pub enum Mark { Glyphs(TextBlob), Bar(Rect), Wave(Path, f32) }
-/// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's.
-pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
+pub enum Mark<G> { Glyphs(G), Bar(Rect), Wave(Path, f32) }
+/// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's. G: what its glyphs are, a blob
+/// for a canvas, or the glyphs themselves (Glyphs) for what is written without one.
+pub struct Piece<G = TextBlob> { pub line: usize, pub ink: Option<u32>, pub mark: Mark<G> }
+/// Glyphs of one font and one colour, in the order they are drawn: each with its place in the paragraph and the byte of `text` that its
+/// cluster starts at. text: what they stand for.
+pub struct Glyphs { pub font: Font, pub ids: Vec<u16>, pub places: Vec<Point>, pub starts: Vec<usize>, pub text: String }
+impl Glyphs {
+    /// They carry the text they stand for: a PDF is searched by it, and a joined Arabic letter's glyph alone does not say its letter.
+    fn blob(self) -> Option<TextBlob> {
+        let mut b = TextBlobBuilder::new();
+        let (ids, places, text, starts) = b.alloc_run_text_pos(&self.font, self.ids.len(), self.text.len(), None);
+        text.copy_from_slice(self.text.as_bytes());
+        ids.copy_from_slice(&self.ids);
+        places.copy_from_slice(&self.places);
+        for (to, s) in starts.iter_mut().zip(&self.starts) { *to = *s as u32 }
+        b.make()
+    }
+}
 /// Skia knows no indent. A paragraph with one is laid out as two where it wraps: its first line at one width, and the text after
 /// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
 /// in it, the first of its lines, and where it is.
@@ -259,9 +275,9 @@ impl Shaped {
     /// Where a line's text starts: its left end and its baseline.
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
-    /// Skia's paragraphs again, if they were let go of. Those of justified text are never needed again: its clusters are kept.
+    /// Skia's paragraphs again, if they were let go of.
     fn lay_again(&mut self, fonts: &Fonts) -> Result<(), String> {
-        if let (true, None, Some(a)) = (self.parts.is_empty(), &self.justified, &self.asked) {
+        if let (true, Some(a)) = (self.parts.is_empty(), &self.asked) {
             self.parts = Shaped::new(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction, false)?.parts;
         }
         Ok(())
@@ -278,7 +294,7 @@ impl Shaped {
     pub fn holds_paragraph(&self) -> bool { !self.parts.is_empty() }
 
     pub fn tell_clusters(&mut self, fonts: &Fonts, out: &mut [f64]) -> Result<usize, String> {
-        self.lay_again(fonts)?;
+        if self.justified.is_none() { self.lay_again(fonts)? }     // it keeps its clusters
         let words = self.read_clusters(out);
         self.let_go();
         Ok(words)
@@ -311,10 +327,17 @@ impl Shaped {
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
         if self.pieces.is_none() {
-            self.pieces = Some(cut(&mut self.parts, &self.lines, &self.text, &self.styles, self.justified.as_ref()));
+            self.pieces = Some(cut(&mut self.parts, &self.lines, &self.text, &self.styles, self.justified.as_ref(), Glyphs::blob));
             self.let_go();
         }
         self.pieces.as_deref().unwrap_or(&[])
+    }
+    /// The same with the glyphs themselves, which is much more to keep, so they are cut each time.
+    pub fn glyph_pieces(&mut self, fonts: &Fonts) -> Result<Vec<Piece<Glyphs>>, String> {
+        self.lay_again(fonts)?;
+        let pieces = cut(&mut self.parts, &self.lines, &self.text, &self.styles, self.justified.as_ref(), Some);
+        self.let_go();
+        Ok(pieces)
     }
 }
 /// Skia counts a run's glyphs in 15 bits here, and one with more has a count that means nothing.
@@ -476,9 +499,8 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
     }
 }
 
-/// The glyphs of a paragraph, cut where the colour or the lines through and under them change. They carry
-/// the text they stand for: a PDF is searched by it, and a joined Arabic letter's glyph alone does not say its letter.
-fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justified: Option<&Justified>) -> Vec<Piece> {
+/// The glyphs of a paragraph, cut where the colour or the lines through and under them change. make: what a piece holds of them.
+fn cut<G>(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justified: Option<&Justified>, make: impl Fn(Glyphs) -> Option<G>) -> Vec<Piece<G>> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
     // the lines under the text beside raised and lowered runs, which go on under those
@@ -510,16 +532,14 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
                 let style = of(from);
                 let to = (from..i.count()).find(|g| of(*g) != style).unwrap_or(i.count());
                 let Style { flags, ink, raised, under, .. } = styles[style];
-                let mut b = TextBlobBuilder::new();
                 let first = starts[from..to].iter().min().copied().unwrap_or(0);
                 let last = starts[from..to].iter().max().copied().unwrap_or(0);
                 let end = ends.get(ends.partition_point(|e| *e <= last)).copied().unwrap_or(text.len());
-                let (g2, p2, t2, c2) = b.alloc_run_text_pos(i.font(), to - from, end - first, None);
-                t2.copy_from_slice(&text.as_bytes()[first..end]);
-                for (to, s) in c2.iter_mut().zip(&starts[from..to]) { *to = (s - first) as u32 }
-                g2.copy_from_slice(&gs[from..to]);
-                for (g, to) in (from..to).zip(p2.iter_mut()) { *to = Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y) }
-                if let Some(blob) = b.make() { out.push(Piece { line, ink, mark: Mark::Glyphs(blob) }) }
+                let glyphs = Glyphs {
+                    font: i.font().clone(), ids: gs[from..to].to_vec(), text: text[first..end].to_string(), starts: starts[from..to].iter().map(|s| s - first).collect(),
+                    places: (from..to).map(|g| Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y)).collect(),
+                };
+                if let Some(glyphs) = make(glyphs) { out.push(Piece { line, ink, mark: Mark::Glyphs(glyphs) }) }
                 if flags & 5 != 0 {
                     let (by, wider) = moved(to - 1);
                     let (left, right) = (o.x + ps[from].x + moved(from).0, by + wider + if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
@@ -554,7 +574,7 @@ impl Under {
 }
 /// A wave under text from left to right. Its crests are at the same places in all of a paragraph, so that the waves of runs side by side
 /// are one.
-fn wave(left: f32, right: f32, &Under { middle, thick, size }: &Under) -> Mark {
+fn wave<G>(left: f32, right: f32, &Under { middle, thick, size }: &Under) -> Mark<G> {
     let (long, high) = (size * 0.3, size * 0.05);
     let step = long / 8.0;
     let at = |x: f32| Point::new(x, middle + high * (x / long * std::f32::consts::TAU).sin());

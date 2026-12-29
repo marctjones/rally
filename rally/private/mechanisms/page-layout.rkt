@@ -2,7 +2,7 @@
 ;; A long text on pages of paper (layer 2; docs/DESIGN.md section 11, C2, "Documents in pages"; rally #436): how large the paper is, and where
 ;; in the text each page starts. Pages are a layout of a flow (text-flow.rkt) and no part of the text.
 ;;
-;;   (page-setup #:paper 'default #:margins 72 #:scale 1 #:header #f #:footer #f #:header-distance #f #:footer-distance #f #:first-number #f #:sections (hash))
+;;   (page-setup #:paper 'default #:margins 72 #:scale 1 #:header #f #:footer #f #:header-distance #f #:footer-distance #f #:first-number #f #:sections (hash) #:foot #f #:foot-separator #f)
 ;;                    in points, 72 to the inch
 ;;       #:paper      'default, the size the print system starts with; 'a4, 'letter and so on; or (cons width height)
 ;;       #:margins    one number, or (list top right bottom left)
@@ -15,6 +15,13 @@
 ;;       #:first-number   the number of the first page, or of the section's first one; #f: 1, or for a section the one after the page before
 ;;       #:sections   a hash from the names of sections to a page-setup for each (rally #621). A section starts a page with the paragraph that has its name as
 ;;                    the attribute 'section, and goes on to the next one that does. A name that is not in the hash starts nothing
+;;       #:foot       (name -> what stands at the foot of the page that shows a character with the property 'foot, name) (rally #520): as in a margin, but a string is not
+;;                    centred; #f for nothing. What does not fit goes on at the foot of the next page. The program says what the names are. It is asked with the same
+;;                    name whenever pages are worked out, so a setup that answers otherwise is another setup. All sections go by the text's own
+;;       #:foot-separator   (goes-on? -> what stands between the text and those): goes-on? is #t where the first of them goes on from the page before
+;;   (margin-text state #:on-change #f #:on-selection #f #:decorations '() #:name #f)   what a header, a footer or a foot may answer besides: a document that a person edits in its place (rally #622; elements/text/
+;;                    margin.rkt). It ends with a line break, which closes its last line and stays. decorations: as those of a text view; the same ones for
+;;                    a text that looks the same, for what they are is compared with equal?. name: for assistive technology, while it is edited
 ;;   (page-info number sheet section section-page section-count setup)   a page: the number it has, which it is of all, from 1, the name of its section, or #f,
 ;;                    which it is of the section's and how many those are, and the page-setup that it goes by
 ;;   (page-line #:left #f #:middle #f #:right #f)     what stands at the left, in the middle and at the right of a margin, each as above (rally #521)
@@ -23,8 +30,8 @@
 ;;
 ;;   (sections-in text properties setup)     where the sections of a text start, as a vector of them, the first at 0 with setup itself, unless one starts there
 ;;   (sections-widths sections)  how wide the text is in each, as a flow takes it (text-flow.rkt)
-;;   (page-plan sections high key)   what the pages of a text go by. high: side setup number count info -> how many pixels a header or a footer needs, or #f where none has a
-;;                              distance from the edge; key: what the answers of high depend on besides, compared with equal?
+;;   (page-plan sections high key foot)   what the pages of a text go by. high: side setup number count info -> how many pixels a header or a footer needs, or #f where none has a
+;;                              distance from the edge; key: what the answers of high depend on besides, compared with equal?; foot: a foot-plan (page-foot.rkt), or #f
 ;;   (make-paged h plan)        the pages of a text whose heights are h (flow-heights.rkt). plan: a page-plan, or a number, so much room between the margins
 ;;   (paged-next p h plan)      those after p's text or its look has changed, with what of them still holds. Called before h is asked anything
 ;;   (paged-page! p f n)        whether there is a page n, counted from 0; it works out those up to it. f: the flow, or one like it (flow-afresh)
@@ -38,7 +45,9 @@
 ;;   (paged-above p n)          how high the sheets before page n are together
 ;;   (paged-high p)             how high all are together, an estimate as the count is
 ;;   (paged-info p n)           the page-info of page n; with an estimate for the section's count until all pages of it are known
-;;   (paged-rows p f n)         what page n shows, from the top down, as placed rows (placed-text.rkt) from the left upper corner of the room
+;;   (paged-rows p f n)         what page n shows, from the top down, as placed rows (placed-text.rkt) from the left upper corner of the room. None on a page that is there
+;;                              only for what is left of the last texts at the foot
+;;   (paged-foot p n)           -> the pieces of texts (foot-piece) at the foot of page n, how high they are with what is above them, and whether the first goes on from the page before
 ;;
 ;; A page that starts inside a table, below the rows that head it, shows those rows again at its top (repeated-row, placed-text.rkt), and has so much
 ;; less room. That goes by where it starts alone, and so does not stand in its mark.
@@ -51,17 +60,25 @@
 ;; How much room a page has goes by its section, and with a header or a footer that has a distance from the edge by how high that is on this page. That is asked
 ;; once for each page and kept. The count is not known by then, and may be another once it is: so all of the asking is done with a count of a thousand more than the
 ;; page's number, on the screen and on paper alike.
-(require "../base/contract.rkt" racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
+;;
+;; The texts at a page's foot take their room from the text above (rally #520). A line that has a name is on a page only when the text for the name starts there too, and those before it are whole; else the
+;; page ends above that line. They take three quarters of the room at the most, and leave the page's first row whole, unless the text ends before. What is left goes on at the foot of the next page, first. So where a page ends goes also by what
+;; the page before left, and by how high the texts are for the names in the stretch that was looked at.
+(require "../base/contract.rkt" racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "page-foot.rkt" "../tree/text-decoration.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
          (only-in "../base/platform-lib.rkt" default-paper-size paper-size-by-name paper-size-width paper-size-height))
 (define points/c (and/c rational? positive?))
 (define margin/c (and/c rational? (>=/c 0)))
 (struct page-line (left middle right) #:transparent)
 (define said/c (or/c #f string? rich-text? editor-state?))
-(struct page-setup (width height margins scale header footer header-distance footer-distance first-number sections sheet?) #:transparent)
+(struct margin-text (document on-change on-selection decorations name))
+(define margin-said/c (or/c said/c margin-text?))
+(struct page-setup (width height margins scale header footer header-distance footer-distance first-number sections sheet? foot foot-separator) #:transparent)
 (struct page-info (number sheet section section-page section-count setup) #:transparent)
 (define number/c exact-nonnegative-integer?)
 (define count/c exact-positive-integer?)
-(define edge/c (first-or/c #f (-> number/c count/c page-info? (or/c said/c page-line?)) (-> number/c count/c (or/c said/c page-line?))))
+(define edge/c (first-or/c #f (-> number/c count/c page-info? (or/c margin-said/c page-line?)) (-> number/c count/c (or/c margin-said/c page-line?))))
+(define foot/c (or/c #f (-> any/c margin-said/c)))
+(define foot-separator/c (or/c #f (-> boolean? said/c)))
 (define sections/c (hash/c any/c page-setup? #:immutable #t #:flat? #t))
 (define place/c exact-nonnegative-integer?)
 (provide
@@ -69,7 +86,8 @@
   [page-setup? (-> any/c boolean?)]
   [rename setup page-setup (->* () (#:paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c))
                                     #:margins (or/c margin/c (list/c margin/c margin/c margin/c margin/c)) #:scale points/c #:header edge/c #:footer edge/c
-                                    #:header-distance (or/c #f margin/c) #:footer-distance (or/c #f margin/c) #:first-number (or/c #f number/c) #:sections sections/c)
+                                    #:header-distance (or/c #f margin/c) #:footer-distance (or/c #f margin/c) #:first-number (or/c #f number/c) #:sections sections/c
+                                    #:foot foot/c #:foot-separator foot-separator/c)
                                 page-setup?)]
   [page-line? (-> any/c boolean?)]
   [rename new-page-line page-line (->* () (#:left said/c #:middle said/c #:right said/c) page-line?)]
@@ -89,6 +107,16 @@
   [page-setup-footer-distance (-> page-setup? (or/c #f margin/c))]
   [page-setup-first-number (-> page-setup? (or/c #f number/c))]
   [page-setup-sections (-> page-setup? sections/c)]
+  [page-setup-foot (-> page-setup? foot/c)]
+  [page-setup-foot-separator (-> page-setup? foot-separator/c)]
+  [margin-text? (-> any/c boolean?)]
+  [rename new-margin-text margin-text (->* ((and/c editor-state? closed?)) (#:on-change (or/c #f (-> editor-state? transaction? any)) #:on-selection (or/c #f (-> number/c number/c any))
+                                                                                   #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:name (or/c #f string?)) margin-text?)]
+  [margin-text-document (-> margin-text? editor-state?)]
+  [margin-text-on-change (-> margin-text? (or/c #f procedure?))]
+  [margin-text-on-selection (-> margin-text? (or/c #f procedure?))]
+  [margin-text-decorations (-> margin-text? (or/c decoration-source/c (listof decoration-source/c)))]
+  [margin-text-name (-> margin-text? (or/c #f string?))]
   [page-info? (-> any/c boolean?)]
   [page-info-number (-> page-info? number/c)]
   [page-info-sheet (-> page-info? count/c)]
@@ -96,11 +124,11 @@
   [page-info-section-page (-> page-info? count/c)]
   [page-info-section-count (-> page-info? count/c)]
   [page-info-setup (-> page-info? page-setup?)]
-  [page-says (-> edge/c number/c count/c page-info? (or/c said/c page-line?))]
+  [page-says (-> edge/c number/c count/c page-info? (or/c margin-said/c page-line?))]
   [struct section ([start place/c] [name any/c] [setup page-setup?])]
   [sections-in (-> rope? property-set? page-setup? sections-found/c)]
   [sections-widths (-> sections-found/c (or/c points/c (vectorof (cons/c place/c points/c))))]
-  [struct page-plan ([sections sections-found/c] [high (or/c #f (-> (or/c 'header 'footer) page-setup? number/c count/c page-info? (>=/c 0)))] [key any/c])]
+  [struct page-plan ([sections sections-found/c] [high (or/c #f (-> (or/c 'header 'footer) page-setup? number/c count/c page-info? (>=/c 0)))] [key any/c] [foot (or/c #f foot-plan?)])]
   [page-setup-sheet? (-> page-setup? boolean?)]
   [page-setup-as-sheet (-> page-setup? page-setup?)]
   [paged? (-> any/c boolean?)]
@@ -121,13 +149,15 @@
   [paged-above (-> paged? place/c (>=/c 0))]
   [paged-high (-> paged? (>=/c 0))]
   [paged-info (-> paged? place/c page-info?)]
-  [paged-rows (-> paged? text-flow? place/c (listof placed-row?))]))
+  [paged-rows (-> paged? text-flow? place/c (listof placed-row?))]
+  [paged-foot (-> paged? place/c (values (listof foot-piece?) (>=/c 0) boolean?))]))
 
 ;; ---- paper ----------------------------------------------------------------------------------------
 
 (define (new-page-line #:left [left #f] #:middle [middle #f] #:right [right #f]) (page-line left middle right))
 (define (setup #:paper [paper 'default] #:margins [margins 72] #:scale [scale 1] #:header [header #f] #:footer [footer #f]
-               #:header-distance [header-distance #f] #:footer-distance [footer-distance #f] #:first-number [first-number #f] #:sections [sections (hash)])
+               #:header-distance [header-distance #f] #:footer-distance [footer-distance #f] #:first-number [first-number #f] #:sections [sections (hash)]
+               #:foot [foot #f] #:foot-separator [foot-separator #f])
   (define-values (w h)
     (cond [(pair? paper) (values (car paper) (cdr paper))]
           [else (define size (if (eq? paper 'default) (default-paper-size) (paper-size-by-name paper)))
@@ -139,7 +169,13 @@
   ;; one text is laid out at one scale
   (for ([(name s) (in-hash sections)] #:unless (= (page-setup-scale s) scale))
     (raise-arguments-error 'page-setup "a section has another scale than the text" "section" name "scale" (page-setup-scale s) "the text's scale" scale))
-  (page-setup w h all scale header footer header-distance footer-distance first-number sections #f))
+  (for ([(name s) (in-hash sections)] #:when (or (page-setup-foot s) (page-setup-foot-separator s)))
+    (raise-arguments-error 'page-setup "a section has a foot of its own, where the text's is for all of it" "section" name))
+  (page-setup w h all scale header footer header-distance footer-distance first-number sections #f foot foot-separator))
+;; Whether a text ends with a line break
+(define (closed? d) (let ([t (editor-state-text d)]) (and (> (rope-length t) 0) (eqv? (rope-char-ref t (sub1 (rope-length t))) #\newline))))
+(define (new-margin-text document #:on-change [on-change #f] #:on-selection [on-selection #f] #:decorations [decorations '()] #:name [name #f])
+  (margin-text document on-change on-selection decorations name))
 (define (page-setup-as-sheet s) (struct-copy page-setup s [sheet? #t]))
 (define (sheet-width s) (* (page-setup-scale s) (page-setup-width s)))
 (define (sheet-height s) (* (page-setup-scale s) (page-setup-height s)))
@@ -181,10 +217,10 @@
       (car widths)
       (for/vector ([s (in-vector sections)] [w (in-list widths)]) (cons (section-start s) w))))
 
-(struct page-plan (sections high key))
+(struct page-plan (sections high key foot))
 ;; Pages with so much room, for what has no paper.
 (define (plan-of room)
-  (if (page-plan? room) room (page-plan (vector-immutable (section 0 #f (page-setup 1 room '(0 0 0 0) 1 #f #f #f #f #f (hash) #f))) #f #f)))
+  (if (page-plan? room) room (page-plan (vector-immutable (section 0 #f (page-setup 1 room '(0 0 0 0) 1 #f #f #f #f #f (hash) #f #f #f))) #f #f #f)))
 ;; How far down its sheet the text of a page starts, and how much room it has: what the margins leave, or less for a header and a footer that have a distance from
 ;; the edge and need more than their margins. They take three quarters of it at the most, or no text would get on.
 (define (frame-for plan setup number info)
@@ -204,8 +240,10 @@
 ;; ---- the pages that are known ---------------------------------------------------------------------
 
 ;; It starts at mark, and the next one at next, or #f for the last page. A mark is (list pos off skip). skip #f: a line is cut there, one higher than a page. seen:
-;; the place up to which the text was looked at to say so. stand: where it stands among the others.
-(struct page (mark next seen stand))
+;; the place up to which the text was looked at to say so. stand: where it stands among the others. foot: a footing, or #f where the plan has no foot.
+;; A page after the text's end, for what is left at the foot, has 'over for its skip. Its pos and off are those of a place further below the last row than the pages before show, so that the
+;; order of the marks is the order of the pages here too.
+(struct page (mark next seen stand foot))
 ;; section: which one of the plan's; in: which page of that one, from 1; number: the one it has; from: how high the sheets before the section are together; top,
 ;; room: how far down the sheet the text starts, and how much room there is
 (struct stand (section in number from top room))
@@ -229,14 +267,26 @@
   (set-paged-n! p (add1 n)))
 (define (next-mark p) (if (= 0 (paged-n p)) '(0 0 0) (page-next (last-page p))))
 ;; The one that holds for a mark and has the room that a page there has now, at its new place, or #f.
-(define (held-at pg at)
-  (and pg (= (stand-room (page-stand pg)) (stand-room at)) (page (page-mark pg) (page-next pg) (page-seen pg) at)))
+(define (held-at p pg at)
+  (define foot (and pg (= (stand-room (page-stand pg)) (stand-room at)) (foot-now p pg at)))
+  (and foot (page (page-mark pg) (page-next pg) (page-seen pg) at (if (footing? foot) foot #f))))
+;; The foot of a page that was held, for the plan as it is now: 'none where there is none, #f when it would be another
+(define (foot-now p pg at)
+  (define plan (page-plan-foot (paged-plan p))) (define foot (page-foot pg))
+  (cond
+    [(or (not plan) (not foot)) (and (not plan) (not foot) 'none)]
+    [(not (equal? (footing-carry foot) (carried p))) #f]
+    [(eq? (footing-plan foot) plan) foot]
+    [(foot-noted-same? plan (setup-of p (stand-section at)) (footing-noted foot)) (struct-copy footing foot [plan plan])]
+    [else #f]))
+;; What the last page that is known leaves for the foot of the next
+(define (carried p) (let ([foot (and (> (paged-n p) 0) (page-foot (last-page p)))]) (if foot (footing-left foot) '())))
 ;; Goes on over the pages that hold already, as far as no header has to be asked how high it is.
 (define (follow! p)
   (define m (next-mark p))
   (define held (and m (hash-ref (paged-held p) m #f)))
   (define at (and held (stand-of p m #f)))
-  (define pg (and at (held-at held at)))
+  (define pg (and at (held-at p held at)))
   (when pg (add-page! p pg) (follow! p)))
 
 ;; Where the page that starts at mark m after those found stands. ask?: whether a header may be asked how high it is; without, #f where one has to be
@@ -277,8 +327,8 @@
     (define-values (pos next seen)
       (values (moved (page-pos pg)) (and (page-next pg) (cons (moved (first (page-next pg))) (rest (page-next pg))))
               (if (> (page-seen pg) len) (places-in h) (moved (page-seen pg)))))
-    (and (heights-known-in? h pos seen) (not (ormap (lambda (at) (and (< pos at) (<= at seen))) moved-sections))
-         (page (cons pos (rest (page-mark pg))) next seen (page-stand pg))))
+    (and (heights-known-in? h pos seen) (head-known? h pos) (not (ormap (lambda (at) (and (< pos at) (<= at seen))) moved-sections))
+         (page (cons pos (rest (page-mark pg))) next seen (page-stand pg) (page-foot pg))))
   ;; where a section starts now and did not, or did and does not
   (define moved-sections
     (let ([starts (lambda (plan) (for/list ([s (in-vector (page-plan-sections plan))]) (section-start s)))])
@@ -297,12 +347,22 @@
   (follow! p)
   p)
 
+;; Whether the rows that head the table of the row at pos are as they were, for a page that starts below them shows them again; and the row after them, which may have headed it too.
+(define (head-known? h pos)
+  (define f (flow-heights-flow h))
+  ;; every page is asked this after a key, and looking for a table takes longer than seeing that a row ends above
+  (define t (and (> pos 0) (eq? (hash-ref (property-set-at (text-flow-properties f) (sub1 pos)) 'ends #f) 'row) (flow-table-at f pos)))
+  (or (not t)
+      (let ([row (list-ref (text-table-rows t) (min (text-table-heading-rows t) (sub1 (text-table-row-count t))))])
+        (heights-known-in? h (text-table-from t) (add1 (or (text-table-row-break row) (text-table-to t)))))))
+
 (define (paged-reached p) (values (paged-n p) (let ([m (next-mark p)]) (and m (first m)))))
 (define (paged-known? p) (not (next-mark p)))
 (define (find-next! p f)
   (define m (next-mark p))
   (define at (stand-of p m #t))
-  (add-page! p (or (held-at (hash-ref (paged-held p) m #f) at) (page-from (paged-heights p) f (page-plan-sections (paged-plan p)) at m)))
+  (add-page! p (or (held-at p (hash-ref (paged-held p) m #f) at)
+                   (if (page-plan-foot (paged-plan p)) (page-footed p f at m) (page-from (paged-heights p) f (page-plan-sections (paged-plan p)) at m))))
   (follow! p))
 (define (paged-page! p f n)
   (cond [(< n (paged-n p)) #t]
@@ -326,7 +386,7 @@
     (define from (max at (section-start s)))
     (define to (if (= (add1 i) (vector-length sections)) all (section-start (vector-ref sections (add1 i)))))
     (define left (- (/ to all) (/ from all)))
-    (define-values (_top room) (frame-for (page-plan sections #f #f) (section-setup s) 1 #f))
+    (define-values (_top room) (frame-for (page-plan sections #f #f #f) (section-setup s) 1 #f))
     (cons i (max 1 (inexact->exact (ceiling (/ (* left total) room)))))))
 (define (setup-of p i) (section-setup (vector-ref (page-plan-sections (paged-plan p)) i)))
 (define (page-stand-of p n) (page-stand (page-ref p n)))
@@ -349,7 +409,11 @@
       (if (>= lo hi) lo (let ([mid (quotient (+ lo hi 1) 2)]) (if (= s (stand-section (page-stand-of p mid))) (find mid hi) (find lo (sub1 mid)))))))
   (define more (if (or (paged-known? p) (< last-one (sub1 (paged-n p)))) 0 (for/first ([s+left (in-list (append (left-to-find p) (list (cons s 0))))] #:when (= s (car s+left))) (cdr s+left))))
   (page-info (stand-number at) (add1 n) (section-name (vector-ref (page-plan-sections (paged-plan p)) s)) (stand-in at) (+ (stand-in at) (- last-one n) more) (setup-of p s)))
-(define (paged-mark p n) (apply values (page-mark (page-ref p n))))
+(define (paged-mark p n) (define m (page-mark (page-ref p n))) (values (first m) (second m) (if (over? m) 0 (third m))))
+(define (over? m) (eq? (third m) 'over))
+(define (paged-foot p n)
+  (define foot (page-foot (page-ref p n)))
+  (if foot (values (footing-pieces foot) (footing-high foot) (pair? (footing-carry foot))) (values '() 0 #f)))
 (define (paged-page-of! p f pos off)
   ;; whether page n starts after the place
   (define (past? n) (define pg (page-ref p n)) (or (> (page-pos pg) pos) (and (= (page-pos pg) pos) (> (page-off pg) off))))
@@ -419,22 +483,23 @@
   (define all (append starts inside named))
   (and (pair? all) (apply min all)))
 
-;; The page that starts at a mark, which stands at `at`.
-(define (page-from h f sections at from)
+;; The page that starts at a mark, which stands at `at`. less: how much of its room is not for the text. stop: a row further down that may not be on it, or #f
+(define (page-from h f sections at from [less 0] [stop #f])
   (define whole-room (stand-room at))
   (define-values (pos off skip) (apply values from))
   (define t (text-flow-text f))
   (define first-row (flow-top-row f pos))
-  (define room (let-values ([(_rows high) (rows-again f whole-room first-row)]) (- whole-room high)))
+  (define room (let-values ([(_rows high) (rows-again f whole-room first-row)]) (- whole-room high less)))
   (define-values (block y) (flow-row-in-block f first-row))
   (define (line-top p) (+ (flow-place-y p) (flow-row-space-before (flow-place-line p))))
   (define (line-bottom p) (+ (line-top p) (flow-row-line-height (flow-place-line p)) (flow-row-box-below (flow-place-line p))))
   ;; the row that has the end of the room, d below its top; and the first row whose lines do not all fit, whatever is below them
   (define-values (at-end d) (heights-down! h f block (+ y off room)))
   (define over
-    (cond [(not at-end) #f]
-          [(for/and ([p (in-list (flow-row-places f at-end))]) (<= (line-bottom p) d)) (flow-row-after f at-end)]
-          [else at-end]))
+    (let ([full (cond [(not at-end) #f]
+                      [(for/and ([p (in-list (flow-row-places f at-end))]) (<= (line-bottom p) d)) (flow-row-after f at-end)]
+                      [else at-end])])
+      (if (and stop (or (not full) (row-above? f stop full))) stop full)))
   (define set (set-break f sections pos (if over (flow-row-start over) (rope-length t))))
   (define seen
     (cond [set (add1 (or (paragraph-break t set) (rope-length t)))]
@@ -464,9 +529,13 @@
       [(or (flow-row-first? b) (flow-row-last? r)) (up b together?)]
       [else r]))
   ;; whether r is below the row that the page starts with, and so some of the text is on it when it ends there
-  (define (below? r) (after? (mark r (if (flow-line? r) (flow-row-room-above r) 0))))
+  (define (below? r) (and (row-above? f first-row r) (after? (mark r (if (flow-line? r) (flow-row-room-above r) 0)))))
   ;; A mark must be below this page's, or the pages would not get on: a line of a merged cell that is higher than the page would call for one above it
-  (define (further m) (and (after? m) m))
+  ;; or, where that line is this page's first and hangs over the next row, for one below the space above it, and nothing would be on this page
+  (define (further m) (and (after? m) (or (> (first m) pos) (flow-line? first-row) (line-before? (- (second m) (below-first f first-row)))) m))
+  (define (line-before? y)
+    (define start (+ (- off (below-first f first-row)) (or skip 0)))
+    (for/or ([p (in-list (flow-row-places f first-row))]) (and (< (line-top p) y) (> (line-bottom p) start))))
   (define done (and over (+ (- d room) (or skip 0))))   ; from the top of over: the lines that end above there were on the page before
   (define next
     (cond
@@ -479,7 +548,125 @@
             (for/or ([p (in-list (flow-row-places f over))]) (< done (line-bottom p) (+ d 1/1000)))
             (let ([m (between-lines over d)]) (and (or (after? m) (and (equal? (take m 2) (take from 2)) (> (third m) (or skip 0)))) m)))]
       [else (mark over d #f)]))
-  (page from next seen at))
+  (page from next seen at #f))
+;; Whether row a is above row b
+(define (row-above? f a b)
+  (or (< (flow-row-start a) (flow-row-start b)) (and (= (flow-row-start a) (flow-row-start b)) (< (below-first f a) (below-first f b)))))
+
+;; ---- the foot of a page -------------------------------------------------------------------------------
+
+;; The same with the texts at the foot that go with names on the page, after those that the page before left.
+(define (page-footed p f at from)
+  (define-values (h plan sections setup) (values (paged-heights p) (page-plan-foot (paged-plan p)) (page-plan-sections (paged-plan p)) (setup-of p (stand-section at))))
+  (define carry (carried p))
+  (define waiting (filter values (for/list ([place (in-list carry)]) (foot-item-at plan setup place))))
+  (define lead ((foot-plan-lead plan) (pair? waiting) setup))
+  (define whole (stand-room at))
+  (define (footed next seen names pieces high left)
+    (page from next seen at (footing plan carry (foot-noted plan setup (append (map car carry) names)) pieces high (map foot-item-place left))))
+  (cond
+    [(over? from)
+     (define-values (pieces high left) (foot-fill waiting lead whole))
+     ;; a row higher than a page is cut, or there would be no end of pages
+     (define-values (pieces* left*)
+       (if (and (null? pieces) (pair? waiting))
+           (let* ([item (car waiting)] [name (foot-item-name item)] [n (foot-item-from item)] [more? (< (add1 n) (vector-length (foot-text-starts (foot-item-text item))))])
+             (values (list (foot-piece name n (add1 n))) (if more? (cons (struct-copy foot-item item [from (add1 n)]) (cdr waiting)) (cdr waiting))))
+           (values pieces left)))
+     (footed (and (pair? left*) (list (first from) (+ (second from) (sheet-height setup)) 'over)) (add1 (rope-length (text-flow-text f))) '()
+             pieces* (if (null? pieces) whole high) left*)]
+    [else
+     (define first-row (flow-top-row f (first from)))
+     (define-values (_again again-high) (rows-again f whole first-row))
+     ;; three quarters of the room, and no more than the first row leaves, so that no picture is cut for a text at the foot
+     (define most
+       (let* ([room (- whole again-high)]
+              [first-high (- (if (flow-line? first-row) (+ (flow-row-space-before first-row) (flow-row-line-height first-row) (flow-row-box-below first-row)) (flow-row-height first-row))
+                             (- (second from) (below-first f first-row)))])
+         (if (< first-high room) (min (* 3/4 room) (- room first-high)) (* 3/4 room))))
+     (define-values (_pieces waiting-high still-waiting) (foot-fill waiting lead most))
+     (define (try less stop) (page-from h f sections at from less stop))
+     ;; the names on a page, by the rows they are in: (cons row items). One that has no text, or a place above on the page, is not among them
+     (define (named pg)
+       (define-values (rows _names)
+         (for/fold ([rows '()] [had (map foot-item-name waiting)]) ([place+name (in-list (names-between f from (page-next pg) (page-seen pg)))])
+           (define name (cdr place+name))
+           (define item (and (not (member name had)) (foot-item-at plan setup (cons name 0))))
+           (define row (flow-place-row (car place+name)))
+           (cond [(not item) (values rows had)]
+                 [(and (pair? rows) (eq? row (caar rows))) (values (cons (append (car rows) (list item)) (cdr rows)) (cons name had))]
+                 [else (values (cons (list row item) rows) (cons name had))])))
+       (reverse rows))
+     (define (need rows) (foot-need (append waiting (append-map cdr rows)) lead))
+     ;; Row after row that has names: the page with room for what the first k of them need, for as long as it still has the one after
+     (define-values (pg seen)
+       (let loop ([k 0] [less waiting-high] [pg (try waiting-high #f)] [seen 0])
+         (define seen* (max seen (page-seen pg)))
+         (define rows (named pg))
+         (define (stopped)
+           (define last-try (try less (car (list-ref rows k))))
+           (values last-try (max seen* (page-seen last-try))))
+         (cond
+           ;; what does not all get on by itself lets the others wait
+           [(or (pair? still-waiting) (<= (length rows) k)) (values pg seen*)]
+           [else
+            (define more (need (take rows (add1 k))))
+            (cond
+              ;; the page's first row is on it, whatever comes with it
+              [(not (row-above? f first-row (car (list-ref rows k)))) (let ([less (max less (min more most))]) (loop (add1 k) less (try less #f) seen*))]
+              [(> more most) (stopped)]
+              [else
+               (define next (try more #f))
+               (if (> (length (named next)) k) (loop (add1 k) more next (max seen* (page-seen next))) (stopped))])])))
+     (define items (append waiting (append-map cdr (named pg))))
+     (define-values (pieces high left) (foot-fill items lead (- whole (text-high h f again-high from (page-next pg)))))
+     (define names (map cdr (names-between f from #f seen)))
+     (footed (or (page-next pg) (and (pair? left) (past-the-end h f setup again-high from))) seen names pieces high left)]))
+;; The places from a mark on that have a name for the foot, up to another mark, or to a place in the text, as (cons place name).
+(define (names-between f from next to)
+  (define len (rope-length (text-flow-text f)))
+  (define found
+    (for*/list ([r (in-list (property-set-in (text-flow-properties f) (first from) (min len (if (and next (not (over? next))) (max to (add1 (first next))) to))))]
+                #:when (and (eq? (third r) 'foot) (fourth r) (>= (first r) (first from))))
+      (cons (first r) (fourth r))))
+  (for*/list ([pos+name (in-list (sort found < #:key car))]
+              [place (in-value (flow-place-at f (car pos+name) 'after))]
+              #:unless (above-mark? f place from)
+              #:when (or (not next) (above-mark? f place next)))
+    (cons place (cdr pos+name))))
+;; Whether a line is on a page before the one that starts at a mark
+(define (above-mark? f place m)
+  (define r (flow-place-row place)) (define line (flow-place-line place))
+  (define start (flow-row-start r))
+  (cond [(or (over? m) (< start (first m))) #t]
+        [(> start (first m)) #f]
+        [else (<= (+ (below-first f r) (flow-place-y place) (flow-row-space-before line) (flow-row-line-height line)) (+ (second m) (or (third m) 0) 1/1000))]))
+;; How far down its room the text of the page from one mark to the next goes, or to the text's end.
+(define (text-high h f again-high from next)
+  (define first-row (flow-top-row f (first from)))
+  (define (down r) (- (+ again-high (heights-apart h f first-row r)) (second from)))
+  ;; where the lines of a row end, without the space below them
+  (define (end r)
+    (+ (down r)
+       (if (flow-line? r) (+ (flow-row-space-before r) (flow-row-line-height r) (flow-row-box-below r)) (flow-row-height r))))
+  (define last-row (flow-top-row f (rope-length (text-flow-text f))))
+  (cond
+    [(or (not next) (over? next)) (end last-row)]
+    [else
+     (define-values (pos off skip) (apply values next))
+     (define-values (r below)   ; the row that the mark is in, of those that start at pos
+       (let on ([r (flow-top-row f pos)] [below off])
+         (define after (flow-row-after f r))
+         (if (and after (= (flow-row-start after) pos) (>= below (flow-row-height r))) (on after (- below (flow-row-height r))) (values r below))))
+     (define before (flow-row-before f r))
+     (if (and before (eqv? skip 0) (<= below (if (flow-line? r) (flow-row-room-above r) 0)))
+         (end before)
+         (+ (down r) below (or skip 0)))]))
+;; The mark of the first page after the one that has the text's end.
+(define (past-the-end h f setup again-high from)
+  (define r (flow-top-row f (rope-length (text-flow-text f))))
+  (define y (- (+ again-high (heights-apart h f (flow-top-row f (first from)) r)) (second from)))
+  (list (flow-row-start r) (+ (below-first f r) (max (flow-row-height r) (- (sheet-height setup) y))) 'over))
 
 ;; ---- what a page shows --------------------------------------------------------------------------------
 
@@ -489,8 +676,9 @@
                (define pg (page-ref p n))
                (define-values (pos off skip) (apply values (page-mark pg)))
                (define first-row (flow-top-row f pos))
+               (define next (let ([m (page-next pg)]) (and m (not (over? m)) m)))
                (define-values (again high) (rows-again f (paged-room p n) first-row))
-               (define-values (next-pos next-off next-skip) (if (page-next pg) (apply values (page-next pg)) (values +inf.0 0 0)))
+               (define-values (next-pos next-off next-skip) (if next (apply values next) (values +inf.0 0 0)))
                ;; below: how far r is below the first row that starts where it does. end: how far down the page ends, once the next one's mark was passed
                (define (rows)
                  (let loop ([r first-row] [y (- off)] [below 0] [end #f])
@@ -514,9 +702,11 @@
                                         (and (<= y 0) (or (< y 0) (> (flow-row-index r) 0)))
                                         (and (null? below) (or (< bottom +inf.0) (< (add1 (flow-row-index r)) (text-table-row-count (flow-row-table r))))))
                                below)])])))
-               (if (null? again)
-                   (rows)
+               (cond
+                 [(over? (page-mark pg)) '()]
+                 [(null? again) (rows)]
+                 [else
                    (append (for/fold ([out '()] [y 0] #:result (reverse out)) ([r (in-list again)])
                              (define end (+ y (flow-row-height r)))
                              (values (cons (repeated-row r 0 y y end) out) end))
-                           (for/list ([r (in-list (rows))]) (placed-row-moved r 0 high high +inf.0)))))))
+                           (for/list ([r (in-list (rows))]) (placed-row-moved r 0 high high +inf.0)))]))))

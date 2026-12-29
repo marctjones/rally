@@ -119,8 +119,8 @@
 
 ;; ---- the Flatpak ------------------------------------------------------------------------------------
 
-;; The .flatpak in `folder`, for the kind of processor this runs on. It may show windows, draw on the graphics
-;; card and send notifications; the description's flatpak clauses add what else the program needs.
+;; The .flatpak in `folder`, for the kind of processor this runs on. It may show windows and draw on the graphics
+;; card, and notifications go through the desktop's portal, which asks for no leave (#570); the description's flatpak clauses add what else the program needs.
 (define (make-flatpak a application folder)
   (define flatpak (or (find-executable-path "flatpak") (raise-user-error 'rally-bundle "no Flatpak: flatpak is not installed")))
   (define id (app-identifier a))
@@ -138,7 +138,7 @@
      (run (find-executable-path "cp") "-a" (build-path application 'same) (build-path build "files"))
      (add-store-entry! a (build-path build "files" "share" "app-info"))
      (apply run flatpak "build-finish" (format "--command=~a" id)
-            "--socket=wayland" "--socket=fallback-x11" "--share=ipc" "--device=dri" "--talk-name=org.freedesktop.Notifications"
+            "--socket=wayland" "--socket=fallback-x11" "--share=ipc" "--device=dri"
             (append (app-flatpak-options a) (list build)))
      (run flatpak "build-export" repository build)
      (run flatpak "build-bundle" (format "--runtime-repo=~a" flathub) repository result id)))

@@ -9,7 +9,7 @@
  (only-in (submod "private/entry/test-kit.rkt" checked) act! click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme type! wait-until)
  (only-in (submod "private/entry/with-menus.rkt" checked) make-headless make-root)
  (only-in (submod "private/host/headless.rkt" checked) headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless?)
- (only-in (submod "private/mechanisms/accessibility.rkt" checked) accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+ (only-in (submod "private/mechanisms/accessibility.rkt" checked) accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics element-text-range set-element-text-range! vnode vnode?)
  (only-in "private/mechanisms/input.rkt" edit-event edit-event-time edit-event-type edit-event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event?)
  (only-in (submod "private/mechanisms/input.rkt" checked) device/c event-at event-mods event-time event-type event-x event-y event? gesture-phase/c gesture-type/c make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pressure/c swipe-direction/c wheel-notch wheel-phase/c wheel-step)
  (only-in (submod "private/mechanisms/notifications.rkt" checked) headless-click-notification! headless-notifications)
@@ -22,6 +22,7 @@
  (only-in "private/tree/clipboard.rkt" clipboard? current-clipboard memory-clipboard)
  (only-in "private/tree/global-keys.rkt" headless-global-key!)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
+ (only-in "private/tree/keep-awake.rkt" headless-kept-awake)
  (only-in (submod "private/tree/semantics.rkt" checked) action-name/c live/c normalize-actions read-text role/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? state/c text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in (submod "private/tree/signal.rkt" checked) signal-observer-count)
  (only-in (submod "private/windows/application.rkt" checked) headless-open-files!)
@@ -87,6 +88,7 @@
  element-keep-keys!
  element-root-of
  element-semantics
+ element-text-range
  element-theme
  element-wake!
  event-at
@@ -132,6 +134,7 @@
  headless-frame!
  headless-frames
  headless-global-key!
+ headless-kept-awake
  headless-key!
  headless-move!
  headless-notifications

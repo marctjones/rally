@@ -5,7 +5,7 @@
          "window-state.rkt")
 (provide left event-mods mouse wheel pinched rotated swiped set-cursor! ns-cursor)
 
-(import-class NSCursor)
+(import-class NSCursor NSImage NSBitmapImageRep)
 
 ;; The pointer goes from the window to a popup of it and back with no leave between.
 (define (left view e)
@@ -87,6 +87,22 @@
                     fromView: #f))
     (when (and (tell #:type _BOOL nsw isKeyWindow) (over-window? w (NSPoint-x p) (NSPoint-y p)))
       (tellv (ns-cursor shape) set))))
+;; A cursor whose picture is clear. NSCursor's own hide holds for the whole screen until it is taken back, and this goes where the
+;; cursor rectangle ends.
+(define no-cursor #f)
+(define (make-no-cursor)
+  (define side 16)
+  (define pixels
+    (tell (tell NSBitmapImageRep alloc)
+          initWithBitmapDataPlanes: #:type _pointer #f pixelsWide: #:type _NSInteger side pixelsHigh: #:type _NSInteger side
+          bitsPerSample: #:type _NSInteger 8 samplesPerPixel: #:type _NSInteger 4 hasAlpha: #:type _BOOL #t isPlanar: #:type _BOOL #f
+          colorSpaceName: #:type _NSString "NSCalibratedRGBColorSpace" bytesPerRow: #:type _NSInteger (* 4 side) bitsPerPixel: #:type _NSInteger 32))
+  (memset (tell #:type _pointer pixels bitmapData) 0 (* 4 side side))
+  (define image (tell (tell NSImage alloc) initWithSize: #:type _NSSize (make-NSSize 16.0 16.0)))
+  (tellv image addRepresentation: pixels)
+  (begin0 (tell (tell NSCursor alloc) initWithImage: image hotSpot: #:type _NSPoint (make-NSPoint 0.0 0.0))
+          (release pixels)
+          (release image)))
 ;; macOS 15 has cursors for columns and rows; before it, the ones for resizing.
 (define (ns-cursor shape)
   (define-syntax-rule (newer sel old)
@@ -100,4 +116,5 @@
     [(grab) (tell NSCursor openHandCursor)]
     [(grabbing) (tell NSCursor closedHandCursor)]
     [(not-allowed) (tell NSCursor operationNotAllowedCursor)]
+    [(none) (or no-cursor (begin (set! no-cursor (make-no-cursor)) no-cursor))]
     [else (tell NSCursor arrowCursor)]))

@@ -5,6 +5,84 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.44, beta (29 December 2026)
+
+**What programs with documents need: notes at the foot of a page, headers edited in their place, many small gaps closed, and printing with real text on Windows.** Three releases of the roadmap came out as one. It adds
+names and breaks nothing. The native libraries are new: set 17.
+
+Pages:
+
+- A text can stand at the foot of the page that a place in the document is on, and goes with that place to another page (#520). The property `'foot` on a character names it, and `page-setup` says with `#:foot`
+  what stands there and with `#:foot-separator` what is above it. What does not fit goes on at the foot of the next page. What a footnote is, and its number, is the program's.
+- A header, a footer or a text at the foot is edited where it stands, when the setup answers with a `margin-text` (#622): a double click on a header or a footer, a click at the foot, and Escape to go back.
+  `text-view-edit-margin!`, `text-view-margin-view`, `text-view-close-margin!` and the view's `#:on-margin` are for the program. The gallery's page "Notes on pages" has both.
+- Corrected: when a row that heads a table changed its height, later pages kept the old room for it; and in rare cases a page stayed empty, before a cell that two rows share and before a paragraph that is kept together.
+
+Small gaps:
+
+- `#:lines 'all` makes a text view as high as its text, and higher or lower as the text changes, up to its `#:max-height` (#582).
+- `font-picker` of `rally-kit` chooses a size, a weight and a slant as well, when its value is a font (#588).
+- A `completion` can run a procedure in place of putting text in, for a choice that asks something first (#625).
+- `check-spelling` takes `#:suggestions? #f`, for a text that is only marked. On Linux 200 lines with mistakes took 11 ms in place of 617 (#518).
+- The door notices when a client has gone while its request runs, and gives the request up. An `#:ask` that takes a third argument hears it too, and can take its question away. And `rally/door-mcp` can serve a model without the tool `act`, with `--read-only` or
+  `#:act? #f` (#650).
+- `document-stamp` says what a document's file was when it was opened or saved (#581). `document-moved!` tells a document that its file has another name now, and `document-set-close!` takes `#:ask? #f` (#482).
+- `wrap-under` lets the further rows of a line start under a place in it, such as the first word of a list's item (#571).
+- `element-text-range` says where in a text an element shown in it stands (#584), and `inputs-with-key` is public (#566).
+- `pixels->picture` takes under half the time: 43 ms in place of 98 for 2048 by 2048 pixels on a cloud machine. With `#:stored?` it takes pixels in the form that a picture keeps, at once when the bytes are immutable (#586).
+- `clipboard` of `rally/transfer` makes a clipboard of the program's own, such as one that sees each clip that is copied in the program (#517).
+- The gallery's page "Text: notes" shows a note that grows, lists as they are typed, choices that act, and what was copied.
+
+On Windows and Linux:
+
+- Windows prints text as text (#557): pages go to the printer as an XPS document, in the text's own fonts, so a PDF printed with "Microsoft Print to PDF" can be searched. They went as pictures of
+  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows and letters in colours as pictures. Where Windows
+  takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
+- On Windows a drop takes files that another program only promises, such as an attachment out of Outlook (#577). `drag-data-files` gives them as files, as it does on macOS.
+- Notifications work from inside a Flatpak, through the desktop's portal and with no permission of their own (#570).
+- `#:cursor 'none` hides the pointer over an element, for a film or a full-screen show. It is back outside the element, and under an open menu or modal window (#493).
+- `keep-awake!` and `let-sleep!` in `rally/system` keep the display on, or with `#:display? #f` only the computer awake, while a program shows slides or works for long (#494). It answers `#f` on a
+  desktop that has no way to do it. `(host-offers? 'keep-awake)` says so beforehand, and `headless-kept-awake` in `rally/test` tells a test what is held. The gallery's page "A show" has both.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.44"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.44"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.43 needs no change, unless it reads completions or line decorations that others made ([docs/MIGRATION.md](docs/MIGRATION.md)).
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- ROUND
+- **Speed and memory** beside 0.43 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.9 MB more at rest, and typing takes as long. With 375 notes on 300 pages a key takes 3.3 ms in place of 2.4.
+
+Not tried: a screen reader or an input method in a text at the edge of a page; a mail or an attachment dropped from Outlook itself, a page on paper from a Windows printer, a notification from a real Flatpak, and a display that stays on past its own timer; and all that 0.12 lists as not tried.
+
+## 0.43, beta (29 December 2026)
+
+**A name on the screen stays linked to the thing it stands for, and a command is declared once.** This version adds and breaks nothing. The native libraries are those of 0.42, set 16. Everything below is in the module
+`rally/objects`, and the gallery's page "Linked names" shows it.
+
+- `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
+  what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
+  lets it, and gets only what was chosen (#647).
+- A command is declared once, with `command`: what it is called, what it takes and what it does. `#:commands`, on any element, puts it in the menu of the things it works on, on its keys and on a click;
+  `command-action` makes the action for a menu bar or a palette. What it still needs, the person points at (#653).
+- Where a command asks for one thing, the person may point at another that leads to it, such as an invoice for its client: `conversion` (#654).
+- `hint-line` says what a click and the keys will do on what is under the pointer or has the focus. A screen reader hears the same after the name of what has the focus (#655).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.43"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.43"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.42 needs no change.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. One test failed, on each system: the manual lacked an entry
+  for a new internal name. With the entry written, that test ran again on all three and passed. An earlier Linux round had found a command's click handled as if it were
+  a key, which is corrected.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.42.
+- **Pictures** of the gallery's page with its menu, question and list of commands, light and dark.
+- **Speed and memory** beside 0.42 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.3 MB more at rest, and typing takes no longer. In a grid with 2,400 linked cells in sight a `hint-line` adds 5 ms to a move of the pointer.
+
+Not tried: a screen reader with a real person, on any system; pointing at things on a touch screen; and all that 0.12 lists as not tried.
+
 ## 0.42, beta (29 December 2026)
 
 **This version breaks programs once, and a tool makes most of the change.** `rally` had grown to 701 names; it has 369 now, and the rest are in modules named for what they do. Besides that, some

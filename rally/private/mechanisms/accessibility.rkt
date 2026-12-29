@@ -27,6 +27,7 @@
 ;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
+;;   (element-text-range el)          where that is, for el or what it is in
 ;;   (door-read-only el)   el, of which a door's client may from then on only read what it is and has in it (windows/door-operations.rkt): el's
 ;;     extra property door-read-only, and theirs. Assistive technology is told nothing of it. (within-door-read-only? el)
 ;;     An overlay is in what it was opened for: the root keeps that in its element's data as 'opened-for (#526)
@@ -51,7 +52,7 @@
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word))
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../tree/action.rkt" perform) (only-in "../base/words.rkt" word) "command-hints.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -71,6 +72,7 @@
               vnode?)]
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
+  [element-text-range (-> element? text-range/c)]
   [door-read-only (-> element? element?)]
   [within-door-read-only? (-> element? boolean?)]
   [call-for-door (-> (-> any) boolean?)]
@@ -82,6 +84,7 @@
   [accessibility-nodes (-> element? (listof accessibility-node?))]
   [accessibility-root (-> element? accessibility-node?)]
   [node-of (->* (element?) (#:semantics semantics? #:bounds rect? #:below (-> element? list?)) accessibility-node?)]
+  [all-objects? (parameter/c boolean?)]
   [node-or-children (-> accessibility-node? list?)]
   [shown-bounds (-> element? rect?)]
   [accessibility-element (-> element? exact-positive-integer? (or/c #f element?))]
@@ -173,6 +176,10 @@
   (unless (equal? r (element-datum el 'text-range #f))
     (hash-set! (element-data el) 'text-range r)
     (invalidate! el '(accessibility))))
+;; That of the nearest around el that has one, el itself first, or #f: what is in an inline view stands where the view does.
+;; One that a view keeps while it is scrolled away has no parent, and says where it was.
+(define (element-text-range el)
+  (let up ([e el]) (define around (and e (element-parent e))) (and around (or (element-datum e 'text-range #f) (up around)))))
 ;; Whether el was marked so, or something it is in; no other program looks up from each element that it reads
 (define any-door-read-only? #f)
 (define (within-door-read-only? el) (let up ([e el]) (and e (or (element-datum e 'door-read-only #f) (up (or (element-parent e) (element-datum e 'opened-for #f)))))))
@@ -242,12 +249,29 @@
 (define (shown-bounds el)
   (define host (element-host (element-root el)))
   (if host ((tree-host-shown-bounds host) el) (element-absolute-bounds el)))
+;; Whether a text gives nodes for the things it shows too. A reader hears their names in the text, so only a look for the things asks.
+(define all-objects? (make-parameter #f))
+(define (marks-of el give)
+  (perform #:default '() #:kind 'semantics #:name 'objects #:element el
+           (lambda ()
+             (define marks (give el))
+             (unless (and (list? marks) (andmap object-mark? marks))
+               (raise-arguments-error 'objects "an element's #:objects has to give a list of object-marks" "gave" marks))
+             marks)))
 ;; below: gives the nodes of a child, or of the element that shows a row; runtime/kept-tree.rkt has those of last time.
 (define (node-of el #:semantics [s (element-semantics el)] #:bounds [bounds (shown-bounds el)] #:below [below nodes-of])
   (define t (element-type el))
-  (define vnodes (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
+  (define own-rows (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
+  (define marks (and (or (all-objects?) (not (or (semantics-text-source s) (semantics-text-runs s)))) (property el 'objects)))
+  (define vnodes
+    (if marks
+        (append own-rows (for/list ([m (in-list (marks-of el marks))] [i (in-naturals)])
+                           (vnode (list 'object i) 'label (object-mark-name m) #:bounds (object-mark-bounds m) #:presents (object-mark-value m))))
+        own-rows))
   (define on? (element-enabled? el))
-  (define rows (map (lambda (v) (virtual el bounds v on? below)) vnodes))
+  (define focused? (memq 'focused (element-style-states el)))
+  (define active (and focused? (element-type-active-row t) (call-hook el semantics active-row element-type-active-row #f)))
+  (define rows (map (lambda (v) (virtual el bounds (if (and active (equal? active (virtual-node-key v))) (hinted v el) v) on? below)) vnodes))
   ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
   (define in-rows (filter values (map virtual-node-element vnodes)))
   (define kids
@@ -257,7 +281,7 @@
   (accessibility-node
    (element-id el) (semantics-role s) (semantics-name s) (semantics-value s) (semantics-states s) bounds
    (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))
-   (semantics-extras s)
+   (if focused? (hint-in (semantics-extras s) el (semantics-presents s)) (semantics-extras s))
    (append rows kids)            ; rows first: a tab strip's tabs come before the page it shows
    (for*/hasheq ([(rel targets) (in-hash (semantics-relations s))]
                  [ids (in-value (for*/list ([t (in-list targets)] [e (in-value (relation-target el t))] #:when e)
@@ -268,6 +292,17 @@
    (let ([f (semantics-text-bounds s)])
      (and f (lambda (from to) (for/list ([b (in-list (f from to))]) (rect-translate b (rect-x bounds) (rect-y bounds))))))
    (or (element-control el) (element-type-name t))))
+
+;; the row or cell that the keyboard is on says what can be done there
+(define (hinted v el)
+  (define s (virtual-node-semantics v))
+  (struct-copy virtual-node v [semantics (semantics-with-extras s (hint-in (semantics-extras s) el (semantics-presents s)))]))
+;; extras with what the declared commands do on the thing (command-hints.rkt), after what the node says of itself
+(define (hint-in extras el thing)
+  (define hint (and thing (command-hints el thing)))
+  (cond [hint (define was (assq 'description extras))
+              (cons (cons 'description (if was (string-append (cdr was) ". " hint) hint)) (remq was extras))]
+        [else extras]))
 
 (define (virtual el origin v on? below)
   (define b (virtual-node-bounds v))

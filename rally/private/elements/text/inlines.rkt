@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The elements in the text, and the view's layout, which is theirs and the text's.
-(require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
+(require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt" "document.rkt" "sheets.rkt" "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
-         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt")
-(provide natural-size lay-out)
+         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt" "margin.rkt")
+(provide natural-size lay-out as-high-as-text?)
 
 (define inlines-kept 500)
 ;; Holds them, over the text's column, and cuts them at its edges. It is never hit itself. A press on one of them stops
@@ -77,12 +77,47 @@
           (when (> (hash-count table) inlines-kept)
             (for ([(key k) (in-hash (hash-copy table))] #:unless (memq (inline-element k) all)) (hash-remove! table key)))])])))
 
+;; Whether the view is as high as its text (#:lines 'all).
+(define (as-high-as-text? el) (eq? (property el 'lines) 'all))
 (define (natural-size el)
   (define lines (property el 'lines))
   (define-values (_w line) (text-size "0" (font el)))
-  (size 200 (if lines (+ (* 2 pad) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
+  ;; how high the text is depends on the width that the layout gives, so for all of it this is what it takes with no line wrapped
+  (define n (if (as-high-as-text? el) (rope-line-count (editor-state-text (text-view-document el))) lines))
+  (size 200 (if n (+ (* 2 pad) (* n (ceiling (* line (property el 'line-spacing))))) 100)))
+;; How high the view is that shows all of the text, at the width that the layout under way gives it.
+(define (text-height el)
+  (define f (flow-of el))
+  (cond
+    [(paper el)
+     (define p (pages-of el f))
+     (paged-measure! p (flow-afresh f) (lambda () #f))
+     (exact-ceiling (* (sheet-zoom el) (desk-height el p)))]
+    [else
+     (define hs (heights-of el f))
+     (unless (heights-known? hs) (heights-measure! hs (lambda () #f)))
+     (+ (* 2 pad) (exact-ceiling (heights-total hs)))]))
+
 (define (lay-out el c)
   (watch-document! el)
-  (define s (constraints-clamp c (natural-size el)))
-  (dynamic-wind (lambda () (set-text-state-laying! (state el) s)) (lambda () (settle-scroll! el) (settle-zoom! el) (lay-inlines! el) (measure-later! el)) (lambda () (set-text-state-laying! (state el) #f)))
-  s)
+  (define (lay-at! s) (set-text-state-laying! (state el) s))
+  (define (settle!) (settle-scroll! el) (settle-zoom! el) (settle-margin! el) (lay-inlines! el) (lay-margin! el))
+  (define wide (size-w (constraints-clamp c (size 200 0))))
+  (define (as-high) (constraints-clamp c (size wide (text-height el))))
+  (dynamic-wind
+   void
+   (lambda ()
+     (cond
+       [(as-high-as-text? el)
+        (lay-at! (size wide 1))
+        ;; an element in the text may turn out higher than it was taken to be, and the text with it
+        (let again ([s (as-high)] [n 0])
+          (lay-at! s)
+          (unless (text-state-unsettled? (state el)) (keep-view! el (scrolled el (view el) 0)))   ; a line that came may have moved the first out of sight
+          (settle!)
+          (define now (as-high))
+          (unless (or (equal? now s) (= n 8)) (again now (add1 n))))]
+       [else (lay-at! (constraints-clamp c (natural-size el))) (settle!)])
+     (measure-later! el)
+     (text-state-laying (state el)))
+   (lambda () (lay-at! #f))))

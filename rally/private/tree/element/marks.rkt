@@ -50,7 +50,9 @@
 ;; elements in it): el alone is laid out again when it is a boundary, else it is as 'measure.
 (define (invalidate! el kinds0)
   (define alone? (and (memq 'arrange kinds0) (not (memq 'measure kinds0)) (eq? (element-boundary? el) #t) (element-host (element-root el)) #t))
-  (define kinds (if alone? (remq 'arrange kinds0) kinds0))
+  (define kinds (cond [(not (memq 'arrange kinds0)) kinds0]
+                      [(or alone? (memq 'measure kinds0)) (remq 'arrange kinds0)]
+                      [else (cons 'measure (remq 'arrange kinds0))]))
   (when alone?
     (unless (flag? el 'measure) (set-element-flags! el (cons 'measure (element-flags el))))
     ((tree-host-layout (element-host (element-root el))) el))
@@ -63,7 +65,7 @@
     (for ([c (in-list (element-children el))] #:unless (flag? c 'paint) #:when (property c 'look-from))
       (invalidate! c '(paint))))
   (define host (element-host (element-root el)))
-  (when (or (memq 'measure kinds) (memq 'arrange kinds))
+  (when (memq 'measure kinds)
     (set-element-intrinsic! el #f)
     (forget-min-content! el)
     (define stop

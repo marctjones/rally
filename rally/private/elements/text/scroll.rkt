@@ -16,10 +16,14 @@
 
 ;; The ways a finger scrolls the text now; any other way it selects.
 (define (pans el)
+  (if (margin-view? el) '() (pans-of el)))
+(define (pans-of el)
   (append (if (more-text? el) '(y) '())
           (if (> (max-scroll-x el) 0) '(x) '())))
 ;; -> whether there is text out of sight. When there is none the wheel is for what is around the view (#505).
 (define (wheel! el e)
+  (and (not (margin-view? el)) (scroll-by-wheel! el e)))
+(define (scroll-by-wheel! el e)
   (define s (text-view-state-of el))
   (define step (unzoomed el wheel-step))
   (define moved (scrolled el s (* step (wheel-event-dy e))))

@@ -44,6 +44,7 @@
   (check-false (same-inputs? (inputs text-type "a") (inputs text-type "b")))
   (check-false (same-inputs? (inputs text-type "a") (inputs text-type "a" #:name "A")))
   (check-false (same-inputs? (inputs text-type #:key 1) (inputs text-type #:key 2)))
+  (check-true (same-inputs? (inputs-with-key (inputs text-type "a") 1) (inputs text-type #:key 1 "a")) "a key of its own can be given later (#566)")
   (check-false (same-inputs? (item-row '("a" . 1)) (item-row '("a" . 2))))
   (check-false (same-inputs? (inputs stack-type (inputs text-type "a")) (inputs stack-type)))
   (check-true (same-inputs? (inputs text-type s) (inputs text-type s)))
