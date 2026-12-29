@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.49 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.50 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -414,7 +414,7 @@ limit for one call. This is protection against mistakes and none against an atta
   inside a callback. The door marks nothing, so its pastes are the program's.
   Direct calls of the clipboard's procedures are not asked about, and an element without an owner cannot be told from the program's own.
 
-Left to a program that needs it: which of the clipboard, files and notifications an owner's code may use (section 12).
+Which of the clipboard, files and notifications an owner's code may use is not decided here: code that needs holding goes into a process of its own (section 9, "Extensions"), which has none of them.
 
 ## 6. Layout, styles, input and the frame
 
@@ -1364,6 +1364,78 @@ network and one process. The interface has no switches to loosen that, and no st
 - What is not held is in the manual. Names and sizes of files can be seen; the processor and the disk are not limited; what comes back is as untrusted as what went in.
 - The helper is a program in a file named as a library, since `raco pkg` and `raco exe` find libraries and no programs.
 
+### Extensions in a program of their own (#503)
+
+An owner (section 5) keeps honest code to its part of a window. Code that nobody vouches for needs a wall: a process of its own, held by the sandbox above.
+`rally/extensions` is the application's side (`windows/extension.rkt`), `rally/extension-program` the extension's, which loads nothing that draws.
+
+**What there is already is used, and nothing is there twice.** The process is a sandboxed worker. What it shows is a view as data (`rally/description`), drawn by
+`description-view`. What it asks for is a request as at a door: the same `door-operation`, in the same three levels (read, ask, act), answered by the same table. So a
+program declares a request once for a model and for an extension, and a person meets one question.
+
+| | |
+| --- | --- |
+| What it shows | Views as data, by name. The application places each with `extension-view`, or does not. No pixels, no elements, no code |
+| What it hears | What the person does in its views, commands of its own that the person chose, answers to what it asked, and that it is to end |
+| What it may ask for | The operations that the application gave it, up to the level that the person allowed. Files, the clipboard, notifications, windows and the network are none of these: it has them only as an operation that the application writes |
+| Commands on linked things (#647) | It may add a command for a *shared kind*: a name, a test and a procedure that makes data of a thing, all the application's. The command is in the menu of each such thing. When the person chooses it, the extension gets that thing's data and no other. It cannot list the things there are, nor ask the person to point at one |
+
+**Granting and withdrawing.** Nothing starts by itself. `rally-kit/extension-control` has a row for each extension with a switch; turned on, it asks with the system's alert, which says in words what
+the extension may do, and offers all, read and ask, or no. The application keeps the answer, by `extension-digest` (a hash of the extension's files) and never by its name, so one that was changed is asked about again.
+Off ends the process at once. There is no withdrawal of a part: the level is given when it starts.
+
+**The person is not to take an extension for the application.** `extension-frame` puts its name and a way to stop it over what it shows, outside the view and beyond its reach. The view gets no key that the program keeps (`#:kept-keys`).
+
+**What is refused in a view** (`description/extension-views.rkt`), beyond what a description can't say: more than 1,000 parts, 5,000 choices, actions and columns, or 50,000 letters outside of rows, cells and editors, since all of that is laid out
+at once; a drag that names files, since the person would hand the target a file that the extension itself may not read; and a value for `presents`, with which
+a row would pass for one of the application's things. A view with one of these is reported and changes nothing. What a view drags has a tag, and an application's target knows its own things by one. So the tags of an extension's drags and
+drops are replaced by symbols of its own (`sealed-view`): its drops take its drags, and nothing else does.
+
+**A question follows the person.** An alert after each refusal would stand in front of the switch that turns the extension off, and Rally can't tell a refusal from another answer. So a request of the kind `'ask` has to follow something that the
+person did with the extension, one for each time and within a minute: an action, an activated row, Enter, a key of the view's, or a command. Events that come without a person, such as a grid's `#:on-need`, don't count. Without that an
+extension may ask once, and then after a pause that starts at a minute and doubles up to an hour. Else the answer is `too-soon`.
+
+**Names.** The extension's name and its commands' titles are what tells a person whose something is, so both have to be `extension-title?`: one line of at most 60 letters, with no parentheses, in which the name stands after a title, no
+row of spaces, and nothing that shows as nothing or turns the order of letters round.
+
+**Stopping.** The process is killed; it has no say. It is told first, and has half a second to end by itself, only when the application asks for that (`#:gently? #t`).
+
+**When it hangs, the window does not.** Nothing here waits for an extension. Each event has a number, and the extension's side says when its handler is through with it. When one is out for longer than `#:patience` (10 seconds)
+the extension's state is `'slow`: the frame says so and the person decides. It is not killed for that, since long work may be what it is for.
+
+**Limits**, each of which ends the extension with a reason that the person can read, unless it says otherwise:
+
+- Memory, 500 MB unless the program says otherwise, held by the system as for any worker.
+- One message, 8 MB. In it at most 500,000 values, 100 deep. A view keeps to `description-limits` besides, and one that does not is reported and passed over.
+- *The time that the application spends on it.* All of Racket's threads share one processor core, so a stream of messages could slow the windows although no message is large. After each message its reader rests for three
+  times as long as the message took, which leaves an extension at most a quarter of the core. It does not end: the pipe fills and the extension waits. Most of what a view costs comes later, on the interface thread. So a view or a list
+  of commands also waits until the last one was taken there, and until the interface thread has been free for three quarters of the time since then, by its own clock (`current-process-milliseconds`). What the application does itself
+  counts too: a busy application slows its extensions, 2 seconds a view at most.
+- Views that come faster than they are drawn are joined (`description/view-queue.rkt`), as from a place.
+- Eight requests at a time, one question to the person at a time. More are answered `busy`.
+- What it has not read: 1,000 messages, or 32 MB.
+- What it writes for the log: 4,000 bytes at a time, 100 times a second; more waits in the pipe.
+- 30 seconds to start.
+- The processor is not limited by the system, as the sandbox's section says. A busy extension takes a core of the computer and none of the application's time.
+
+**The wire** (`base/extension-wire.rkt`) is the process's standard input and output. A message is a length and then plain data in a small binary form of its own. Racket's reader and `fasl` were looked at first: both
+turn a few bytes into a number of any size (`#e1e1000000000`), and both make structures of any kind. This one knows the values that a view and a request are made of, exact numbers of 64 bits, and only
+the structures of `rally/description`. The extension's own output port is its error port, so that a `printf` harms nothing; what it writes there goes to the log, so much of it.
+
+**What is not covered.** What the sandbox leaves open on each system: names and sizes of files can be seen, and on macOS the sandbox is one that Apple calls deprecated. What an operation gives away is the application's to judge, since
+Rally can't know. The extension's code runs with the person's Racket, so a fault in that or in the system's sandbox is a way out. What an extension was told it can keep, and show again, but not send anywhere, as long as no operation sends for it.
+
+**Costs.** A program without extensions loads none of this. Each extension is a Racket of its own: see `docs/BENCHMARKS.md`. Several in one process would share that, and could then harm each other, so there is no such switch.
+
+**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it, and a folder of compiled collections beside it
+(`rally-bundle/extension-modules.rkt`): `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
+arguments as from source. Starting the application itself once more, as pictures do, was tried and left: `raco exe` puts all modules into the executable, which reads them at each start, so that every extension took 110 MB more. It would
+also have made a signed application one that runs any file given to it, with whatever the person had allowed the application. The sandbox lets the extension read this folder and its own, and no other file of the application.
+The rule that the description has to say so is the one of doors: nobody should ship this unnoticed. `rally/extensions` gives the names of operations too, so that a program with extensions needs no `rally/door`, and carries no door.
+
+**Left out.** Finding, installing and updating extensions,
+their folders' format and where answers are kept are the application's. Things of the application shown in an extension's view, still linked, wait for a program that needs it.
+
 ### Pictures decoded apart (#445, built)
 
 `rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
@@ -2310,6 +2382,7 @@ Change first what is expensive to change later.
 | 0.47 | Three releases of the plan as one: pictures and boxes beside text (#537), a program's drawing in a grid's cell (#639), tiles (#640); a record declared once, with its forms and dialogs (#595); diagrams (#642); a value as a tree (#594), the prompt in a window (#474), errors that a person can recover from (#656), and a program's own requests at its door (#649) | Additions; `door-tools`, which is private, takes other arguments |
 | 0.48 | Stepping back through what a program did, and a live code change undone (#643); a worker's memory limit without systemd (#660), PDFs written a page at a time (#661), the caret between overlapping runs (#662), tables that start before the text (#663), with a native set | Additions; an error in a page's drawing no longer comes out of `print-pages!` |
 | 0.49 | Errors that say where in the program their cause is and whose code was at fault (#667) | Longer texts of errors |
+| 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

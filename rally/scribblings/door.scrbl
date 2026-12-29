@@ -201,10 +201,10 @@ is declared with. What a record cannot say, such as a list, is a JSON schema, an
 @tt{properties} does not name is refused, and so is everything in an object without @tt{properties}. A schema without a @tt{type} has the one that its other words speak of.}
 
 @subsection{What the program does for them}
-@declare-exporting[rally/door]
+@declare-exporting[rally/door rally/extensions]
 @margin-note{Everything here may still change before the first stable release.}
 
-These are in @racketmodname[rally/door].
+These are in @racketmodname[rally/door], and in @racketmodname[rally/extensions] for a program that has extensions and no door.
 
 @defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
 request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an

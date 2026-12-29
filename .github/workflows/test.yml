@@ -391,14 +391,15 @@ jobs:
           path: pictures
 
   # The language in Rhombus's notation (docs/LANGUAGE.md). Rally doesn't need Rhombus, so no other machine has it, and there its tests are left out;
-  # here they fail without it (rally-tests/rhombus.rkt). Also with a quick run on Linux of a file that has `rhombus` in its name
+  # here they fail without it (rally-tests/rhombus.rkt). In a round on Linux; also with a quick run of a file that has `rhombus` in its name, on Linux, or on
+  # macOS if that is the only system asked for
   rhombus:
-    if: ${{ !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-linux-') || ((inputs.system == 'all' || inputs.system == 'linux') && (!inputs.tests || contains(inputs.tests, 'rhombus')))) }}
-    name: linux (rhombus)
-    runs-on: ubuntu-24.04
+    if: ${{ !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-linux-') || ((inputs.system == 'all' || inputs.system == 'linux') && !inputs.tests) || (inputs.system != 'windows' && contains(inputs.tests, 'rhombus'))) }}
+    name: ${{ inputs.system == 'macos' && 'macos' || 'linux' }} (rhombus)
+    runs-on: ${{ inputs.system == 'macos' && 'macos-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     concurrency:
-      group: round-linux-rhombus-${{ github.ref }}
+      group: rhombus-${{ inputs.system }}-${{ github.ref }}
       cancel-in-progress: true
     env:
       RALLY_ALL_INSTALLED: '1'
@@ -408,14 +409,14 @@ jobs:
       - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: '9.3'
-          architecture: x64
+          architecture: ${{ inputs.system == 'macos' && 'arm64' || 'x64' }}
           variant: CS
           distribution: full
       # compiling it takes over six minutes. Kept before Rally's own packages are there, so that it holds nothing of theirs
       - id: rhombus
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ~/.local/share/racket
+          path: ${{ inputs.system == 'macos' && '~/Library/Racket' || '~/.local/share/racket' }}
           key: rhombus-9.3-${{ runner.os }}-${{ runner.arch }}
       - name: Rhombus
         if: steps.rhombus.outputs.cache-hit != 'true'
@@ -423,7 +424,7 @@ jobs:
       - if: steps.rhombus.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ~/.local/share/racket
+          path: ${{ inputs.system == 'macos' && '~/Library/Racket' || '~/.local/share/racket' }}
           key: ${{ steps.rhombus.outputs.cache-primary-key }}
       - uses: ./.github/actions/setup
         with:
@@ -438,7 +439,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: logs-linux-rhombus
+          name: logs-rhombus
           path: logs
 
   windows:

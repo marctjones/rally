@@ -1,11 +1,11 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally-kit/main rally-kit/door-control rally-kit/scripting))
+@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally/extensions rally-kit/main rally-kit/door-control rally-kit/scripting rally-kit/extension-control))
 
-@title{Other programs, and scripts}
+@title{Other programs, extensions, and scripts}
 
-Two things for the people who use an application and want more of it than its windows give: to let another program, such as an AI
-assistant, use it; and to write commands that are run together. Each is a module of its own, which @racketmodname[rally-kit/main] does not have, so an
-application has them only when it asks for them. Both are off until the person turns them on, and says yes to an alert that says what it means.
+Three things for the people who use an application and want more of it than its windows give: to let another program, such as an AI
+assistant, use it; to add what somebody else wrote; and to write commands that are run together. Each is a module of its own, which @racketmodname[rally-kit/main] does not have, so an
+application has them only when it asks for them. All are off until the person turns them on, and says yes to an alert that says what it means.
 
 @section{Letting other programs in: @racketidfont{rally-kit/door-control}}
 @defmodule[rally-kit/door-control]
@@ -38,6 +38,37 @@ A program that is in can read the switch and the sign and cannot use them.}
 
 What a program that was let in can do is all that the person can do in the windows. Leave out of @racket[windows] what no other program should see, and put
 @racket[door-read-only] around what only the person may use.
+
+@section{Extensions: @racketidfont{rally-kit/extension-control}}
+@defmodule[rally-kit/extension-control]
+
+The person's side of extensions that nobody vouches for (@racketmodname[rally/extensions]). Put the switches in the settings and a frame where each shows:
+
+@racketblock[
+(define greeter
+  (extension-offer (extension-digest folder) "Greeter"
+                   (lambda (may) (start-extension file #:name "Greeter" #:operations operations #:may may))
+                   #:operations operations))
+(define control
+  (make-extension-control "Notes" (lambda () (list window)) (list greeter)
+                          #:allowed kept #:on-allowed keep!))
+(define window
+  (open-window (column (extension-switches control) (extension-frame control greeter))))]
+
+@deftogether[(@defproc[(extension-offer [key string?] [name string?] [start (-> (or/c 'read 'ask 'act) extension?)]
+                                        [#:operations operations (listof door-operation?) '()]) extension-offer?]
+              @defproc[(extension-offer? [v any/c]) boolean?])]{An extension that the person can turn on. @racket[key] is what the answer is kept by: give it @racket[extension-digest] of the extension's files, so that one that was
+changed is asked about again. @racket[start] starts it with what the person allowed. @racket[operations] are those it is started with: the question names them by their titles.}
+@deftogether[(@defproc[(make-extension-control [application string?] [windows (-> (listof window?))] [offers (listof extension-offer?)]
+                                               [#:allowed allowed (hash/c string? (or/c 'read 'ask 'act)) (hash)]
+                                               [#:on-allowed on-allowed (-> hash? any) void]) extension-control?]
+              @defproc[(extension-control? [v any/c]) boolean?])]{A control for these offers. @racket[allowed] is what the person allowed before, from an offer's key to a level: those start at once. @racket[on-allowed] is called with the new
+table when that changes, for the application to keep.}
+@defproc[(extension-switches [control extension-control?]) element?]{A switch for each. Turned on for the first time, it asks: all that the extension may do, or only what reads and what asks the person, or nothing. Under it stands why an
+extension ended by itself. Turned off, the extension ends and the answer is forgotten.}
+@defproc[(extension-frame [control extension-control?] [offer extension-offer?] [#:view view symbol? 'main] [#:kept-keys keys (listof any/c) '()]) element?]{The extension's view, and above it whose it is, whether it answers, and a button that ends it for now. Nothing while it is off.}
+@defproc[(extension-running [control extension-control?] [offer extension-offer?]) signal?]{A signal of the extension while it runs, else @racket[#f]: for its commands, and for views at other places.}
+@defproc[(extension-control-stop! [control extension-control?]) void?]{Ends them all, as when the application quits. What was allowed stays.}
 
 @section{A scripting prompt: @racketidfont{rally-kit/scripting}}
 @defmodule[rally-kit/scripting]

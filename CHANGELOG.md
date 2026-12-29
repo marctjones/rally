@@ -5,6 +5,36 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.50, beta (29 December 2026)
+
+**A program can run extensions that nobody vouches for.** Each runs in a program of its own in the system's sandbox. It adds two modules and one clause of `raco rally-bundle`, and removes nothing. The native libraries are those of 0.48, set 18.
+
+- Extensions that nobody vouches for (#503). `rally/extensions` runs each in a program of its own in the system's sandbox: it has no files, no network and no other program. It shows views as data, adds commands to the menus of the
+  application's linked things, and asks for what the application offers, with the requests that a door has (`door-operation`). One that hangs, floods or crashes holds up no window. `rally/extension-program` is the extension's side, and
+  `rally-kit/extension-control` the person's: a switch that asks first, and a frame that says whose view it is. On Linux each extension takes about 130 MB of memory, and half a second
+  to a second to start. Its memory is limited, its use of the processor isn't. The gallery's page "Extensions
+  apart" shows it.
+- An application made by `raco rally-bundle` can start extensions when its description says `(extensions #t)` (#668). It then carries a small Racket for them: 75 MB more on disk with Linux, 25 MB in a download. The operations' names, such as
+  `door-operation`, are in `rally/extensions` as well as in `rally/door`, so that such a program needs no door.
+- `raco rally-bundle` packages a program that requires Rally by its plain name, as in `(require rally)`; it had stopped with an error, in 0.49 too (#668).
+- Text in which many styles overlap is put together faster.
+- A view that an extension shows has at most 1,000 parts and 50,000 letters outside of its rows and editors, and its questions have to follow something that the person did. The manual's section on extensions has all limits.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.50"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.50"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.49 needs no change.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. On macOS one thing failed: an extension of a packaged program did not start where Racket is installed as well. That is one line, corrected
+  after the round, and the tests of packaged extensions passed on all three systems with it.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.49.
+- **A packaged program with an extension**, by hand on Linux with neither Racket nor Rally to be found.
+- **Pictures** of the gallery's new page, light and dark.
+- **Speed and memory** beside 0.49 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the same for a program without extensions.
+
+Not tried: an extension used by a person or with a screen reader; what an extension costs on macOS and Windows; and all that 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried. An extension on Linux that opens a network
+connection, which the system refuses, ends by itself, since Racket 9.3 fails at it.
+
 ## 0.49, beta (29 December 2026)
 
 **An error says where in the program its cause is, and whose code was at fault.** It adds four names and removes none. The native libraries are those of 0.48, set 18.

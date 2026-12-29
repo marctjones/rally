@@ -1,3 +1,7 @@
+# From 0.49 to 0.50
+
+Nothing changes for a program. The new names are in modules of their own, `rally/extensions`, `rally/extension-program` and `rally-kit/extension-control`.
+
 # From 0.48 to 0.49
 
 Nothing changes for a program that does none of these:

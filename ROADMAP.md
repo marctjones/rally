@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,20 +17,26 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.49
+## After 0.50
 
-A release gets its number when it is next.
+A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once, 0.47 has forms, diagrams and looking inside, 0.48 steps back through what a program did, and 0.49 names the code at fault in an error (#667). What follows is agreed, and the order is the one in which each builds on the last. It can still change.
+Six releases, chosen by Marc on 2026-12-29. The first four prove and ship what Rally has.
 
-1. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
-   designer itself is an application and no part of Rally. Marc decides after the trial.
+1. **Read by real screen readers** (#13), on GitHub's machines, and tables and styled text to LibreOffice and back (#433).
+2. **A packaged program can do all that a program can:** links that open it, as `name://` (#641), a start on Windows without Microsoft's runtime (#398), and a helper with which a person signs in through their own browser (#672).
+3. **Learned by somebody else:** programs built from the manual alone, what tripped their authors corrected, and a command that starts a new program (#674).
+4. **Packed into one file** (#652), which makes a program at rest smaller. It stops after a trial if it does not hold.
+5. **Large data stays smooth:** one changed value in a grid (#644), a large diagram's layout (#665) and a tree of 100,000 rows (#449).
+6. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window.
 
-With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
+Small corrections go into whichever is next: a question that can't be taken back once it is open (#669), a finer permission for requests at a door (#670), and a test that fails in its long form (#659).
 
-**What programs with documents need** is done as far as it was agreed, in 0.44 and 0.47.
+Beside the releases, without a number yet:
 
-Links that open a program, as `name://`, come with the packaging tool when one of these releases has room (#641).
+- **A language for interfaces** (#597), built in full after a first trial.
+- **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+  designer itself is an application and no part of Rally. Marc decides after the trial.
 
 ## 0.12: dependable (released)
 
@@ -332,17 +338,23 @@ It breaks almost nothing, and the native libraries are new, set 18. The issues a
 - **Stepping back** through what a program did, and seeing why each part changed. A live code change can be undone like an edit (#643).
 - **Corrected:** a worker's memory limit on Linux without systemd (#660), printing that held every page's pictures (#661), a caret one pixel off (#662), and a table left of the text that was cut off (#663).
 
+## 0.50: extensions that nobody vouches for (released)
+
+It breaks nothing, and the native libraries are those of 0.48. The issues are on the milestone [Rally 0.50](https://github.com/marctjones/rally/milestone/74).
+
+- **Extensions in programs of their own**, in the system's sandbox. They show views as data, add commands to the menus of linked things, and ask for what the program offers (#503).
+- **They also run from an application made by `raco rally-bundle`**, which then carries a small Racket for them (#668).
+
 ## In no release
 
-- **Found, not placed:** one changed value of a grid paints every cell in sight (#644); filling by the evenodd rule, freer gradients and masks (#658); a packaged program in fewer files (#652).
-- **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
-  with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
+- **Found, not placed:** filling by the evenodd rule, freer gradients and masks (#658).
+- **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), not waiting for the GPU after each frame (#432).
 - **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
 - **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.
 - **Will not be made:** live reloading as a library for code with no view (#417), a public name for the key of a decoration source (#535), Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
 - **Waits for a program that needs it:** shortcuts of two keys in a row (#573), and a style for each level of heading (#572).
-- **Waits:** several fingers and pens, for which devices are needed (#553, #383); several selections for screen readers on Windows and Linux (#563); colour codes in the console (#564); icons in Linux tray menus (#567); a view of the system, such as a web page, in a window (#550).
-- **Needs a person or a real machine:** real screen readers (#13), and 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
+- **Waits:** several fingers and pens, for which devices are needed (#553, #383); several selections for screen readers on Windows and Linux (#563); colour codes in the console (#564); icons in Linux tray menus (#567); a view of the system, such as a web page, inside a Rally window (#550).
+- **Needs a person or a real machine:** 0.11's new parts seen on Windows 11 and with Microsoft Word (#433), and whether what a screen reader says is pleasant to work with.
 - **Left as they are for now:** a view lost when its author lets go of a place channel, which nobody has reproduced (#422), and slow work on threads that wait for a correction in Racket (#396).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
   without an order.
