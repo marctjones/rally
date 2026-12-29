@@ -32,7 +32,7 @@ pub struct Document { zip: Zip, fonts: HashMap<u32, Option<(String, bool)>>, ima
 pub fn page(s: &mut State, d: &mut Document, width: f64, height: f64, ops: &[f64]) -> Result<Vec<u8>, String> {
     d.pages += 1;
     let n = d.pages;
-    let mut w = Writer { d, out: String::new(), used: BTreeSet::new() };
+    let mut w = Writer { d, out: String::new(), used: BTreeSet::new(), shapes: 0, words: 0 };
     let mut start = 0;
     w.list(s, &mut Reader { ops, at: 0 }, &Matrix::new_identity(), &mut start)?.ok_or_else(|| format!("page {n}'s list could not be read at word {start}"))?;
     let k = 96.0 / 72.0;
@@ -95,11 +95,15 @@ impl Document {
 
 // ---- a page --------------------------------------------------------------------------------------------------
 
-/// used: the parts the page shows, and whether each is a font for printing and reading alone
-struct Writer<'a> { d: &'a mut Document, out: String, used: BTreeSet<(String, bool)> }
+/// used: the parts the page shows, and whether each is a font for printing and reading alone. shapes, words: how many of each are told so far
+struct Writer<'a> { d: &'a mut Document, out: String, used: BTreeSet<(String, bool)>, shapes: usize, words: usize }
+/// A group that is see-through as a whole: where it starts in the list and in what is told, its box, and the counts then
+#[derive(Clone, Copy)]
+struct Faint { ops: usize, out: usize, b: Rect, shapes: usize, words: usize }
 impl Writer<'_> {
     fn path(&mut self, path: &Path, fill: &Fill) {
         if path.is_empty() { return }
+        self.shapes += 1;
         match fill {
             Fill::Ink(c) if c.a() == 0 => {}
             Fill::Ink(c) => { let _ = write!(self.out, "<Path Data=\"{}\" Fill=\"{}\"/>", data(path), ink(*c)); }
@@ -136,13 +140,17 @@ impl Writer<'_> {
     fn drawn_list(&mut self, s: &mut State, ops: &[f64], b: Rect, at: &Matrix) -> Result<(), String> {
         self.drawn(b, at, |c, k| match frame::paint(c, s, k as f64, ops, &[], On::Paper) { 0 => Ok(()), _ => Err("a page's list could not be read".into()) })
     }
+    fn faint(&self, ops: usize, b: Rect) -> Faint { Faint { ops, out: self.out.len(), b, shapes: self.shapes, words: self.words } }
+    /// Windows makes each thing in such a group see-through by itself, so that what is under another shows. So a group of several shapes is
+    /// told again as one picture. One with words stays as it is, for its text to be found.
+    fn shows_through(&self, g: &Faint) -> bool { self.words == g.words && self.shapes > g.shapes + 1 }
     fn open(&mut self, attributes: std::fmt::Arguments) { let _ = write!(self.out, "<Canvas {attributes}>"); }
 
     /// Ok(None) when the list cannot be read; `start` is then the operation that was wrong. at: how the page lies.
     fn list(&mut self, s: &mut State, r: &mut Reader, at: &Matrix, start: &mut usize) -> Result<Option<()>, String> {
         // what frame.rs reads with `?` it reads in a function of Option's
         macro_rules! told { ($e:expr) => { match $e { Some(v) => v, None => return Ok(None) } } }
-        let mut open: Vec<Matrix> = Vec::new();
+        let mut open: Vec<(Matrix, Option<Faint>)> = Vec::new();
         let mut at = *at;
         while r.at < r.ops.len() {
             *start = r.at;
@@ -182,15 +190,20 @@ impl Writer<'_> {
                     if far > 0.0 { self.drawn_list(s, &r.ops[*start..r.at], b.with_outset((far, far)), &at)? }
                     else { self.path(&rounded(b, if o[9] > 0.0 { (o[9] + o[4]) as f32 } else { 0.0 }), &Fill::Ink(color(o[0]))) }
                 }
-                9 => { let b = rect(told!(r.take(4))); open.push(at); self.open(format_args!("Clip=\"{}\"", data(&Path::rect(b, None)))); }
-                10 => { let o = told!(r.take(2)); open.push(at); self.turned(&mut at, Matrix::translate(point(o[0], o[1]))); }
+                9 => { let b = rect(told!(r.take(4))); open.push((at, None)); self.open(format_args!("Clip=\"{}\"", data(&Path::rect(b, None)))); }
+                10 => { let o = told!(r.take(2)); open.push((at, None)); self.turned(&mut at, Matrix::translate(point(o[0], o[1]))); }
                 11 => {
                     let a = told!(r.f());
                     let b = rect(told!(r.take(4)));
-                    open.push(at);
+                    open.push((at, (a < 1.0).then(|| self.faint(*start, b))));
                     self.open(format_args!("Opacity=\"{}\" Clip=\"{}\"", num(a.clamp(0.0, 1.0)), data(&Path::rect(b, None))));
                 }
-                12 => { at = told!(open.pop()); self.out.push_str("</Canvas>"); }
+                12 => {
+                    let (was, group) = told!(open.pop());
+                    at = was;
+                    self.out.push_str("</Canvas>");
+                    if let Some(g) = group.filter(|g| self.shows_through(g)) { self.out.truncate(g.out); self.drawn_list(s, &r.ops[g.ops..r.at], g.b, &at)? }
+                }
                 13 => {
                     let o = told!(r.take(9));
                     let id = o[0] as u32;
@@ -212,13 +225,17 @@ impl Writer<'_> {
                     let matrix = Matrix::new_all(t[0] as f32, t[2] as f32, t[4] as f32, t[1] as f32, t[3] as f32, t[5] as f32, 0.0, 0.0, 1.0);
                     let mut inner = at;
                     self.turned(&mut inner, matrix);
-                    if filters.chunks_exact(2).all(|f| f[0] == 4.0) {
-                        let a: f32 = filters.chunks_exact(2).map(|f| f[1].clamp(0.0, 1.0) as f32).product();
+                    let group = self.faint(*start, b);
+                    let faint_only = filters.chunks_exact(2).all(|f| f[0] == 4.0);
+                    let a: f32 = if faint_only { filters.chunks_exact(2).map(|f| f[1].clamp(0.0, 1.0) as f32).product() } else { 1.0 };
+                    if faint_only {
                         self.open(format_args!("Opacity=\"{}\" Clip=\"{}\"", num(a), data(&Path::rect(b, None))));
                         let mut read = Reader { ops: content, at: 0 };
                         told!(self.list(s, &mut read, &inner, &mut 0)?);
                         self.out.push_str("</Canvas>");
-                    } else {
+                    }
+                    if !faint_only || a < 1.0 && self.shows_through(&group) {
+                        self.out.truncate(group.out);
                         // the same without its matrix, which the canvas has
                         let blurred: f32 = filters.chunks_exact(2).filter(|f| f[0] == 1.0).map(|f| 3.0 * f[1].max(0.0) as f32).sum();
                         let mut ops = r.ops[*start..r.at].to_vec();
@@ -227,12 +244,12 @@ impl Writer<'_> {
                     }
                     self.out.push_str("</Canvas>");
                 }
-                19 => { let path = told!(read_path(r)); open.push(at); self.open(format_args!("Clip=\"{}\"", data(&path))); }
+                19 => { let path = told!(read_path(r)); open.push((at, None)); self.open(format_args!("Clip=\"{}\"", data(&path))); }
                 20 => {
                     let o = told!(r.take(5));
                     let mut m = Matrix::translate(point(o[0], o[1]));
                     m.pre_rotate(o[2] as f32, None).pre_scale((o[3] as f32, o[4] as f32), None).pre_translate(point(-o[0], -o[1]));
-                    open.push(at);
+                    open.push((at, None));
                     self.turned(&mut at, m);
                 }
                 _ => return Ok(None),
@@ -270,6 +287,7 @@ impl Writer<'_> {
         Ok(())
     }
     fn glyphs(&mut self, g: &Glyphs, by: Point, c: Color, at: &Matrix) -> Result<(), String> {
+        self.words += 1;
         let face = g.font.typeface();
         // letters in colours: a font has them in one of these tables
         if [b"COLR", b"CBDT", b"sbix", b"SVG "].iter().any(|t| face.get_table_size(u32::from_be_bytes(**t)).is_some_and(|n| n > 0)) { return self.coloured(g, by, c, at) }
