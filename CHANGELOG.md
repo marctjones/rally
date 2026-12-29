@@ -28,6 +28,7 @@ What screen readers and live reloading still missed:
 
 Programs start:
 
+- A program that loads Rally more than once in one process, in places or in a second namespace, could end with "cannot return to the collect-request-handler" in 0.54. A program that loads Rally once was not affected (#685).
 - A program in `#lang rally` or `#lang rally/rhombus` has `rally/startup` before the rest of it is read, without a line of its own, and opens its window about a tenth of a second sooner. One that has a `configure-runtime`, in Rhombus
   `module configure_runtime ~lang ...`, keeps that instead (#681, #597).
 
