@@ -189,7 +189,7 @@
   (define-values (c _s) (merge-table-cells d (text-table-cell-from (text-table-cell-ref t 0 0)) (text-table-cell-from (text-table-cell-ref t 1 1))))
   (define-values (merged _b) (change-apply c d))
   ;; an element makes the first line higher than the least that a row has
-  (define f (flow-of merged (list (decoration-set (list (virtual-text 0 (inline-view (inputs text-type "ok"))))))))
+  (define f (flow-of merged (list (decoration-set (list (virtual-text 0 (inline-view (inputs text-type #:key 0 "ok"))))))))
   (for ([room (in-range (* 3 row-high) (* 9 row-high) 7)])
     (define p (afresh f room))
     (no-page-empty p f (format "~a high" room))
