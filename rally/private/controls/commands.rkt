@@ -53,8 +53,10 @@
   (command* id title takes (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? press icon (current-owner) start))
 
 (define (command-action c where)
+  (define by (current-owner))
   (define (go r)
-    (define on (and (pair? (command-takes c)) (run-as #f (lambda () (focused-object r (lambda (v) (command-fits? c v)))))))
+    ;; an action that an owner's code made it can run by itself, with nobody choosing: that one always asks
+    (define on (and (not by) (pair? (command-takes c)) (run-as #f (lambda () (focused-object r (lambda (v) (command-fits? c v)))))))
     ((command-start c) r (if on (list (shown-object-value on)) '())))
   (run-as (command-owner c)
           (lambda ()

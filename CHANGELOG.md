@@ -5,13 +5,22 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.43, beta (29 December 2026)
+
+**A name on the screen stays linked to the thing it stands for, and a command is declared once.** This version adds and breaks nothing. The native libraries are those of 0.42, set 16. Everything below is in the module
+`rally/objects`, and the gallery's page "Linked names" shows it.
+
 - `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
   what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
-  lets it, and gets only what was chosen. The gallery's page "Linked names" shows it (#647).
+  lets it, and gets only what was chosen (#647).
 - A command is declared once, with `command`: what it is called, what it takes and what it does. `#:commands`, on any element, puts it in the menu of the things it works on, on its keys and on a click;
   `command-action` makes the action for a menu bar or a palette. What it still needs, the person points at (#653).
 - Where a command asks for one thing, the person may point at another that leads to it, such as an invoice for its client: `conversion` (#654).
 - `hint-line` says what a click and the keys will do on what is under the pointer or has the focus. A screen reader hears the same after the name of what has the focus (#655).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.43"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.43"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.42 needs no change.
 
 ## 0.42, beta (29 December 2026)
 

@@ -190,6 +190,23 @@
   (check-equal? told (list ben) "it is told the person, and not the job that was pointed at")
   (check-exn #rx"cannot call this" (lambda () (call-as-owner o hint-line))))
 
+;; Without this it would be handed what has the focus, though nobody chose it
+(test-case "an owner's code that runs its own command itself gets nothing that the person did not point at"
+  (define o (make-owner 'notes))
+  (allow-asking-for! o person?)
+  (define told '())
+  (define theirs (call-as-owner o (lambda () (command 'note "Note" #:takes (list (need person? "Who?")) #:keys '(f7 (meta #\n)) #:run (lambda (p) (set! told (list p)))))))
+  (define its-own (call-as-owner o (lambda () (column #:commands (list theirs) (text "mine")))))
+  (define-values (h el rows field line) (desk '() #:more (list its-own)))
+  (click! h el "Ada")
+  (check-equal? (map shown-object-name (list (focused-object el))) '("Ada"))
+  (call-as-owner o (lambda () ((command-action theirs its-own)))) (headless-frame! h)
+  (check-equal? told '())
+  (check-true (asking-for-object? el) "it asks")
+  (headless-key! h 'escape) (headless-frame! h)
+  (call-as-owner o (lambda () (fire! its-own (make-key-event 'key-down 'f7)))) (headless-frame! h)
+  (check-equal? told '()))
+
 ;; ---- the line --------------------------------------------------------------------------------------------
 
 (test-case "the line follows the pointer, and the keyboard when that was used last"

@@ -4101,7 +4101,8 @@ a row is still selected. A double click is preceded by a click, so give one thin
 @racket[prompt] is called with the things that the command has so far. The others are as for @racket[ask-for-object!].}
 @defproc[(conversion [title (or/c string? (-> any/c string?))] [from? (-> any/c any/c)] [to (-> any/c any/c)]) conversion?]{Leads from a thing that @racket[from?] takes to the one that @racket[to] gives, or nowhere when that is @racket[#f]. @racket[title] says what it leads to, such as
 @racket["its client"], or is a procedure of what it led to that says so. The program makes them; an @tech{owner}'s code is refused, as its procedures would be handed what is in sight.}
-@defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits.}
+@defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
+always asks, since that code could run it with nobody choosing.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
