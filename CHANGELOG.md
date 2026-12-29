@@ -5,7 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-## 0.44, beta (DATE)
+## 0.44, beta (29 December 2026)
 
 **What programs with documents need: notes at the foot of a page, headers edited in their place, many small gaps closed, and printing with real text on Windows.** Three releases of the roadmap came out as one. It adds
 names and breaks nothing. The native libraries are new: set 17.
