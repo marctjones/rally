@@ -6,7 +6,7 @@
 ;;   (element-display-list el)  what el draws now, below its children and then above, at its size, under its theme: a list of
 ;;                              operations, each a list that starts with its name (gfx.rkt lists them).
 ;;                              A colour is a string "#rrggbb" (with a fourth pair for an alpha below
-;;                              1), a gradient or a shadow a list of its fields, a font is (font face size weight), an image is the symbol image,
+;;                              1), a gradient, a shadow or a pen a list of its fields, a font is (font face size weight), an image is the symbol image,
 ;;                              a path the symbol path, a shaped text a list of what it was made from, each run as (text font ink),
 ;;                              with underline, or a box's width, ascent and descent, after it; clip, translate and opacity end with a list.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
@@ -70,7 +70,7 @@
       [(font? v) (list 'font (car (font-families v)) (font-size v) (font-weight v))]
       [(picture? v) 'image]
       [(drawing-path? v) (path v)]
-      [(or (gradient? v) (shadow? v)) (value (cdr (vector->list (struct->vector v))))]
+      [(or (gradient? v) (shadow? v) (pen? v)) (value (cdr (vector->list (struct->vector v))))]
       [(shaped-text? v) (value (shaped-text-source v))]
       [(styled-run? v)
        (append (map value (list (styled-run-text v) (styled-run-font v) (styled-run-ink v)))

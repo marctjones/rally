@@ -5,6 +5,7 @@
 //!   5 rounded outline  paint width x y w h radius
 //!   6 path       paint dx dy, the count of words that follow, then 0 x y | 1 x y | 2 x1 y1 x2 y2 x y | 3
 //!  18 stroke     paint width dx dy, then the count and the same steps as 6
+//!  21 line       as 3, and then a pen      22 stroke    as 18, but for a pen between the width and dx dy
 //!  19 clip path  dx dy, the count and the steps; what follows until 12 is cut at the path
 //!  20 transform  x y degrees sx sy; what follows until 12 is turned and scaled about (x, y)
 //!   7 text       id line x y colour        line -1: all of it, its top left at x y; else that line, the left end of its baseline there
@@ -19,13 +20,17 @@
 //!                bx + dy + f). With an id (rs_layer) the picture is kept, and its content drawn again only for another version
 //!                or size; with 0 it is not. A filter is 1 blur sigma | 2 saturation | 3 tint, a colour | 4 opacity
 //!
+//! A pen is how a line's ends and corners are and what it is broken into: cap (0 butt, 1 round, 2 square), join (0 miter, 1 round,
+//! 2 bevel), the miter's limit, how far into the dashes it starts, and how many lengths, on and off in turn, follow: an even number, 0
+//! for an unbroken line. Lengths are in units, as the width is.
+//!
 //! A paint is 0 colour | 1 x0 y0 x1 y1 stops | 2 x y radius stops; stops are how many, then a place (0 to 1) and a colour
 //! for each. A colour is 0xAARRGGBB.
 use crate::{text::Mark, State};
 use skia_safe::{
     canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
-    ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintStyle, PathBuilder, PathFillType, Pixmap, Point, RRect, Rect,
-    Region, SamplingOptions, Shader, TileMode, Contains, RoundOut,
+    ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
+    Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
 };
 
 /// What a list is drawn on. Blur differs: pixels in memory are blurred at a reduced size, and paper gets the tint alone.
@@ -56,7 +61,7 @@ pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], 
 }
 
 fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].max(0.0) as f32, o[3].max(0.0) as f32) }
-fn read_path(r: &mut Reader) -> Option<skia_safe::Path> {
+fn read_path(r: &mut Reader) -> Option<Path> {
     let (dx, dy) = (r.n()?, r.n()?);
     let n = r.n()? as usize;
     let mut w = Reader { ops: r.take(n)?, at: 0 };
@@ -110,6 +115,34 @@ impl<'a> Reader<'a> {
         Some(p)
     }
     fn stroke(&mut self) -> Option<Paint> { let mut p = self.paint()?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
+    /// Puts a pen's cap and join on p. -> its dashes, if it has any
+    fn pen(&mut self, p: &mut Paint) -> Option<Option<PathEffect>> {
+        let o = self.take(4)?;
+        p.set_stroke_cap(match o[0] as i32 { 0 => PaintCap::Butt, 1 => PaintCap::Round, 2 => PaintCap::Square, _ => return None });
+        p.set_stroke_join(match o[1] as i32 { 0 => PaintJoin::Miter, 1 => PaintJoin::Round, 2 => PaintJoin::Bevel, _ => return None });
+        p.set_stroke_miter(o[2] as f32);
+        let n = self.n()? as usize;
+        let lengths: Vec<f32> = self.take(n)?.iter().map(|v| *v as f32).collect();
+        if n == 0 { return Some(None) }
+        PathEffect::dash(&lengths, o[3] as f32).map(Some)
+    }
+}
+
+/// How far from its path a stroke can reach: a miter goes past half the width, and so does a square end's corner.
+fn spread(p: &Paint) -> f32 {
+    let half = p.stroke_width() / 2.0;
+    (half * if p.stroke_join() == PaintJoin::Miter { p.stroke_miter().max(2.0) } else { 2.0 }).max(1.0)
+}
+/// The dashes of a path as a path of their own, and the paint for that. They are made here and not by the canvas, which works them out
+/// from where its clip is and draws some as points: so the same line has the same dashes in every part of a frame, on the GPU and on
+/// paper. Skia makes no more than a million of them; a line of more is drawn unbroken.
+fn dashed(path: Path, p: &Paint, dashes: Option<PathEffect>) -> (Path, Paint) {
+    let Some(dashes) = dashes else { return (path, p.clone()) };
+    let far = Rect::new(-1e9, -1e9, 1e9, 1e9);
+    match dashes.filter_path(&path, &StrokeRec::from_paint(p, None, 4.0), far) {
+        Some((mut b, rec)) => { let mut p = p.clone(); rec.apply_to_paint(&mut p); (b.detach(), p) }
+        None => (path, p.clone()),
+    }
 }
 
 // ---- clips on pixels in memory -----------------------------------------------------------------------------------------
@@ -209,13 +242,19 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
         match r.n()? as i32 {
             1 => { let mut p = r.paint()?; let b = rect(r.take(4)?); p.set_anti_alias(edges == Edges::Smooth); within(clip, b, edges == Edges::Smooth, &|| { c.draw_rect(b, &p); }); }
             2 => { let mut p = r.paint()?; let b = rect(r.take(4)?); let q = r.f()?; p.set_anti_alias(edges != Edges::Hard); within(clip, b, true, &|| { c.draw_round_rect(b, q, q, &p); }); }
-            3 => {
+            op @ (3 | 21) => {
                 let mut p = r.stroke()?; let o = r.take(4)?;
+                let dashes = if op == 21 { r.pen(&mut p)? } else { None };
                 p.set_anti_alias(edges != Edges::Hard);
                 let (from, to) = if edges == Edges::Smooth { (point(o[0], o[1]), point(o[2], o[3])) }
                                  else { let n = Snap::new(c, &mut p); (point(n.x(o[0]), n.y(o[1])), point(n.x(o[2]), n.y(o[3]))) };
                 let b = Rect::new(from.x.min(to.x), from.y.min(to.y), from.x.max(to.x), from.y.max(to.y));
-                within(clip, b.with_outset((p.stroke_width(), p.stroke_width())), true, &|| { c.draw_line(from, to, &p); });
+                let far = spread(&p);
+                if op == 3 { within(clip, b.with_outset((far, far)), true, &|| { c.draw_line(from, to, &p); }); continue }
+                let mut line = PathBuilder::new();
+                line.move_to(from).line_to(to);
+                let (line, p) = dashed(line.detach(), &p, dashes);
+                within(clip, b.with_outset((far, far)), true, &|| { c.draw_path(&line, &p); });
             }
             op @ (4 | 5) => {
                 let mut p = r.stroke()?; let o = r.take(4)?; let q = if op == 5 { r.f()? } else { 0.0 };
@@ -229,14 +268,15 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 let path = read_path(r)?;
                 within(clip, *path.bounds(), true, &|| { c.draw_path(&path, &p); });
             }
-            18 => {
-                let mut p = r.paint()?;
-                p.set_style(PaintStyle::Stroke);
-                p.set_stroke_width(r.f()?);
+            op @ (18 | 22) => {
+                let mut p = r.stroke()?;
+                let dashes = if op == 22 { r.pen(&mut p)? } else { None };
                 p.set_anti_alias(edges != Edges::Hard);
                 let path = read_path(r)?;
-                let extra = p.stroke_width();
-                within(clip, path.bounds().with_outset((extra, extra)), true, &|| { c.draw_path(&path, &p); });
+                let far = spread(&p);
+                let b = path.bounds().with_outset((far, far));
+                let (path, p) = dashed(path, &p, dashes);
+                within(clip, b, true, &|| { c.draw_path(&path, &p); });
             }
             19 => {
                 open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
@@ -265,6 +305,14 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                     p.set_color(piece.ink.map(Color::new).unwrap_or(color(o[4])));
                     match &piece.mark {
                         Mark::Glyphs(b) => within(clip, b.bounds().with_offset(point(x, y)), false, &|| { c.draw_text_blob(b, point(x, y), &p); }),
+                        Mark::Wave(path, thick) => {
+                            let mut p = p.clone();
+                            p.set_style(PaintStyle::Stroke);
+                            p.set_stroke_width(*thick);
+                            within(clip, path.bounds().with_offset(point(x, y)).with_outset((*thick, *thick)), true, &|| {
+                                c.save(); c.translate(point(x, y)); c.draw_path(path, &p); c.restore();
+                            });
+                        }
                         Mark::Bar(b) => { let b = b.with_offset(point(x, y)); within(clip, b, true, &|| { c.draw_rect(b, &p); }); }
                     }
                 }

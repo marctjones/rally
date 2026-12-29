@@ -32,6 +32,7 @@
 ;;   #(stroke-rounded-rect paint width x y w h radius)
 ;;   #(fill-path paint path dx dy)           with the nonzero winding rule
 ;;   #(stroke-path paint width path dx dy)   the same outline, stroked
+;;       each of these two has a pen (paint.rkt) after it where it has line ends, corners or dashes of its own
 ;;   #(clip-path path dx dy list)            what list draws, cut at the path
 ;;   #(transform x y degrees sx sy list)     what list draws, turned and scaled about (x, y)
 ;;   #(text shaped line x y ink)             see draw-shaped-text!
@@ -56,8 +57,9 @@
   [fill-rect! (-> gfx? paint/c real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? paint/c real? real? real? real? real? void?)]
   [fill-path! (-> gfx? paint/c drawing-path? real? real? void?)]
-  [stroke-path! (-> gfx? paint/c dim/c drawing-path? real? real? void?)]
-  [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
+  [stroke-path! (->* (gfx? paint/c dim/c drawing-path? real? real?)
+                     (#:cap cap/c #:join join/c #:miter-limit (and/c rational? (>=/c 1)) #:dash (or/c #f dash/c) #:dash-offset rational?) void?)]
+  [stroke-line! (->* (gfx? color/c dim/c real? real? real? real?) (#:cap cap/c #:dash (or/c #f dash/c) #:dash-offset rational?) void?)]
   [stroke-rect! (-> gfx? paint/c dim/c real? real? real? real? void?)]
   [stroke-rounded-rect! (-> gfx? paint/c dim/c real? real? real? real? real? void?)]
   [draw-image! (->* (gfx? picture? real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) void?)]
@@ -96,9 +98,19 @@
 (define (fill-rounded-rect! g paint x y w h radius) (record! g (vector 'fill-rounded-rect paint x y w h radius)))
 ;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
 (define (fill-path! g paint path dx dy) (record! g (vector 'fill-path paint path dx dy)))
-;; Strokes `path` offset by (dx, dy), `width` wide, centered on the outline.
-(define (stroke-path! g paint width path dx dy) (record! g (vector 'stroke-path paint width path dx dy)))
-(define (stroke-line! g color width x0 y0 x1 y1) (record! g (vector 'stroke-line color width x0 y0 x1 y1)))
+;; Strokes `path` offset by (dx, dy), `width` wide, centered on the outline. cap: how its ends are, and those of its dashes; join and
+;; miter-limit: how its corners are. dash: the lengths of dashes and of the gaps between them, in turn, in units; dash-offset: how far
+;; into them the path starts.
+(define (stroke-path! g paint width path dx dy #:cap [cap 'butt] #:join [join 'miter] #:miter-limit [limit 4] #:dash [dash #f] #:dash-offset [offset 0])
+  (define p (pen-for cap join limit dash offset))
+  (record! g (if p (vector 'stroke-path paint width path dx dy p) (vector 'stroke-path paint width path dx dy))))
+(define (stroke-line! g color width x0 y0 x1 y1 #:cap [cap 'butt] #:dash [dash #f] #:dash-offset [offset 0])
+  (define p (pen-for cap 'miter 4 dash offset))
+  (record! g (if p (vector 'stroke-line color width x0 y0 x1 y1 p) (vector 'stroke-line color width x0 y0 x1 y1))))
+;; #f for what a stroke is when nothing is said. An odd number of lengths is gone through twice, as in SVG: each is once a dash and once a gap.
+(define (pen-for cap join limit dash offset)
+  (and (or dash (not (eq? cap 'butt)) (not (eq? join 'miter)) (not (= limit 4)))
+       (pen cap join limit (and dash (if (odd? (length dash)) (append dash dash) dash)) (if dash offset 0))))
 ;; An outline of `width`, centered on the rectangle's edge (as a pen draws it).
 (define (stroke-rect! g paint width x y w h) (record! g (vector 'stroke-rect paint width x y w h)))
 (define (stroke-rounded-rect! g paint width x y w h radius) (record! g (vector 'stroke-rounded-rect paint width x y w h radius)))
