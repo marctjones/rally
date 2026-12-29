@@ -1,5 +1,5 @@
 #lang racket/base
-;; The gallery's pages of looks: themes, effects and right-to-left text.
+;; The gallery's pages of looks: themes, effects, fills and masks (rally #658), and right-to-left text.
 (require racket/contract/base racket/list (only-in racket/math exact-floor pi)
          "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" (only-in "../../rally/test.rkt" element-theme fluent-theme headless-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../rally/editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
@@ -113,12 +113,7 @@
                         (swatch "From the left" (linear-gradient (two-tone) #:from 'left))
                         (swatch "From a corner" (linear-gradient (two-tone (cons 1/3 'success)) #:from 'top-left))
                         (swatch "Over 12 pixels" (linear-gradient (two-tone) #:from 'bottom #:length 12))
-                        (swatch "From the middle" (radial-gradient (two-tone))))
-                   (row #:gap 28 #:padding 8
-                        (swatch "Point to point" (linear-gradient (two-tone) #:from '(1/4 . 0) #:to '(1/2 . 1)))
-                        (swatch "There and back" (linear-gradient (two-tone) #:from '(0 . 0) #:to '(1/8 . 1/4) #:spread 'reflect))
-                        (swatch "An oval, turned" (radial-gradient (two-tone) #:radius '(1/2 . 1/4) #:rotate 20))
-                        (swatch "From a focus" (radial-gradient (two-tone) #:focus '(1/4 . 1/3)))))
+                        (swatch "From the middle" (radial-gradient (two-tone)))))
           (section "Opacity: a group is one picture, so what overlaps in it does not show through"
                    (row #:gap 28 #:padding 8 #:align 'center
                         (slider #:key 'strength #:width 200 #:name "Opacity" #:value strength #:on-change (lambda (v) (signal-set! strength v)))
@@ -127,39 +122,19 @@
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 30 15 60 40 6))
                                 #:key 'group #:width 90 #:height 55 #:opacity part)
                         (button "A button" #:key 'faint #:opacity part)))
-          (row #:gap 28
-               (section "A stroke, a clip and a turn"
-                        (canvas (lambda (g w h look)
-                                  (define ink (hash-ref look 'foreground))
-                                  (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
-                                  (gfx-set-smoothing! g 'smoothed)
-                                  (call-with-transform g 22 22
-                                    (lambda ()
-                                      (fill-rect! g ink 10 10 24 24)
-                                      (stroke-path! g ink 2 diamond 0 0)
-                                      (call-with-clip-path g diamond 0 0
-                                        (lambda () (fill-rect! g ink 0 18 44 8))))
-                                    #:rotate 20))
-                                #:key 'turned #:width 50 #:height 50))
-               (section "One star by either rule, and what shows through a mask"
-                        (row #:gap 28 #:align 'center
-                             (star 'nonzero) (star 'evenodd)
-                             (canvas faded-lines #:key 'masked #:width 220 #:height 60))))))
-
-;; Five lines from corner to corner, that go round the middle twice.
-(define star-steps
-  (append (for/list ([i (in-range 5)])
-            (define a (* i 4/5 pi))
-            (list (if (zero? i) 'move 'line) (+ 30 (* 28 (sin a))) (- 32 (* 28 (cos a)))))
-          '((close))))
-(define (star rule)
-  (define its (path star-steps #:rule rule))
-  (canvas (lambda (g w h look) (gfx-set-smoothing! g 'smoothed) (fill-path! g (hash-ref look 'foreground) its 0 0)) #:key rule #:width 60 #:height 60))
-;; Lines that fade out to the right: a mask from white, which lets all show, to black, which lets nothing.
-(define (faded-lines g w h look)
-  (call-with-mask g (lambda () (fill-rect! g (linear-gradient '((0.4 . "white") (1 . "black")) #:from 'left) 0 0 w h)) 0 0 w h
-    (lambda () (for ([y (in-list '(6 24 42))]) (fill-rounded-rect! g (hash-ref look 'foreground) 0 y w 10 5)))
-    #:by 'lightness))
+          (section "A path stroked, a clip of that path, and a turn"
+                   (canvas (lambda (g w h look)
+                             (define ink (hash-ref look 'foreground))
+                             (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
+                             (gfx-set-smoothing! g 'smoothed)
+                             (call-with-transform g 22 22
+                               (lambda ()
+                                 (fill-rect! g ink 10 10 24 24)
+                                 (stroke-path! g ink 2 diamond 0 0)
+                                 (call-with-clip-path g diamond 0 0
+                                   (lambda () (fill-rect! g ink 0 18 44 8))))
+                               #:rotate 20))
+                           #:key 'turned #:width 50 #:height 50))))
 
 ;; The colour at a place of an element, as the window shows it.
 (define (colour-at hl el x y)
@@ -171,7 +146,7 @@
   (bytes->list (subbytes pixels at (+ at 3))))
 
 (define effects
-  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients, opacity, masks, a stroked path, a clip of a path, and a turn, by name from the theme or written where they are used."
+  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients, opacity, a stroked path, a clip of a path, and a turn, by name from the theme or written where they are used."
         #:view effects-view
         #:exercise (exercise "Change the opacity of a group and a button"
                              (lambda (el r)
@@ -192,13 +167,6 @@
                 (lambda (hl el)
                   (define g (part el 'group))
                   (expect "one strength" (colour-at hl g 45 25) (colour-at hl g 15 20))))
-         (check "the evenodd rule leaves the middle of a star empty, and a mask lets less and less show"
-                (lambda (hl el)
-                  (define (at key x y) (colour-at hl (part el key) x y))
-                  (expect "the middle" (list (equal? (at 'nonzero 30 32) (at 'nonzero 30 10)) (equal? (at 'evenodd 30 32) (at 'evenodd 1 1))) '(#t #t))
-                  (define ground (at 'masked 1 1))
-                  (define (apart x) (for/sum ([a (in-list (at 'masked x 11))] [b (in-list ground)]) (abs (- a b))))
-                  (expect "weaker to the right" (> (apart 40) (apart 150) (apart 200) 0) #t)))
          (check "at no opacity a control is not drawn, and it is there again above it"
                 (lambda (hl el)
                   (define b (part el 'faint))
@@ -211,6 +179,49 @@
                 (lambda (hl el)
                   (define c (part el 'turned))
                   (expect "drawn" (not (equal? (colour-at hl c 22 22) (colour-at hl c 2 2))) #t))))))
+
+;; ---- fills and masks --------------------------------------------------------------------------------
+
+(define (fills-view)
+  (column #:gap 20 #:padding 16 #:grow 1
+          (section "Gradients between any two points, and ovals"
+                   (row #:gap 28 #:padding 8
+                        (swatch "Point to point" (linear-gradient (two-tone) #:from '(1/4 . 0) #:to '(1/2 . 1)))
+                        (swatch "There and back" (linear-gradient (two-tone) #:from '(0 . 0) #:to '(1/8 . 1/4) #:spread 'reflect))
+                        (swatch "An oval, turned" (radial-gradient (two-tone) #:radius '(1/2 . 1/4) #:rotate 20))
+                        (swatch "From a focus" (radial-gradient (two-tone) #:focus '(1/4 . 1/3)))))
+          (section "One star by either rule: what the lines go round, and what they go round an odd number of times"
+                   (row #:gap 28 #:padding 8 (star 'nonzero) (star 'evenodd)))
+          (section "What shows through a mask"
+                   (row #:gap 28 #:padding 8 (canvas faded-lines #:key 'masked #:width 220 #:height 60)))))
+
+;; Five lines from corner to corner, that go round the middle twice.
+(define star-steps
+  (append (for/list ([i (in-range 5)])
+            (define a (* i 4/5 pi))
+            (list (if (zero? i) 'move 'line) (+ 30 (* 28 (sin a))) (- 32 (* 28 (cos a)))))
+          '((close))))
+(define (star rule)
+  (define its (path star-steps #:rule rule))
+  (canvas (lambda (g w h look) (gfx-set-smoothing! g 'smoothed) (fill-path! g (hash-ref look 'foreground) its 0 0)) #:key rule #:width 60 #:height 60))
+;; Lines that fade out to the right: a mask from white, which lets all show, to black, which lets nothing.
+(define (faded-lines g w h look)
+  (call-with-mask g (lambda () (fill-rect! g (linear-gradient '((0.4 . "white") (1 . "black")) #:from 'left) 0 0 w h)) 0 0 w h
+    (lambda () (for ([y (in-list '(6 24 42))]) (fill-rounded-rect! g (hash-ref look 'foreground) 0 y w 10 5)))
+    #:by 'lightness))
+
+(define fills
+  (page 'fills "Fills and masks" #:icon 'copy #:about "A gradient between any two points, a turned oval with a focus, a path filled by either rule, and a mask by lightness. A PDF and a printed page have the same."
+        #:view fills-view
+        #:checks
+        (list
+         (check "the evenodd rule leaves the middle of a star empty, and a mask lets less and less show"
+                (lambda (hl el)
+                  (define (at key x y) (colour-at hl (part el key) x y))
+                  (expect "the middle" (list (equal? (at 'nonzero 30 32) (at 'nonzero 30 10)) (equal? (at 'evenodd 30 32) (at 'evenodd 1 1))) '(#t #t))
+                  (define ground (at 'masked 1 1))
+                  (define (apart x) (for/sum ([a (in-list (at 'masked x 11))] [b (in-list ground)]) (abs (- a b))))
+                  (expect "weaker to the right" (> (apart 40) (apart 150) (apart 200) 0) #t))))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 
@@ -262,4 +273,4 @@
                   (define seen (for/list ([_ (in-range 60)]) (headless-key! hl 'left) (let-values ([(a c) (text-view-selection v)]) c)))
                   (expect "the next line" (> (apply max seen) (string-length mixed)) #t))))))
 
-(define look-pages (list themes effects rtl))
+(define look-pages (list themes effects fills rtl))
