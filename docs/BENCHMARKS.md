@@ -75,6 +75,39 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.51 beside 0.50, 29 December 2026
+
+On one cloud machine, headless, in turn: 342.3 MB allocated until the first frame, 0.4 more; 132.6 MB held by Racket at rest, 0.1 more; and 503 module files, 1 more, which finds the nearest name for an error. The first frame took 0.61 to 0.72 s, and 0.59 to 0.74 with 0.50.
+
+A key and its frame (`rally-tools/editor-bench.rkt`), median ms, the least and the most of the runs in turn, on an uneven machine: `program` and `rich-cell` of six runs with 100 keys, the others of three with 60:
+
+| | 0.50 | 0.51 |
+| --- | --- | --- |
+| note | 2.6 to 2.7 | 2.6 to 2.7 |
+| program | 7.3 to 11.8 | 7.2 to 10.1 |
+| rich-cell | 5.1 to 7.9 | 5.0 to 9.5 |
+| long-line | 3.8 to 5.5 | 3.7 to 5.1 |
+| rich | 2.7 to 3.5 | 2.7 to 2.8 |
+
+## 0.50 beside 0.49, 29 December 2026
+
+On one cloud machine, headless, in turn, for a program without extensions: 342.2 MB allocated until the first frame with both, and 132.5 MB held by Racket at rest, 132.6 with 0.49. The first frame took 0.90 and 0.89 s, and 0.90 and 0.88 with 0.49.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys), median ms. The first three are the median of five runs in turn, the others two runs in turn on an uneven machine:
+
+| | 0.49 | 0.50 |
+| --- | --- | --- |
+| note | 3.7 | 3.7 |
+| program | 9.4 | 10.0 |
+| rich-cell | 8.2 | 8.0 |
+| large | 10.9, 10.0 | 11.0, 10.6 |
+| long-line | 9.0, 7.8 | 6.1, 6.3 |
+| rich | 4.0, 4.9 | 4.0, 4.7 |
+
+The program's five runs were 9.2 to 10.1 with 0.49 and 9.0 to 10.2 with 0.50.
+
+An extension on the same machine: 0.55 s until its first view, 3 ms from a click to its answer, and about 130 MB, all in a process of its own. A packaged program grows by 76 MB on disk, 25 MB in a download.
+
 ## 0.49 beside 0.48, 29 December 2026
 
 Measured on stepping back (#643), which is most of 0.48, without and with 0.49's change, on one cloud machine, headless, in turn: 341.7 MB allocated until the first frame, 0.7 more; 132.4 MB held by Racket at rest, 0.2 more; and 502 module files, 2 more. An element takes 48 bytes more, for the

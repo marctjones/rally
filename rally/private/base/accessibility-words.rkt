@@ -5,12 +5,12 @@
 ;; rally-tests/rally-accessibility-words-test.rkt until every host maps it or says that it passes it over.
 ;;
 ;;   roles  states  action-names        lists of symbols
-;;   role/c  state/c  action-name/c     flat contracts
+;;   role/c  state/c  action-name/c     flat contracts; wanted-role/c takes #f too, for any role
 ;;
 ;; An application may offer actions of its own, a list of `action`s (tree/action.rkt), each under its id. Those are not in the
 ;; list: a host has no word for them, and a door offers them by that id.
-(require racket/contract/base racket/contract/combinator)
-(provide roles states action-names role/c state/c action-name/c)
+(require racket/contract/base racket/contract/combinator "nearest-name.rkt")
+(provide roles states action-names role/c wanted-role/c state/c action-name/c)
 
 (define roles
   '(window group generic-container form dialog tooltip scroll-area toolbar separator splitter
@@ -37,12 +37,14 @@
     set-selection                          ; (cons anchor caret), places in the text
     replace-selection))                    ; a string
 
-(define (one-of name words)
-  (define table (for/hasheq ([w (in-list words)]) (values w #t)))
+(define (one-of name words #:or-none? [or-none? #f])
+  (define table (for/hasheq ([w (in-list (if or-none? (cons #f words) words))]) (values w #t)))
   (flat-contract-with-explanation #:name name
     (lambda (v)
       (or (hash-ref table v #f)
-          (lambda (blame) (raise-blame-error blame v '(expected: "one of ~a" given: "~e") words v))))))
+          (lambda (blame)
+            (raise-blame-error blame v '(expected: "one of ~a" given: "~e~a") words v (if (symbol? v) (did-you-mean v words) "")))))))
 (define role/c (one-of 'role/c roles))
+(define wanted-role/c (one-of '(or/c #f role/c) roles #:or-none? #t))
 (define state/c (one-of 'state/c states))
 (define action-name/c (one-of 'action-name/c action-names))

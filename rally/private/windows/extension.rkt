@@ -85,7 +85,9 @@
     [(and bundled (file-exists? bundled))
      (define rally (build-path collections "rally"))
      (define start (build-path rally "private" "description" "extension-start.rkt"))
-     (values bundled (list* "-X" (path->string collections) (arguments start rally (build-path collections "rally-text"))) (list (path-only collections)))]
+     ;; -G: its settings too are where its modules are, and there are none. Otherwise it looks where the Racket that made the bundle had them, which
+     ;; may exist on this machine and is not to be read
+     (values bundled (list* "-X" (path->string collections) "-G" (path->string collections) (arguments start rally (build-path collections "rally-text"))) (list (path-only collections)))]
     [else (values #f #f #f)]))
 (define (extension-problem)
   (define-values (command _arguments _read) (extension-starter))

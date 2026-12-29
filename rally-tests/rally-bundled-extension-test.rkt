@@ -38,7 +38,7 @@
   (define result (build-path dir "result"))
   (when (file-exists? result) (delete-file result))
   (define env (make-environment-variables))
-  (for ([(name value) (in-hash (hash #"RALLY_HOST" #"headless" #"PATH" #"" #"HOME" (path->bytes dir)))]) (environment-variables-set! env name value))
+  (for ([(name value) (in-hash (hash #"RALLY_HOST" #"headless" #"PLTSTDERR" #"warning" #"PATH" #"" #"HOME" (path->bytes dir)))]) (environment-variables-set! env name value))
   (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE" #"RALLY_SKIA_LIB" #"XDG_RUNTIME_DIR" #"DBUS_SESSION_BUS_ADDRESS")])
     (define v (environment-variables-ref (current-environment-variables) name)) (when v (environment-variables-set! env name v)))
   (define-values (process out in _err)
@@ -46,7 +46,9 @@
   (close-output-port in)
   (define said (port->string out))
   (subprocess-wait process)
-  (if (file-exists? result) (file->value result) said))
+  (define answer (if (file-exists? result) (file->value result) said))
+  (unless (equal? answer expected) (printf "the program said:\n~a\n" said))     ; its log, with what the extension wrote as errors
+  answer)
 (define expected (if (extension-problem) (list (extension-problem)) "1  /3.14/{\"b\":1}/1"))
 
 (test-case "an extension that is source"
