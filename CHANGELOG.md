@@ -40,7 +40,11 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-WHAT-WAS-RUN
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.51.
+- **The three screen readers** on the code of their part, before the two parts were put together.
+- **Links** opened by the desktop itself with packaged programs, on all three systems.
+- **Speed and memory** beside 0.51 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower or larger.
 
 Not tried: a person using a screen reader, on any system, since the transcripts say what is said and not whether it is pleasant to use; Narrator; Microsoft Word and Excel; and signing in at a real service. Orca reads a table in a text as plain lines, and a field's mistake is
 said when the person comes back to the field and not as they leave it (#679). Then all that 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
