@@ -2702,7 +2702,7 @@ A program may show views that it did not write: an extension's panel, or a previ
 such part an @deftech{owner}, a value that says whose code it is, and show its view with @racket[owned-view]. Then
 
 @itemlist[
-@item{what that code makes is the owner's: elements, actions, observers, timers, and the threads it starts. The @tech{invoker} is told
+@item{what that code makes is the owner's: elements, @tech{inputs} and the elements made from them later, actions, observers, timers, and the threads it starts. The @tech{invoker} is told
 the owner with each call, so the program can name the part at fault;}
 @item{what it raises, also while its view is laid out or painted, costs its own view and nothing else of the window;}
 @item{one call that takes longer than the owner's limit is ended;}
@@ -4361,18 +4361,19 @@ back. Both procedures are called through the @tech{invoker}.
 
 A view that runs again mostly asks for what is already there. @deftech{Inputs} are what an element would
 be made from, as a value, so Rally can compare them with the last ones and do no work for an element,
-or anything under it, whose inputs are the same.
+or anything under it, whose inputs are the same. An element made from inputs belongs to the @tech{owner} whose code made the inputs, whoever
+shows it.
 
 @defproc[(same-inputs? [a inputs?] [b inputs?]) boolean?]{Whether both have the same type and equal keys,
-arguments and children. Signals and procedures are equal only to themselves, so give an @tech{action}
+arguments and children, and were made by the code of one @tech{owner} or of none. Signals and procedures are equal only to themselves, so give an @tech{action}
 where a fresh @racket[lambda] would differ each time. An argument for a property marked
 @racket[#:incomparable] is never the same.}
 @defproc[(inputs->element [i inputs?] [within (or/c #f element?) #f]) element?]{A new element. It may take over children of
 @racket[within], the element whose update it is part of.}
 @defproc[(update-element! [el element?] [i inputs?] [within element? el]) element?]{Gives @racket[el] new inputs and returns it.
 Only the arguments that differ are set; one no longer given goes back to its style or default. A child
-with a key continues the child that had it, and the others continue in order. When the type or key
-differs, or a constructor made @racket[el], the result is a new element for the caller to put in its place.}
+with a key continues the child that had it, and the others continue in order. When the type, the key or the
+owner differs, or a constructor made @racket[el], the result is a new element for the caller to put in its place.}
 @deftogether[(@defproc[(inputs? [v any/c]) boolean?]
               @defproc[(inputs-type [i inputs?]) element-type?]
               @defproc[(inputs-key [i inputs?]) any/c]

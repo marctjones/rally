@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- An element made from `inputs` belongs to the owner whose code made the inputs, and no longer to whoever shows it (#645). What an extension put in another
+  view's text, such as a field or a button, ran as that view's owner, or as the program where the program's own text showed it. So the paste check was told the
+  wrong owner, and closing the extension did not end its callbacks. `same-inputs?` and `update-element!` tell the inputs of two owners apart.
+
 ## 0.40, beta (29 December 2026)
 
 One addition, for programs that show views made by other code.

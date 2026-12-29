@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Views from other code (rally #411, #461; docs/DESIGN.md section 5): whose code is called, what an owner's code can reach, and what
 ;; is left of its view when it raises. All through the public modules, as a program and an extension of it would.
-(require rackunit racket/list rally rally/element (only-in rally/test make-headless headless-root headless-frame! headless-key! headless-click!
+(require rackunit racket/list rally rally/element (only-in rally/editor decoration-set virtual-text inline-view text-view make-editor-state) (only-in rally/test make-headless headless-root headless-frame! headless-key! headless-click!
                                                            light-theme memory-clipboard current-clipboard)
          rally/describe rally/description (only-in rally/dev rally-reload!))
 
@@ -34,6 +34,51 @@
     (noting (lambda () (for ([b (list mine inside)]) (root-focus! (headless-root hl) b) (headless-key! hl 'enter)))))
   (check-equal? ran (list o #f))
   (check-equal? (for/list ([t told] #:when (memq (second t) '(action))) (third t)) (list #f o)))
+
+;; Inputs become an element later, while the code of whoever shows them runs, or the program's.
+(define (inputs-in-text shown-by b)   ; -> the button that b's inputs became in a text view of shown-by's, how to press it, and who ran
+  (define ran '())
+  (define marks
+    (call-as-owner b
+      (lambda ()
+        (decoration-set (list (virtual-text 1 (inline-view (inputs button-type #:key 'go (inputs text-type "Go")
+                                                                   #:action (lambda () (set! ran (cons (current-owner) ran)))))))))))
+  (define (make) (text-view (signal (make-editor-state "hello")) #:name "Note" #:width 200 #:height 100 #:decorations marks))
+  (define top (if shown-by (owned-view shown-by make) (make)))
+  (define hl (show top))
+  (headless-frame! hl)
+  (define go (for/first ([e (in-list (element-descendants top))] #:when (eq? (element-type e) button-type)) e))
+  (values go (lambda () (root-focus! (headless-root hl) go) (headless-key! hl 'enter)) (lambda () ran)))
+
+(test-case "inputs keep the owner of who made them, whoever shows them"
+  (for ([shown-by (in-list (list (make-owner 'notes) #f))])
+    (define b (make-owner 'mail))
+    (define-values (go press! ran) (inputs-in-text shown-by b))
+    (check-eq? (element-owner go) b)
+    (check-eq? (element-owner (car (element-children go))) b "and so do the inputs in them")
+    (press!)
+    (check-equal? (ran) (list b))
+    (close-owner! b)
+    (press!)
+    (check-equal? (ran) (list b) "nothing of a closed owner's is called")))
+
+(test-case "the program's inputs stay the program's in an owner's view"
+  (define mine (inputs button-type (inputs text-type "Mine")))
+  (define view (owned-view (make-owner 'notes) (lambda () (inputs stack-type mine))))
+  (define made (car (element-children view)))
+  (check-true (owner? (element-owner made)))
+  (check-false (element-owner (car (element-children made)))))
+
+(test-case "inputs of another owner make a new element, and of the same owner bring the one there is up to date"
+  (define a (make-owner 'a)) (define b (make-owner 'b))
+  (define (label o s) (call-as-owner o (lambda () (inputs text-type s))))
+  (check-true (same-inputs? (label a "x") (label a "x")))
+  (check-false (same-inputs? (label a "x") (label b "x")))
+  (define el (inputs->element (label a "x")))
+  (check-eq? (update-element! el (label a "y")) el)
+  (define other (update-element! el (label b "y")))
+  (check-not-eq? other el)
+  (check-eq? (element-owner other) b))
 
 (test-case "observers, computed signals, actions and jobs keep the owner of who gave them"
   (define o (make-owner 'notes))

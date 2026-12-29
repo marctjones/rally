@@ -380,7 +380,7 @@ A program that shows views it did not write gives each such part an owner (`tree
 limit for one call. This is protection against mistakes and none against an attacker, since all the code is in one process.
 
 - **Whose code runs** is a parameter that only `run-as` sets, with the owner's custodian. What is made while an owner's code runs keeps
-  the owner: an element, an action, an observer, a computed signal, a timer (through the settings it is given with), an overlay's
+  the owner: an element, inputs and the element made from them later by whoever shows it (#645), an action, an observer, a computed signal, a timer (through the settings it is given with), an overlay's
   `#:on-dismiss`. Rally calls it as the owner's again, and the program's code that an owner's code sets off, such as an observer of a
   signal that both have, runs as the program's. Nothing of a closed owner's is called.
 - **A type's hooks** (layout, paint, semantics, events, drags) go through the invoker when the type is not Rally's own, which
