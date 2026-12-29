@@ -26,7 +26,7 @@
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/tree/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
+                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
@@ -35,7 +35,7 @@
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
+@(ev '(require racket/contract/base rally/private/tree/keys rally/private/tree/key-profile rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
                rally/element rally/private/tree/subscribe rally/private/controls/task-view rally/private/tree/semantics
                rally/private/mechanisms/accessibility rally/private/mechanisms/style rally/private/drawing/system-look rally/private/drawing/theme rally/private/base/geom rally/private/drawing/gfx rally/private/drawing/paint rally/private/mechanisms/layout
                rally/private/elements/list-view rally/private/mechanisms/item-source rally/private/mechanisms/items rally/private/mechanisms/arriving rally/private/elements/signal-view rally/private/controls/toolbar rally/private/elements/text rally/private/elements/button
@@ -2762,7 +2762,7 @@ for Mod and their modifiers in alphabetical order; write one the same way to put
 
 @subsection[#:tag "key-profiles"]{Key profiles}
 @declare-exporting[rally]
-@margin-note{New, and may still change before the first stable release.}
+@margin-note{May still change before the first stable release: @racket[current-key-profile], @racket[emacs-key-profile], @racket[find-key-profile], @racket[key-profile], @racket[key-profile-id], @racket[key-profile-name], @racket[key-profile?], @racket[key-profiles], @racket[set-key-profile!], @racket[system-key-profile].}
 
 One switch for the keys of a whole program: a @deftech{key profile} says what the keys do in every text, field and cell, and which keys run the
 program's commands. The system's own is in use until the program sets another, and a person who never hears of profiles has the shortcuts that their
@@ -2833,6 +2833,7 @@ id that is the same as the program's.
 
 @subsubsection[#:style 'unnumbered]{Keys, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
+@margin-note{May still change before the first stable release: @racket[system-text-keymap], @racket[shortcut-keys], @racket[shortcut-pressed], @racket[more-keys?], @racket[await-more-keys!].}
 
 What matches a key-down with a key as written, for an element that takes keys itself.
 
@@ -7744,6 +7745,7 @@ system shows them in a menu of the application's, and @racket[bar] is without th
 or else Settings ends the first menu and About is in a Help menu at the end.}
 
 @defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-command-single-key [c menu-command*?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
 @defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                                [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
          (or/c #f menu-command*? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one

@@ -93,7 +93,7 @@
   (and (char? (last keys)) (andmap (lambda (m) (eq? m 'shift)) (drop-right keys 1))))
 (define key-table/c (and/c hash? immutable?))
 (provide
- more-keys more-keys? current-keys-before call-awaiting-keys
+ more-keys current-keys-before call-awaiting-keys
  (contract-out
   [os/c contract?]
   [named-keys (listof symbol?)]
@@ -103,6 +103,7 @@
   [shortcut-keys (-> shortcut/c (non-empty-listof key-spec/c))]
   [shortcut-chords (->* (shortcut/c) (#:os os/c) (non-empty-listof any/c))]
   [shortcut-pressed (->* (shortcut/c key/c (listof symbol?)) (#:os os/c) any/c)]
+  [more-keys? (-> any/c boolean?)]
   [await-more-keys! (-> void?)]
   [sign? (-> any/c boolean?)]
   [current-key-os (parameter/c os/c)]
