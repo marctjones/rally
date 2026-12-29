@@ -2791,8 +2791,16 @@ It holds for one paste, into the element that hears of the key or the choice. Ev
 @racket[text-view-run!], another key or another button does, one that code does while the person pastes somewhere else, one that a client of
 a @tech{door} has done, and one from input that an owner's code makes up. A command that is chosen in a command palette is one too.
 
-What reads the clipboard itself, such as @racket[request-clipboard-text], is not asked about. A program that keeps an owner's code from the
-clipboard has to withhold those procedures as well. An owner's code can also focus its own field, and the person's next paste goes there.}
+What it does not do:
+
+@itemlist[
+@item{It is asked about pastes into elements only. Code that calls @racket[request-clipboard-text], @racket[request-clipboard] or
+@racket[current-clipboard] reads the clipboard without being asked about, so a program that keeps other code from the clipboard has to
+withhold those as well.}
+@item{It can tell other code's elements from the program's only by their owner. A view that is shown without @racket[owned-view], and not made
+in @racket[call-as-owner], counts as the program's own.}
+@item{An owner's code can focus its own field, and the person's next paste goes there.}
+@item{Like all of this section it guards against mistakes, and does not stop an attacker, whose code runs in the same process.}]}
 
 @examples[#:label "An add-on's elements take only what the person pastes:" #:eval owner-ev
 (define album (call-as-owner notes (lambda () (text-view (make-editor-state "")))))

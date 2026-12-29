@@ -1,6 +1,10 @@
-# From 0.38 to 0.39
+# From 0.39 to 0.40
 
 No public name went, and none changed. `set-paste-check!` is new, and a program that does not call it has nothing to do (#503).
+
+# From 0.38 to 0.39
+
+Nothing changes for a program. On Windows an exit code of 1 from a worker is the worker's own again (#633).
 
 # From 0.37 to 0.38
 

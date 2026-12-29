@@ -77,7 +77,7 @@ In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 
 
 ## The check before a paste, 29 December 2026
 
-0.39 on the machine of the measurement below, headless, three runs of five starts: 354.9 MB allocated until the first frame, 1.2 more than 0.38; 136.5 MB held by Racket at rest,
+0.40 on the machine of the measurement below, headless, three runs of five starts: 354.9 MB allocated until the first frame, 1.2 more than 0.38; 136.5 MB held by Racket at rest,
 0.1 more; and 491 module files, one more. That is the new module and what it is called from. The first frame took 1,053 to 1,113 ms, within what 0.38 took on the same machine.
 
 ## A long document for the printer, 28 December 2026
