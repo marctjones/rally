@@ -59,7 +59,7 @@
                                                     (values a (lambda (arg) (when (< (car p) (ncols el)) (do! el (car p))))))))))
        '())
    ;; what is wrong with the text in the editor is said as it comes
-   (let ([wrong (let ([e (edit el)]) (and e (draft-problem e)))]) (if wrong (list (vnode '(problem) 'text wrong #:live 'polite)) '()))
+   (let ([wrong (let ([e (edit el)]) (and e (draft-problem e)))]) (if wrong (list (vnode '(problem) 'label wrong #:live 'polite)) '()))
    (for/list ([placed (in-list (rows-shown el))])
      (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
      (vnode (list 'row r) 'row (row-name el r) #:bounds (rect left y w rh) #:row-index r

@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.57, beta (29 December 2026)
+
+**A program made by `raco rally-bundle` starts sooner and takes less memory, and there is a table of records that people sort and edit.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
 - An application made by `raco rally-bundle` has its modules as compiled files in its folder, and no longer packed into its executable. On Linux a small one shows its first frame after about 0.55 s in place of 1.0, and takes 186 MB at rest in place of 248 (#652).
   A module that is required late, by `lazy-require` or `define-runtime-module-path-index`, is read when it is needed.
 - What `(extensions #t)` adds to an application is about 55 MB on disk in place of 75, and 10 MB in a download in place of 25. An extension can now read the compiled modules of the packages that the application uses (#652).
@@ -12,6 +18,19 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - New in `rally/grid`: `record-table`, a table of records that a person sorts and edits. It takes a `define-record` declaration and a list of records, or a signal of one. A press on a heading sorts, a text that is no right value stays in its cell with what is
   wrong, a choice is picked from a menu, and `#:on-change` is told the record before and after (#678).
 - `grid-view` and `data-grid` have `#:sorted` and `#:on-sort`, as `list-view` has them; `#:check-edit`, which says what is wrong with a typed text before it is an edit; and `#:choices`, for a cell that takes one of some texts. Without them nothing changes. `grid-view-commit!` now answers whether the edit is over (#678).
+- The manual says that a program made with `raco exe` alone is for the computer it was made on, until `raco distribute` has put it in a folder with its libraries (#652).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.57"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.57"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+@@ROUND@@
+- **Speed and memory** beside 0.56 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
+
+Not tried: a packaged program on a person's own computer, on any system, and how much memory a hidden window gives back on a Mac that a person uses. Then all that 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.56, beta (29 December 2026)
 
