@@ -924,6 +924,7 @@ the list, the tree, the grid and the text view all pass.
 | `diagram` | `elements/diagram.rkt` | a program's things laid out as a graph (#642): choosing and moving a part, zoom |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
+| `design-view` | `elements/design-view.rkt`, `controls/design-view.rkt` | a design whose parts are chosen and moved, and not worked: a trial (#657) |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
@@ -2164,6 +2165,25 @@ What a program did, step by step, and the way back, for the person who writes it
   the disk has, since code of two times in one program would be hard to follow.
 - Not in it: replaying events, and stepping through the door, which would let another program change a program's state.
 
+### What a designer of windows needs (#657, a trial)
+
+A designer in the manner of Visual Basic is an application. Rally gives it three things, in `rally/design`, and they load only with that module.
+
+- **The file is the design.** There is no format of Rally's: the designer changes the text of a Racket file and loads it again, so comments and what is written by hand stay. MrEd Designer keeps a design of its own and writes code from it,
+  after which an edit by hand is lost.
+- **Every control as data** (`controls/control-list.rkt`). Properties, contracts and defaults are the constructor's own. A table adds what no code says: the group, how much may be put in it, and the shortest code that makes one. A test
+  runs every sample, and says when a public constructor is in neither the table nor its list of those left out.
+- **A design that is not worked** (`elements/design-view.rkt`). A sheet over the design takes every press and key, and is one tree for a screen reader. The design is in a holder with `#:exclude-children?`, below which Tab does not go.
+- **The way to the code** is what live reload records already: the `srcloc` of the call that made an element. What one call makes is one part. A drop says which part it goes into and before which, so that the designer needs no index.
+
+What a full designer would take, after the trial in the gallery (`rally-demo/gallery/designing.rkt`):
+
+- A sheet of properties: from `control-properties` and `record-form`. The first argument, such as a button's title, has no property that names it, so the list would have to say which it is.
+- Reading and changing a call as syntax with its places. The gallery's page works on the text and knows only its own simple cases.
+- The design in a process of its own, since showing it runs its code: a loop in a file that is opened would stop the designer.
+- Undo that takes a drop back as one step: in the text's own undo.
+- Controls whose content is data, such as a list, a table or tabs, need a small editor each.
+
 **Themes** follow a reload too: a root asks for its theme again, from the procedure it was given as its theme or from
 `set-root-theme-maker!`, which a window does for `#:follow-appearance`. When the new theme is `same-theme?` as the old one
 nothing is drawn. Rally's own default theme is loaded before live reload begins, so it is not reloaded.
@@ -2176,8 +2196,8 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of twenty-seven modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
+  A program requires one or more of twenty-eight modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/design` (what a designer of windows needs, a trial: #657), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules

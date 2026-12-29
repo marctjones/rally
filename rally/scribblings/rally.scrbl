@@ -5,7 +5,7 @@
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
                      rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners
-                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/diagram rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
+                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/diagram rally/pictures rally/element rally/test rally/description rally/design rally/door rally/door-tools rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -94,7 +94,7 @@ everywhere, and @racketmodname[rally/owners] for a program that runs other peopl
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,
 @racketmodname[rally/diagram] for things and what joins them, laid out as a graph, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
-@racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
+@racketmodname[rally/dev] while a program is being written, @racketmodname[rally/design] for a designer of windows, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
 gives a model tools for that. The reference has a section
@@ -6512,6 +6512,7 @@ It is drawn at the next frame:
 (perform (property (signal-view-child remote) 'action))
 (place-channel-get theirs)]
 
+@include-section["design.scrbl"]
 @include-section["door.scrbl"]
 
 @section[#:tag "not-public"]{Modules that are not public}

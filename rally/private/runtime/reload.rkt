@@ -124,7 +124,7 @@
   (if state (hash-ref! state (box-immutable key) make) (make)))
 
 ;; What body uses is read off its names when it is compiled: the modules that the imported ones come from; the module it
-;; is in, for one defined there; and nothing can be said when it calls what a variable around it holds.
+;; is in, for one defined there; and nothing can be said when it calls what a variable around it holds, or loads a module by dynamic-require.
 (define-syntax (reloadable stx)
   (syntax-case stx ()
     [(_ id body0 body ...)
@@ -139,7 +139,7 @@
            (cond
              [(identifier? s)
               (define b (identifier-binding s))
-              (values (if (list? b) (cons (chain (caddr b)) uses) uses) known?)]
+              (values (if (list? b) (cons (chain (caddr b)) uses) uses) (and known? (not (free-identifier=? s #'dynamic-require))))]
              [(pair? e)
               (define calls-variable? (and (identifier? (car e)) (eq? (identifier-binding (car e)) 'lexical)))
               (define-values (uses1 known1?) (walk (car e) uses (and known? (not calls-variable?))))

@@ -27,6 +27,7 @@
   (rally/draw "rally/draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "rally/element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
   (rally/objects "rally/objects.rkt" "a program whose names on the screen stay linked to its own things: menus by the thing, and commands that ask for one by pointing")
+  (rally/design "rally/design.rkt" "a visual designer of windows: every control as data, and a design that is chosen from and not worked")
   (rally/test "rally/test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
@@ -68,6 +69,13 @@
   ("rally/private/elements/hint-line.rkt"   ; #655: new
    ((rally/objects may-change)
     hint-line))
+  ("rally/private/controls/control-list.rkt"   ; #657: a trial
+   ((rally/design may-change)
+    control-children control-constructor control-group control-module control-name control-of control-properties control-property-accepts? control-property-default
+    control-property-group control-property-kind control-property-name control-property-required? control-property-takes control-property? control-sample control? controls))
+  ("rally/private/controls/design-view.rkt"
+   ((rally/design may-change)
+    design-part design-part-part design-part? design-place design-place-before design-place-in design-place? design-view design-view? element-part))
   ("rally/private/entry/prompt.rkt"   ; the prompt for another place than the terminal (#474): new
    ((rally/prompt may-change)
     make-prompt prompt-enter! prompt-own-window! prompt-whole? prompt-windows prompt?))

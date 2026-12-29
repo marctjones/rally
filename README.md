@@ -52,11 +52,11 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) and `rally/owners` (other people's code in a program's windows). There are seventeen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/system` (notifications, the tray, keys that work everywhere) and `rally/owners` (other people's code in a program's windows). There are eighteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
-`rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for), `rally/diagram` (things and what joins them, laid out as a graph), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
+`rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for), `rally/diagram` (things and what joins them, laid out as a graph), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/design` (what a designer of windows needs, a trial), `rally/element` (a new kind of element), `rally/test` (tests without a window),
 `rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), `rally/door` with `rally/door-client` (a script or a model in
 another process reads a program's windows and acts in them, when the program opens a door), and `rally/door-mcp` (the same as a model's tools). The manual has a section
 for each.

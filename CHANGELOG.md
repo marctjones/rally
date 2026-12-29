@@ -8,6 +8,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
   to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
 - A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+- For a designer of windows, as a trial: the module `rally/design` has every control as data, with its properties, events and the shortest code that makes one, and `design-view`, in which a click chooses a control, a double click asks for its
+  code and a drop says where in the code it goes. The gallery's page "Design a window" is a small designer (#657).
+- `reloadable` makes a place again after every change when its body loads a module by `dynamic-require`; it used to stay as it was (#657).
+- Tab no longer goes to elements inside one whose type has `#:exclude-children?`: a screen reader was never told of them (#657).
 
 ## 0.47, beta (29 December 2026)
 

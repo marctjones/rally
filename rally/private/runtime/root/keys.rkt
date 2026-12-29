@@ -19,7 +19,7 @@
 
 ;; The focusable elements in tree order that Tab stops at: in a roving group, only its current one.
 ;; One walk down: `only` is the one element the roving groups above allow (#f: any; 'none: none),
-;; and a subtree that is hidden or disabled is not entered.
+;; and a subtree that is hidden or disabled is not entered, nor what is decoration to a screen reader too (#:exclude-children?).
 (define (focus-order r)
   (define holding (findf (of-kind? 'menu 'modal) (root-overlays r)))
   (define top (if holding (overlay-element holding) (root-element r)))
@@ -32,7 +32,9 @@
                [else (define current (roving-current el))
                      (if (and current (or (not only) (eq? only current))) current 'none)]))
        (define rest
-         (for/foldr ([acc after]) ([k (in-list (element-children el))]) (walk k below acc)))
+         (if (element-type-exclude-children? (element-type el))
+             after
+             (for/foldr ([acc after]) ([k (in-list (element-children el))]) (walk k below acc))))
        (if (and (or (not only) (eq? only el)) (element-focusable? el)) (cons el rest) rest)])))
 
 ;; An arrow key along a roving group's axis, Home or End, moves the focus within the group. Among radio buttons an arrow

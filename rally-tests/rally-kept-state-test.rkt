@@ -65,6 +65,7 @@
           'tabs (lambda (f) (f (for/list ([n '("One" "Two")]) (tab n (lambda () (text-field n)))) #:name "Pages"))
           'tree (lambda (f) (f '(1 2 3) (lambda (v) (if (< v 100) (for/list ([i 6]) (+ (* v 10) i)) '()))))
           'owned-view (lambda (f) (f notes (lambda () (column (text-field "a") (button "b")))))
+          'design-view (lambda (f) (f (column (button "a" #:key 'a) (text "b" #:key 'b)) #:part-of element-key))
           'icon (lambda (f) (f 'folder))
           'page-break (lambda (f) (f))
           'switch (lambda (f) (f "a"))
