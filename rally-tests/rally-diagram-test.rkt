@@ -70,6 +70,8 @@
     (check-equal? (reverse heard) '(root b a b d b))
     (headless-key! hl 'enter)
     (check-equal? (car heard) '(b))
+    ;; the first puts its corner on whole units too, by up to a half, as the font has it
+    (headless-key! hl 'right #:mods '(shift)) (headless-frame! hl)
     (define before (diagram-part-rect d 'b))
     (headless-key! hl 'right #:mods '(shift)) (headless-frame! hl)
     (check-equal? (moved-by before (diagram-part-rect d 'b)) '(10.0 0.0))
