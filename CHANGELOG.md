@@ -74,7 +74,11 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- ROUND
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. One test failed, on each system: the manual lacked an entry
+  for a new internal name. With the entry written, that test ran again on all three and passed. An earlier Linux round had found a command's click handled as if it were
+  a key, which is corrected.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.41.1.
+- **Pictures** of the gallery's page with its menu, question and list of commands, light and dark.
 - **Speed and memory** beside 0.42 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.3 MB more at rest, and typing takes no longer. In a grid with 2,400 linked cells in sight a `hint-line` adds 5 ms to a move of the pointer.
 
 Not tried: a screen reader with a real person, on any system; pointing at things on a touch screen; and all that 0.12 lists as not tried.
