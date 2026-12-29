@@ -21,7 +21,7 @@
 ;;   look.rkt          the Mac's colours, font and motion    dialogs.rkt     alerts and file panels
 (require "ffi.rkt" "app.rkt" "present.rkt" "../native/backend.rkt" "pasteboard.rkt" "print.rkt" "backdrop.rkt"
          (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications) (only-in "tray.rkt" cocoa-tray)
-         (only-in "app-progress.rkt" cocoa-app-progress) "window-state.rkt" "pointer.rkt" "drops.rkt" "text-input.rkt" "displays.rkt"
+         (only-in "app-progress.rkt" cocoa-app-progress) (only-in "keep-awake.rkt" cocoa-keeper) "window-state.rkt" "pointer.rkt" "drops.rkt" "text-input.rkt" "displays.rkt"
          "popups.rkt" "window.rkt" "look.rkt" "dialogs.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view popup-margins
@@ -55,7 +55,7 @@
                           (tellv (window-ns-window w) setAppearance:
                                  (tell NSAppearance appearanceNamed: #:type _NSString (if dark? "NSAppearanceNameDarkAqua" "NSAppearanceNameAqua")))))
    #:window-resize! resize! #:window-set-secure-input! set-secure-input!
-   #:services (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
+   #:services (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress cocoa-keeper
                     (make-cocoa-backdrops place-of-backdrop)
                     (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))
    #:capabilities (make-host-capabilities #:os 'macos)))

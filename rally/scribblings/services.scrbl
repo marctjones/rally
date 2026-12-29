@@ -14,7 +14,7 @@ What a program shows and hears while the person is in another one, also when it 
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys],
-@racket['notifications], @racket['tray] or @racket['app-progress]. It starts the window system.}
+@racket['notifications], @racket['tray], @racket['app-progress] or @racket['keep-awake]. It starts the window system.}
 
 @section[#:tag "notifications"]{Notifications}
 @declare-exporting[rally/system]
@@ -106,6 +106,35 @@ On Windows the buttons of the windows that are open show it. On Linux KDE and Ub
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-app-progress) (or/c #f 'busy (real-in 0 1))]{What the icon shows, in whole hundredths.}
+
+@section[#:tag "keep-awake"]{Staying awake}
+@declare-exporting[rally/system]
+@margin-note{Everything here may still change before the first stable release.}
+
+A display goes dark, and the computer to sleep, when nobody has touched anything for a while. A program that shows a film or slides, or
+works for long, says that it goes on:
+
+@racketblock[
+(define awake (keep-awake! #:reason "Showing slides"))
+(code:comment "... and when the show is over")
+(let-sleep! awake)]
+
+@defproc[(keep-awake! [#:reason reason string?] [#:display? display? boolean? #t]) (or/c #f awake?)]{Keeps the display on until
+@racket[let-sleep!], or with @racket[#:display? #f] only the computer awake, whose display may then go dark. @racket[reason] is
+what the system says to a person who asks why. Several may hold at a time, and each is ended by itself. The end of the custodian
+it was made under ends it too, and so does the end of the program.
+
+The result is @racket[#f] when the desktop has no way to do it, as some window managers on Linux. A person who closes the lid or
+chooses Sleep is still obeyed.}
+@defproc[(let-sleep! [awake (or/c #f awake?)]) void?]{Ends it. For @racket[#f], and for one that has ended, it does nothing.}
+@defproc[(awake? [v any/c]) boolean?]{}
+
+@subsection[#:style 'unnumbered]{Staying awake, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-kept-awake) (listof (list/c string? (or/c 'display 'computer)))]{What is kept awake now, each with its reason,
+the oldest first.}
 
 @section[#:tag "global-keys"]{Shortcuts from other programs}
 @declare-exporting[rally/system]

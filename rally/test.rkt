@@ -22,6 +22,7 @@
  (only-in "private/tree/clipboard.rkt" clipboard? current-clipboard memory-clipboard)
  (only-in "private/tree/global-keys.rkt" headless-global-key!)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
+ (only-in "private/tree/keep-awake.rkt" headless-kept-awake)
  (only-in (submod "private/tree/semantics.rkt" checked) action-name/c live/c normalize-actions read-text role/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? state/c text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in (submod "private/tree/signal.rkt" checked) signal-observer-count)
  (only-in (submod "private/windows/application.rkt" checked) headless-open-files!)
@@ -132,6 +133,7 @@
  headless-frame!
  headless-frames
  headless-global-key!
+ headless-kept-awake
  headless-key!
  headless-move!
  headless-notifications
