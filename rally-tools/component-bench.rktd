@@ -1,5 +1,5 @@
 ;; Written by racket rally-tools/component-bench.rkt --save. KB are 1,000 bytes; the times are of the machine named here.
-((machine "macosx aarch64" "9.3")
+((machine "unix x86_64" "9.3")
  (controls
   (text
    (elements . 1)
@@ -291,6 +291,16 @@
    (change . 0.31)
    (slowest . 1.06)
    (cpu . 0.35))
+  (record-table
+   (elements . 1)
+   (new . 137.83)
+   (held . 11.25)
+   (alloc . 426.48)
+   (make . 13.01)
+   (first . 331.98)
+   (change . 1.01)
+   (slowest . 1.94)
+   (cpu . 1.03))
   (image
    (elements . 1)
    (new . 29.96)

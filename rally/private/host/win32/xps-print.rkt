@@ -13,12 +13,12 @@
 ;;
 ;; Microsoft calls StartXpsPrintJob unsupported and names an interface of a dozen objects in its place, but every Windows since 7 has it. Where
 ;; it is gone, or does not start, print.rkt sends pictures.
-(require (rename-in racket/contract/base [-> c:->]) ffi/unsafe "ffi.rkt" "com.rkt")
+(require "../../../platform/private/system-library.rkt" (rename-in racket/contract/base [-> c:->]) ffi/unsafe "ffi.rkt" "com.rkt")
 (provide (contract-out [xps-prints? (c:-> boolean?)]
                        [xps-job (c:-> string? string? (or/c #f string?) (or/c #f bytes?) (values procedure? procedure? procedure?))]))
 
 (define (from library name type)
-  (define lib (and (eq? (system-type 'os) 'windows) (ffi-lib library #:fail (lambda () #f))))
+  (define lib (and (eq? (system-type 'os) 'windows) (system-library library #:fail (lambda () #f))))
   (and lib (get-ffi-obj name lib type (lambda () #f))))
 
 ;; printer, job, file, progress event, completion event, which pages and how many, then the job, the document's stream and the ticket's

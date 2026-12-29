@@ -41,8 +41,8 @@ Windows a link works once the application is installed, and on Linux with the @t
 application has one unnoticed. The prompt of @exec{rally/live} and the door for developing are never packed: a program that requires them is refused.}
 @item{@bold{Doors.} A program that can open a door (@secref["door"]), itself or by a library that it requires, is made only when its description says @tt{(door #t)}. A door that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not
 reach.}
-@item{@bold{Extensions.} A program that can start extensions written by others (@racketmodname[rally/extensions]) is made only when its description says @tt{(extensions #t)}. The application then carries a small
-Racket that they run in, with the modules that they may require (@secref["extension-modules"]): about 75 MB more on disk, and 25 MB in a download. It takes no memory until an extension starts.}]
+@item{@bold{Extensions.} A program that can start extensions written by others (@racketmodname[rally/extensions]) is made only when its description says @tt{(extensions #t)}. The application then carries a second
+Racket that they run in, and the modules that they may require (@secref["extension-modules"]): about 55 MB more on disk, and 10 MB in a download. It takes no memory until an extension starts.}]
 
 @section{Making it}
 
@@ -58,6 +58,11 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
 
 @filepath{rally-demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
 at that moment (Skia, AccessKit).
+
+@bold{The program's modules} are compiled files in a folder of the application, and not packed into the executable as @exec{raco exe} does it. The program starts sooner so and takes less memory, since Racket reads a module only when something
+requires it. What the program requires late has to be named in a way that can be found: @racket[lazy-require], @racket[define-runtime-path] or @racket[define-runtime-module-path-index]. A module whose name is only computed while the program
+runs is not in the application, as with @exec{raco exe}. The folder has no source. What @exec{raco exe} alone makes is only for the computer
+it was made on: until @exec{raco distribute} has put it in a folder with its libraries, it names those by their place on that computer.
 
 @bold{Licences.} The application carries the licence texts of what Rally put into it: Rally's own with its icons and font, Racket's, and those of everything linked into the
 native libraries. They are in @filepath{share/doc/<identifier>/licenses} on Linux, which the @tt{.deb} puts under @filepath{/usr}, in @filepath{licenses} beside the program on Windows, and in

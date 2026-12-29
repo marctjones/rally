@@ -8,7 +8,7 @@
 ;;
 ;; A locale is given as a BCP 47 tag ("de-DE") or an ICU id ("de_DE@calendar=gregorian"). Each call
 ;; opens what it needs and closes it, so calls from several threads share nothing.
-(require ffi/unsafe racket/promise
+(require "system-library.rkt" ffi/unsafe racket/promise
          "os.rkt" "utf16.rkt")
 ;; Plain names, no keywords and no contracts: rally/platform/locale loads them late (rally-tests/rally-late-names-test.rkt).
 (provide icu-format-number icu-number-symbols icu-format-date icu-format-time icu-plural-category icu-first-day-of-week)
@@ -22,7 +22,7 @@
 (define libraries
   (delay/sync
    (define (one path)
-     (define lib (ffi-lib path #:fail (lambda () #f)))
+     (define lib (system-library path #:fail (lambda () #f)))
      (unless lib (unsupported (format "the system's ICU, ~a, is not there" path)))
      (list lib lib ""))
    (case (platform-os)
@@ -31,8 +31,8 @@
      [else
       (or (for*/or ([version (in-range 99 49 -1)])
             (define v (number->string version))
-            (define common (ffi-lib "libicuuc" (list v) #:fail (lambda () #f)))
-            (define formatting (and common (ffi-lib "libicui18n" (list v) #:fail (lambda () #f))))
+            (define common (system-library "libicuuc" (list v) #:fail (lambda () #f)))
+            (define formatting (and common (system-library "libicui18n" (list v) #:fail (lambda () #f))))
             (and formatting
                  (list common formatting
                        (if (get-ffi-obj (format "unum_open_~a" v) formatting _pointer

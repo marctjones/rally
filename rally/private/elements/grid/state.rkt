@@ -14,14 +14,16 @@
 (define (keep-rows! el top down) (keep! el (struct-copy kept (kept-of el) [top top] [down down])))
 (define (keep-columns! el left across) (keep! el (struct-copy kept (kept-of el) [left left] [across across])))
 (define (keep-edit! el e) (keep! el (struct-copy kept (kept-of el) [edit e])))
-;; A cell being edited: its row and column, the text and its caret as a field-state, and whether it is a new row that is typed.
-(struct draft (row column field new?))
+;; A cell being edited: its row and column, the text and its caret as a field-state, whether it is a new row that is typed,
+;; and what was wrong with it when it was last handed in, or #f.
+(struct draft (row column field new? problem))
 ;; A range of the grid's own that is dragged: its data, where in it the press was, and how large it is.
 (struct range-out (data down across rows columns))
 
 ;; Everything else, which is the element's own. Each is #f while there is nothing to say.
 (struct grid-state
-  (;; the source, and what was reckoned from it: kept until something that it was reckoned from is another
+  (heading          ; the column whose heading the keyboard is on, or #f
+   ;; the source, and what was reckoned from it: kept until something that it was reckoned from is another
    followed         ; the source that is followed
    seen-revision    ; and its revision, as last read
    measures         ; (cons key heights): the rows measured by their content, a hasheqv from row to height
@@ -39,12 +41,12 @@
    affinity         ; 'before or 'after: the side of a line's turn that the caret is on
    selection-drawn? ; whether its selection was drawn, which a press can then drag
    ;; the pointer
-   drag             ; (vector kind ...) while it is down: 'cells, 'columns, 'rows, 'text, 'resize or 'resize-row
+   drag             ; (vector kind ...) while it is down: 'cells, 'columns, 'rows, 'text, 'resize, 'resize-row, or 'sort for a heading that sorts
    cells-held       ; (cons event drag), from a press that may drag the selection until it moves or is let go
    cells-out        ; a range-out: the range on its way
    cells-drop)      ; the place marked for a drop
   #:mutable #:authentic)
-(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f #f #f 'after #f #f #f #f #f))
+(define (new-grid-state) (grid-state #f #f #f #f (make-hash) #f #f #f #f #f #f #f #f #f 'after #f #f #f #f #f))
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'grid #f)

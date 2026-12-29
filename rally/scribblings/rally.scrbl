@@ -16,7 +16,7 @@
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
-                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-set-dark! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
+                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-seen host-seen? host-seen-window host-seen-seen? host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-set-dark! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
@@ -40,7 +40,7 @@
                rally/private/mechanisms/accessibility rally/private/mechanisms/style rally/private/drawing/system-look rally/private/drawing/theme rally/private/base/geom rally/private/drawing/gfx rally/private/drawing/paint rally/private/mechanisms/layout
                rally/private/elements/list-view rally/private/mechanisms/item-source rally/private/mechanisms/items rally/private/mechanisms/arriving rally/private/elements/signal-view rally/private/controls/toolbar rally/private/elements/text rally/private/elements/button
                rally/private/controls/simple rally/private/controls/record-form rally/private/controls/number-field rally/private/controls/combo-box rally/private/controls/text-area rally/private/runtime/behavior rally/private/host/headless rally/private/theme/default rally/private/runtime/root
-               rally/private/mechanisms/grid-source rally/private/elements/grid-view rally/private/controls/data-grid rally/private/elements/text-field
+               rally/private/mechanisms/grid-source rally/private/elements/grid-view rally/private/controls/data-grid rally/private/controls/record-table rally/private/elements/text-field
                rally/private/elements/text-view rally/private/tree/text-decoration rally/private/drawing/text-style rally/private/mechanisms/text-view-state rally/private/mechanisms/text-flow rally/private/base/text-lib rally-text/rich-text
                rally/private/mechanisms/menu-bar rally/private/elements/menu-strip
                      rally/private/mechanisms/dock-layout rally/private/elements/dock
@@ -1561,10 +1561,9 @@ place in it, or out of it, and text dropped on the editor goes in there; a cell 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
 updates the application's model and changes the source's @racket[#:revision] signal, which the grid
 follows while it is in a window. An edit whose cell went from under it, because the rows changed, ends
-without writing anything. The grid takes no notice of what @racket[on-edit] answers, so an application that refuses a text says so itself,
-and may begin the edit again with @racket[call-soon], @racket[grid-view-select!] and @racket[grid-view-begin-edit!]. When an edit ends,
-@racket[on-edit] is called first, and then @racket[on-draft] with @racket[#f]. A heading that is pressed selects its column; to sort by
-one, offer it in @racket[column-menu]. The selection is a place and not a row: after a sort it is on whatever is there now, so select the
+without writing anything. The grid takes no notice of what @racket[on-edit] answers: a text is refused with @racket[check-edit]. When an edit ends,
+@racket[on-edit] is called first, and then @racket[on-draft] with @racket[#f]. A heading that is pressed selects its column, unless
+the grid has an @racket[on-sort]. The selection is a place and not a row: after a sort it is on whatever is there now, so select the
 row again that the person had. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
@@ -1583,6 +1582,15 @@ More than 20,000 cells go as text only. @racket[copy] changes all of that: a pro
 selected @racket[grid-range] and gives a string, a @racket[clip] of several forms, or @racket[#f] to copy nothing; @racket[#f] leaves
 Copy to the application. While a cell is edited, Copy is the editor's. Cut and Paste are the application's: only it knows what a cell
 may hold.
+
+Given @racket[on-sort], a press on a heading asks for the rows in that column's order, as in a list with columns, and selects nothing; with Shift it
+selects the column. @racket[sorted] says which column has the mark, and which way. Up from the first row goes to the headings, where Return or
+Space sorts, and so does a screen reader's press. The application sorts, and keeps the selection on the row that it was on; @racket[record-table] does both.
+
+@racket[check-edit] is asked what is wrong with a typed text before it is an edit: given the row, the column and the text, it answers in words, or
+@racket[#f]. The editor then stays open with the text, the words show beside it, and a screen reader says them; Escape gives up. Where one text goes into several
+cells it is asked for each. @racket[choices] gives the texts one of which a cell may be, or @racket[#f] for a cell that takes any: editing such a cell
+opens them as a menu.
 
 @racket[column-menu] is asked for a heading's menu: a list of @tech{actions}, a @racket[menu], or @racket[#f] for none, given the
 column. A right press on the heading opens it, and so do the Menu key and Shift-F10 while the column is selected whole. A press on
@@ -2363,6 +2371,38 @@ are the data grid's own; the rest are its @racket[grid-view]'s.
 @defproc[(data-grid? [v any/c]) boolean?]{}
 @defproc[(data-grid-view [dg data-grid?]) grid-view?]{}
 @defproc[(data-grid-cell-bar [dg data-grid?]) (or/c #f element?)]{}
+
+@subsection{Tables of records}
+@declare-exporting[rally/grid]
+@margin-note{Everything here may still change before the first stable release.}
+
+@constructor-entry[(rally/private/controls/record-table record-table) ([declaration record-declaration?] [records (or/c list? signal?)])
+                   record-table?]{A table of records that a person sorts and edits: a @racket[grid-view] with a row for each of @racket[records] and a
+column for each part of a @racket[define-record] declaration. A press on a heading sorts by it. A number is typed, and a choice or a yes or no is chosen from a menu.
+
+As a @racket[record-form] does, it reports what an edit would make: @racket[on-change] is called with the record and the one to put in its
+place, and only with right values. A text that is none stays in the editor with what is wrong. Without @racket[on-change] the table is only read. A signal of
+records is the program's to change; a plain list is the table's own from then on, and @racket[record-table-records] gives it.
+
+The order is the table's, and the program's list stays in its own. An edit leaves its row where it is, whatever it changed, and the rows are put in order again when
+a heading is pressed and when records come or go. The active cell stays on its record. @racket[record-key] gives what tells a record from the others,
+such as a number that no edit changes; without it that is its place in @racket[records], which is right as long as none comes or goes.
+
+@racket[sorted] is the order at the start, a pair of a part's name and @racket['ascending] or @racket['descending]. Numbers sort as numbers, choices in the order
+they were declared in, and texts without regard to case; @racket[orders] gives a part another, by its name: a procedure that says whether one value goes before another.
+@racket[column-widths] goes by the parts' names too. @racket[on-select] is called with the record that the active cell comes to.
+@examples[#:eval ev
+(define-record chore [what "What" (text-value)] [hours "Hours" (number-value #:min 0)])
+(define chores (signal (list (chore "Write" 5) (chore "Read" 2))))
+(define board
+  (record-table chore-record chores #:record-key chore-what #:sorted '(hours . ascending)
+                #:on-change (lambda (old new)
+                              (signal-update! chores (lambda (all) (for/list ([c all]) (if (eq? c old) new c)))))))
+(map chore-what (record-table-records board))]}
+@defproc[(record-table? [v any/c]) boolean?]{}
+@defproc[(record-table-records [table record-table?]) list?]{The records in the order they show in.}
+@defproc[(record-table-current [table record-table?]) any/c]{The record that the active cell is on, or @racket[#f].}
+@defproc[(record-table-select! [table record-table?] [key any/c]) boolean?]{Makes the record with this key the current one, and shows it. Answers whether there is one.}
 
 @subsection{Showing the result of slow work}
 @declare-exporting[rally]
@@ -6498,6 +6538,7 @@ text as it is then. @racket[can-undo?] and @racket[can-redo?] say whether there 
                     [#:selection selection (or/c #f list?) #f]
                     [#:on-need on-need (or/c #f symbol?) #f] [#:on-edit on-edit (or/c #f symbol?) #f]
                     [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f]
+                    [#:sorted sorted (or/c #f (cons/c exact-nonnegative-integer? (or/c 'ascending 'descending))) #f] [#:on-sort on-sort (or/c #f symbol?) #f]
                     [#:merges merges (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)) '()]
                     [#:new-rows? new-rows? boolean? #f] [#:on-column-move on-column-move (or/c #f symbol?) #f]
                     [#:drag-cells drag-cells (or/c #f row-drag-description?) #f] [#:drop-cells drop-cells (or/c #f drop-description?) #f])
@@ -6509,7 +6550,8 @@ every cell sent before is forgotten: give one when rows or columns are put in or
 
 An edit shows at once and comes back as a @racket[cells-edited]. It stays until a description says with @racket[edit] that the author holds it.
 Then the cell is what was typed, or what that description sends for it. A selection is a list of its row, column, end row and end column, for @racket[selection] and
-in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width.
+in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width, and that of
+@racket[on-sort] a pair of the column and the direction, as @racket[#:sorted] takes it.
 
 @racket[merges] are the merged ranges, up to 2,000, each a list of its top, left, bottom and right; all of them are in each description. An edit's range may have cells that a merged one
 covers: put no text in those.
@@ -7370,6 +7412,7 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
               @defstruct*[host-frame ([window any/c]) #:transparent]
               @defstruct*[host-close ([window any/c]) #:transparent]
               @defstruct*[host-focus ([window any/c] [in? boolean?]) #:transparent]
+              @defstruct*[host-seen ([window any/c] [seen? boolean?]) #:transparent]
               @defstruct*[host-appearance ([look system-look?]) #:transparent])]{The window has another size or scale; it is
 elsewhere, or is maximized or full screen or no longer so, whether or not its size changed; a
 frame that was asked for may be drawn; the person wants the window closed, which it is not yet; the keyboard goes to the window

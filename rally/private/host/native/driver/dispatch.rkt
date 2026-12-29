@@ -36,6 +36,7 @@
          [(host-move? e) (note-place! nw)]
          [(host-popup-moved? e) (request! nw)]
          [(host-popups-dismissed? e) (root-dismiss-overlays! r)]
+         [(host-seen? e) (note-seen! nw (host-seen-seen? e))]
          [(host-close? e) (native-window-request-close! nw)]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
@@ -98,7 +99,7 @@
         [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]
         [(host-choice-made? e) (host-choice-made-window e)]
-        [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)]
+        [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)] [(host-seen? e) (host-seen-window e)]
         [(host-drag-over? e) (host-drag-over-window e)] [(host-drag-leave? e) (host-drag-leave-window e)]
         [(host-drop? e) (host-drop-window e)] [(host-drag-ended? e) (host-drag-ended-window e)]
         [(host-menu? e) (host-menu-window e)]

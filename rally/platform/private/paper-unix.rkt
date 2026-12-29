@@ -6,7 +6,7 @@
 ;; 2. /etc/papersize (Debian's libpaper default);
 ;; 3. the country of the locale named by LC_ALL, LC_PAPER or LANG;
 ;; 4. A4.
-(require (rename-in racket/contract/base [-> c->]) racket/file racket/string ffi/unsafe "../paper.rkt")
+(require "system-library.rkt" (rename-in racket/contract/base [-> c->]) racket/file racket/string ffi/unsafe "../paper.rkt")
 (provide unix-paper-backend
          (contract-out [unix-paper-size (->* () (#:printer-paper (c-> (or/c #f paper-size?))
                                      #:locale-paper (c-> (or/c #f paper-size?))
@@ -29,7 +29,7 @@
       paper-a4))
 
 ;; ---- CUPS -----------------------------------------------------------------------------------
-(define cups (and (eq? (system-type) 'unix) (ffi-lib "libcups" '("2" #f) #:fail (lambda () #f))))
+(define cups (and (eq? (system-type) 'unix) (system-library "libcups" '("2" #f) #:fail (lambda () #f))))
 (define-syntax-rule (define-cups name type)
   (define name (and cups (get-ffi-obj (symbol->string 'name) cups type (lambda () #f)))))
 (define-cstruct _cups_dest ([name _pointer] [instance _pointer] [is_default _int] [num_options _int] [options _pointer]))

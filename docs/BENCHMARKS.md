@@ -75,6 +75,13 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.57 beside 0.56, 29 December 2026
+
+On one cloud machine, headless, two rounds of five runs in turn: 346.7 MB allocated until the first frame, 0.45 more; 133.6 MB held by Racket at rest, 0.14 more, for the sorting, checks and choices of a grid; 512 module files, 3 more. Typing in five
+kinds of text, a grid and a list: the differences are smaller than those between two runs of the same version. A formatted grid cell looked slower at first and was not: over seven runs in turn, the least time of a key was 8.0 ms here and 8.4 ms in 0.56.
+
+What is smaller is a program made by `raco rally-bundle` (#652). A small window on Linux takes 186 MB at rest, 248 before, and its first frame comes after 0.55 s, 1.0 before.
+
 ## 0.56 beside 0.55, 29 December 2026
 
 On one cloud machine, headless, two rounds of five runs in turn: 346.3 MB allocated until the first frame, 0.25 more; 133.4 MB held by Racket at rest, 0.14 more, for the new fills and the pages side by side; 509 module files in both. A program without

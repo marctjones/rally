@@ -1,3 +1,13 @@
+# From 0.56 to 0.57
+
+Nothing changes for a program that does none of these:
+
+- **An application made by `raco rally-bundle`** has its modules as files in its folder (#652). Copy or sign the whole folder, not the executable alone. What the program requires late is found if it is named by `lazy-require`, `define-runtime-path` or
+  `define-runtime-module-path-index`, as before.
+- **A program that reads what `grid-view-commit!` answers:** it is `#t` when the edit is over and `#f` when what was typed was refused by the new `#:check-edit` or `#:choices` (#678).
+- **A program with names of its own like the new ones:** `rally/grid` has `record-table`, `record-table?`, `record-table-current`, `record-table-records` and `record-table-select!` (#678). A definition in the program's own module wins over a required
+  one; another module's needs an `except-in`.
+
 # From 0.55 to 0.56
 
 Nothing changes for a program that does none of these:

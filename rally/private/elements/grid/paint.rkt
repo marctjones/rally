@@ -3,9 +3,9 @@
 (require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" (submod "../../drawing/gfx.rkt" recording) "../../drawing/path.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" perform) "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
          (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
-         (only-in "../../drawing/theme.rkt" theme-metrics) "../../runtime/element-services.rkt"
+         (only-in "../../drawing/theme.rkt" theme-metrics theme-color) "../../runtime/element-services.rkt"
          (only-in "../../drawing/look.rkt" text-size fit-text draw-label!) "../../paint-kit/base.rkt" "state.rkt" "table.rkt" "merges.rkt"
-         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt")
+         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt" "headings.rkt" "../sorting.rkt" "../../drawing/icon.rkt")
 ;; few grids have either, so they load when one first does; and `raco make` compiles them too (#506)
 (lazy-require ["overflow.rkt" (row-runs)] ["borders.rkt" (paint-borders!)])
 (module compiled-too racket/base (require (for-label (only-in "overflow.rkt") (only-in "borders.rkt"))))
@@ -39,12 +39,25 @@
   (when (and sel (not e)) (paint-active-cell el g pl looks sel))
   (when e
     (define cr (editor-rect el e))
-    (when cr (call-in-cells el g pl (draft-row e) (draft-column e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
+    (when cr (call-in-cells el g pl (draft-row e) (draft-column e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor)))))
+    (when (and cr (draft-problem e)) (paint-problem el g pl looks cr (draft-problem e))))
   (when (headings? el) (paint-headings el g pl looks range))
   (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
     (define gw (plan-gutter pl))
     (paint-text g (property el 'empty) gw (plan-heading pl) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
+
+;; What is wrong with the text in the editor, in a box below the cell, or above it where there is no room below.
+(define (paint-problem el g pl looks cr message)
+  (define font (font-of looks)) (define (color role) (theme-color (element-theme el) role))
+  (define-values (tw th) (text-size message font))
+  (define w (min (+ (ceiling tw) (* 2 pad)) (- (plan-w pl) 4))) (define h (+ (ceiling th) 8))
+  (define x (max 2 (min (rect-x cr) (- (plan-w pl) w 2))))
+  (define below (+ (rect-y cr) (rect-h cr) 2))
+  (define y (if (<= (+ below h) (plan-h pl)) below (- (rect-y cr) h 2)))
+  (fill-rounded-rect! g (color 'surface) x y w h 4)
+  (stroke-rounded-rect! g (color 'error) 1 x y w h 4)
+  (paint-text g message x y w h font (color 'error) 'start))
 
 ;; The looks of the grid's parts, by name, 'look its own; and what follows from them.
 (define (looks-of el)
@@ -280,6 +293,7 @@
         (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!))))))
 
 ;; The headings: letters across the top, numbers down the side, the corner.
+(define sort-mark-size 12)
 (define (paint-headings el g pl looks range)
   (define heading (hash-ref looks 'heading)) (define heading-sel (hash-ref looks 'heading-selected))
   (define font (font-of looks))
@@ -294,7 +308,11 @@
       (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
       (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
       (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
-      (paint-text g (grid-source-column-label (src el) c) x 0 cw hh font (ink-if on?) 'center)
+      (define mark (sorted-mark el c))
+      (define mark-w (if mark (+ sort-mark-size 6) 0))
+      (paint-text g (grid-source-column-label (src el) c) x 0 (max 0 (- cw mark-w)) hh font (ink-if on?) 'center)
+      (when mark (draw-icon! g mark (+ x (- cw sort-mark-size 6)) (floor (/ (- hh sort-mark-size) 2)) sort-mark-size (ink-if on?)))
+      (when (and (focused? el) (eqv? c (heading-on el))) (draw-ring! g el (+ x 2) 2 (- cw 5) (- hh 5) (hash-ref looks 'look)))
       (when line (fill-rect! g line (+ x cw -1) 0 1 hh))))
   (define (paint-number placed)
     (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
@@ -316,7 +334,7 @@
   (define look (element-look el))
   (define line (look-ref (element-look el 'gridline) 'border (look-ref look 'border)))
   (define strip (or (look-ref (element-look el 'heading) 'background) (look-ref look 'background)))
-  (define thumb (or (look-ref look 'border) (look-ref look 'foreground)))
+  (define thumb (look-ref look 'foreground))
   (define vh (view-h el))
   ;; the strip down the side, and its edge towards the cells
   (define left (view-x el))

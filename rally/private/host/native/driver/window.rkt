@@ -25,7 +25,8 @@
                        [kept #:auto #:mutable]      ; what its custodian knows it by
                        [toned #:auto #:mutable]     ; the theme that the title bar was last made light or dark for, or #f
                        [typed #:auto #:mutable]     ; the text input the input method was last on for, or #f
-                       [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
+                       [secure #:auto #:mutable]    ; (cons focused secure?) as the backend was last told, or #f: not secure
+                       [unseen? #:auto #:mutable])  ; whether the host said that nobody can see it: it is not painted then, and has no frame
   #:auto-value #f
   ;; what a program holds as its window (windows/window.rkt's window?): opaque, and it prints as one
   ;; as an event it is ready once it has closed, for any number of threads, and gives itself

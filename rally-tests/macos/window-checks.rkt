@@ -5,7 +5,7 @@
          "../../rally/private/base/geom.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/tree/signal.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/choice.rkt"
          "../../rally/private/elements/popup.rkt" "../../rally/private/elements/text.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/elements/progress.rkt" "../../rally/private/theme/default.rkt"
          "../../rally/private/host/headless.rkt" "../../rally/private/windows/window.rkt"
-         (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times)
+         (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times native-window-frame) (only-in "../../rally/private/drawing/drawing-backend.rkt" frame-kind)
          "../../rally/private/host/native/backend.rkt" "../pixels.rkt" "first-window.rkt"
          (only-in "../../rally/private/windows/print.rkt" print-pages!) (only-in "../../rally/private/windows/pages.rkt" paginate))
 
@@ -19,6 +19,35 @@
     (define-values (x y) (values (inexact->exact (floor (* scale (car p)))) (inexact->exact (floor (* scale (cadr p))))))
     (get-argb-pixels bm x y 1 1 px #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
+
+;; the bytes that macOS counts as the process's, in its own words "footprint"
+(define footprint
+  (let ([rusage (get-ffi-obj "proc_pid_rusage" #f (_fun _int _int _pointer -> _int))] [pid ((get-ffi-obj "getpid" #f (_fun -> _int)))])
+    (lambda () (define p (malloc 'atomic-interior 256)) (rusage pid 0 p) (ptr-ref p _uint64 9))))      ; rusage_info_v0's ri_phys_footprint, after a uuid of 16 bytes
+(test-case "a window that nobody can see keeps one of its three copies of the picture, and shows what is now in it when it is back (#430)"
+  (define w2 (open-window (tree (button "Two") (text-field "x")) #:title "Rally unseen" #:width 1500 #:height 900 #:theme light-theme))
+  (define h2 (native-window-handle w2)) (define win2 (nswin-of h2))
+  (define (seen?) (bitwise-bit-set? (tell #:type _NSUInteger win2 occlusionState) 1))
+  (define (until ok?) (for/or ([_ (in-range 40)]) (settle 3) (ok?)))
+  (define (corner) (define s (tell #:type _double win2 backingScaleFactor)) (presented-argb h2 (exact-round (* s 800)) (exact-round (* s 500))))
+  (define (rested) (for ([_ 3]) (collect-garbage) (settle 5)) (footprint))
+  (check-not-false (until seen?))
+  (settle 10)
+  (define light (corner))
+  (define kind (frame-kind (native-window-frame w2)))
+  (define before (rested))
+  (tellv win2 orderOut: #f)
+  (check-not-false (until (lambda () (not (seen?)))))
+  (settle 5)
+  (define after (rested))
+  (define (mb n) (/ (round (/ n 1e5)) 10.0))
+  (define one (let-values ([(s) (tell #:type _double win2 backingScaleFactor)]) (* 4 1500 900 s s)))
+  (printf "cocoa host: a window that is not seen gives back ~a MB, where one copy of what it shows takes ~a (drawn ~a)\n" (mb (- before after)) (mb one) kind)
+  (root-set-theme! (window-root w2) dark-theme) (settle 5)
+  (check-equal? (corner) light "nothing is painted meanwhile")
+  (tellv win2 orderFrontRegardless)
+  (check-not-false (until (lambda () (not (equal? (corner) light)))) "then all of it")
+  (window-close! w2) (settle))
 
 (test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
   (define b (from "backend.rkt" 'cocoa-backend))

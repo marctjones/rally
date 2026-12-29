@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The table as the grid shows it: what the source says, the line for a new row after its last one, the headings, and how wide columns are.
-(require racket/math "../../tree/element.rkt" "../../mechanisms/grid-source.rkt" (only-in "../../tree/signal.rkt" signal-observe! signal-peek)
+(require racket/math (only-in "../../tree/action.rkt" perform) "../../tree/element.rkt" "../../mechanisms/grid-source.rkt" (only-in "../../tree/signal.rkt" signal-observe! signal-peek)
          (only-in "../../base/words.rkt" word) (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt" "state.rkt")
-(provide index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at shown-text-at drawing-at grid-view-edit-text-at kind-at align-at
+(provide choices-at index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at shown-text-at drawing-at grid-view-edit-text-at kind-at align-at
   grid-view-row-label row-name grid-view-takes-text? ncols row-h headings? heading-h frozen frozen-columns data-now columns-before gutter-w grid-view-column-width
   col-w clamp-r clamp-c last-row)
 
@@ -36,6 +36,10 @@
 (define (data-rows el) (grid-source-rows (src el)))
 (define (nrows el) (+ (data-rows el) (if (adds-rows? el) 1 0)))
 (define (adds-rows? el) (and (property el 'on-row-add) (positive? (ncols el))))
+;; The texts that the cell r c may be, when it is edited by choosing one; or #f
+(define (choices-at el r c)
+  (define f (property el 'choices))
+  (and f (perform #:default #f #:element el #:name 'choices f r c)))
 (define (new-row? el r) (and (adds-rows? el) (= r (data-rows el))))
 ;; What the source says of a row, and what is so of the line for a new one.
 (define (grid-view-text-at el r c) (if (new-row? el r) "" (grid-source-cell (src el) r c)))
