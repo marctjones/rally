@@ -28,7 +28,8 @@ Nothing yet.
   the same names as `#:link-schemes` and lets only proper links of those through to `#:on-link`. Notepad opens `rally-notepad:Buy%20milk` as a new note, and the gallery goes to a page with `rally-gallery:menus`.
 - `rally/sign-in`, a new module, signs a person in at a service on the web through their own browser and brings the answer back to the program (#672): OAuth for programs on a computer, with PKCE. The gallery's page "Signing in and links"
   shows it with a stand-in service.
-- Windows: the published libraries and a packaged program need no runtime of Microsoft's that has to be installed (#398). RUNTIME-RESULT
+- Windows: the published libraries and a packaged program need no runtime of Microsoft's that has to be installed (#398). A packaged Notepad opened a document in its window on a Windows machine of GitHub's from whose system folder all 26 files of that runtime
+  had been taken away.
 
 The native libraries are new, set 19 (`rally-native-0.52`): AccessKit's part for Linux changed, two marked places in one of its crates (`native/rally-accesskit/vendor/README.md`).
 
