@@ -75,6 +75,22 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Names linked to things, and declared commands, 29 December 2026
+
+0.43 beside 0.42 on one cloud machine, headless, three runs of five starts each: 335.4 MB allocated until the first frame, 1.2 more; 130.6 MB held by Racket at rest, 0.3 more; and 490 module files, 5 more.
+The first frame took 0.74 to 0.80 s with either. A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn) takes as long as before in all six texts: 3.2 to 3.5 ms in a page of prose (3.2 to 3.6), 9.0 to 9.3 in 60,000 lines (9.3 to 9.7).
+
+A window of 2000 x 1600 with a grid of 2,400 cells in sight, each linked to a thing, median of 40, with its frame:
+
+| ms | no commands | 20 commands | 20 commands and a `hint-line` |
+| --- | --- | --- | --- |
+| the pointer moves to another cell | 0.07 | 0.07 | 4.9 |
+| a click selects a cell | 46 | 53 | 70 |
+| an arrow key goes to the next | 23 | 24 | 29 |
+| a right-click opens the menu and Escape closes it | 56 | 80 | 117 |
+
+The menu of 20 commands has 20 entries, and without commands it has only the grid's own. The line takes its time to read the grid's cells, so it grows with what is in sight, and it looks once a frame at the most. A window that uses none of it takes what it took.
+
 ## Narrower modules, and shaped text let go of, 29 December 2026
 
 0.42 beside 0.41.1 on one cloud machine, headless, three runs of five starts each: 334.1 MB allocated until the first frame, 22.9 less; 130.2 MB held by Racket at rest, 7 less; and 485 module files, 7 fewer. A

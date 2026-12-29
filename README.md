@@ -15,6 +15,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
   `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper, with headers, footers, sections that have paper of their own, and a zoom; and the same text model for a program with no window.
+- **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, a command that needs one lets the person point at it, and each command is declared once.
 - **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications and a tray icon.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
