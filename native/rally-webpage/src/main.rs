@@ -1,71 +1,207 @@
-// TRIAL (#673): one page in a window of its own, in a process of its own, with the system's web view.
-// Commands come in on standard input, a line each: go URL, title TEXT, size W H, front, close. What happens goes out, a line each.
+//! A web page in a window of its own, in a process of its own, with the system's web view (rally #673). Rally starts it, and it ends when Rally closes
+//! its standard input. docs/DESIGN.md has what a page can reach and what holds it; rally/private/windows/web-page.rkt is the other side.
+//!
+//! In, a line each. Before the window: `site ORIGIN` for each site that it may go to, `title`, `size W H`, `data FOLDER` (Windows), and `go ADDRESS` or
+//! `text HTML`, then `open`. After it: `go`, `title`, `front`, `close`. Out: `open`, `refused ADDRESS`, `closed`, and `failed WHY`, which without an `open`
+//! before it says that no page can be shown or held here. In a line `\n`, `\r` and `\\` are written so.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod sites;
+use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder}, window::WindowBuilder};
-use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebViewBuilder};
+use wry::{NewWindowResponse, PermissionResponse, WebContext, WebViewBuilder};
 
-fn say(line: String) {
-    let mut o = std::io::stdout().lock();
-    let _ = writeln!(o, "{}", line.replace(['\n', '\r'], " "));
-    let _ = o.flush();
+fn say(word: &str, rest: &str) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{} {}", word, rest.replace(['\n', '\r'], " "));
+    let _ = out.flush();
+}
+fn end(word: &str, why: &str) -> ! {
+    say(word, why);
+    std::process::exit(if word == "closed" { 0 } else { 3 })
+}
+/// What a page tries can come as often and be as long as it likes
+fn refused(address: &str) {
+    if address.len() <= 4000 { say("refused", address) }
+}
+fn plain(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() { Some('n') => out.push('\n'), Some('r') => out.push('\r'), Some(c) => out.push(c), None => {} },
+            c => out.push(c),
+        }
+    }
+    out
+}
+fn word_and_rest(line: &str) -> (&str, &str) { line.split_once(' ').unwrap_or((line, "")) }
+
+#[derive(Default)]
+struct Asked { sites: Vec<String>, title: String, size: (f64, f64), data: Option<String>, go: Option<String>, text: Option<String> }
+fn read_asked() -> Option<Asked> {
+    let mut a = Asked { size: (900.0, 700.0), ..Default::default() };
+    for line in std::io::stdin().lock().lines() {
+        let line = line.ok()?;
+        let (word, rest) = word_and_rest(&line);
+        match word {
+            "site" => a.sites.push(rest.into()),
+            "title" => a.title = plain(rest),
+            "size" => { let mut n = rest.split(' ').filter_map(|s| s.parse().ok()); a.size = (n.next()?, n.next()?) }
+            "data" => a.data = Some(plain(rest)),
+            "go" => a.go = Some(rest.into()),
+            "text" => a.text = Some(plain(rest)),
+            "open" => return Some(a),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Why no page can be held here, or nothing. WebKitGTK starts a page's process with bubblewrap, or in a Flatpak with Flatpak's own way. It is asked
+/// here for the same things, since WebKitGTK ends the program when it gets none, and in some containers goes on without.
+#[cfg(target_os = "linux")]
+fn not_held() -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut c = if std::path::Path::new("/.flatpak-info").exists() {
+        let mut c = Command::new("flatpak-spawn");
+        c.args(["--sandbox", "true"]);
+        c
+    } else {
+        let mut c = Command::new("bwrap");
+        c.args(["--unshare-user", "--unshare-pid", "--unshare-uts", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true"]);
+        c
+    };
+    match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(format!("this system does not let the web view hold a page: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Err(e) => Some(format!("the web view cannot hold a page without bubblewrap: {}", e)),
+    }
 }
 
 fn main() {
-    // WebKitGTK holds a page's process to a sandbox only when asked, before its first process; wry has no way to ask
+    std::panic::set_hook(Box::new(|p| end("failed", &p.to_string())));
+    let asked = match read_asked() { Some(a) => a, None => return };
     #[cfg(target_os = "linux")]
-    unsafe { std::env::set_var("WEBKIT_FORCE_SANDBOX", "1") };
-    let mut args = std::env::args().skip(1);
-    let url = args.next().expect("an address");
-    let allowed = args.next().expect("what it may go to, as the start of an address");
-    let began = std::time::Instant::now();
-    let mut builder = EventLoopBuilder::<String>::with_user_event();
-    let events = builder.build();
+    {
+        // before the first process of WebKitGTK's; wry has no way to ask for it
+        unsafe { std::env::set_var("WEBKIT_FORCE_SANDBOX", "1") };
+        if let Some(why) = not_held() { end("failed", &why) }
+        // tao ends the program without a word when there is no screen
+        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() { end("failed", "there is no screen") }
+    }
+    if let Err(e) = wry::webview_version() { end("failed", &format!("this system has no web view: {}", e)) }
+
+    #[allow(unused_mut)]
+    let mut events = EventLoopBuilder::<String>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    {
+        // no icon of its own in the Dock: the window belongs to the program that asked for it
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        events.set_activation_policy(ActivationPolicy::Accessory);
+        menu::add();
+    }
     let proxy = events.create_proxy();
+    let gone = events.create_proxy();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
-            match line { Ok(l) => { if proxy.send_event(l).is_err() { return } } Err(_) => break }
+            match line { Ok(l) => if proxy.send_event(l).is_err() { return }, Err(_) => break }
         }
         let _ = proxy.send_event("close".into());      // the program is gone
     });
-    let window = WindowBuilder::new().with_title("A page").with_inner_size(LogicalSize::new(800.0, 600.0)).build(&events).unwrap();
-    let web = WebViewBuilder::new()
+    let window = match WindowBuilder::new().with_title(&asked.title).with_inner_size(LogicalSize::new(asked.size.0, asked.size.1)).build(&events) {
+        Ok(w) => w,
+        Err(e) => end("failed", &e.to_string()),
+    };
+
+    let sites = asked.sites;
+    // A page given as text has an address that the web view makes up, about:blank or a long data: one. It may stay there and nowhere else.
+    let is_text = asked.text.is_some();
+    let own: RefCell<Option<String>> = RefCell::new(None);
+    let may_go = move |to: &str| {
+        let page = to.split('#').next().unwrap_or("");
+        if is_text && own.borrow().is_none() && (page.starts_with("about:") || page.starts_with("data:text/html")) { *own.borrow_mut() = Some(page.into()) }
+        if own.borrow().as_deref() == Some(page) { return true }
+        // what a frame without an address shows, which this is asked about too on some systems
+        page == "about:blank" || page == "about:srcdoc" || sites::origin(to).is_some_and(|o| sites.contains(&o))
+    };
+    let mut context = WebContext::new(asked.data.map(Into::into));
+    let mut web = WebViewBuilder::new_with_web_context(&mut context)
         .with_incognito(true)
         .with_clipboard(false)
         .with_devtools(false)
-        .with_navigation_handler(move |to| { let ok = to.starts_with(&allowed); say(format!("navigate {} {}", ok, to)); ok })
-        .with_new_window_req_handler(|to, _| { say(format!("window refused {}", to)); NewWindowResponse::Deny })
-        .with_download_started_handler(|from, _| { say(format!("download refused {}", from)); false })
-        .with_permission_handler(|kind| { say(format!("permission refused {:?}", kind)); PermissionResponse::Deny })
-        .with_document_title_changed_handler(|t| say(format!("title {}", t)))
-        .with_on_page_load_handler(move |e, u| say(format!("{} {} ms {}", match e { PageLoadEvent::Started => "started", PageLoadEvent::Finished => "finished" }, began.elapsed().as_millis(), u)))
-        .with_url(&url);
+        .with_autoplay(false)
+        .with_hotkeys_zoom(true)
+        .with_navigation_handler(move |to| { let ok = may_go(&to); if !ok { refused(&to) }; ok })
+        .with_new_window_req_handler(|to, _| { refused(&to); NewWindowResponse::Deny })
+        .with_download_started_handler(|from, _| { refused(&from); false })
+        .with_permission_handler(|_| PermissionResponse::Deny);
+    if let Some(address) = &asked.go { web = web.with_url(address) }
+    if let Some(text) = asked.text { web = web.with_html(text) }
+    #[cfg(target_os = "macos")]
+    { use wry::WebViewBuilderExtDarwin; web = web.with_on_web_content_process_terminate_handler(|| end("failed", "the page's process ended")) }
     #[cfg(target_os = "linux")]
     let web = { use tao::platform::unix::WindowExtUnix; use wry::WebViewBuilderExtUnix; web.build_gtk(window.default_vbox().unwrap()) };
     #[cfg(not(target_os = "linux"))]
     let web = web.build(&window);
-    let web = match web { Ok(w) => w, Err(e) => { say(format!("failed {}", e)); std::process::exit(3) } };
+    let web = match web { Ok(w) => w, Err(e) => end("failed", &e.to_string()) };
     #[cfg(target_os = "linux")]
     {
-        use webkit2gtk::{WebContextExt, WebViewExt}; use wry::WebViewExtUnix;
-        say(format!("sandbox {}", web.webview().context().unwrap().is_sandbox_enabled()));
+        use webkit2gtk::{WebContextExt, WebViewExt};
+        use wry::WebViewExtUnix;
+        let view = web.webview();
+        if !view.context().is_some_and(|c| c.is_sandbox_enabled()) { end("failed", "the web view does not hold its pages") }
+        view.connect_web_process_terminated(|_, why| end("failed", &format!("the page's process ended: {:?}", why)));
     }
-    say(format!("engine {:?}", wry::webview_version()));
+    say("open", "");
+
+    let closing = Cell::new(false);
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
+        let _ = (&gone, &context);      // they live as long as the window
         match event {
             Event::UserEvent(line) => {
-                let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
+                let (word, rest) = word_and_rest(&line);
                 match word {
                     "go" => { let _ = web.load_url(rest); }
-                    "title" => window.set_title(rest),
-                    "front" => window.set_focus(),
-                    "close" => *flow = ControlFlow::Exit,
-                    _ => say(format!("unknown {}", word)),
+                    "title" => window.set_title(&plain(rest)),
+                    "front" => { window.set_minimized(false); window.set_focus() }
+                    "close" => { closing.set(true); *flow = ControlFlow::Exit }
+                    _ => {}
                 }
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { say("closed".into()); *flow = ControlFlow::Exit }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { closing.set(true); *flow = ControlFlow::Exit }
+            Event::LoopDestroyed if closing.get() => say("closed", ""),
             _ => {}
         }
     });
+}
+
+/// The shortcuts of copying, closing and so on are a menu's on macOS, which shows it while the window is in front
+#[cfg(target_os = "macos")]
+mod menu {
+    use objc2::{sel, runtime::Sel, MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+    use objc2_foundation::{ns_string, NSString};
+    fn of(mtm: MainThreadMarker, title: &NSString, items: &[(&NSString, Sel, &NSString)]) -> objc2::rc::Retained<NSMenuItem> {
+        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), title);
+        for (name, action, key) in items {
+            let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), name, Some(*action), key) };
+            menu.addItem(&item);
+        }
+        let top = NSMenuItem::new(mtm);
+        top.setSubmenu(Some(&menu));
+        top
+    }
+    pub fn add() {
+        let mtm = MainThreadMarker::new().expect("the main thread");
+        let bar = NSMenu::new(mtm);
+        // cmd-Q closes this window and not the program that opened it
+        bar.addItem(&of(mtm, ns_string!("Window"), &[(ns_string!("Close"), sel!(performClose:), ns_string!("w")), (ns_string!("Close Page"), sel!(performClose:), ns_string!("q")),
+                                                    (ns_string!("Minimize"), sel!(performMiniaturize:), ns_string!("m"))]));
+        bar.addItem(&of(mtm, ns_string!("Edit"), &[(ns_string!("Undo"), sel!(undo:), ns_string!("z")), (ns_string!("Cut"), sel!(cut:), ns_string!("x")),
+                                                  (ns_string!("Copy"), sel!(copy:), ns_string!("c")), (ns_string!("Paste"), sel!(paste:), ns_string!("v")),
+                                                  (ns_string!("Select All"), sel!(selectAll:), ns_string!("a"))]));
+        NSApplication::sharedApplication(mtm).setMainMenu(Some(&bar));
+    }
 }

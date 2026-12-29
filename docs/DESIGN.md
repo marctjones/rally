@@ -138,6 +138,7 @@ The native libraries are packages of their own, which `rally` depends on:
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
 | `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-webpage-<platform>-<set>` | `native/rally-webpage/` | the program that shows a web page, in a file named as a library (section 9, "A web page") | Rust, the system's compiler |
 | `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -1238,6 +1239,19 @@ again when the desktop or a second start has some. It is called on the interface
 sign-in has a state and a verifier of 256 bits. A request with another state, path, method or `Host`, or one that says a thing twice, gets a 404 and changes nothing, so a page that tries all ports can't end a sign-in. Eight
 connections at once, 16 kB and ten seconds for each. What a sign-in opened is under one custodian, which its only outcome shuts down. Exchanging the code is left to the program, since services differ there and Rally then never
 has a token. An owner may not start one.
+
+**A web page** (#673, `windows/web-page.rkt`, `platform/web-page.rkt`, `native/rally-webpage`). The system's web view through the Rust library wry, in a window and a process of its own. On Linux it can't be otherwise, since wry needs GTK 3 and a process
+can't have GTK 4 beside it. It is better on the others too: no code of a page or a web view is in the program, a crash doesn't end it, and who shows no page loads nothing. A view inside a Rally window is another matter (#550).
+- The two speak in lines over the program's standard input and output. What comes is taken as a stranger's: a line has a greatest length, an address is checked, and the next line is read when the last was dealt with. No line makes the
+  program do more than set a state or call `#:on-refused`. What goes is sent over the input and not on the command line, where other users of the computer could read an address.
+- The page has no message handler, nothing kept, no permission, no download, no second window, and goes to named sites only. An address with a user's name in it or in any other odd form has no site. The site is worked out in both places by one rule, each with tests.
+- Every page is held by the web view's own sandbox, or not shown. macOS and Windows see to that. WebKitGTK does only when asked, and ends the program when it can't, or in some containers goes on without. So the helper tries what WebKitGTK
+  will ask of bubblewrap first. Rally's own sandbox can't hold the helper, as it allows no network and no window.
+- Ubuntu since 23.10 allows what bubblewrap needs only by a rule of AppArmor. The `.deb` has one for the helper's file alone (`rally-bundle/web-page-rule.rkt`), put in as the package is installed and taken away with it.
+- Where a page can't be shown, the person's browser gets its address. A text of the program's has none and fails.
+- The macOS helper has no icon in the Dock, and a small menu, since the keys for copying and closing are a menu's there. On Windows the web view's folder is a new one each time and goes with the window: windows that shared one would share what
+  they know while they are open.
+- wry changes its interface about every other version. On Linux it uses WebKitGTK's GTK 3 form, which has no announced end; when it ends, this has to change.
 
 **Services with no window** (#361). Each is a host service with a module of its own, and `(host-offers? 'global-keys)` says whether the desktop has it, which on
 Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `tree/service.rkt`. With `#:stay? #t` a program goes

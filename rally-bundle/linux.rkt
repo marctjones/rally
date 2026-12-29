@@ -5,7 +5,7 @@
 ;;
 ;; The executable is called by the application's identifier. GTK gives the program's name to the desktop as the window's
 ;; application id, and GNOME finds the icon and the name by the .desktop file of that id.
-(require racket/contract/base file/gzip racket/file racket/list racket/port racket/string racket/system xml "build.rkt" "description.rkt" "notices.rkt")
+(require racket/contract/base file/gzip racket/file racket/list racket/path racket/port racket/string racket/system xml "build.rkt" "description.rkt" "notices.rkt" "web-page-rule.rkt")
 (provide
  (contract-out
   [make-linux-application (-> app? path-string? path?)]
@@ -85,14 +85,43 @@
      (display-to-file (desktop-entry a command) #:exists 'truncate
                       (build-path root "usr" "share" "applications" (string-append id ".desktop")))
      (make-directory* (build-path root "DEBIAN"))
+     (define shows-pages (web-page-program root))
+     (when shows-pages (add-web-page-rule! root id shows-pages))
      (display-to-file (deb-control a package architecture root) (build-path root "DEBIAN" "control"))
      (run (find-executable-path "chmod") "-R" "u+rwX,go+rX,go-w" root)     ; whatever the umask was
      (run dpkg-deb "--root-owner-group" "--build" root result)))
   result)
 
+;; The program in `root` that shows web pages, a package's or one that cargo built, or #f: only an application that uses rally/web-page has it
+(define (web-page-program root)
+  (for/first ([f (in-directory root)] #:when (regexp-match? #rx"^(librally_webpage-.*|rally_webpage)$" (path->string (file-name-from-path f)))) f))
+;; Its rule for AppArmor goes among the system's as the package is installed, where the system knows such rules, and away with it.
+(define (add-web-page-rule! root id program)
+  (define name (string-append id "-web-page"))
+  (define kept (format "/opt/~a/~a.apparmor" id name))
+  (define place (string-append "/etc/apparmor.d/" name))
+  (display-to-file (web-page-rule (string-append "/" (path->string (find-relative-path (simple-form-path root) (simple-form-path program)))) name)
+                   (build-path root (substring kept 1)))
+  (define (script! file . lines)
+    (define path (build-path root "DEBIAN" file))
+    (display-to-file (string-append (string-join (list* "#!/bin/sh" "set -e" lines) "\n") "\n") path)
+    (file-or-directory-permissions path #o755))
+  (define parser? "command -v apparmor_parser > /dev/null")
+  (script! "postinst"
+           (format "if [ \"$1\" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ] && ~a; then" parser?)
+           (format "  cp ~a ~a" kept place)
+           (format "  apparmor_parser -r -T -W ~a || true" place)      ; a container may have no AppArmor to load it into
+           "fi")
+  (script! "prerm"
+           (format "if [ \"$1\" = remove ] && [ -e ~a ]; then" place)
+           (format "  if ~a; then apparmor_parser -R ~a || true; fi" parser? place)
+           (format "  rm -f ~a /etc/apparmor.d/cache*/*/~a" place name)
+           "fi"))
+
 ;; What dpkg reads. A field that the description's deb clauses give replaces the one here, but more dependencies are added.
 (define (deb-control a package architecture root)
-  (define needs (format "libgtk-4-1 (>= 4.10), libfontconfig1, libfreetype6, libstdc++6, zlib1g, libc6 (>= ~a)" (glibc-needed root)))
+  (define needs (format "libgtk-4-1 (>= 4.10), libfontconfig1, libfreetype6, libstdc++6, zlib1g, libc6 (>= ~a)~a" (glibc-needed root)
+                        (if (web-page-program root) ", libwebkit2gtk-4.1-0" "")))
   (define-values (depends given) (partition (lambda (f) (string-ci=? (car f) "Depends")) (app-deb-fields a)))
   (define own
     `(("Package" . ,package)

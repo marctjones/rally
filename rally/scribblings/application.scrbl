@@ -254,6 +254,69 @@ The code can be used once and for a short time. Printing an answer does not show
               @defproc[(sign-in-failure-why [failure sign-in-failure?]) (or/c 'cancelled 'late 'refused)]
               @defproc[(sign-in-failure-message [failure sign-in-failure?]) (or/c #f string?)])]{Why there is no answer. The message is what the service said, in one line and at most 300 letters, or @racket[#f].}
 
+@section[#:tag "web-page"]{A web page in a window of its own}
+@defmodule[rally/web-page]
+@margin-note{Everything here may still change before the first stable release.}
+
+For a help page, a service's own page or anything else that is made for a browser. The system's web view shows it: WebKit on macOS, Edge's WebView2 on Windows, WebKitGTK on Linux. The window belongs to a
+small program of Rally's, so nothing of the page is in yours, and a program that shows no page loads nothing for it.
+
+@racketblock[
+(require rally/web-page)
+(define help (open-web-page "https://docs.example.org/start" #:title "Help"
+                            #:on-refused (lambda (address) (signal-set! message (string-append "Not opened: " address)))))
+(text (signal-map (lambda (s) (if (eq? s 'browser) "The help is in your browser." "")) (web-page-state help)))]
+
+@defproc[(open-web-page [address string?]
+                        [#:title title string? @#,elem{the address's host}]
+                        [#:width width (integer-in 100 10000) 900]
+                        [#:height height (integer-in 100 10000) 700]
+                        [#:sites sites (listof string?) '()]
+                        [#:on-refused on-refused (-> string? any) void]
+                        [#:browser? browser? boolean? #t])
+         web-page?]{Opens the page, which starts with @tt{https:} or @tt{http:}, and returns at once.
+
+The window may go to the site of @racket[address] and to @racket[sites], each written as @racket["https://other.example.org"]; a port that is not the usual one belongs to it. A link or a script that leads elsewhere,
+a new window and a download are refused, and @racket[on-refused] gets the address on the @tech{interface thread}. If your program then opens the person's browser, ask first or do it for few addresses: a page can try as often as it likes.
+The title stays yours whatever the page calls itself.
+
+Where the system can't show a page, or can't hold it (below), the person's browser opens @racket[address]. With @racket[#:browser? #f] nothing opens, and the state is @racket['failed].}
+@defproc[(open-web-text [text string?]
+                        [#:title title string? ""]
+                        [#:width width (integer-in 100 10000) 900]
+                        [#:height height (integer-in 100 10000) 700]
+                        [#:sites sites (listof string?) '()]
+                        [#:on-refused on-refused (-> string? any) void])
+         web-page?]{The same of a page that the program has, as HTML of at most a million characters. Links within it work, and those to @racket[sites]. Pictures and styles have to be in the text, or on the web. It has no address, so where it
+can't be shown no browser gets it: the state is @racket['failed], and the program shows its help in another way.}
+@defproc[(web-page? [v any/c]) boolean?]{Whether @racket[v] came from one of these.}
+@defproc[(web-page-state [p web-page?]) signal?]{A signal: @racket['opening]; @racket['open]; @racket['closed], by the person or by the program; @racket['browser], when the person's browser has the page instead; or @racket['failed].}
+@defproc[(web-page-problem [p web-page?]) (or/c #f string?)]{Why the state is @racket['browser] or @racket['failed], in English, for a log.}
+@defproc[(web-page-go! [p web-page?] [address string?]) void?]{Goes to another address, of a site that the window may go to.}
+@deftogether[(@defproc[(web-page-front! [p web-page?]) void?]
+              @defproc[(web-page-close! [p web-page?]) void?])]{Brings the window to the front, and closes it. It closes with the program too. All three do nothing once the page is closed or in the browser.}
+
+@subsection{What a page can reach}
+
+A page gets no way into your program, no file of the person's, and neither their place, camera, microphone nor clipboard. It keeps nothing: the next window knows no cookies of the last, so a person signs in each time. For signing in at a
+service use @secref["sign-in"], where people see their own browser.
+
+@bold{What you can't prevent} is what a page loads. @racket[sites] says where the window goes, not which pictures, scripts, frames and data a page there fetches from other servers, and what it tells them. That is as in any browser:
+show pages of people you trust, or a text of your own that names no other server. On Windows, a redirect to a site that is refused has been asked for by the time it is refused.
+
+A page that breaks out of the web view through a fault in it is held by the web view's own sandbox. Rally never shows a page without that. If it broke out of that too, it could do what the person can do, but it would not be in your
+program, which takes only an address or a word from the window's program.
+
+@subsection{What the system needs}
+
+@itemlist[
+ @item{macOS needs nothing.}
+ @item{Windows needs WebView2, which Windows 11 and most Windows 10 machines have.}
+ @item{Linux needs WebKitGTK for GTK 3, the package @tt{libwebkit2gtk-4.1-0} on Debian and Ubuntu, and must let it hold a page. Ubuntu 24.04 and later do that only for programs with a rule for it. A @tt{.deb} that @exec{raco rally-bundle}
+       makes brings the package and the rule. Run from its source there, a program finds its pages in the browser. A Flatpak needs @tt{--share=network} for pages of the web.}]
+
+An open page takes about 280 MB of memory on Linux and up to 320 MB on Windows and macOS, all of it in the window's own processes.
+
 @section[#:tag "settings"]{Settings}
 @declare-exporting[rally]
 @margin-note{Everything here may still change before the first stable release.}

@@ -5,7 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- `rally/web-page`, a new module, shows a web page in a window of its own with the system's web view (#673): `open-web-page` an address, and `open-web-text` a page that the program has, such as its help. The program names the sites that the window may
+  go to and hears of the others. The page has no way into the program, keeps nothing, and is held by the web view's sandbox; where a system can't show or hold it, the person's browser opens the address. A program that shows no page loads
+  nothing for it. The gallery's page "A web page" shows both. This needs the new native libraries, which now have a file for it on macOS too.
+- A `.deb` of a program that shows web pages asks for WebKitGTK, and brings the rule without which Ubuntu 24.04 and later let no page be held.
 
 ## 0.52, beta (29 December 2026)
 

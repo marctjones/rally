@@ -2,11 +2,23 @@
 name = "rally-webpage"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+publish = false
+
+# under a name that the libraries' cache and the licence notices know
+[[bin]]
+name = "rally_webpage"
+path = "src/main.rs"
+
 [dependencies]
 wry = { version = "0.58", default-features = false, features = ["os-webview", "x11"] }
 tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3.1"
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem"] }
 
 [profile.release]
 opt-level = "s"
