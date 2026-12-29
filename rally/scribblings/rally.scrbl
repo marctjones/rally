@@ -6359,6 +6359,7 @@ text as it is then. @racket[can-undo?] and @racket[can-redo?] say whether there 
                     [#:selection selection (or/c #f list?) #f]
                     [#:on-need on-need (or/c #f symbol?) #f] [#:on-edit on-edit (or/c #f symbol?) #f]
                     [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f]
+                    [#:on-sort on-sort (or/c #f symbol?) #f]
                     [#:merges merges (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)) '()]
                     [#:new-rows? new-rows? boolean? #f] [#:on-column-move on-column-move (or/c #f symbol?) #f]
                     [#:drag-cells drag-cells (or/c #f row-drag-description?) #f] [#:drop-cells drop-cells (or/c #f drop-description?) #f])
@@ -6370,7 +6371,8 @@ every cell sent before is forgotten: give one when rows or columns are put in or
 
 An edit shows at once and comes back as a @racket[cells-edited]. It stays until a description says with @racket[edit] that the author holds it.
 Then the cell is what was typed, or what that description sends for it. A selection is a list of its row, column, end row and end column, for @racket[selection] and
-in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width.
+in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width, and that of
+@racket[on-sort] a pair of the column and the direction, as @racket[#:sorted] takes it.
 
 @racket[merges] are the merged ranges, up to 2,000, each a list of its top, left, bottom and right; all of them are in each description. An edit's range may have cells that a merged one
 covers: put no text in those.
