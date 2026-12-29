@@ -94,7 +94,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
    - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
-   - `base/memory.rkt`: a VM hook, so Racket's collector can wait until the first window
+   - `base/start-collector.rkt` and `base/memory.rkt`: VM hooks, so Racket's collector works otherwise until the first window
    - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
    - `rally/platform`'s `private/` modules, which make the foreign calls for the services: a backend for each system, SQLite's
      (`sqlite-ffi.rkt`, `sqlite-connection.rkt`) and the disk's (`disk-flush.rkt`). No public module of `rally/platform` has any
@@ -1474,9 +1474,11 @@ their folders' format and where answers are kept are the application's. Things o
   something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
   (#162). An element takes about 180 bytes when it is made and 530 once shown (`rally-tools/engine-bench.rkt --only memory`;
   680 and 950 before, macOS, 2026-12-21).
-- Racket's collector works differently in a program with windows (`base/memory.rkt`, #431, #450; Chez Scheme's own parameters). While a
-  program starts nearly all it allocates stays in use, and the thirty-odd collections until the first window took a third of the
-  processor time, so the first one now waits for 256 MB. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
+- Racket's collector works differently in a program with windows (`base/start-collector.rkt`, `base/memory.rkt`, #431, #450, #681; Chez Scheme's own parameters). While a
+  program starts nearly all it allocates stays in use, and Racket's collector copies it again and again: a third of the time until the first window of a small program, and nearly half
+  in Rackmac, with 1,300 modules. So until then only what is new is collected, every 32 MB, and nothing is copied twice. `rally/startup` has that begin before a program's modules
+  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
+  grows by one step at each collection, and a start of 4 s took 21. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.

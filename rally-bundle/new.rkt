@@ -29,6 +29,8 @@
    (cons "NAME.rkt" #<<END
 #lang racket/base
 ;; TITLE
+(module configure-runtime racket/base   ; before the rest is read: the window comes sooner
+  (require rally/startup))
 (require rally
          (only-in rally/dev reloadable))
 (provide open-NAME)

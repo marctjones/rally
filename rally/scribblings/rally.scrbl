@@ -4005,10 +4005,28 @@ variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GP
 
 @subsection{Memory}
 
-Rally sets how Racket collects garbage in a program that requires @racketmodname[rally]. The first collection waits until 256 MB
-have been allocated, which makes the start faster. A second after the first window has opened, when nobody is typing or using the pointer, everything is collected
+Rally sets how Racket collects garbage in a program that requires @racketmodname[rally]. While the program starts only what is new is collected, every
+32 MB, since nearly all of a start is code, which stays. That goes on until its window has been left alone, or for the first 4 GB, or until 512 MB are in use. A second after the first window has opened, when nobody is typing or using the pointer, everything is collected
 once, which takes about 50 ms, and what is empty goes back to the system. A program that turns the loop itself, with @racket[run-host-step!],
 does that with @racket[collect-garbage] when it has the time.
+
+@subsection[#:tag "startup"]{A faster start}
+@defmodule[rally/startup]
+@margin-note{May still change before the first stable release: @racketmodname[rally/startup].}
+
+Most of a start is Racket reading the program's modules, and it reads all of them before any of them runs, Rally's too. @racketmodname[rally/startup] gives no names. It has
+the collector work as above from the moment it runs, and it is small, so let it run before the rest is read. Racket runs a program's submodule
+@racketid[configure-runtime] first:
+
+@codeblock|{
+#lang racket/base
+(module configure-runtime racket/base
+  (require rally/startup))
+(require rally)
+}|
+
+A program whose code is all in its @racketid[main] submodule can require it in the module around that, which requires nothing else then. On one Linux machine a small window came
+so after 436 ms, and without it after 519 (2026-12-29).
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]

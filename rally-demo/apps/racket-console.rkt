@@ -10,6 +10,7 @@
 ;;   (string-upcase (read-line))                   reads the next thing that is entered
 ;;
 ;; racket-console-worker.rkt is what runs in the other process. It gets what is entered as it is, and answers with messages.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/match racket/port racket/runtime-path compiler/find-exe
          "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally-kit/console.rkt")
 (provide (contract-out [open-racket-console (-> any/c)]))

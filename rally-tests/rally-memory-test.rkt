@@ -1,8 +1,10 @@
 #lang racket/base
-;; When Racket's collector works in a program with windows (rally #431, #450; base/memory.rkt): not while it starts, and once
-;; when its first window has been left alone; and again when enough has been allocated since to be worth it (#676). In processes of their own, as both happen once in one.
+;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
+;; starts; on everything once when its first window has been left alone; and again when enough has been allocated since to be worth it. In processes of their own, as
+;; each start happens once in one.
 (require rackunit racket/port racket/runtime-path racket/system compiler/find-exe)
 (define-runtime-path main "../rally/main.rkt")
+(define-runtime-path startup "../rally/startup.rkt")
 (define-runtime-path window "../rally/private/windows/window.rkt")
 (define-runtime-path memory "../rally/private/base/memory.rkt")
 (define-runtime-path work "../rally/private/host/native/driver/work.rkt")
@@ -21,9 +23,19 @@
     (define usual (tried '(void)))
     (define rally `(dynamic-require (string->path ,(path->string main)) #f))
     (define (from name) `(dynamic-require (string->path ,(path->string main)) ',name))
-    (test-case "the first collection waits while a program starts, and the next ones do not"
-      (check-equal? (car (tried rally)) (* 256 1024 1024))
-      (check-equal? (tried rally '(for ([_ 400]) (make-bytes 1000000)) '(sleep 0)) usual))
+    (define (allocate mb) `(for ([_ ,mb]) (make-bytes 1000000)))
+    (define megabyte (* 1024 1024))
+    (define count-large '(begin (define large 0) (define heard (make-log-receiver (current-logger) 'debug 'GC))
+                                (define (count!) (let loop () (define v (sync/timeout 0 heard)) (when v (when (regexp-match? #rx"MAJ|min[1-9]" (vector-ref v 1)) (set! large (add1 large))) (loop))))))
+    (test-case "while a program starts what is new is collected, every 32 MB, and nothing older"
+      (check-equal? (car (tried rally)) (* 32 megabyte))
+      (check-equal? (tried rally count-large (allocate 1000) '(count!) '(unless (zero? large) (error "older things were collected" large)))
+                    (list (* 32 megabyte) (cadr usual))))
+    (test-case "a program that never opens a window has the usual collector again, after 128 collections or with 768 MB in use"
+      (check-equal? (tried rally (allocate 4600)) usual)
+      (check-equal? (tried rally '(define kept (for/list ([_ 850]) (make-bytes 1000000 1))) '(void (length kept)) (allocate 40)) usual))
+    (test-case "a program can have it so before the rest of it is read"
+      (check-equal? (tried `(dynamic-require (string->path ,(path->string startup)) #f)) (list (* 32 megabyte) (cadr usual))))
     (test-case "a window left alone gives the empty memory back, once"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define own `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own))
