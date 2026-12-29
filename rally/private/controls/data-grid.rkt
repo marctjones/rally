@@ -13,7 +13,7 @@
 ;; the grid's source and selection, whoever changes them, and the source's data: the source's #:revision
 ;; says that the data changed (grid-source.rkt). It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
 (require "../base/contract.rkt" (only-in "../tree/signal.rkt" signal-observe!) "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../base/words.rkt" word)
-         "../mechanisms/grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
+         "../mechanisms/grid-source.rkt" "../elements/grid-view.rkt" (only-in "../elements/grid/table.rkt" choices-at) "../elements/text-field.rkt" "../elements/text.rkt"
          "../paint-kit/base.rkt")
 (provide data-grid
          (contract-out [data-grid? (-> any/c boolean?)]
@@ -36,7 +36,7 @@
     (set-property! (data-grid-name dg) 'text (or name ""))
     (define v (or (grid-view-draft gv) (and a (grid-view-edit-text-at gv (car a) (cdr a))) ""))
     (unless (equal? v (text-field-value bar)) (set-text-field-value! bar v))
-    (set-property! bar 'enabled? (and a (grid-view-takes-text? gv (car a) (cdr a))))))
+    (set-property! bar 'enabled? (and a (grid-view-takes-text? gv (car a) (cdr a)) (not (choices-at gv (car a) (cdr a)))))))
 
 (define-control data-grid grid-view-type #:wraps? #t
   (properties [cell-bar? #t #:contract boolean?] [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))])
@@ -56,13 +56,11 @@
            (text-field "" #:grow 1 #:line-breaks 'keep #:name (word 'cell-contents)
                        #:on-change (lambda (t) (grid-view-set-draft! gv t))
                        #:on-enter (lambda (t)
-                                    (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
-                                    (back-to-grid!))
+                                    (when (or (not (grid-view-set-draft! gv t)) (grid-view-commit! gv)) (back-to-grid!)))
                        #:keys (hash '(meta enter)
                                     (lambda ()
-                                      (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
-                                        (grid-view-commit! gv #:all? #t))
-                                      (back-to-grid!))
+                                      (when (or (not (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))) (grid-view-commit! gv #:all? #t))
+                                        (back-to-grid!)))
                                     'escape
                                     (lambda () (grid-view-cancel-edit! gv) (sync-bar! (dg)) (back-to-grid!))))))
     (define el

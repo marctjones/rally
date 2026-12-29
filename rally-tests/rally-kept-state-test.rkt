@@ -7,8 +7,8 @@
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
-         (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/controls/text-area.rkt" (only-in "../rally/private/base/text-lib.rkt" editor-state-string) (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod))
-(require (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect))
+         (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
+(require (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect) (only-in "../rally/private/base/record.rkt" define-record text-value number-value))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))
@@ -18,6 +18,7 @@
 (define names (for/list ([i 40]) (format "Row ~a" i)))
 (define (rows-of n) (for/list ([i n]) (text-field (format "field ~a" i))))
 (define layout-1 (dock-layout (dock-tabs '(notes plan)) (dock-side 'start (dock-tabs '(files)))))
+(define-record sample [name "Name" (text-value)] [count "Count" (number-value)])
 (define entry-fields
   (list (form-field "Name" car (lambda (r v) (cons v (cdr r))) (text-entry))
         (form-field "Age" cadr (lambda (r v) (list* (car r) v (cddr r))) (number-entry #:min 0 #:max 90))
@@ -76,6 +77,7 @@
           'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
           'description-view (lambda (f) (f (column/data (field/data "a" #:label "A") (field/data #t #:kind 'check #:label "B") (field/data "x" #:kind 'choice #:choices '(("x" . "X") ("y" . "Y")) #:label "C"))))
+          'record-table (lambda (f) (f sample-record (list (sample "a" 1) (sample "b" 2)) #:height 90))
           'record-form (lambda (f) (f entry-fields '("Ada" 5 . #f)))))
 
 ;; What these show comes in later, from a thread or a place: they have tests of their own, in rally-task-test.rkt and

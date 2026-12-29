@@ -2,12 +2,12 @@
 ;; What the person chose on Windows (Settings, Time & language, Region), from GetLocaleInfoEx for the
 ;; user's default locale, which answers with their changes in place, and the display language for
 ;; plurals.
-(require ffi/unsafe
+(require "system-library.rkt" ffi/unsafe
          "../locale.rkt" "locale-names.rkt" "utf16.rkt")
 (provide windows-locale-backend)
 
 (define windows? (eq? (system-type) 'windows))
-(define kernel32 (and windows? (ffi-lib "kernel32.dll")))
+(define kernel32 (and windows? (system-library "kernel32.dll")))
 (define-syntax-rule (define-win name type)
   (define name (and kernel32 (get-ffi-obj (symbol->string 'name) kernel32 type (lambda () #f)))))
 

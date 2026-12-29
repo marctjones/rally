@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/objects.rkt" command command-action) (only-in "../../rally/test.rkt" accessibility-node-children accessibility-node-name accessibility-nodes headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/grid.rkt" grid-view-editing? grid-view-select! record-table record-table-current record-table-records) (only-in "../../rally/objects.rkt" command command-action) (only-in "../../rally/test.rkt" accessibility-node-children accessibility-node-name accessibility-nodes headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------
@@ -237,4 +237,43 @@
                   (expect "the row" (list-ref (map (lambda (n) (accessibility-node-name n)) (accessibility-node-children (car (accessibility-nodes (part el 'tasks))))) 0)
                           "Read the lease again, 1.5 h, ada"))))))
 
-(define form-pages (list controls form records))
+
+;; ---- a table of records -------------------------------------------------------------------------------
+
+(define matters '#("Lease" "Merger" "Patent" "Will" "Licence" "Dispute" "Audit" "Trademark"))
+(define steps '#("read" "draft" "send" "file" "review"))
+(define many-tasks
+  (for/list ([i (in-range 400)])
+    (task (format "~a ~a: ~a" (vector-ref matters (modulo (* i 5) 8)) (add1 (quotient i 8)) (vector-ref steps (modulo i 5)))
+          (/ (add1 (modulo (* i 7) 24)) 2.0) (list-ref '(ada ben clara) (modulo (* i 11) 3)) (zero? (modulo i 9)))))
+
+(define (table-view)
+  (define tasks (signal many-tasks)) (define current (signal #f))
+  (column #:gap 8 #:grow 1
+          (text "Press a heading to sort. Return or a letter edits a cell, and Hours takes 0.5 to 40." #:style-class 'secondary)
+          (record-table task-record tasks #:key 'table #:name "Tasks" #:grow 1 #:sorted '(title . ascending) #:column-widths (hasheq 'title 220)
+                        #:on-select (lambda (t) (signal-set! current t))
+                        #:on-change (lambda (old new) (signal-update! tasks (lambda (ts) (for/list ([t (in-list ts)]) (if (eq? t old) new t))))))
+          (text (signal-map (lambda (t) (if t (format "~a: ~a hours" (task-title t) (task-hours t)) "No task chosen")) current) #:key 'current)))
+(define records-table
+  (page 'record-table "Table of records" #:icon 'document #:about "The same declaration as a table: headings sort, and each cell takes what its part may be."
+        #:view table-view
+        #:exercise (exercise "Sort by hours, up and down"
+                             (lambda (el r)
+                               (lambda (i) (press! r (if (zero? i) 'up 'enter)))))
+        #:checks
+        (list
+         (check "a wrong number stays in its cell, a right one is taken"
+                (lambda (hl el)
+                  (define t (part el 'table))
+                  (define (hours) (task-hours (record-table-current t)))
+                  (root-focus! (headless-root hl) t)
+                  (grid-view-select! t '(cell 2 1))
+                  (define before (hours))
+                  (for ([c "99"]) (headless-key! hl c)) (headless-key! hl 'enter)
+                  (expect "refused" (list (grid-view-editing? t) (hours)) (list #t before))
+                  (headless-key! hl 'escape)
+                  (for ([c "7"]) (headless-key! hl c)) (headless-key! hl 'enter)
+                  (expect "taken" (task-hours (caddr (record-table-records t))) 7.0))))))
+
+(define form-pages (list controls form records records-table))

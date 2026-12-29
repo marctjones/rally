@@ -5,7 +5,7 @@
 ;;   (application-manifest)            for a program on Rally: pixels of its own on every monitor, today's dialogs and
 ;;                                     controls, UTF-8, long paths, and Windows 10 and 11
 ;;   (set-exe-manifest! exe bytes)     in place of the one it has. On Windows only
-(require (rename-in racket/contract/base [-> c:->]) ffi/unsafe)
+(require "../rally/platform/private/system-library.rkt" (rename-in racket/contract/base [-> c:->]) ffi/unsafe)
 (provide
  (contract-out
   [application-manifest (c:-> bytes?)]
@@ -43,7 +43,7 @@ XML
 
 ;; ---- the resource ---------------------------------------------------------------------------------------
 
-(define kernel32 (and (eq? (system-type) 'windows) (ffi-lib "kernel32")))
+(define kernel32 (and (eq? (system-type) 'windows) (system-library "kernel32")))
 (define-syntax-rule (define-win name type) (define name (and kernel32 (get-ffi-obj 'name kernel32 type))))
 (define-win LoadLibraryExW (_fun #:save-errno 'windows _string/utf-16 _pointer _uint32 -> _pointer))
 (define-win FreeLibrary (_fun _pointer -> _int))

@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.56, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.57, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -62,7 +62,7 @@ The same in Rally's own language, which the manual's chapter "The language" expl
     (text (if (equal? name "") "Hello" (string-append "Hello, " name)))))
 ```
 
-`rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data), `rally/dock` (panes that can be moved),
+`rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data, a table of records to sort and edit), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
 `rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),

@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. 0.57 makes packaged programs smaller and sooner, and has a table that sorts and is edited. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,13 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.56
+## After 0.57
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
-   on macOS lets go of its pixels (#430).
-2. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
+Large plans are done. What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 Beside the releases, without a number yet:
 
@@ -396,3 +394,11 @@ It breaks almost nothing. The native libraries are new, set 20. The issues are o
 - **Left as they are for now:** a view lost when its author lets go of a place channel, which nobody has reproduced (#422), and slow work on threads that wait for a correction in Racket (#396).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
   without an order.
+
+## 0.57: smaller packaged programs, and a table of records (released)
+
+The issues are on the milestones [78](https://github.com/marctjones/rally/milestone/78) and [82](https://github.com/marctjones/rally/milestone/82).
+
+- **An application's modules are files beside it**, read when they are needed (#652). Packing everything into one file was tried and does not hold.
+- **macOS: a window that nobody can see** lets go of a copy of its pixels (#430).
+- **A table of records that a person sorts and edits** (#678).

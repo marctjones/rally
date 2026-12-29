@@ -8,7 +8,10 @@
 ;;   (when r (open-url (release-page r)))
 ;;
 ;; Only https, with the server's certificate checked, for the file and for the page: both decide what a person installs.
-(require racket/contract/base racket/port racket/string json net/url (only-in net/url-connect current-https-protocol))
+(require racket/contract/base racket/port racket/string racket/lazy-require json)
+;; loads the system's TLS library when a release is looked for, as private/system-library.rkt does
+(lazy-require ["private/updates-net.rkt" (get)])
+(define-syntax-rule (from-the-system e) (parameterize ([current-directory (find-system-path 'sys-dir)]) e))
 (provide
  (contract-out
   [struct release ([version version-number?] [page https?] [notes string?])]
@@ -52,8 +55,7 @@
      (lambda ()
        (channel-put answer
                     (with-handlers ([exn:fail? values])
-                      (parameterize ([current-https-protocol 'secure])
-                        (read-release (get address))))))))
+                      (read-release (from-the-system (get address https?))))))))
   (define result (dynamic-wind void
                                (lambda () (sync/timeout timeout answer))
                                (lambda () (custodian-shutdown-all custodian))))
@@ -61,16 +63,3 @@
         [(exn? result) (raise result)]
         [(version<? current (release-version result)) result]
         [else #f]))
-
-;; The body at the address, after redirections that stay on https.
-(define (get address [redirections 5])
-  (define-values (in headers) (get-pure-port/headers (string->url address) #:status? #t))
-  (define status (cond [(regexp-match #px"^HTTP/\\S+ ([0-9]{3})" headers) => (lambda (m) (string->number (cadr m)))] [else #f]))
-  (define location (cond [(regexp-match #px"(?i:\r\nlocation:)[ \t]*([^\r\n]+)" headers) => cadr] [else #f]))
-  (cond
-    [(eqv? status 200) in]
-    [(and (memv status '(301 302 303 307 308)) location (positive? redirections))
-     (define next (url->string (combine-url/relative (string->url address) (string-trim location))))
-     (unless (https? next) (error 'newer-release "~a leads to an address without https: ~a" address next))
-     (get next (sub1 redirections))]
-    [else (error 'newer-release "~a answered ~a" address (or status "with no status"))]))

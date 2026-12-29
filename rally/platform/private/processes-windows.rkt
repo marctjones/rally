@@ -10,11 +10,11 @@
 ;; - KILL_ON_JOB_CLOSE, with which nothing in the job outlives this process, is for a limited worker, and for one whose custodian
 ;;   is to end it (current-subprocess-custodian-mode). Any other goes on when this program exits, as a subprocess does.
 ;; - launch in the sandbox: rally_sandbox starts the worker in an AppContainer and a job of its own, waits for it and gives on its exit code.
-(require ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt" "spawn.rkt")
+(require "system-library.rkt" ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt" "spawn.rkt")
 (provide windows-processes-backend)
 
 (define windows? (eq? (system-type) 'windows))
-(define kernel32 (and windows? (ffi-lib "kernel32.dll")))
+(define kernel32 (and windows? (system-library "kernel32.dll")))
 (define-syntax-rule (define-win name type)
   (define name (and kernel32 (get-ffi-obj (symbol->string 'name) kernel32 type (lambda () #f)))))
 (define _HANDLE _intptr)

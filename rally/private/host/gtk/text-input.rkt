@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Keys and the input method (layer 3, Linux only): what is typed over a window, as its events.
-(require ffi/unsafe ffi/unsafe/atomic racket/math "ffi.rkt" "../native/backend.rkt" "../../base/geom.rkt" (only-in "pointer.rkt" mods-of)
+(require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/atomic racket/math "ffi.rkt" "../native/backend.rkt" "../../base/geom.rkt" (only-in "pointer.rkt" mods-of)
          "loop.rkt" "gwin.rkt")
 (provide hear-keys! hear-input-method! set-input-rect! set-input-enabled! end-composition! set-secure-input!)
 
@@ -28,7 +28,7 @@
 
 (define pango-attr-list-unref
   (let ([f (with-handlers ([exn:fail? (lambda (e) #f)])
-             (get-ffi-obj "pango_attr_list_unref" (ffi-lib "libpango-1.0" '("0" "")) (_fun _pointer -> _void)))])
+             (get-ffi-obj "pango_attr_list_unref" (system-library "libpango-1.0" '("0" "")) (_fun _pointer -> _void)))])
     (or f void)))
 
 ;; Keys, through the input method while a text field has the focus. A key the input method took is

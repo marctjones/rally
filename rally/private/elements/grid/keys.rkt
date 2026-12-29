@@ -2,7 +2,7 @@
 ;; What the keys do, the editing commands of a menu, and typed text.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../mechanisms/line-editing.rkt" (only-in "../../base/text-lib.rkt" editor-state?)
          (only-in "../../mechanisms/text-editing.rkt" view-compose initial-text-view-state) (only-in "../line-input.rkt" lay) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
-         "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "copy.rkt")
+         "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "copy.rkt" "headings.rkt")
 (provide on-edit-key on-edit-command on-grid-key on-text)
 
 (define (plain-char? e k)
@@ -17,8 +17,8 @@
     [(and (eq? k 'enter) (shortcut? e)) (grid-view-commit! el #:all? #t) #t]
     [(and (eq? k 'enter) (mod? e 'alt))
      (update-draft! el (field-insert (draft-field (edit el)) "\n" #:line-breaks 'keep #:time (event-time e))) #t]
-    [(eq? k 'enter) (grid-view-commit! el) (move! el (if shift? -1 1) 0) #t]
-    [(eq? k 'tab) (grid-view-commit! el) (move! el 0 (if shift? -1 1)) #t]
+    [(eq? k 'enter) (when (grid-view-commit! el) (move! el (if shift? -1 1) 0)) #t]
+    [(eq? k 'tab) (when (grid-view-commit! el) (move! el 0 (if shift? -1 1))) #t]
     [else
      (define st (draft-field (edit el)))
      (define-values (r side)
@@ -50,6 +50,8 @@
   (define (go! dr dc) (move! el dr dc #:extend? shift? #:edge? cmd?) #t)
   (cond
     [(not s) #f]
+    [(heading-on el) (or (heading-key! el k (key-event-mods e)) (on-grid-key el e))]
+    [(and (eq? k 'up) (not shift?) (not cmd?) (not (mod? e 'alt)) (zero? (grid-selection-row s)) (to-heading! el (grid-selection-column s))) #t]
     [(and (mod? e 'alt) (memq k '(up down left right))) #f]     ; the application's: a list opened in a cell (#502)
     [(and cmd? (eqv? k #\a)) (select-all! el)]
     [(and cmd? (not shift?) (eqv? k #\c) (copy! el)) #t]

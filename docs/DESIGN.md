@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.56 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.57 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -694,7 +694,14 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
+**A window that nobody can see** (#430) is minimized, covered or in another space. AppKit says so (`windowDidChangeOcclusionState:`), and the host tells the driver by `host-seen`. The driver lets the frame go, and the host the surface that isn't shown.
+The surface on the layer stays, so that Mission Control and the first moment after the return show the window as it was. The tree has its frames as before, without the painting, and is painted whole once the window is seen. The other hosts don't send this.
+
 **Planned** (13.3): a few kept layers.
+
+**A table that sorts and is edited** (#678) is three hooks of `grid-view` and a control over them. `#:sorted` and `#:on-sort` are `list-view`'s (`elements/sorting.rkt` has what the two share). `#:check-edit` is asked before an edit is told;
+a wrong text stays as the draft, with what is wrong, through a press elsewhere and a loss of the focus. `#:choices` opens a menu in place of the editor. `controls/record-table.rkt` puts `base/record.rkt`'s declaration under them, one way as `record-form` does.
+Its order is a list of keys: an edit never moves its row, since a person who types down a column would lose the next cell; a heading orders the rows anew, and so do records that come or go.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -1482,10 +1489,10 @@ Rally can't know. The extension's code runs with the person's Racket, so a fault
 
 **Costs.** A program without extensions loads none of this. Each extension is a Racket of its own: see `docs/BENCHMARKS.md`. Several in one process would share that, and could then harm each other, so there is no such switch.
 
-**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it, and a folder of compiled collections beside it
-(`rally-bundle/extension-modules.rkt`): `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
-arguments as from source. Starting the application itself once more, as pictures do, was tried and left: `raco exe` puts all modules into the executable, which reads them at each start, so that every extension took 110 MB more. It would
-also have made a signed application one that runs any file given to it, with whatever the person had allowed the application. The sandbox lets the extension read this folder and its own, and no other file of the application.
+**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it. It reads the application's own modules, which are files (#652), and
+the bundle adds what an extension may require: `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
+arguments as from source. Starting the application itself once more, as pictures do, was tried twice and left. It would make a signed application one that runs any file given to it, with whatever the person had allowed the application.
+The sandbox lets the extension read its own folder, this Racket, the collections and Rally. So it can read the compiled modules of packages that the application uses, and not the application's own files.
 The rule that the description has to say so is the one of doors: nobody should ship this unnoticed. `rally/extensions` gives the names of operations too, so that a program with extensions needs no `rally/door`, and carries no door.
 
 **Left out.** Finding, installing and updating extensions,
@@ -2360,7 +2367,18 @@ They are in section 3's table.
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
 description is data: program, name, identifier, version, icons, file types, what a Flatpak may do, and fields for a `.deb`. On each system it makes
 that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
-(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
+(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398).
+
+**Its modules are files beside the executable (#652).** `raco exe` packs all modules into the executable. Racket then reads all of them at the start, also those that the program needs late or never, and keeps a wrapper around each:
+a small window took about 60 MB more than from source, and opened later. So the executable holds one module, `start-files.rkt`, which says where the others are. `module-files.rkt` finds them and copies them, compiled:
+
+- It follows what each module requires, for any phase, and asks each for what it names at run time: `define-runtime-path`, `lazy-require`, and what the macros of a module need when they run in the program.
+- Modules of collections go to `collects/`, and others to a folder for each group that names its members by relative paths, so that those paths still hold. Native libraries go to `libraries/`.
+- A module that names another by a complete path has that path of the computer it was made on. `start-files.rkt` turns those into the places in the application.
+- Nothing of a Racket on the person's computer is read: the collections, their links and the settings are the application's.
+- Packing everything into one file by `raco demod` was tried before and left: it took six minutes, and the program did not start.
+
+What each system adds:
 
 - **Links** (#641): `CFBundleURLTypes` on macOS, `x-scheme-handler/` in the desktop file on Linux, and the registry on Windows. Windows puts the link into a command line, where a quotation mark in it starts new arguments. So
   the command there has `--rally-link` before the link, and `start.rkt` gives the program the one argument after it and drops the rest.
@@ -2459,6 +2477,7 @@ Change first what is expensive to change later.
 | 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
 | 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
 | 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
+| 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

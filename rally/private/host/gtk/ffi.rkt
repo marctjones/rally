@@ -2,10 +2,10 @@
 ;; GTK 4, GDK 4, GLib, GObject, GIO and Cairo, as much of each as the GTK backend calls (layer 3).
 ;; GTK 4 cannot share a process with GTK 3, so loading this module in a process that has loaded
 ;; racket/gui (GTK 3) on Linux fails: gtk-available? says why without loading GTK.
-(require ffi/unsafe ffi/unsafe/define)
+(require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define)
 (provide (all-defined-out))
 
-(define (lib name versions) (with-handlers ([exn:fail? (lambda (e) #f)]) (ffi-lib name versions)))
+(define (lib name versions) (with-handlers ([exn:fail? (lambda (e) #f)]) (system-library name versions)))
 (define gtk-lib (lib "libgtk-4" '("1" "")))
 (define glib-lib (lib "libglib-2.0" '("0" "")))
 (define gobject-lib (lib "libgobject-2.0" '("0" "")))

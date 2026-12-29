@@ -1,8 +1,8 @@
 #lang racket/base
 ;; What assistive technology is told of the rows and the cells in view.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/grid-source.rkt"
-         "../../base/row-scroll.rkt" (only-in "../../mechanisms/accessibility.rkt" vnode) "table.rkt" "merges.rkt" "geometry.rkt" "selection.rkt"
-         "editing.rkt" "heading-menu.rkt" "copy.rkt" "styled.rkt")
+         "../../base/row-scroll.rkt" (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "table.rkt" "merges.rkt" "geometry.rkt" "selection.rkt"
+         "editing.rkt" "../sorting.rkt" "heading-menu.rkt" "copy.rkt" "styled.rkt")
 (provide a11y-rows)
 
 (define (a11y-rows el)
@@ -31,10 +31,11 @@
     (define kind (kind-at el r c))
     (define new? (new-row? el r))
     (define mark (let ([st (style-at el r c)]) (and st (cell-style-mark st))))
+    (define wrong (let ([e (edit el)]) (and e (eqv? (draft-row e) r) (eqv? (draft-column e) c) (draft-problem e))))
     (vnode key (if (eq? kind 'header) 'column-header (if (eq? kind 'row-header) 'row-header 'cell))
            t #:value t
-           #:bounds bounds #:row-span row-span #:column-span column-span #:description (and mark (cell-mark-text mark))
-           #:states (append (if (and range (grid-range-contains? range r c)) '(selected) '())
+           #:bounds bounds #:row-span row-span #:column-span column-span #:description (or wrong (and mark (cell-mark-text mark)))
+           #:states (append (if (and range (grid-range-contains? range r c)) '(selected) '()) (if wrong '(invalid) '())
                             (if (and (not new?) (grid-source-loading? s r c)) '(busy) '()))
            #:row-index r #:column-index c
            #:presents (and (not new?) (grid-source-presents s r c)) #:text (lambda () (grid-view-text-at el r c))
@@ -42,10 +43,8 @@
                        (if (editable-at? el r c)
                            (hash-set a 'set-value
                                      (lambda (v)
-                                       (define f (property el 'on-edit))
-                                       (cond
-                                         [new? (when (and (string? v) (not (string=? v ""))) (run-callback! el 'on-row-add c v))]
-                                         [(and f (string? v) (not (covered? el r c))) (perform #:element el #:name 'on-edit f (cell-edit (grid-range r c r c) v))])))
+                                       (when (and (string? v) (not (if new? (string=? v "") (covered? el r c))))
+                                         (hand-in! el (grid-range r c r c) v new?))))
                            a))))
   (append
    (if (headings? el)
@@ -54,10 +53,13 @@
                                  (vnode (list 'heading (car p)) 'column-header (grid-source-column-label s (car p))
                                         #:bounds (rect (cdr p) 0 (col-w el (car p)) (heading-h el))
                                         #:column-index (car p)
-                                        #:actions (if (property el 'column-menu)
-                                                      (hasheq 'show-menu (lambda (arg) (when (< (car p) (ncols el)) (open-column-menu! el (car p)))))
-                                                      (hasheq))))))
+                                        #:states (sorted-states el (car p))
+                                        #:actions (for/hasheq ([a '(show-menu press)] [wanted '(column-menu on-sort)] [do! (list open-column-menu! sort-by!)]
+                                                               #:when (property el wanted))
+                                                    (values a (lambda (arg) (when (< (car p) (ncols el)) (do! el (car p))))))))))
        '())
+   ;; what is wrong with the text in the editor is said as it comes
+   (let ([wrong (let ([e (edit el)]) (and e (draft-problem e)))]) (if wrong (list (vnode '(problem) 'label wrong #:live 'polite)) '()))
    (for/list ([placed (in-list (rows-shown el))])
      (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
      (vnode (list 'row r) 'row (row-name el r) #:bounds (rect left y w rh) #:row-index r

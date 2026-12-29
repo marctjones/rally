@@ -7,7 +7,7 @@
 ;;       dialog or ask the network: every pointer given must be to memory that does not move ('raw)
 ;;   (com-release! object)             gives the object back
 ;;   (guid "D57C7288-...")             the GUID in raw memory, kept for the process
-(require (rename-in racket/contract/base [-> c:->]) ffi/unsafe)
+(require "../../../platform/private/system-library.rkt" (rename-in racket/contract/base [-> c:->]) ffi/unsafe)
 (provide (contract-out [com-method (->* (exact-nonnegative-integer?) #:rest (listof ctype?) procedure?)]
                        [com-release! procedure?]   ; flat, as com-method's result: a wrapper would run on the OS thread
                        [guid (c:-> #px"^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$" cpointer?)]))
@@ -37,7 +37,7 @@
   (define (raw-pointer v) (define p (malloc 8 'raw)) (ptr-set! p _pointer v) p)
   ;; an object whose methods are C's memcmp, at index 3: "this" is the first of the two compared
   (define table (malloc 32 'raw))
-  (ptr-set! table _fpointer 3 (get-ffi-obj "memcmp" (if (eq? (system-type 'os) 'windows) (ffi-lib "msvcrt") #f) _fpointer))
+  (ptr-set! table _fpointer 3 (get-ffi-obj "memcmp" (if (eq? (system-type 'os) 'windows) (system-library "msvcrt") #f) _fpointer))
   (define object (raw-pointer table))
   (define same-object (raw-pointer table))
   (define compare (com-method 3 _pointer _size))

@@ -3,7 +3,7 @@
 (require racket/math racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt"
          "../../runtime/element-services.rkt" "../../runtime/moving.rkt" "../../mechanisms/item-source.rkt" "../../drawing/icon.rkt"
          (only-in "../../drawing/look.rkt" text-size fit-text draw-label! draw-label-mark!) "../../paint-kit/base.rkt" "state.rkt" "kind.rkt"
-         "rows.rkt" "measured.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt")
+         "rows.rkt" "measured.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt" "../sorting.rkt")
 (provide paint-list)
 
 ;; Where the mark is, in rows: the selected row, sel, or a place between rows on its way there from the one that was selected. It moves when
@@ -252,11 +252,9 @@
   (define look (hash-ref looks 'look))
   (define font (look-ref look 'font))
   (define x-of (from-the-start (eq? (property el 'direction) 'rtl) w))
-  (define now (property el 'sorted))
   (define ink (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))
   (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
-    ;; the sorted column's heading has a mark after it: up for ascending
-    (define mark (and now (eqv? (car now) i) (if (eq? (cdr now) 'ascending) 'chevron-up 'chevron-down)))
+    (define mark (sorted-mark el i))      ; after the heading
     (define mark-w (if mark (+ chevron 4) 0))
     (define t (fit-text (car c) (max 0 (- (cdr span) gap mark-w)) font))
     (define-values (cw ch) (text-size t font))

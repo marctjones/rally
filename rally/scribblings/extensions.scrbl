@@ -74,6 +74,8 @@ for it: @racketmodname[racket/base], @racketidfont{racket/list}, @racketidfont{r
 @racketidfont{racket/date}, @racketidfont{json}, @racketmodname[rally/extension-program] and @racketidfont{rally/describe}. Anything else it has to bring as files of its own, beside its module. An extension may be source, or compiled by the
 same version of Racket. Source takes longer to start.
 
+The extension can read the compiled modules of these libraries, of Rally, and of the packages that the application uses. It can't read the application's own modules or any other file of it.
+
 @section{The application's side}
 @defmodule[rally/extensions]
 @margin-note{Everything here may still change before the first stable release.}

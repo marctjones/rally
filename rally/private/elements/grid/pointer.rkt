@@ -1,8 +1,8 @@
 #lang racket/base
 ;; What the pointer does, and the grid's other events.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../text-drag.rkt" "../../mechanisms/grid-source.rkt"
-         "../../paint-kit/scroll-bar.rkt" "../row-viewport.rkt" "state.rkt" "table.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt"
-         "keys.rkt" "sizes.rkt" "drag.rkt" "heading-menu.rkt")
+         "../../paint-kit/scroll-bar.rkt" "../row-viewport.rkt" "../sorting.rkt" "state.rkt" "table.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt"
+         "keys.rkt" "sizes.rkt" "drag.rkt" "heading-menu.rkt" "headings.rkt")
 (provide on-event cursor-at)
 
 (define (on-pointer-down el e)
@@ -11,6 +11,7 @@
     (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (hold-cells! el e x y)))
   (define held? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (on-draft-selection? el x y)))
   (release-selection! el)
+  (set-heading! el #f)
   (unless (or held? cells-held?) (claim-press! el))
   (cond [cells-held? #t]
         [held? (hold-selection! el) #t]
@@ -22,10 +23,12 @@
   (define edge (and (< y (heading-h el)) (edge-at el x)))
   (define row-edge (row-edge-at el x y))
   (define in-editor? (and (eq? (pointer-event-button e) 'left) (on-editor? el x y)))
-  (when (and (grid-view-editing? el) (not edge) (not row-edge) (not in-editor?)) (grid-view-commit! el))
+  ;; text with something wrong keeps the editor open, and the press only says so
+  (define kept? (and (grid-view-editing? el) (not edge) (not row-edge) (not in-editor?) (not (grid-view-commit! el))))
   (define s (current el))
   (define last-r (last-row el)) (define last-c (sub1 (ncols el)))
   (cond
+    [kept? (void)]
     [edge (set-grid-state-drag! (state el) (vector 'resize edge x (col-w el edge)))]
     [row-edge (when (eq? (pointer-event-button e) 'left)
                 (set-grid-state-drag! (state el) (vector 'resize-row row-edge y ((height-of el) row-edge))))]
@@ -36,6 +39,8 @@
      (set-grid-state-drag! (state el) (vector 'cells))]
     ;; the menu is for all the columns that are selected
     [(and (eq? what 'column-heading) (eq? (pointer-event-button e) 'right) (whole-columns? el c)) (void)]
+    [(and (eq? what 'column-heading) (eq? (pointer-event-button e) 'left) (not shift?) (property el 'on-sort))
+     (set-grid-state-drag! (state el) (vector 'sort c))]
     [(eq? what 'column-heading)
      (select! el (if shift?
                      (grid-selection 0 (grid-selection-column s) last-r c)
@@ -64,6 +69,7 @@
        [(text) (drag-editor! el x (vector-ref d 1))]
        [(resize) (set-column-width! el (vector-ref d 1) (+ (vector-ref d 3) (- x (vector-ref d 2))))]
        [(resize-row) (set-row-height! el (vector-ref d 1) (+ (vector-ref d 3) (- y (vector-ref d 2))))]
+       [(sort) (void)]
        [else
         (define s (current el))
         (define-values (what r c) (hit el (max (gutter-w el) x) (max (body-top el) y) #:clamp? #t))
@@ -104,6 +110,10 @@
                     ;; it moved nothing: the press it was
                     (when held (on-cell-pointer-down el (car held) (view-x-of el (car held)) (event-y (car held)))))
                   (when (release-selection! el) (press-editor! el (view-x-of el e) 1 #f))
+                  (let ([d (grid-state-drag (state el))])       ; let go over the heading that it was pressed on
+                    (when (and d (eq? (vector-ref d 0) 'sort))
+                      (define-values (what _r c) (hit el (view-x-of el e) (event-y e)))
+                      (when (and (eq? what 'column-heading) (eqv? c (vector-ref d 1))) (sort-by! el c))))
                   (set-grid-state-drag! (state el) #f) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
     [(click) (on-click el e)]
     [(context-menu) (heading-menu! el e)]
@@ -114,7 +124,8 @@
        (scroll-to-x! el (+ (scroll-x el) (* wheel-step across))))
      #t]
     ;; a draft whose text is on its way elsewhere waits for the end of that: line-of
-    [(blur) (unless (dragged-out? el) (grid-view-commit! el)) (invalidate! el '(paint)) #f]
+    [(blur) (set-heading! el #f)
+            (unless (dragged-out? el) (grid-view-commit! el)) (invalidate! el '(paint)) #f]
     [(focus) (invalidate! el '(paint)) #f]
     [else #f]))
 

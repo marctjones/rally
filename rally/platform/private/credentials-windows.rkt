@@ -4,11 +4,11 @@
 ;; "\" and ":" in the service escaped by "\", so two credentials never share one; the account is
 ;; also the credential's user name. The secret is stored as UTF-16, as cmdkey and Credential
 ;; Manager's own dialogs write it.
-(require (rename-in racket/contract/base [-> c->]) racket/string ffi/unsafe "../credentials.rkt" "utf16.rkt")
+(require "system-library.rkt" (rename-in racket/contract/base [-> c->]) racket/string ffi/unsafe "../credentials.rkt" "utf16.rkt")
 (provide windows-credentials-backend
          (contract-out [credential-target (c-> string? string? string?)]))
 
-(define advapi32 (and (eq? (system-type) 'windows) (ffi-lib "advapi32.dll")))
+(define advapi32 (and (eq? (system-type) 'windows) (system-library "advapi32.dll")))
 
 (define-cstruct _CREDENTIALW
   ([Flags _uint32] [Type _uint32] [TargetName _pointer] [Comment _pointer]
