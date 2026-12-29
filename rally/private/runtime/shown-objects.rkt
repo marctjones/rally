@@ -58,13 +58,16 @@
     (element-watch-sight! el (lambda ()
                                (when (hash-ref stale el #f)
                                  (define point (root-pointer r))
-                                 (define on (run-as #f (lambda () (at-focus r))))
+                                 ;; found only where it counts: in a large table it takes a while
+                                 (define (focused) (run-as #f (lambda () (at-focus r))))
+                                 (define on (if (root-keyboard? r) (focused) 'not-asked))
                                  ;; what the person used last says which counts: the pointer, once it moves, or the keyboard
                                  (cond [(not (equal? point last-point)) (set! by-pointer? #t)]
-                                       [(and (root-keyboard? r) (not (and on last-on (eq? (car on) (car last-on)) (eq? (cdr on) (cdr last-on))))) (set! by-pointer? #f)])
+                                       [(and (root-keyboard? r) (not (and (pair? on) (pair? last-on) (eq? (car on) (car last-on)) (eq? (cdr on) (cdr last-on))))) (set! by-pointer? #f)])
                                  (set! last-point point)
                                  (set! last-on on)
-                                 (say (run-as #f (lambda () (or (and by-pointer? (hint-at r point)) (and on (command-hints (car on) (cdr on)))))))
+                                 (define (of-focus) (let ([on (if (eq? on 'not-asked) (focused) on)]) (and on (command-hints (car on) (cdr on)))))
+                                 (say (run-as #f (lambda () (or (and by-pointer? (hint-at r point)) (of-focus)))))
                                  (hash-set! stale el #f))))))
 ;; (element . thing) for the thing that the keyboard is on, or #f
 (define (at-focus r)
