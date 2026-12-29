@@ -61,7 +61,8 @@ at that moment (Skia, AccessKit).
 
 @bold{The program's modules} are compiled files in a folder of the application, and not packed into the executable as @exec{raco exe} does it. The program starts sooner so and takes less memory, since Racket reads a module only when something
 requires it. What the program requires late has to be named in a way that can be found: @racket[lazy-require], @racket[define-runtime-path] or @racket[define-runtime-module-path-index]. A module whose name is only computed while the program
-runs is not in the application, as with @exec{raco exe}. The folder has no source.
+runs is not in the application, as with @exec{raco exe}. The folder has no source. What @exec{raco exe} alone makes is only for the computer
+it was made on: until @exec{raco distribute} has put it in a folder with its libraries, it names those by their place on that computer.
 
 @bold{Licences.} The application carries the licence texts of what Rally put into it: Rally's own with its icons and font, Racket's, and those of everything linked into the
 native libraries. They are in @filepath{share/doc/<identifier>/licenses} on Linux, which the @tt{.deb} puts under @filepath{/usr}, in @filepath{licenses} beside the program on Windows, and in
