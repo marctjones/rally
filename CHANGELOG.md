@@ -13,6 +13,19 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   It asks only about pastes into elements: code that calls `request-clipboard-text` and the like reads the clipboard as before. Like owners, it guards
   against mistakes and does not stop an attacker.
 
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.40"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.40"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
+
+What was run on this version's code; the commits after it changed only text and one check for Windows. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+  On Windows the checks in real windows hung once, for they waited only ten seconds for the first file dialog, and passed when run again. They wait a minute now, and passed with that too (#523).
+- **Speed and memory** beside 0.38 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.1 MB more at rest.
+
+Not tried: installing and updating; a paste by a person in a real window; and all that 0.39 lists as not tried.
+
 ## 0.39, beta (29 December 2026)
 
 One fault of 0.38. Whoever starts programs with `launch-worker` on Windows should go to this version.
