@@ -22,6 +22,14 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41.2"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- On **macOS** and **Linux**: the full round that every release has. On Linux also with contracts between Rally's own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.41.1, on macOS and on Linux.
+- The fault itself, on macOS, with the same correction on 0.42: a window that checks spelling in two threads and then quits was ended by macOS 24 times of 24 before, and 0 times of 24 after.
+
+Not run: **Windows**, since only modules for macOS and their tests differ from 0.41.1. Moving a file to the trash and reading the locale were not made to fail before; they had the same fault in their code.
+
 ## 0.41.1, beta (29 December 2026)
 
 **A security correction for programs with a door that asks the person** (`open-door` with `#:ask`, and `rally-kit/door-control`). Versions 0.25 to 0.41 have the fault, and updating is advised.
