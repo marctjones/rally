@@ -3767,10 +3767,14 @@ surface's unit is one point. The text in it is text and not outlines, and its fo
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
-                                        [#:scale scale (>/c 0) 1]) picture?]
+                                        [#:scale scale (>/c 0) 1] [#:stored? stored? any/c #f]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
 and to pixels: how many there are in a row, how many rows, and red, green, blue and alpha for each, a byte apiece. A colour that
-is partly transparent may come back a little different.}
+is partly transparent may come back a little different.
+
+With @racket[stored?] the pixels are as a picture keeps them: blue, green, red and alpha, each colour already multiplied by the
+alpha and so never more than it. Nothing is worked out then, and immutable bytes are kept as they are, without a copy.}
+@margin-note{May still change before the first stable release: @racket[#:stored?].}
 
 @subsection{What draws}
 
