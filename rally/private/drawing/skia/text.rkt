@@ -6,7 +6,7 @@
 ;;   (shape runs width direction indent justify?)   the backend's shape (drawing/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
-(require "../../base/contract.rkt" racket/list racket/promise racket/string ffi/vector
+(require "../../base/contract.rkt" racket/list racket/string ffi/vector
          "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
          (only-in "../../base/text-lib.rkt" grapheme-floor))
 (provide engine
@@ -92,6 +92,7 @@
         (if (and (zero? at) (= most most-letters)) most at))))
 
 (define line-words 7) (define cluster-words 6)
+(define read-last #f)     ; the clusters that were asked for last, held: with 60,000 letters they take 0.2 s to read, and the pointer asks at each move
 (define room (+ 2 (* 10 line-words)))
 (define (shape given width direction indent justify?)
   (define runs (short-runs given))
@@ -106,13 +107,14 @@
   (define n (whole out 0))
   (define words (+ 2 (* line-words n)))
   (define all (if (<= words room) out (let ([v (make-f64vector words)]) (rs-lines id v) v)))
-  (define clusters (delay (read-clusters handle n)))
+  (define read (held-weakly (lambda () (read-clusters handle n))))
+  (define (clusters) (set! read-last (read)) read-last)
   (values (= 1.0 (f64vector-ref all 1))
           (for/list ([i (in-range n)])
             (define at (+ 2 (* line-words i)))
             (define (size k) (max 0.0 (f64vector-ref all (+ at k))))
             (make-layout-line (whole all at) (whole all (+ at 1)) (f64vector-ref all (+ at 2)) (f64vector-ref all (+ at 3))
-                              (size 4) (size 5) (f64vector-ref all (+ at 6)) (delay (vector-ref (force clusters) i))))
+                              (size 4) (size 5) (f64vector-ref all (+ at 6)) (lambda () (vector-ref (clusters) i))))
           handle))
 
 ;; For each of n lines, a vector of its clusters in the order they are drawn.

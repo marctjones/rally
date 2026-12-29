@@ -85,7 +85,10 @@ pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
 /// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
 /// in it, the first of its lines, and where it is.
 struct Part { para: Paragraph, from: usize, to: usize, line: usize, lines: usize, x: f64, y: f64 }
-pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified> }
+pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified>, asked: Option<Asked> }
+/// What a paragraph was made from, for laying it out again. Skia's takes many times the room of the glyphs drawn from it (8 KB for a label), and a caller
+/// that sees only an id cannot know that. So the parts go as soon as the pieces are cut, and come back while clusters are read.
+struct Asked { runs: Vec<f64>, families: String, width: f64, indent: f64, direction: i32 }
 /// What the lines of justified text hold, and for a line and the byte a cluster starts at how far it was moved and how much it was widened.
 struct Justified { clusters: Vec<Cluster>, moves: HashMap<(usize, usize), (f64, f64)> }
 
@@ -194,7 +197,8 @@ impl Shaped {
             space.layout(f32::INFINITY);
             lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0 }).collect();
         }
-        let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None };
+        let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None,
+                                  asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }) };
         if justify && width >= 0.0 && shaped.lines.len() > 1 { shaped.justify(|line| within(if line == 0 { first } else { others })) }
         Ok(shaped)
     }
@@ -255,7 +259,31 @@ impl Shaped {
     /// Where a line's text starts: its left end and its baseline.
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
-    pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
+    /// Skia's paragraphs again, if they were let go of. Those of justified text are never needed again: its clusters are kept.
+    fn lay_again(&mut self, fonts: &Fonts) -> Result<(), String> {
+        if let (true, None, Some(a)) = (self.parts.is_empty(), &self.justified, &self.asked) {
+            self.parts = Shaped::new(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction, false)?.parts;
+        }
+        Ok(())
+    }
+    /// Lets go of Skia's paragraphs once nothing but clusters needs them.
+    fn let_go(&mut self) { if self.pieces.is_some() && self.asked.is_some() { self.parts = Vec::new() } }
+    /// Before a font is added: the same text might be laid out in other fonts then, so this keeps the paragraphs it has now.
+    pub fn keep(&mut self, fonts: &Fonts) -> Result<(), String> {
+        self.lay_again(fonts)?;
+        self.asked = None;
+        Ok(())
+    }
+    #[cfg(test)]
+    pub fn holds_paragraph(&self) -> bool { !self.parts.is_empty() }
+
+    pub fn tell_clusters(&mut self, fonts: &Fonts, out: &mut [f64]) -> Result<usize, String> {
+        self.lay_again(fonts)?;
+        let words = self.read_clusters(out);
+        self.let_go();
+        Ok(words)
+    }
+    fn read_clusters(&mut self, out: &mut [f64]) -> usize {
         let read;
         let all = match &self.justified {
             Some(j) => &j.clusters,
@@ -282,8 +310,11 @@ impl Shaped {
 
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
-        let Shaped { parts, text, styles, lines, pieces, justified, .. } = self;
-        pieces.get_or_insert_with(|| cut(parts, lines, text, styles, justified.as_ref()))
+        if self.pieces.is_none() {
+            self.pieces = Some(cut(&mut self.parts, &self.lines, &self.text, &self.styles, self.justified.as_ref()));
+            self.let_go();
+        }
+        self.pieces.as_deref().unwrap_or(&[])
     }
 }
 /// Skia counts a run's glyphs in 15 bits here, and one with more has a count that means nothing.

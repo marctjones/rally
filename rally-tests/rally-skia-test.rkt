@@ -52,6 +52,17 @@
   (check-equal? (for/list ([c (in-vector (layout-line-clusters office))]) (list (cluster-from c) (cluster-to c))) '((0 1) (1 2) (2 3) (3 4) (4 5) (5 6)))
   (check-true (text-layout-rtl? (words "\u05E9\u05DC\u05D5\u05DD"))))
 
+(test-case "clusters let go of are read again as they were, after the text was drawn too"
+  (for ([text (list "say \u05E9\u05DC\u05D5\u05DD now" "e\u0301 a\tb \u2764\uFE0F \u6F22\u5B57" "one two three four five")])
+    (define l (words text #:width 60))
+    (define (read) (map layout-line-clusters (text-layout-lines l)))
+    (define box (make-weak-box (car (read))))
+    (define before (format "~s" (read)))
+    (render-picture 80 80 (lambda (g) (draw-text-layout! g l 0 0)))
+    (collect-garbage)
+    (check-false (weak-box-value box) "nothing but its reader holds them")
+    (check-equal? (format "~s" (read)) before)))
+
 (test-case "an indent sets in the first line, or below 0 the others"
   (define (starts indent)
     (define l (lay-out-text (list (styled-run "one two three four five six" (font #:family "Inter" #:size 20) "black")) #:width 100 #:indent indent))
