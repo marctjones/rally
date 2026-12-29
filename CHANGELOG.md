@@ -61,7 +61,9 @@ Not tried: a web page's window on a person's own screen, with a screen reader or
 
 ## 0.55, beta (29 December 2026)
 
-**Rally has a look of its own, and six more themes to choose from** (#684). Every program looks different with it. Marc Jones chose the look from pictures of three.
+**Rally has a look of its own, and six more themes to choose from** (#684). Every program looks different with it. Marc Jones chose the look from pictures of three. If you give packaged programs to others, read the next paragraph too.
+
+**A packaged program could load a library from outside its own folder.** A program made with `raco exe` or `raco rally-bundle` and an installed Rally looked for Rally's drawing, accessibility, search and sandbox files first where they would have been on the computer it was made on. On a shared computer, another user who could create that folder could have their code run by whoever started the program. By default Windows lets users create folders in `C:\`, so it matters most there. It now uses only files that it carries or that are installed. Package your programs again with this version and give people the new ones; a computer with one user was not at risk from this. Rally run from its source is not affected.
 
 - **The new default look:** buttons and choices are filled and have no outline, corners are rounder, and the colours are cool greys with an indigo. What is selected or switched on has a pale ground, so that only the main button is loud.
 - **The person's accent colour is used only when a program asks for it**, as the look has a colour of its own: `(system-theme look #:accent (system-look-accent look))`. `#:accent` is new there.
@@ -91,7 +93,9 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- **Real screen readers**, NVDA on Windows and VoiceOver on macOS, on the corrections for them.
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. All of it passed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.54.
+- **Real screen readers**, NVDA on Windows and VoiceOver on macOS, on the corrections for them, before they were put together with the rest.
 - **Contrast** of every theme, light and dark: 53,424 pairs of a text and its ground, none below WCAG AA.
 - **Speed and memory** beside 0.54 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 2.3 MB more allocated until the first frame, as a theme works out its colours, and nothing measurably slower.
 
