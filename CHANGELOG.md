@@ -28,7 +28,9 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-@@ROUND@@
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. macOS and Windows passed. On Linux two things failed that were faults of the tests and not of Rally,
+  and the Linux part passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.55, with the new native libraries.
 - **A second reading for security** of the web page's window, with pages made to break out of it. What it found is corrected.
 - **Speed and memory** beside 0.55 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
 
