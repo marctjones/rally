@@ -12,7 +12,7 @@
     (call-with-output-file zip (lambda (o) (copy-port (get-pure-port (string->url (format "https://github.com/marctjones/rally/releases/download/rally-native-0.48/rally-~a-win32-x86_64-18.zip" n)) #:redirections 5) o)))
     (parameterize ([current-directory tmp]) (make-directory* n) (parameterize ([current-directory (build-path tmp n)]) (unzip zip))))
   (define (published rx) (first (find-files (lambda (p) (regexp-match? rx (path->string p))) tmp)))
-  (for ([place '("native/rally-skia/target/release/rally_skia.dll" "native/rally-accesskit/target/release/rally_accesskit.dll" "native/rally-sandbox/target/release/rally_sandbox.dll")]
+  (for ([place '("native/rally-skia/target/release/rally_skia.dll" "native/rally-accesskit/target/release/rally_accesskit.dll" "native/rally-sandbox/target/release/rally_sandbox.exe")]
         [rx '(#rx"rally_skia[^/\\]*[.]dll$" #rx"rally_accesskit[^/\\]*[.]dll$" #rx"rally_sandbox[^/\\]*[.]dll$")])
     (printf "~a <- ~a\n" place (published rx))
     (copy-file (published rx) (build-path repo place) #t))
