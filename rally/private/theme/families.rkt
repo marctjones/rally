@@ -77,7 +77,7 @@
 (define graphite
   (theme-family 'graphite "Graphite"
                 #:light (seeds "#D6D6D6" "#ECECEC" "#161616" "#3D3D3D")
-                #:dark (seeds "#2A2A2A" "#383838" "#ECECEC" "#D0D0D0")
+                #:dark (seeds "#2A2A2A" "#383838" "#ECECEC" "#BDBDBD")
                 #:metrics (corners 2 2 4)))
 (define berry
   (theme-family 'berry "Berry"
