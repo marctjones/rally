@@ -2,7 +2,14 @@
 ;; The language for interfaces (rally/language, docs/LANGUAGE.md; rally #597): what is shown follows state, however it is read
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit "../rally/main.rkt" "../rally/test.rkt"
-         (prefix-in loan: "../rally-demo/language/loan.rkt") (prefix-in tasks: "../rally-demo/language/tasks.rkt") (prefix-in unseen: "../rally-demo/language/unseen.rkt"))
+         (prefix-in loan: "../rally-demo/language/loan.rkt") (prefix-in tasks: "../rally-demo/language/tasks.rkt"))
+(module reading "../rally/language.rkt"
+  (state n 0)
+  (define (given n) (format "given: ~a" n))
+  (define (read) (format "read: ~a" n))      ; what the trial of the language did not follow
+  (window "Reading" #:width 200 #:height 200
+    (column (text (given n)) (text (read)) (button "Add" #:action (lambda () (set! n (add1 n)))))))
+(require (prefix-in reading: (submod "." reading)))
 (define (says? w s) (pair? (find-all w #:name s)))
 (define-syntax-rule (in-a-window (w open) body ...) (let ([w open]) body ... (window-close! w)))
 
@@ -24,7 +31,7 @@
     (click! (find w #:name "Remove Call Ada"))
     (check-true (says? w "Nothing to do"))))
 (test-case "a function that reads a state by itself is followed too"
-  (in-a-window (w (unseen:open-main-window))
+  (in-a-window (w (reading:open-main-window))
     (click! (find w #:role 'button #:name "Add"))
     (check-true (says? w "given: 1"))
     (check-true (says? w "read: 1"))))

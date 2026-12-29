@@ -202,7 +202,8 @@ layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.r
 | `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
 | `entry/` | the test kit, the inspector, the prompt of a program that is being written, and what `rally` gives of drawing and looks |
 
-Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
+Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires but `rally/private/language/`: the language for interfaces
+(`#lang rally`, and `rally/rhombus/` for Rhombus's notation; `docs/LANGUAGE.md`, #597) is made of `rally/main.rkt`, and nothing of Rally's requires it.
 
 A menu is a control, but the root opens context menus, and a grid, a dock and a drawn menu bar open menus of their own. They ask the root for
 its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it (`root-set-menus!`). `open-window`,
