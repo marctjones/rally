@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The processes service on the system's own backend, the same checks on every OS, with Racket
 ;; itself as the child process; plus the test backend.
-(require rackunit racket/os racket/port rally/platform/processes)
+(require rackunit racket/hash racket/os racket/port rally/platform/processes)
 
 (define racket-exe
   (let ([p (find-system-path 'exec-file)])
@@ -32,6 +32,21 @@
   (worker-kill! w)
   (worker-wait w)
   (check-false (process-alive? (worker-pid w))))
+
+;; What clears up after a worker must not touch the code that the worker ended with, however close behind it comes
+(test-case "a worker's own exit code is kept, each time"
+  (define (codes how-many command args . limit)
+    (define workers (for/list ([_ how-many]) (launch-worker command args #:memory-limit (and (pair? limit) (car limit)))))
+    (for/fold ([seen (hash)]) ([w workers])
+      (close-output-port (worker-stdin w))
+      (begin0 (hash-update seen (worker-wait w) add1 0)
+              (close-input-port (worker-stdout w)) (close-input-port (worker-stderr w)))))
+  (define args (racket-args "(exit 7)"))
+  (check-equal? (for/fold ([seen (hash)]) ([_ 10]) (hash-union seen (codes 8 racket-exe args 300) #:combine +)) (hash 7 80))
+  (check-equal? (for/fold ([seen (hash)]) ([_ 5]) (hash-union seen (codes 8 racket-exe args) #:combine +)) (hash 7 40))
+  (when (eq? (system-type) 'windows)
+    (define cmd (find-executable-path "cmd.exe"))
+    (check-equal? (for/fold ([seen (hash)]) ([_ 40]) (hash-union seen (codes 10 cmd '("/c" "exit 7") 300) #:combine +)) (hash 7 400))))
 
 ;; Racket starts in well under 300 MB on every OS; the greedy child asks for far more.
 (define limit-mb 300)
