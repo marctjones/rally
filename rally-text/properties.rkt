@@ -17,7 +17,7 @@
 (require "rangeset.rkt" "changes.rkt")
 (provide property-set? empty-property-set property-set-put property-set-remove property-set-at
          property-set-in property-set->list property-set-map property-set-slice property-set-paste
-         property-set-count property-set-differences)
+         property-set-count property-set-differences property-set-of-key)
 
 (struct property-set (rs) #:transparent)
 (define empty-property-set (property-set empty-rangeset))
@@ -82,6 +82,9 @@
 (define (property-set->list ps)
   (for/list ([e (in-list (rangeset->list (property-set-rs ps)))])
     (list (ent-from e) (ent-to e) (car (ent-value e)) (cdr (ent-value e)))))
+;; The ranges of one key, as (list from to value). It looks at every range, some millions a second.
+(define (property-set-of-key ps key)
+  (for/list ([e (in-list (rangeset-with (property-set-rs ps) (lambda (entry) (eq? (car entry) key))))]) (list (ent-from e) (ent-to e) (cdr (ent-value e)))))
 (define (property-set-count ps) (rangeset-count (property-set-rs ps)))
 
 ;; Where two sets say different things (rangeset-differences); key is given (cons key value).

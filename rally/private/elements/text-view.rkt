@@ -63,6 +63,7 @@
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-page-count el)         how many pages the text has, or #f while they are being worked out, which is soon after an edit; and
 ;;                                     without #:pages
+;;   (text-view-page-info el page)     a page-info: the number that page has, its section, and which of the section's pages it is, or #f
 ;;   (text-view-page-at el position)   the page, from 1, that shows position, or #f; (text-view-scroll-to-page! el page) shows one from its upper edge
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
@@ -97,7 +98,7 @@
 ;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs.
 ;;
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
-;; those before it: state, document, column, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
+;; those before it: state, document, column, edge-lines, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
@@ -123,6 +124,8 @@
           [text-view-page-count (-> text-view? (or/c #f exact-positive-integer?))]
           [text-view-measure-pages! (-> text-view? (-> any/c) (real-in 0 1))]
           [text-view-page-at (-> text-view? position/c (or/c #f exact-positive-integer?))]
+          [text-view-page-info (-> text-view? exact-positive-integer? (or/c #f page-info?))]
+          [text-view-page-setup (-> text-view? exact-positive-integer? page-setup?)]
           [text-view-scroll-to-page! (-> text-view? exact-positive-integer? any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
@@ -161,6 +164,18 @@
      (unless (= before (reached)) (invalidate! el '(paint accessibility)))
      (add1 page)]
     [else #f]))
+;; What page `page` is, from 1, or #f when there are fewer or the view has none. It works out those before it.
+(define (text-view-page-info el page)
+  (cond
+    [(in-pages? el)
+     (define f (flow-of el)) (define p (pages-of el f))
+     (define (reached) (let-values ([(n _pos) (paged-reached p)]) n))
+     (define before (reached))
+     (define there? (paged-page! p f (sub1 page)))
+     (unless (= before (reached)) (invalidate! el '(paint accessibility)))
+     (and there? (paged-info p (sub1 page)))]
+    [else #f]))
+(define (text-view-page-setup el page) (paged-page-setup (pages-of el (flow-of el)) (sub1 page)))   ; of one that is known
 (define (text-view-scroll-to-page! el page)
   (when (in-pages? el) (set-view! el #:reveal? #f (state-at-page el (as:text-view-state-of el) (sub1 page)))))
 

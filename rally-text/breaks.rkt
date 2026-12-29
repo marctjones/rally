@@ -24,10 +24,10 @@
 (define paragraph-keys '(align indent-start indent-end indent-first space-before space-after line-spacing tab-stops
                          border-top border-end border-bottom border-start background
                          list-level list-marker list-format list-start
-                         page-break-before keep-with-next keep-together))
+                         page-break-before section keep-with-next keep-together))
 ;; Those that say something of where a paragraph starts, though its break at the end holds them: of the paragraphs that one is divided
 ;; into only the first has them, and paragraphs that are joined have what the first of them did.
-(define start-keys '(page-break-before list-start))
+(define start-keys '(page-break-before section list-start))
 
 ;; Whether a paragraph can have the attribute with this value (paragraphs.rkt says what each is).
 (define (paragraph-attribute? key value)
@@ -45,6 +45,7 @@
     [(list-format) (and (string? value) (< 0 (string-length value) 100) (not (regexp-match? #rx"[\r\n\t\u2028\u2029]" value)))]
     [(list-start) (or (eq? value 'continue) (exact-nonnegative-integer? value))]
     [(page-break-before keep-with-next keep-together) (eq? value #t)]
+    [(section) (or (symbol? value) (string? value) (exact-nonnegative-integer? value))]
     [else #f]))
 (define (width? v) (and (rational? v) (> v 0)))
 (define (tab-stop? v)

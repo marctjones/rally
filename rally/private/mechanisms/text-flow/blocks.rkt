@@ -6,12 +6,13 @@
 ;;   (flow-block-row f start y) -> the row y below the top of the block that starts there, and how far below the row's top
 ;;   (flow-table-row-at f pos)  what a table's row at pos is apart from its height, laid out or not, or #f when no table shows there
 ;;   (flow-afresh f)            the same flow with nothing laid out and a cache of its own: what is laid out by it goes with it
-;;   (flow-measures-as? f g)    whether a block that says the same is as high in both
+;;   (flow-measures-as? f g)    whether a block that says the same is as high in both, but for those where sections are of another width
+;;   (flow-widths-otherwise f g c)   where that is, as (cons from to) in the text of g. c: the change set that led from the one's text to the other's
 ;;   (flow-guess f lines characters)   how high so much text would be, for text that was not laid out
 (require "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../base/geom.rkt" "../../drawing/text-layout.rkt"
          "../../tree/text-decoration.rkt" "flow.rkt" "tables.rkt" "rows.rkt" "cells.rkt")
 (provide (struct-out flow-block) (struct-out flow-table-row) (struct-out flow-shape) flow-block-at flow-block-after flow-view-size
-         flow-row-in-block flow-block-row flow-table-row-at flow-afresh flow-measures-as? flow-guess)
+         flow-row-in-block flow-block-row flow-table-row-at flow-afresh flow-measures-as? flow-widths-otherwise flow-guess)
 
 ;; end: where the next block starts, or for the last one the place after the text's end, so that every place is in one. rows, height:
 ;; of all of it. joined?: the next block goes on from it, and may change with it. shape: of a table's row, what its height goes by besides
@@ -79,8 +80,26 @@
   (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())]))
 (define (flow-measures-as? f g)
   (and (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))
-       (equal? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g)) (= (text-flow-zoom f) (text-flow-zoom g)) (eq? (text-flow-larger-space? f) (text-flow-larger-space? g)) (eq? (text-flow-line-after-table? f) (text-flow-line-after-table? g))))
+       (widths-alike? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g)) (= (text-flow-zoom f) (text-flow-zoom g)) (eq? (text-flow-larger-space? f) (text-flow-larger-space? g)) (eq? (text-flow-line-after-table? f) (text-flow-line-after-table? g))))
+(define (widths-alike? a b) (or (equal? a b) (and a b (or (vector? a) (vector? b)))))
+(define (flow-widths-otherwise f g c)
+  (define-values (a b) (values (text-flow-width f) (text-flow-width g)))
+  (define (spans w) (if (vector? w) (vector->list w) (list (cons 0 w))))
+  (cond
+    [(or (equal? a b) (not (or (vector? a) (vector? b)))) '()]
+    [else
+     (define end (rope-length (text-flow-text g)))
+     (define past (add1 end))
+     (define before (for/list ([s (in-list (spans a))]) (cons (if (= (car s) 0) 0 (changes-map-pos c (car s) #:side 'after)) (cdr s))))
+     ;; down both, from start to start
+     (let loop ([at 0] [before before] [after (spans b)])
+       (define (next l) (if (pair? (cdr l)) (car (cadr l)) past))
+       (define to (min (next before) (next after)))
+       (define (on l) (if (<= (next l) to) (cdr l) l))
+       (define rest (if (>= to past) '() (loop to (on before) (on after))))
+       (if (or (equal? (cdar before) (cdar after)) (>= at to)) rest (cons (cons at (min end (max at (sub1 to)))) rest)))]))
 (define (flow-guess f lines characters)
   (define line (layout-line-height (text-flow-base f)))
-  (define across (and (text-flow-width f) (/ (text-flow-width f) (max 1 (text-layout-width (lay-plain f "0" #f))))))
+  (define width (flow-width-at f 0))
+  (define across (and width (/ width (max 1 (text-layout-width (lay-plain f "0" #f))))))
   (* (ceiling (* line (text-flow-spacing f))) (+ lines (if across (/ characters (max 1 across)) 0))))

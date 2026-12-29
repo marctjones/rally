@@ -98,9 +98,9 @@
 ;; What is left free beside a piece's rows, and how wide they are. prefix, wrap-prefix: what stands before the line's first row, and before its
 ;; others. first-room, wrap-room: how much room each takes. indent-start, indent-end: with what the box takes of them. from-right?: whether the indent and
 ;; the prefixes are at the right, the side the line starts on, which without a width is the left for every line.
-;; width: of the rows, or #f. shift, prefix-x: as a piece has them.
-(struct margins (prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? width shift prefix-x))
-(define (margins-of f looks said direction first?)
+;; full-width: of the text there, or #f. width: of the rows, or #f. shift, prefix-x: as a piece has them.
+(struct margins (prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? full-width width shift prefix-x))
+(define (margins-of f start looks said direction first?)
   (define prefix (first-said looks line-look-prefix)) (define wrap-prefix (first-said looks line-look-wrap-prefix))
   (define prefix-style (or (for/first ([l (in-list looks)] #:unless (memv (line-look-prefix l) '(0 ""))) (line-look-prefix-style l)) 'dim))
   (define wrap-room (prefix-width f wrap-prefix prefix-style))
@@ -108,14 +108,14 @@
   (define first-room (cond [(not first?) wrap-room]
                            [(and (string? prefix) (number? wrap-prefix)) (max (prefix-width f prefix prefix-style) wrap-room)]
                            [else (prefix-width f prefix prefix-style)]))
-  (define full-width (text-flow-width f))
+  (define full-width (flow-width-at f start))
   (define (inset side) (if said (box-inset f said side) 0))
   (define indent-start (+ (first-said looks line-look-indent-start) (inset 'start)))
   (define indent-end (+ (first-said looks line-look-indent-end) (inset 'end)))
   (define from-right? (and full-width (eq? direction 'rtl)))
   (define start-room (+ indent-start (min first-room wrap-room)))
   (define width (and full-width (max 20 (- full-width start-room indent-end))))
-  (margins prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? width
+  (margins prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? full-width width
            (if from-right? indent-end start-room)
            (if from-right? (+ indent-end width (min first-room wrap-room)) indent-start)))
 ;; How far the first row starts from where the others do.
@@ -179,7 +179,7 @@
   (define look (merged-look f looks))
   (define said (box-said f looks))
   (define direction (line-direction f start))
-  (define m (margins-of f looks said direction first?))
+  (define m (margins-of f start looks said direction first?))
   (define width (margins-width m))
   (define align (or (for/first ([l (in-list looks)] #:unless (eq? (line-look-align l) 'start)) (line-look-align l)) 'start))
   (define stops (or (for/first ([l (in-list looks)] #:when (pair? (line-look-tab-stops l))) (line-look-tab-stops l)) '()))
@@ -219,7 +219,7 @@
 ;; The box of a piece whose looks say this. above?, below?: whether the paragraph before, or after, is in it too
 (define (frame-of f said looks m above? below?)
   (define-values (at-start at-end) (values (first-said looks line-look-indent-start) (first-said looks line-look-indent-end)))
-  (define-values (full-width from-right?) (values (text-flow-width f) (margins-from-right? m)))
+  (define-values (full-width from-right?) (values (margins-full-width m) (margins-from-right? m)))
   (frame (if from-right? at-end at-start) (and full-width (max 20 (- full-width (if from-right? at-start at-end))))
          (box-lines f said from-right?) (box-ground f said) above? below?))
 ;; Whether the line that pos is on is in the box of which this is said.

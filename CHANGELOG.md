@@ -16,6 +16,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   `table-text` takes `#:row-heights`, `#:indent` and `#:align`. The gallery's page "Tables in text" shows them.
 - The faint lines that show where the cells of a table without lines are have a style of their own, the part `table-guide` of a `text-view`, in place of a share of `table-line`. They are no
   longer drawn in headers and footers (#628).
+- Drawing: `stroke-path!` and `stroke-line!` take `#:dash`, `#:dash-offset` and `#:cap`, and `stroke-path!` also `#:join` and `#:miter-limit`: dashes, dots, and round, square or cut
+  ends and corners, the same on the screen, in pictures and in PDFs (#491). The gallery's new page "Lines and lettering" shows them.
+- Text in a drawing: a `styled-run` can be struck (`#:strike?`), raised or lowered (`#:baseline`), and underlined with a wave (`#:underline 'wavy`) in a colour of its own (`#:underline-ink`) (#492).
+- `text-style` has `#:underline-color`. The style `error` is now a red wave under a word that keeps its colour, and no longer red letters, so a link or a heading with a mistake
+  in it stays what it is (#519). A label and a grid's cell show a wave as a wave; it was a straight line there.
+- Pages that differ. A paragraph with the attribute `'section` starts a section, and `page-setup`'s `#:sections` gives each one paper, margins, a header, a footer and page numbers of its own, so
+  an annex can lie on its side in the middle of a letter. `text-view-page-info` says what a page is, and a header or a footer that takes three arguments is given the same (#621).
+  Windows prints a page that lies on its side turned, where the others stand; before, it made it smaller.
+- A header or a footer higher than its margin moves the text of its own page and of no other, with `page-setup`'s `#:header-distance` and `#:footer-distance` (#629). Without them it is cut, as before.
+  The gallery's page "Pages that differ" shows both.
 
 ## 0.40, beta (not released yet)
 

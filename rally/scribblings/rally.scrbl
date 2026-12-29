@@ -30,7 +30,7 @@
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
-                     (only-in rally/private/drawing/paint resolve-roles shadow-reach)
+                     (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
@@ -572,8 +572,7 @@ A label may have several styles, and links. Its content is then a list of string
 plain data, so a signal may hold it. A screen reader reads one text with its links in it. Tab stops at each link, and Return,
 Space or a click runs it.
 @defproc[(text-span [text string?] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A stretch of a label in
-@racket[style], or in the style that the theme has under that name (@racket[theme-text-style]). An underline is always one plain
-line.}
+@racket[style], or in the style that the theme has under that name (@racket[theme-text-style]).}
 @defproc[(text-link [text string?] [run (or/c action? (-> any))] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A
 stretch that is pressed. One of an action that cannot run now is shown as plain text and takes no press. For a link that stands
 alone, make a label of nothing else.}
@@ -3376,22 +3375,25 @@ never a colour. Every theme has @racket[strong], @racket[emphasis], @racket[code
 
 @defproc[(text-style [#:color color (or/c #f symbol? color/c) #f] [#:background background (or/c #f symbol? color/c) #f]
                      [#:weight weight (or/c #f symbol? (integer-in 100 1000)) #f] [#:slant slant (or/c #f 'normal 'slant 'italic) #f]
-                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:strike strike (or/c #f 'none 'line) #f]
+                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:underline-color underline-color (or/c #f symbol? color/c) #f]
+                     [#:strike strike (or/c #f 'none 'line) #f]
                      [#:family family (or/c #f 'code string?) #f] [#:size size (or/c #f (>/c 0)) #f]) text-style?]{A
-style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own.}
+style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own. @racket[underline-color] is that of the line
+under the text, which otherwise has the text's: the theme's style @racket[error] is a wave in its colour @racket[error] under text that keeps its own (rally #519).}
 @deftogether[(@defproc[(text-style? [v any/c]) boolean?]
               @defproc[(text-style-color [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-background [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-weight [style text-style?]) (or/c #f symbol? (integer-in 100 1000))]
               @defproc[(text-style-slant [style text-style?]) (or/c #f 'normal 'slant 'italic)]
               @defproc[(text-style-underline [style text-style?]) (or/c #f 'none 'line 'wavy)]
+              @defproc[(text-style-underline-color [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-strike [style text-style?]) (or/c #f 'none 'line)]
               @defproc[(text-style-family [style text-style?]) (or/c #f 'code string?)]
               @defproc[(text-style-size [style text-style?]) (or/c #f (>/c 0))])]{The attributes, @racket[#f] where the
 style leaves one as it is.}
 @defthing[plain-text-style text-style?]{The style that changes nothing.}
 @defproc[(merge-text-styles [under text-style?] [over text-style?]) text-style?]{@racket[over]'s attributes, and
-@racket[under]'s where it has none.}
+@racket[under]'s where it has none. The colour of a line goes with the line: where @racket[over] has an underline, its colour is @racket[over]'s too.}
 @defproc[(text-style-font [base font?] [style text-style?]) font?]{The font a style makes of another.}
 
 @subsection{Keys and commands of a text view}
@@ -3610,13 +3612,33 @@ whole picture in a box of that size, smoothed as it is scaled.}
               @defproc[(stroke-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(stroke-rounded-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
                                              [radius real?]) void?]
-              @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
+              @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?]
+                                     [#:cap cap (or/c 'butt 'round 'square) 'butt]
+                                     [#:dash dash (or/c #f (listof (>=/c 0))) #f] [#:dash-offset dash-offset rational? 0])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
-shape's edge.}
+shape's edge. @racket[stroke-path!] says what the line's end and its dashes are.}
 @defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
 @tech{path}, filled moved by @racket[dx] and @racket[dy].}
-@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]) void?]{The outline of
-@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).}
+@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]
+                       [#:cap cap (or/c 'butt 'round 'square) 'butt]
+                       [#:join join (or/c 'miter 'round 'bevel) 'miter] [#:miter-limit miter-limit (>=/c 1) 4]
+                       [#:dash dash (or/c #f (listof (>=/c 0))) #f] [#:dash-offset dash-offset rational? 0]) void?]{The outline of
+@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).
+
+An end is cut off where the path ends (@racket['butt]), or goes on by half the width, round or square. A corner is drawn to its point, round,
+or cut off; a point that is more than @racket[miter-limit] times the width long is cut off too.
+
+@racket[dash] has the lengths of dashes and of the gaps between them, in turn, in units; one of them is more than 0, and an odd number of them
+is gone through twice. The path starts @racket[dash-offset] into them. Each dash has the ends that @racket[cap] says, so round ones reach into the
+gaps, and dashes of no length with round ends are dots. A line that would have more than a million dashes is drawn whole.
+
+@examples[#:eval ev #:label "Dashes, dots, and a round corner:"
+(render-picture 120 40 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (stroke-line! g "black" 1 5 6 115 6 #:dash '(6 3))
+    (stroke-line! g "black" 3 5 14 115 14 #:dash '(0 6) #:cap 'round)
+    (stroke-path! g "black" 5 (path '((move 8 34) (line 60 23) (line 112 34))) 0 0 #:cap 'round #:join 'round)))]}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
               @defproc[(call-with-clip-path [g gfx?] [p drawing-path?] [dx real?] [dy real?] [draw (-> any)]) any]
               @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any]
@@ -3851,11 +3873,30 @@ Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[w
 @racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
 line is set in by @racket[indent], or the others are when it is negative. With @racket[justify?] each line but the last fills
 @racket[width], as @racket[line-decoration] says of @racket['justify]; it wraps where it would without.}
-@deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]) styled-run?]
+@deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]
+                                   [#:underline underline (or/c #f 'line 'wavy) (and underline? 'line)] [#:underline-ink underline-ink (or/c #f color/c) #f]
+                                   [#:strike? strike? boolean? #f] [#:baseline baseline (or/c 'normal 'raised 'lowered rational?) 'normal]) styled-run?]
               @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
               @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]
-              @defproc[(styled-run-underline? [r styled-run?]) boolean?])]{A piece of a paragraph. The text holds
+              @defproc[(styled-run-underline? [r styled-run?]) boolean?] @defproc[(styled-run-underline [r styled-run?]) (or/c #f 'line 'wavy)]
+              @defproc[(styled-run-underline-ink [r styled-run?]) (or/c #f color/c)] @defproc[(styled-run-strike? [r styled-run?]) boolean?]
+              @defproc[(styled-run-baseline [r styled-run?]) (or/c 'normal 'raised 'lowered rational?)])]{A piece of a paragraph. The text holds
 no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.
+
+The line under a run is straight or a wave, in @racket[underline-ink] or else in the run's own ink. @racket[#:underline? #t] is short for
+@racket[#:underline 'line]. @racket[strike?] draws a line through it.
+
+A run that is @racket['raised] or @racket['lowered], as in x² or H₂O, is drawn at five eighths of its font's size, above or below the baseline. The line under the text goes on
+under it. A raised one makes the line of text no higher in most fonts, a lowered one a little. A number is how far above the baseline the run stands, in units, or below it when
+negative, at its font's size, and the line of text gets the room for it (rally #492).
+
+@examples[#:eval ev #:label "Raised, lowered and struck:"
+(define (piece s #:baseline [b 'normal] #:strike? [strike? #f])
+  (styled-run s (font #:size 14) "black" #:baseline b #:strike? strike?))
+(define line
+  (lay-out-text (list (piece "x") (piece "2" #:baseline 'raised) (piece ", H") (piece "2" #:baseline 'lowered) (piece "O, ")
+                      (piece "40" #:strike? #t) (piece " 30"))))
+(render-picture 110 24 #:scale 2 (lambda (g) (draw-text-layout! g line 4 3)))]
 
 A sign that is both text and emoji, such as ♦ or ☎, is drawn as text in @racket[ink]. U+FE0F after it asks for the emoji in its colours, and U+FE0E after an emoji for its text form, where the
 system has a font with one.}
@@ -5804,7 +5845,7 @@ Copy takes the selected cells when all of them have come. Otherwise it leaves th
                     [#:align align (or/c 'start 'center 'end) 'start]
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
          cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
-keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['strike], @racket['family], @racket['size],
+keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['underline-color], @racket['strike], @racket['family], @racket['size],
 @racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?], @racket['border], @racket['indent], @racket['whole?] and @racket['mark]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
 @deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
               @defproc[(cell-data-text [c cell-data?]) any/c]
@@ -7126,6 +7167,9 @@ system as a host service.}
          (or/c gradient? shadow? (listof shadow?))]{The same with each role replaced by what @racket[role->color] gives.}
 @defproc[(shadow-reach [shadows (listof shadow?)]) (values (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))]{How far they show to the left
 of, above, to the right of and below what throws them.}
+@defstruct*[pen ([cap cap/c] [join join/c] [miter-limit (>=/c 1)] [dash (or/c #f dash/c)] [offset rational?])]{How a stroke's ends and corners are
+drawn, and its dashes, in a recorded operation. @racket[stroke-path!]'s keywords say the same.}
+@deftogether[(@defthing[cap/c flat-contract?] @defthing[join/c flat-contract?] @defthing[dash/c flat-contract?])]{What those keywords take.}
 
 @subsection{@racketidfont{rally/private/runtime/root}: what is not public}
 @defmodule[rally/private/runtime/root]

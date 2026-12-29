@@ -1,3 +1,11 @@
+# From 0.40 to 0.41
+
+No public name went. Things to look at:
+
+- The text style `error` no longer colours the letters, only the wave under them (#519). A program that used it for red text uses `(text-style #:color 'error)`.
+- A style over another that has an underline brings that line's colour too, or the text's when it names none (`merge-text-styles`).
+- A wavy underline in a label or a grid's cell is drawn as a wave. It was a straight line.
+
 # From 0.39 to 0.40
 
 No public name went, and none changed. `set-paste-check!` is new, and a program that does not call it has nothing to do (#503).
