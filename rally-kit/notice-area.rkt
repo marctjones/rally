@@ -68,8 +68,8 @@
         [else (element-wake! bar 0 #f)]))
     (define (contents n)
       (if n
-         (row #:gap 10 #:padding 8 #:align 'center #:shadow 'shadow-flyout #:shadow-radius 8
-              #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+         (row #:gap 10 #:padding 8 #:align 'center #:shadow 'shadow-flyout #:shadow-radius 'radius-lg
+              #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
               #:keys (hash 'escape dismiss!)
               (text (said-text n) #:grow 1 #:wrap? #t)
               (and (said-undo n) (button (kit-word 'undo) #:action (lambda () (dismiss!) ((said-undo n)))))

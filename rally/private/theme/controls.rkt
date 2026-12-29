@@ -22,6 +22,7 @@
          (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
          (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
          (only-in "../controls/menu.rkt" menu-style-names)
+         (only-in "../elements/button.rkt" button-style-names)
          (only-in "../controls/icon-button.rkt" icon-button-style-names)
          (only-in "../controls/toolbar.rkt" toolbar-style-names))
 (provide default-control-themes)
@@ -47,7 +48,8 @@
 ;; ---- what is pressed -------------------------------------------------------------------------------------
 
 (define button-theme
-  (element-style [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
+  (element-style #:for button
+                 [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
                  [#:states (hover) background 'control-hover border 'stroke-strong]
                  [#:states (pressed) background 'subtle-pressed border 'stroke-strong foreground 'text-2]
                  [#:class accent background 'accent border 'accent foreground 'on-accent]
@@ -57,6 +59,13 @@
                  [#:class subtle background #f border #f foreground 'accent]
                  [#:class subtle #:states (hover) background 'subtle-hover border #f]
                  [#:class subtle #:states (pressed) background 'subtle-pressed border #f foreground 'accent]
+                 ;; one that stays on, as a swatch or a day does: without these the chosen one looks like the others
+                 [#:states (checked) background 'accent border 'accent foreground 'on-accent]
+                 [#:states (checked hover) background 'accent-hover border 'accent-hover]
+                 [#:states (checked pressed) background 'accent-pressed border 'accent-pressed foreground 'on-accent]
+                 [#:class subtle #:states (checked) background 'selection border 'accent foreground 'on-selection]
+                 [#:class subtle #:states (checked hover) background 'selection border 'accent foreground 'on-selection]
+                 [#:class subtle #:states (checked pressed) background 'selection border 'accent foreground 'on-selection]
                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                  [#:class subtle #:states (disabled) background #f border #f]
                  [#:class accent #:states (disabled) background 'accent-disabled border 'accent-disabled foreground 'on-accent-disabled]))
@@ -77,7 +86,7 @@
                  [foreground 'text radius 'radius-sm padding-x 4]
                  [#:states (disabled) foreground 'text-disabled]
                  [#:part box background 'control border 'stroke-strong foreground 'on-accent
-                  radius 'radius-sm control-height 'mark-size]
+                  radius 'radius-mark control-height 'mark-size]
                  [#:part box #:states (hover) background 'control-hover]
                  [#:part box #:states (pressed) background 'control-pressed]
                  [#:part box #:states (checked) background 'accent border 'accent]
@@ -199,7 +208,7 @@
 (define menu-theme
   (element-style #:for menu
                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
-                 [#:part selected background 'subtle-hover foreground 'text radius 'radius-md]
+                 [#:part selected background 'row-hover foreground 'text radius 'radius-md]   ; on the surface, as a list's row is
                  [#:part detail foreground 'text-2]
                  [#:part disabled foreground 'text-disabled]))
 

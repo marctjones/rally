@@ -457,26 +457,52 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 
 @subsection{Rally's own themes}
 @declare-exporting[rally/test rally]
-@margin-note{May still change before the first stable release: @racket[effect-names].}
+@margin-note{May still change before the first stable release: @racket[effect-names], @racket[theme-family], @racket[theme-family?], @racket[theme-family-id], @racket[theme-family-name], @racket[rally-family], @racket[theme-families], @racket[find-theme-family].}
 
 @defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
+                       [#:family family theme-family? rally-family]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:desktop desktop (or/c 'gnome 'kde) _this-desktop]
                        [#:reduced-motion? reduced-motion? boolean? #f]
                        [#:reduced-transparency? reduced-transparency? boolean? #f]
                        [#:font-face font-face (or/c #f string?) #f]
-                       [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
+                       [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[family] gives it other
+colours and corners (@racket[theme-families]). @racket[text-scale] makes all text,
 and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
 desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
-@defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
+@defproc[(system-theme [look system-look?] [#:family family theme-family? rally-family] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
 the desktop asks for it, which a window has when the program gives it none. High contrast has colours of its own and wins
-over the accent. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
+over the accent and over the @racket[family]. A family with an accent of its own keeps that. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
 person chose. A program that changes only a part of the theme starts from this one:
 @racket[(open-window view #:follow-appearance (lambda (look) (theme-refine (system-theme look) 'button _rules)))].}
+@defthing[theme-families (listof theme-family?)]{The themes that come with Rally, to choose from: @racket[rally-family], and Paper, Forest,
+Harbor, Graphite, Berry and Classic, each light and dark. @racketmodname[rally-kit/main] has a @tt{theme-picker} that shows them.}
+@defthing[rally-family theme-family?]{The usual look.}
+@defproc[(find-theme-family [id any/c]) (or/c #f theme-family?)]{The one of @racket[theme-families] with this id, or @racket[#f]. What a
+program keeps among its settings is the id: @racket['paper], for one.}
+@defproc[(theme-family [id symbol?] [name string?]
+                       [#:light light (and/c hash? immutable?)] [#:dark dark (and/c hash? immutable?)]
+                       [#:metrics metrics (hash/c symbol? real?) (hasheq)]
+                       [#:effects effects (hash/c symbol? any/c) (hasheq)]
+                       [#:rules rules (hash/c symbol? (listof style-rule?)) (hasheq)]) theme-family?]{A theme of one's own, from a few colours for
+light and a few for dark. Each is a table from a role to a colour with @racket['window], @racket['surface] and @racket['text] at the least. With
+@racket['accent] it has that accent, and otherwise the one the person chose in the system. The other roles are worked out from these, and a text,
+an outline or an accent that could not be read is moved until it can. Any other role of
+@racket[semantic-roles] that is given is taken as it is. @racket[metrics] are mostly the corners: @racket['radius-sm], @racket['radius-md],
+@racket['radius-lg] and @racket['radius-overlay]. @racket[effects] and @racket[rules], by element type, go over the theme's own.
+@racketblock[
+(define sand
+  (theme-family 'sand "Sand"
+                #:light (hasheq 'window "#EFE6D8" 'surface "#FBF7EF" 'text "#33291E" 'accent "#8A5A1C")
+                #:dark (hasheq 'window "#221C15" 'surface "#2D261D" 'text "#EDE3D3" 'accent "#E0B070")))
+(open-window view #:follow-appearance (lambda (look) (system-theme look #:family sand)))]}
+@deftogether[(@defproc[(theme-family? [v any/c]) boolean?]
+              @defproc[(theme-family-id [f theme-family?]) symbol?]
+              @defproc[(theme-family-name [f theme-family?]) string?])]{Whether it is one, what it is known by, and what a person reads.}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? (listof style-rule?))]{Its rules for each element type, by the type's name, to give

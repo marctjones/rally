@@ -6,16 +6,23 @@
          "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/material.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" (except-in "../rally/private/runtime/root.rkt" make-root root-set-theme!) (only-in (submod "../rally/private/runtime/root.rkt" checked) make-root root-set-theme!) "../rally/private/tree/signal.rkt"
          "../rally/private/drawing/fonts.rkt" (except-in "../rally/private/drawing/system-look.rkt" make-system-look) (only-in (submod "../rally/private/drawing/system-look.rkt" checked) make-system-look) "../rally/private/base/geom.rkt" "../rally/private/drawing/icon.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/tree/property.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/fluent-tokens.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in (submod "../rally/private/host/headless.rkt" checked) make-headless))
+         "../rally/private/tree/property.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/theme/families.rkt" theme-family) (only-in (submod "../rally/private/theme/families.rkt" checked) theme-family) "../rally/private/elements/button.rkt" "../rally/private/theme/fluent-tokens.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in (submod "../rally/private/host/headless.rkt" checked) make-headless))
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)
                       (cons 'high-contrast (fluent-theme #:scheme 'high-contrast-light))))
 ;; macOS's accents and Windows' and GNOME's default ones, and the two colours that leave no room on one side.
 (define accents '("#007AFF" "#A550A7" "#F74F9E" "#FF5257" "#F7821B" "#FFC600" "#62BA46" "#8C8C8C" "#0078D4" "#3584E4" "#000000" "#FFFFFF"))
+;; every family that comes with Rally, and one whose author chose colours that can hardly be read
+(define poor
+  (theme-family 'poor "Poor" #:light (hasheq 'window "#E0E0E0" 'surface "#FFFFFF" 'text "#303030" 'accent "#FFE066")
+                #:dark (hasheq 'window "#202020" 'surface "#303030" 'text "#E0E0E0" 'accent "#202060")))
+(define of-families
+  (for*/list ([f (in-list (cons poor (remq rally-family theme-families)))] [scheme '(light dark)])
+    (cons (format "~a ~a" (theme-family-id f) scheme) (fluent-theme #:scheme scheme #:family f))))
 (define followed
-  (for*/list ([scheme '(light dark)] [accent (in-list accents)])
-    (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent)))))
+  (append of-families (for*/list ([scheme '(light dark)] [accent (in-list accents)])
+    (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent))))))
 
 (test-case "colours: parsing, compositing, shades and WCAG contrast"
   (check-equal? (color->hex (parse-color "#336699")) "#336699")
@@ -288,6 +295,31 @@
   (check-equal? (theme-metric large 'control-height) 48)
   (check-equal? (list (theme-axis large 'reduced-motion?) (theme-metric large 'motion-fast)) '(#t 0))
   (check-equal? usual-text-size (hash-ref type-sizes 'body) "what a backend's text-scale is measured by"))
+
+(test-case "a family: its own colours, corners and accent, and the system's wishes as ever"
+  (define paper (find-theme-family 'paper))
+  (check-false (find-theme-family 'none)) (check-false (find-theme-family #f))
+  (check-equal? (length (remove-duplicates (map theme-family-id theme-families))) (length theme-families))
+  (define look (make-system-look #:scheme 'dark #:accent "#107C10"))
+  (define t (system-theme look #:family paper))
+  (check-equal? (list (theme-axis t 'family) (theme-axis t 'scheme)) '(paper dark))
+  (check-equal? (hex (theme-color t 'window)) (hex (hash-ref (theme-family-colors paper 'dark) 'window)))
+  (check-equal? (hex (theme-color t 'accent)) (hex (theme-color (system-theme (make-system-look #:scheme 'dark) #:family paper) 'accent)) "its own accent stays")
+  (define plain (theme-family 'plain "Plain" #:light (hasheq 'window "#FFFFFF" 'surface "#FFFFFF" 'text "#000000") #:dark (hasheq 'window "#000000" 'surface "#101010" 'text "#FFFFFF")))
+  (check-not-equal? (hex (theme-color (system-theme look #:family plain) 'accent)) (hex (theme-color (system-theme (make-system-look #:scheme 'dark) #:family plain) 'accent))
+                    "without one of its own it has the person's")
+  (check-equal? (theme-metric (fluent-theme #:family (find-theme-family 'classic)) 'radius-md) 0)
+  (for ([f (in-list theme-families)])
+    (check-true (<= (theme-metric (fluent-theme #:family f) 'radius-mark) 5) "a check box is no radio button"))
+  (check-equal? (theme-axis (system-theme look) 'family) 'rally)
+  (check-exn exn:fail:contract? (lambda () (theme-family 'x "X" #:light (hasheq 'window "#FFFFFF") #:dark (hasheq)))))
+
+(test-case "high contrast is the same in every family"
+  (for* ([f (in-list theme-families)] [scheme '(high-contrast high-contrast-light)])
+    (define t (fluent-theme #:scheme scheme #:family f)) (define usual (fluent-theme #:scheme scheme))
+    (check-equal? (theme-colors t) (theme-colors usual))
+    (check-equal? (for/list ([m '(radius-sm radius-md radius-lg radius-overlay)]) (theme-metric t m))
+                  (for/list ([m '(radius-sm radius-md radius-lg radius-overlay)]) (theme-metric usual m)))))
 
 (test-case "system-look: equal when it says the same; the accent is one form of text"
   (check-equal? (make-system-look #:accent "#0A84FF") (make-system-look #:accent (unit-rgb->hex 10/255 132/255 1.0)))

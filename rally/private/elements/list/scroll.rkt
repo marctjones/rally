@@ -15,7 +15,8 @@
 (define (page v way)
   (define usual (line-h (row-viewport-el v)))
   (list 'by (* way (max usual (- (row-viewport-view v) usual)))))
-(define (bar-of el) (viewport-bar el (lambda () (viewport-of el)) page))
+;; A menu, a tab strip and a list box show every row, so they have no bar.
+(define (bar-of el) (viewport-bar el (lambda () (viewport-of el)) page #:shown? (lambda () (not (measured? el)))))
 (define (on-bar? el x y)
   (and (>= y (rows-top el))
        (if (eq? (property el 'direction) 'rtl) (< x scroll-bar-reach) (>= x (- (rect-w (element-bounds el)) scroll-bar-reach)))

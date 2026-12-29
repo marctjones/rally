@@ -69,6 +69,7 @@
  (only-in (submod "private/mechanisms/menu-bar.rkt" checked) bar-menu menu-bar menu-entry? menu-separator? shortcut->string submenu)
  (only-in (submod "private/runtime/root.rkt" checked) element-root-of root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
+ (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
  (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in (submod "private/tree/keys.rkt" checked) current-key-os default-text-keymap key-spec/c)
@@ -160,6 +161,7 @@
  element?
  english-words
  fetch-while-attached!
+ find-theme-family
  first-day-of-week
  fluent-theme
  focus!
@@ -291,6 +293,7 @@
  radio-group
  radio-group-selection
  radio-group?
+ rally-family
  recent-files
  recent-files-menu
  remove-child!
@@ -410,6 +413,11 @@
  theme-color
  theme-colors
  theme-effects
+ theme-families
+ theme-family
+ theme-family-id
+ theme-family-name
+ theme-family?
  theme-font
  theme-metric
  theme-metrics

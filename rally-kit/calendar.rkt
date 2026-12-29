@@ -113,5 +113,5 @@
                  (signal-view open?
                               (lambda (now)
                                 (column #:padding 8 #:role 'dialog #:name (or name (kit-word 'calendar))
-                                        #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+                                        #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
                                         (and now (month-view current (lambda (d) (choose! d) (close!)))))))))))

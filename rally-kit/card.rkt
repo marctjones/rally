@@ -16,7 +16,7 @@
   (lambda (opts pass . children)
     (define action (hash-ref opts '#:action))
     (if action
-        (pass button #:action action #:center? #f #:min-width 0 #:padding-x 0 #:radius 8
+        (pass button #:action action #:center? #f #:min-width 0 #:padding-x 0 #:radius 'radius-lg
               (column #:grow 1 #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding) #:align (hash-ref opts '#:align) children))
-        (pass column #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+        (pass column #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
               #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding) #:align (hash-ref opts '#:align) children))))

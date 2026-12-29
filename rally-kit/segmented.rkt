@@ -13,7 +13,7 @@
   (lambda (opts pass labels)
     (define-values (current choose!) (choosing (hash-ref opts '#:selection) (hash-ref opts '#:on-change)))
     (apply pass row #:role 'radio-group #:roving 'horizontal #:gap 2 #:padding 2 #:align-self 'start
-           #:backdrop (ground #:fill 'control #:line 'stroke #:radius 6)
+           #:backdrop (ground #:fill 'control #:line 'stroke #:radius 'radius-md)
            (for/list ([label (in-list labels)] [i (in-naturals)])
              ;; an icon button's style has a look for the chosen one
              (button label #:style 'icon-button #:role 'radio-button #:toggle? #t #:min-width 48 #:padding-x 12

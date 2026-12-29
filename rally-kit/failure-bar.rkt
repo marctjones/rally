@@ -30,7 +30,7 @@
     (define current (signal-map (lambda (fs) (and (pair? fs) (car fs))) (failure-log-failures r)))
     (define (now proc) (lambda () (define f (signal-peek current)) (when f (proc f))))
     (pass row #:gap 10 #:padding 8 #:align 'center #:live 'assertive #:visible? (signal-map (lambda (f) (and f #t)) current)
-          #:backdrop (ground #:fill 'surface #:line 'error #:radius 6)
+          #:backdrop (ground #:fill 'surface #:line 'error #:radius 'radius-md)
           (icon 'error-circle #:name (kit-word 'error) #:foreground 'error)
           (text (signal-map (lambda (f) (if f (failure-title f) "")) current) #:grow 1 #:wrap? #t)
           (button (kit-word 'try-again) #:visible? (signal-map (lambda (f) (and f (failure-retryable? f))) current)

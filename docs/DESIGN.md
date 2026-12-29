@@ -461,6 +461,15 @@ tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tok
 `rally-tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
 `define-element-style`; `style-rule` builds one at run time.
 
+**Families** (`theme/families.rkt`). A theme with another face is data over the same mechanism: a `theme-family` has three or four colours for
+light and as many for dark (`window`, `surface`, `text`, and an `accent` of its own if it wants one), and where it wants them, metrics, effects and
+rules. `fluent-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
+motion. `theme/colors.rkt` works out the other roles from the few, and moves a text or an outline that could not be read until it can, so a
+family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. A family without an accent has the person's.
+High contrast leaves the family out as a whole, since a person who asks for it has asked for its colours. The axis `family` holds the id, which is what a
+program keeps in its settings; `rally-kit/theme-picker.rkt` chooses one. The contrast matrix in `rally-theme-test.rkt` covers each family that comes with Rally.
+Corners are metrics (`radius-sm`, `-md`, `-lg`, `-overlay`), and `radius-mark` is a check box's, at most 5, so that it never looks like a radio button.
+
 **What a style may name** (#357). A type declares its parts, and the states and properties of its own that a style may use, with
 `define-element`'s `#:style-names`; a control that has an element style of its own (`'checkbox`) does with `define-style-names`. Either
 binds a compile-time value to `slider-style-names`, beside `slider`, and `(element-style #:for slider ...)` reads it, so a
