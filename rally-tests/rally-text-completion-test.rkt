@@ -184,7 +184,8 @@
   (check-equal? (semantics-role (element-semantics (text-view-completion-list el))) 'list-box))
 
 (test-case "a choice with a procedure puts nothing in, and calls it with the view and the place, by Return, Tab and a click (#625)"
-  (define (offers d pos) (and (> pos 0) (completions (- pos 2) (list (completion "sig" (lambda (view from to) (set! called (cons (list view from to) called)))) "single"))))
+  ;; only for both letters: a list for the first alone may still be open when the test chooses, and is then of an earlier text
+  (define (offers d pos) (and (= pos (+ 2 (string-length words))) (completions (- pos 2) (list (completion "sig" (lambda (view from to) (set! called (cons (list view from to) called)))) "single"))))
   (define called '())
   (for ([accept! (in-list (list (lambda (hl el) (headless-key! hl 'enter)) (lambda (hl el) (headless-key! hl 'tab))
                                 (lambda (hl el)
@@ -203,8 +204,9 @@
 
 (test-case "Undo after such a choice takes back what its procedure did and no more (#625)"
   (define (offers d pos)
-    (completions (- pos 2) (list (completion "sig" (lambda (view from to)
-                                                     (text-view-dispatch! view (make-transaction (text-view-document view) #:changes (list (list from to "Yours")))))))))
+    (and (= pos (+ 2 (string-length words)))
+         (completions (- pos 2) (list (completion "sig" (lambda (view from to)
+                                                          (text-view-dispatch! view (make-transaction (text-view-document view) #:changes (list (list from to "Yours"))))))))))
   (define el (text-view (text-document words) #:completions offers)) (define hl (show el))
   (at-end! hl el)
   (type! hl "si")
