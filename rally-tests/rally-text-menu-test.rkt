@@ -111,11 +111,12 @@
     (check-equal? (cdr (assq 'value-text (semantics-extras (element-semantics (progress #:value 1/2))))) "50 %")))
 
 ;; No other module may hold what a person is told: it would be English in every application. Such a text starts with a
-;; capital; the messages of errors, which are for programmers, do not.
+;; capital; the messages of errors, which are for programmers, do not. The list of controls has code for a designer to put into a
+;; program, whose words the person who writes the program changes there.
 (define-runtime-path rally "../rally/private")
 (test-case "no element or control has words of its own"
   (for* ([dir (in-list '("paint-kit" "elements" "controls" "description" "runtime"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
-         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+         #:when (regexp-match? #rx"[.]rkt$" (path->string p)) #:unless (regexp-match? #rx"control-list[.]rkt$" (path->string p)))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
     (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))
 
