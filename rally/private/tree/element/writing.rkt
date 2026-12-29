@@ -1,6 +1,6 @@
 #lang racket/base
 ;; An element's own properties set, cleared, bound to a signal and watched, and what a callback property holds called.
-(require racket/contract/base "../property.rkt" "../signal.rkt" "../invoker.rkt" "../action.rkt"
+(require racket/contract/base "../property.rkt" "../fault.rkt" "../signal.rkt" "../invoker.rkt" "../action.rkt"
          "type.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt")
 (provide set-local! bind-property! check-bound-values? element-binding set-uncontrolled! changed! watch-properties! set-property!
          clear-property! run-callback!)
@@ -42,7 +42,7 @@
 (define check-bound-values? (make-parameter #t))
 (define (check-bound-value el p o v)
   (when (and (check-bound-values?) (not (property-accepts? p v)))
-    (raise-arguments-error
+    (raise-refused (element-made-site el)
      (element-type-name (type-of el))
      (format "the signal bound to #:~a took a value the property does not accept" (property-spec-name p))
      "expected" (unquoted-printing-string (format "~a" (contract-name (property-spec-contract p))))

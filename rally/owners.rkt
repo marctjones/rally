@@ -6,7 +6,8 @@
  (only-in "private/elements/owned-view.rkt" owned-view owned-view-type)
  (only-in (submod "private/elements/owned-view.rkt" checked) owned-view-made? owned-view?)
  (only-in "private/host/native/watchdog.rkt" current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?)
- (only-in (submod "private/tree/invoker.rkt" checked) invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?)
+ (only-in (submod "private/tree/invoker.rkt" checked) fault-owner invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?)
+ (only-in (submod "private/tree/owned-value.rkt" checked) value-for-owner value-from-owner)
  (only-in "private/tree/owner.rkt" current-owner)
  (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
  (only-in (submod "private/tree/paste-check.rkt" checked) set-paste-check!))
@@ -17,6 +18,7 @@
  current-watchdog-action
  current-watchdog-limit
  end-stalled-call!
+ fault-owner
  invocation->string
  invocation-element
  invocation-kind
@@ -40,4 +42,6 @@
  stall-ms
  stall-overdue?
  stall-thread
- stall?)
+ stall?
+ value-for-owner
+ value-from-owner)

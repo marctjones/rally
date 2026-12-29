@@ -27,7 +27,8 @@
 ;;   (live-require path #:under dirs)   loads a program's module so that it, and those it requires under dirs, can be loaded
 ;;                                      again. #:under is the module's own directory unless given
 ;;   (rally-reload!) -> reloaded        loads what has changed, and brings what is on screen up to date
-;;   (element-sources el)               where el was made: the calls going on then, the innermost first
+;;   (element-sources el)               where el was made: the calls going on then, the innermost first. Of a program that is not loaded so, the
+;;                                      constructor's call alone, or that of what el is in
 ;;
 ;; A changed module and all that require it are loaded again, but not their main submodules (tree/live-loader.rkt
 ;; says what stays as it was). Code that does not load is reported, and the old code stays. Values that are there already
@@ -187,7 +188,8 @@
   (set-element-made-hook! (lambda (el)
                             (define sites (call-sites))
                             (when (pair? sites) (hash-set! (element-data el) 'sources sites)))))
-(define (element-sources el) (element-datum el 'sources '()))
+(define (element-sources el)
+  (or (element-datum el 'sources #f) (cond [(element-made-at el) => list] [else '()])))
 
 (define (rally-reload!)
   (check-program 'rally-reload!)

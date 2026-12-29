@@ -708,6 +708,17 @@ keys are pure functions over that data, so they are right in any script and agre
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
+### Whose fault an error was (#667)
+
+An error is of use when it says where, and whose. Both are kept cheaply enough to be there in every program, and not only in one that is loaded for development.
+
+- **Where.** A constructor is a macro already, to check its options (`base/option-names.rkt`), so it marks the call with the module and the line (`base/site.rkt`), and nothing is looked up until an error wants it. Rally's own calls are not
+  marked: the nearest mark is then the program's, also for a control made of ten elements. `make-element` keeps the mark, 8 bytes and a pair; an element without one answers with that of what it is in.
+- **Whose** (`fault-owner`, `tree/invoker.rkt`) is not whose code was called. Three rules, in this order: a contract between the program and an owner says it (`tree/owned-value.rkt`, whose two parties are the owner itself and `program`); a value that a
+  control refuses is the fault of who set the signal, which the invocation knows, since observers run in the setter's call; anything else is the fault of the code that ran.
+- **What it cannot tell.** What another thread posted has lost its owner and counts as the program's. A procedure that the program gave an owner without such a contract, and that raises, counts as the owner's. An ordinary contract's
+  blame names a module, and Rally does not know which modules are an owner's.
+
 ### Motion
 
 Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of

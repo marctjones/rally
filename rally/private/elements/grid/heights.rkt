@@ -23,7 +23,7 @@
        (cond [(not h) usual]
              [(eq? h 'content) (hash-ref! measured r (lambda () (content-height el r)))]
              [(and (rational? h) (positive? h)) h]
-             [else (raise-arguments-error 'grid-view "#:row-height did not give a height, a number more than 0, 'content or #f" "row" r "it gave" h)]))]))
+             [else (element-error el (raise-arguments-error 'grid-view "#:row-height did not give a height, a number more than 0, 'content or #f" "row" r "it gave" h))]))]))
 ;; How high rows from up to to are together.
 (define (heights el from to)
   (define asked (property el 'row-height))

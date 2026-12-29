@@ -14,6 +14,8 @@
 ;;       name      the property or hook, such as 'on-change or 'paint, or #f
 ;;       owner     an owner (owner.rkt), or #f for the program itself
 ;;       element   the element, or #f where there is none, as for a signal's observer
+;;       from      the owner whose code set it off, by setting a signal for one, or #f for the program or a person
+;;       called    the procedure, where it is told: what else names an observer?
 ;;   guarded-invoker    the default: catches every raise (a raised value that is no exception and a
 ;;                      break too), logs it to the rally topic at the error level, answers default
 ;;   direct-invoker     calls the thunk and lets a raise out: for a test that wants the error
@@ -29,7 +31,7 @@
 ;;   (innermost-call)     the call that the interface thread is in, or #f; call-outer: the one that it was made in
 ;;   (end-call! c)        breaks that thread in c, unless c is over: -> whether it did. c's invoker sees an exn:break, and
 ;;                        whatever it makes of that, the call answers its default
-(require "../base/contract.rkt" ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt")
+(require "../base/contract.rkt" ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt" "../base/site.rkt" "fault.rkt")
 (define invocation-kind/c (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event))
 (define invoker/c (-> (-> any) any/c (lambda (v) (invocation? v)) any))
 (provide
@@ -46,6 +48,7 @@
   [invocation-owner (-> invocation? (or/c #f owner?))]
   [invocation-element (-> invocation? any/c)]
   [invocation->string (-> invocation? string?)]
+  [fault-owner (-> any/c invocation? (or/c #f owner?))]
   [invoke-callback (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?))
                         #:rest list? any)]
   ;; for the loop and its watchdog
@@ -60,13 +63,25 @@
 
 (define-logger rally)
 
-(struct invocation (kind name owner element))
-;; For a report: "on-change of a button, owner notes"
+(struct invocation (kind name owner element from called))
+;; For a report: "on-change of button at notes.rkt:14:2, owner notes", and of what is no element's, which procedure
 (define (invocation->string i)
   (define label (owned-label (invocation-element i)))
   (define what (or (invocation-name i) (invocation-kind i)))
   (define o (invocation-owner i))
-  (string-append (format "~a" what) (if label (format " of ~a" label) "") (if o (format ", owner ~a" (owner-name o)) "")))
+  (define site (owned-site (invocation-element i)))
+  (define called (and (not label) (invocation-called i) (object-name (invocation-called i))))
+  (string-append (format "~a" what) (if label (format " of ~a" label) "") (if site (format " at ~a" (site->string site)) "")
+                 (if called (format " ~a" called) "") (if o (format ", owner ~a" (owner-name o)) "")))
+
+;; Whose code was at fault where v was raised in i, as far as anyone can tell: an owner, or #f for the program. A contract between the two says so
+;; itself (owned-value.rkt), and a value that a control refuses is the fault of who set it. Anything else is that of the code that ran.
+(define (fault-owner v i)
+  (define told (blamed-party v))
+  (cond [(owner? told) told]
+        [(eq? told the-program) #f]
+        [(exn:fail:contract:refused? v) (invocation-from i)]
+        [else (invocation-owner i)]))
 
 (define (guarded-invoker thunk default i)
   (with-handlers ([void (lambda (e) (log-raise e i) default)])
@@ -85,23 +100,29 @@
          (parameterize ([current-error-port out]) ((error-display-handler) (exn-message e) e))
          (get-output-string out)]
         [else (format "raised ~e" e)])))
-  (define known? (or (invocation-name i) (invocation-owner i) (invocation-element i)))
+  (define known? (or (invocation-called i) (invocation-name i) (invocation-owner i) (invocation-element i)))
   (define whose (if known? (with-handlers ([void (lambda (_) "")]) (format "\n   in: ~a" (invocation->string i))) ""))
-  (log-rally-error "callback failed: ~a~a" text whose))
+  ;; the one whose code ran is named already
+  (define culprit (fault-owner e i))
+  (define fault
+    (cond [(eq? culprit (invocation-owner i)) ""]
+          [culprit (with-handlers ([void (lambda (_) "")]) (format "\n   at fault: owner ~a" (owner-name culprit)))]
+          [else "\n   at fault: the program"]))
+  (log-rally-error "callback failed: ~a~a~a" text whose fault))
 
 ;; An owner's code that set it would decide about the calls of others.
 (define current-invoker (make-parameter guarded-invoker (lambda (v) (check-program 'current-invoker) v) 'current-invoker))
 
 (define (invoke-callback #:default [default (void)] #:kind [kind 'callback] #:name [name #f] #:element [element #f]
                          #:owner [owner (or (owned-owner element) (current-owner))] proc . args)
-  (invoke (lambda () (apply proc args)) default kind name owner element))
+  (invoke (lambda () (apply proc args)) default kind name owner element proc))
 
 ;; The same without keywords, for what runs in every frame.
-(define (invoke thunk default kind name owner element)
+(define (invoke thunk default kind name owner element [called #f])
   (cond
     [(and owner (owner-closed? owner)) default]
     [else
-     (define i (invocation kind name owner element))
+     (define i (invocation kind name owner element (current-owner) called))
      (define c (and (eq? (interface-thread) (current-thread))
                     (call i (current-thread) innermost (or held? (if innermost (call-breaks? innermost) (break-enabled))) #f #f)))
      (define use (current-invoker))

@@ -80,6 +80,8 @@
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'focus-visible 'disabled 'checked ...
 ;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
+;;   element-made-at    where the program made it, or what it is in: a srcloc, or #f (rally #667)
+;;   element-error      (element-error el raising): what raising raises for a wrong value says so
 ;;   mark-control!  element-control  control?           what control an element is, where one made it
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
@@ -103,7 +105,7 @@
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map element-locals (rename-out [set-style-map! set-element-style-map!])
          element-host (rename-out [set-host! set-element-host!]) (struct-out tree-host) check-free!
-         element-owner element-guarded? call-hook hook-failed hook-failed? element-within-reach? element-edge? mark-edge!
+         element-owner element-made-at element-error element-guarded? call-hook hook-failed hook-failed? element-within-reach? element-edge? mark-edge!
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!

@@ -23,4 +23,4 @@
   (cond [(clip? what) (set-clipboard! what) #t]
         [(string? what) (set-clipboard! (clip (as-text what))) #t]
         [(not what) #f]
-        [else (raise-arguments-error (element-type-name (element-type el)) "#:copy did not give a string, a clip or #f" "it gave" what)]))
+        [else (element-error el (raise-arguments-error (element-type-name (element-type el)) "#:copy did not give a string, a clip or #f" "it gave" what))]))

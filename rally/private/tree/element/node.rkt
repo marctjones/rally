@@ -1,10 +1,10 @@
 #lang racket/base
 ;; The element itself: what is kept of one, its place in the tree, whose it is, and its type's hooks called on it. Nothing here
 ;; changes what an element shows; properties are read in reading.rkt and set in writing.rkt.
-(require racket/list "../../base/geom.rkt" "../owner.rkt" "../invoker.rkt" "type.rkt")
+(require racket/list "../../base/geom.rkt" "../../base/site.rkt" "../owner.rkt" "../invoker.rkt" "type.rkt")
 (provide (struct-out focus-in) (struct-out painted) painted-ops element-min-content set-element-min-content! forget-min-content!
          (struct-out element) (struct-out tree-host) element-guarded? hook-failed hook-failed? call-hook element-edge? mark-edge!
-         element-within-reach? element-data element-datum type-of element-is? fresh-element-id set-element-made-hook! make-element
+         element-within-reach? element-data element-datum type-of element-is? fresh-element-id element-made-at element-made-site element-error set-element-made-hook! make-element
          mark-control! element-control control? none element-children set-element-children! element-ancestors element-root
          element-descendants entries-within element-absolute-bounds all-kinds)
 
@@ -36,8 +36,10 @@
                  ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
                  [painted #:mutable]
                  ;; the controls it is, the outermost first: names (mark-control!)
-                 [controls #:mutable])
-  #:property prop:owned (cons (lambda (el) (element-owner el)) (lambda (el) (element-type-name (type-of el))))
+                 [controls #:mutable]
+                 ;; where the program made it, or #f (base/site.rkt)
+                 site)
+  #:property prop:owned (list (lambda (el) (element-owner el)) (lambda (el) (element-type-name (type-of el))) (lambda (el) (element-made-site el)))
   ;; #<button 17 "OK">: its type, its id, and its name or its content when that is text
   #:property prop:custom-write
   (lambda (el port mode)
@@ -118,7 +120,10 @@
 (define (new-element c key)
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
-           no-size no-bounds #f #f #f (current-owner) #f #f #f #f '()))
+           no-size no-bounds #f #f #f (current-owner) #f #f #f #f '() (site-now)))
+;; Of an element that Rally made later, where what it is in was made
+(define (element-made-site el) (and el (or (element-site el) (element-made-site (element-parent el)))))
+(define (element-made-at el) (let ([s (element-made-site el)]) (and s (site->srcloc s))))
 ;; A control is made of elements, and the one that a person would call the control says so (rally #462): what define-control
 ;; makes is marked with its name. One made of another control is both, and its own name comes first.
 (define (mark-control! el name) (set-element-controls! el (cons name (remq name (element-controls el)))))
@@ -127,6 +132,9 @@
 (define no-size (size 0 0))
 (define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())
+
+;; What raising raises for a wrong value says at its end where the program made el
+(define-syntax-rule (element-error el raising) (placed-at "made at" (element-made-site el) raising))
 
 (define none (string->uninterned-symbol "none"))
 ;; ---- the tree ---------------------------------------------------------------------------------------

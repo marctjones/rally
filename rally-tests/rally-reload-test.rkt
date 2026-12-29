@@ -260,5 +260,5 @@
   (check-true (text? (reloadable 'x (text "a"))))
   (check-equal? (view-state 'k (lambda () 1)) 1)
   (check-equal? (view-state 'k (lambda () 2)) 2)
-  (check-equal? (element-sources (text "a")) '())
+  (check-equal? (length (element-sources (text "a"))) 1 "the constructor's call, which every element keeps")
   (check-equal? (element-data (text "a")) (make-hasheq)))

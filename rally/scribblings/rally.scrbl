@@ -2928,6 +2928,18 @@ goes on is ended after at most twice as long: @racket[current-watchdog-action].}
 code, and its view stays as it was last. Take the view out of the window, or put another in its place.}
 @defproc[(call-as-owner [o owner?] [thunk (-> any)]) any]{Runs @racket[thunk] as the owner's code. @racket[owned-view] does so for a view;
 use this to start what has none.}
+@deftogether[(@defproc[(value-for-owner [o owner?] [contract contract?] [v any/c] [#:name name any/c #f]) any]
+              @defproc[(value-from-owner [o owner?] [contract contract?] [v any/c] [#:name name any/c #f]) any])]{Gives @racket[v] under
+@racket[contract], between the program and the owner's code. With @racket[value-for-owner] the program gives it to the owner's code, and with
+@racket[value-from-owner] the owner's code gave it to the program. When either breaks the contract, then or in a later call, the error blames
+that one by name, and @racket[fault-owner] answers it. @racket[name] is what the error calls the value.}
+
+@examples[#:eval owner-ev
+(define mail (make-owner "Mail"))
+(define send! (value-for-owner mail (-> string? void?) (lambda (to) (printf "sent to ~a\n" to)) #:name 'send!))
+(send! "Ada")
+(eval:error (send! 7))]
+
 @defproc[(set-paste-check! [check (or/c #f (-> element? (or/c 'person 'program) any/c))]) void?]{Sets what is asked before an element
 takes a paste: a text field, a text view, or the editor of a grid's cell. When @racket[check] gives @racket[#f], or raises, nothing is
 pasted and the clipboard is not read. There is one check for the whole program, and an owner's code cannot set it. With @racket[#f], as at
@@ -3101,7 +3113,8 @@ the exceptions raised on the way. Each of those has gone to the @tech{invoker} a
 
 @defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
 going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
-Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
+For an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed, it is at most one: the
+call of its constructor, or of the control that it is a part of. Errors say that place too, as @tt{called at} and @tt{made at}.}
 
 @examples[#:eval live-ev
 (define dir (make-temporary-file "live~a" 'directory))
@@ -4434,7 +4447,16 @@ signal's observer.}
 @defthing[invocation-kind/c flat-contract? #:value (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event)]{The last four are
 hooks of an element type (@racket[define-element]) that is not Rally's, or whose element has an @tech{owner}. When one raises, Rally goes on
 with what it had: the last layout, the last painting, no name for a screen reader, an event that nobody took.}
-@defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field, owner Notes"].}
+@defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field at notes.rkt:14:2, owner Notes"]:
+what was called, where in the program the element was made, and whose code it is. A signal's observer is told by its procedure.}
+@defproc[(fault-owner [raised any/c] [i invocation?]) (or/c #f owner?)]{Whose code was at fault when @racket[raised] was raised in the call
+@racket[i], as far as that can be told: an owner, or @racket[#f] for the program itself. It can be another than @racket[invocation-owner],
+whose code was called:
+
+@itemlist[
+@item{A value that broke the contract of @racket[value-for-owner] or @racket[value-from-owner] is the fault of the side that broke it.}
+@item{A value that a control refuses, from a @tech{signal}, is the fault of the code that set the signal. What another thread posted counts as the program's.}
+@item{Anything else is the fault of the code that was called.}]}
 
 @subsubsection{Failures that a person can do something about}
 @declare-exporting[rally/element]
@@ -4450,6 +4472,7 @@ An invoker that keeps what failed, so that it can be shown and run again (rally 
 @defproc[(failure? [v any/c]) boolean?]{Whether @racket[v] is a failure.}
 @defproc[(failure-raised [failure failure?]) any/c]{What was raised: an exception, or another value.}
 @defproc[(failure-invocation [failure failure?]) invocation?]{Whose code was called, and for what.}
+@defproc[(failure-fault [failure failure?]) (or/c #f owner?)]{Whose code was at fault: @racket[fault-owner] of the two before.}
 @defproc[(failure-retryable? [failure failure?]) boolean?]{Whether it can be run again: what @racket[call-retryable] ran, or an element's own layout or drawing. Not once its owner is closed.}
 @defproc[(failure-retry! [log failure-log?] [failure failure?]) void?]{Runs it again. If it fails again, that is a new failure.}
 @defproc[(failure-skip! [log failure-log?] [failure failure?]) void?]{Leaves it. An element's hook that was skipped is not offered again.}

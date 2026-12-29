@@ -35,8 +35,8 @@
 (define (layout el c)
   (define s (constraints-clamp c (intrinsic el)))
   (when (and (eq? (property el 'selection) 'many) (measured? el))
-    (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
-                           "role" (list-view-role el)))
+    (element-error el (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
+                           "role" (list-view-role el))))
   (when (tiled? el)
     (check-tiles el)
     (set-list-state-across! (state el) (tiles-across el (size-w s))))
@@ -45,23 +45,23 @@
   (cond
     [make
      (when (measured? el)
-       (raise-arguments-error 'list-view "#:row is for a list or a tree (no menu, tab strip or list box)"
-                              "role" (list-view-role el)))
+       (element-error el (raise-arguments-error 'list-view "#:row is for a list or a tree (no menu, tab strip or list box)"
+                              "role" (list-view-role el))))
      (when (property el 'columns)
-       (raise-arguments-error 'list-view "#:row and #:columns are not for one list: a row's element is the whole row"))
+       (element-error el (raise-arguments-error 'list-view "#:row and #:columns are not for one list: a row's element is the whole row")))
      ;; a selection the application sets asks for the rows again, as one the list sets does (shown-changed)
      (unless (list-state-row-watch? (state el))
        (set-list-state-row-watch?! (state el) #t)
        (watch-properties! el '(selected selected-keys) (lambda () (when (property el 'row) (invalidate! el '(measure))))))
      (place-row-views! el make (size-w s) (size-h s))]
-    [(content-height? el) (raise-arguments-error 'list-view "#:row-height 'content is the height of a row's element, so it needs #:row")]
+    [(content-height? el) (element-error el (raise-arguments-error 'list-view "#:row-height 'content is the height of a row's element, so it needs #:row"))]
     [(pair? (element-children el)) (set-list-state-row-views! (state el) #f) (set-children! el '())]
     [else (void)])
   s)
 
 ;; What has no meaning for tiles is refused, as #:row with #:columns is.
 (define (check-tiles el)
-  (define (refuse why) (raise-arguments-error 'list-view why "tile size" (property el 'tile-size)))
+  (define (refuse why) (element-error el (raise-arguments-error 'list-view why "tile size" (property el 'tile-size))))
   (when (eq? (list-view-role el) 'tree) (refuse "#:tile-size is for a list, not a tree"))
   (when (property el 'columns) (refuse "#:tile-size and #:columns are not for one list"))
   (when (property el 'row-height) (refuse "#:tile-size says how high tiles are, so it takes no #:row-height"))
@@ -108,8 +108,8 @@
                      [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
                                          (update-element! (vector-ref old 2) made)
                                          (inputs->element made))]
-                     [else (raise-arguments-error 'list-view "#:row did not give an element or inputs"
-                                                  "item" it "it gave" made)]))]))
+                     [else (element-error el (raise-arguments-error 'list-view "#:row did not give an element or inputs"
+                                                  "item" it "it gave" made))]))]))
   (define entries (make-hasheqv))     ; row -> its entry, for this layout; two rows of one key are refused
   (define rows-of (make-hash))
   (define (entry! i)
@@ -117,7 +117,7 @@
                (lambda ()
                  (define key (source-row-key (rows-ref rs i)))
                  (when (hash-has-key? rows-of key)
-                   (raise-arguments-error 'list-view "two rows have the same key" "key" key))
+                   (element-error el (raise-arguments-error 'list-view "two rows have the same key" "key" key)))
                  (hash-set! rows-of key i)
                  (entry-of i))))
   (define (view-of i) (vector-ref (entry! i) 2))

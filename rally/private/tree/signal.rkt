@@ -235,7 +235,9 @@
         (parameterize ([reading #f])
           (if failure
               (invoke (lambda () (raise (unbox failure))) (void) 'observer #f (derived-owner s) #f)
-              (let ([v (sig-value s)]) (invoke (lambda () ((observer-proc o) v)) (void) 'observer #f (observer-owner o) #f)))))
+              (let ([v (sig-value s)]) (invoke (lambda () ((observer-proc o) v)) (void) 'observer #f (observer-owner o) #f
+                                                ;; one that is Rally's own is no name for a report
+                                                (and (observer-holds? o) (observer-proc o)))))))
       (when (eq? answer signal-drop) (stop! s o)))))
 
 (define (call-with-transaction thunk)

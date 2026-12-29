@@ -83,7 +83,7 @@
           (cdr args)]
          [else args]))
      (for ([ch (in-list (flatten rest))] #:when ch)
-       (unless (element? ch) (raise-argument-error who "element?" ch))
+       (unless (element? ch) (refuse-argument who "element?" ch))
        (add-child! who el ch))
      el)))
 ;; What may stand among an element's children: #f is none, and a list is the children in it (rally #289).

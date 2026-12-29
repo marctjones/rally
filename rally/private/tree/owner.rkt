@@ -14,7 +14,7 @@
 ;;
 ;; This is protection against mistakes and none against an attacker: all the code is in one process, and can require what it likes.
 (require "../base/contract.rkt")
-(provide prop:owned owned-owner owned-label shortest-limit
+(provide prop:owned owned-owner owned-label owned-site shortest-limit
          (contract-out
           [owner? (-> any/c boolean?)]
           [make-owner (->* (any/c) (#:custodian custodian? #:limit (or/c #f (and/c real? positive?))) owner?)]
@@ -43,10 +43,12 @@
   (for/fold ([least #f]) ([o (in-list (hash-keys limits))] #:unless (owner-closed? o))
     (if least (min least (owner-limit o)) (owner-limit o))))
 
-;; What has an owner, an element or an action, says so with this property: (cons its-owner its-label), two procedures of it.
+;; What has an owner, an element or an action, says so with this property: (list its-owner its-label its-site), procedures of it.
+;; Its site is where the program made it, or #f (base/site.rkt).
 (define-values (prop:owned owned? owned-ref) (make-struct-type-property 'owned))
 (define (owned-owner v) (and (owned? v) ((car (owned-ref v)) v)))
-(define (owned-label v) (and (owned? v) ((cdr (owned-ref v)) v)))
+(define (owned-label v) (and (owned? v) ((cadr (owned-ref v)) v)))
+(define (owned-site v) (and (owned? v) ((caddr (owned-ref v)) v)))
 
 (define now (make-parameter #f))
 (define (current-owner) (now))

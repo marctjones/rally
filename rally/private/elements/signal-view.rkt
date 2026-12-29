@@ -23,20 +23,20 @@
 ;;
 ;; Both take the keywords of the element they make, checked against its properties; the two positional arguments are
 ;; checked here.
-(require "../base/contract.rkt" "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
 (provide signal-view-type
          (rename-out [make-signal-view signal-view]) keyed-view   ; constructors, which carry their contracts
          (contract-out [signal-view? (-> any/c boolean?)]
                        [signal-view-child (-> signal-view? element?)]))
 
 (define (check-arguments who v make)
-  (unless (signal? v) (raise-argument-error who "signal?" 0 v make))
+  (unless (signal? v) (placed (raise-argument-error who "signal?" 0 v make)))
   (unless (and (procedure? make) (procedure-arity-includes? make 1))
-    (raise-argument-error who "(-> any/c (or/c element? inputs?))" 1 v make)))
+    (placed (raise-argument-error who "(-> any/c (or/c element? inputs?))" 1 v make))))
 
 (define-element signal-view
   #:properties (properties [value #f measure accessibility]
-                 [make (lambda (v) (raise-argument-error 'signal-view "#:make" v)) measure
+                 [make (lambda (v) (placed (raise-argument-error 'signal-view "#:make" v))) measure
                        #:contract (takes/c (-> any/c (or/c element? inputs?)))]
                  [keep? #f #:contract boolean?])
   #:keeps '(kept)
@@ -66,14 +66,14 @@
    (lambda (kws vals v make)
      (check-arguments 'keyed-view v make)
      (define given (for/hasheq ([k (in-list kws)] [x (in-list vals)]) (values k x)))
-     (define key (hash-ref given '#:key (lambda () (raise-arguments-error 'keyed-view "needs #:key, what names an item"))))
+     (define key (hash-ref given '#:key (lambda () (placed (raise-arguments-error 'keyed-view "needs #:key, what names an item")))))
      (unless (and (procedure? key) (procedure-arity-includes? key 1))
-       (raise-argument-error 'keyed-view "(-> any/c any/c)" key))
+       (placed (raise-argument-error 'keyed-view "(-> any/c any/c)" key)))
      (define orientation (hash-ref given '#:orientation 'vertical))
      (define stack
        (case orientation
          [(vertical) column] [(horizontal) row]
-         [else (raise-argument-error 'keyed-view "(or/c 'horizontal 'vertical)" orientation)]))
+         [else (placed (raise-argument-error 'keyed-view "(or/c 'horizontal 'vertical)" orientation))]))
      (define-values (stack-kws stack-vals)
        (for/lists (ks xs) ([k (in-list kws)] [x (in-list vals)] #:unless (memq k '(#:key #:orientation))) (values k x)))
      (keyed-children! (keyword-apply stack stack-kws stack-vals '()) v #:key key #:make make)))
@@ -101,7 +101,7 @@
      (define (made)
        (define k ((property el 'make) v))
        (cond [(element? k) k]
-             [(not (inputs? k)) (raise-result-error 'signal-view "(or/c element? inputs?)" k)]
+             [(not (inputs? k)) (element-error el (raise-result-error 'signal-view "(or/c element? inputs?)" k))]
              ;; a kept child stays as it is, for its own value to come back to
              [(or keep (not (hash-ref data 'child #f))) (inputs->element k)]
              [else (update-element! (hash-ref data 'child) k)]))

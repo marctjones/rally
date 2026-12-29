@@ -14,7 +14,7 @@
 ;;
 ;; With #:keep-last? the last result stays until the next one is there, in place of the pending view:
 ;; for a preview that follows typing.
-(require racket/contract/base
+(require (only-in "../base/site.rkt" placed) racket/contract/base
          "../tree/element-author.rkt" (only-in "../tree/element.rkt" own-signal!) "../tree/signal.rkt" "../tree/invoker.rkt" "../elements/signal-view.rkt"
          "../base/parallel-work.rkt" "../paint-kit/base.rkt")
 (provide task-view)
@@ -30,9 +30,9 @@
               [failed #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
               [keep-last? #f])
   (lambda (opts pass input work)
-    (unless (signal? input) (raise-argument-error 'task-view "signal?" 0 input work))
+    (unless (signal? input) (placed (raise-argument-error 'task-view "signal?" 0 input work)))
     (unless (and (procedure? work) (procedure-arity-includes? work 1))
-      (raise-argument-error 'task-view "(-> any/c any/c)" 1 input work))
+      (placed (raise-argument-error 'task-view "(-> any/c any/c)" 1 input work)))
     (define pending (hash-ref opts '#:pending))
     (define done (hash-ref opts '#:done))
     (define failed (hash-ref opts '#:failed))

@@ -13,7 +13,7 @@
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require (for-syntax racket/base) racket/list "../base/contract.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
+(require (for-syntax racket/base) racket/list (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -200,9 +200,13 @@
 (define (control-procedure name prim own build #:wraps? [wraps? #f] #:without [without '()])
   (define mine (for/hasheq ([p (in-list own)]) (values (property-keyword p) p)))
   (define defaults (for/hasheq ([(k p) (in-hash mine)] #:unless (property-spec-required? p)) (values k (property-spec-default p))))
+  (define taken (if wraps? 3 2))      ; what build gets besides the caller's own
   (define proc
     (make-keyword-procedure
      (lambda (ks vs . args)
+       (unless (procedure-arity-includes? build (+ taken (length args)))
+         (placed (raise-arguments-error name "called with a wrong number of arguments beside its options"
+                                        "expected" (unquoted-printing-string (own-arity (procedure-arity build) taken)) "given" (length args))))
        (define opts
          (for/fold ([h defaults]) ([k (in-list ks)] [v (in-list vs)] #:when (hash-has-key? mine k))
            (check-argument name (hash-ref mine k) v)
@@ -217,6 +221,11 @@
        (when (element? el) (mark-control! el name))
        el)))
   (element-constructor-of name proc prim #:own own #:without without #:result element?))
+;; For an error: how many arguments the caller gives of what a procedure takes
+(define (own-arity a taken)
+  (cond [(list? a) (apply string-append (add-between (map (lambda (one) (own-arity one taken)) a) " or "))]
+        [(arity-at-least? a) (format "at least ~a" (max 0 (- (arity-at-least-value a) taken)))]
+        [else (format "~a" (- a taken))]))
 ;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value). control: what
 ;; the element that is made is part of, and stands for where the panel around it means nothing of its own.
 (define (passing given [control #f])

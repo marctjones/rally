@@ -62,7 +62,7 @@
 ;; owner: whose code made it (owner.rkt), which run then is, wherever the action is put
 (struct action* (id title keys enabled? run checked? icon edit owner)
   #:transparent
-  #:property prop:owned (cons (lambda (a) (action*-owner a)) (lambda (a) #f))
+  #:property prop:owned (list (lambda (a) (action*-owner a)) (lambda (a) #f) (lambda (a) #f))
   #:property prop:object-name (lambda (a) (action*-id a))
   #:property prop:procedure (lambda (a) (perform a)))
 
@@ -112,7 +112,7 @@
 (define (perform #:default [default (void)] #:kind [kind 'callback] #:name [name #f] #:element [element #f]
                  #:owner [owner (or (owned-owner element) (current-owner))] f . args)
   (cond
-    [(not (action*? f)) (invoke (lambda () (apply f args)) default kind name owner element)]
+    [(not (action*? f)) (invoke (lambda () (apply f args)) default kind name owner element f)]
     [(action-enabled-now? f)
      (invoke (action*-run f) default 'callback (or name (action*-id f)) (action*-owner f) element)]
     [else default]))

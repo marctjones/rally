@@ -5,10 +5,11 @@
 ;;   (known-options variable names)       what a list of properties, or an element type, is bound to: the variable, whose
 ;;                                        names, a list of symbols, are known
 ;;   (known-constructor variable names)   what a constructor is bound to. Applied, its literal keywords are checked, and it is a call
-;;                                        of the variable; anywhere else it is the variable
+;;                                        of the variable, marked with its place where that is a program's (base/site.rkt); anywhere
+;;                                        else it is the variable
 ;;   (known-names id)                     the names of what id is bound to, or #f: they are not known
 ;;   (nearest-name name names)            the one that name may be a slip for, or #f
-(require (for-template racket/base))
+(require (for-template racket/base "site.rkt"))
 (provide known-options known-constructor known-names nearest-name)
 
 (struct known (variable its)
@@ -20,9 +21,22 @@
       ;; the caller's own application, so that what it means there holds
       [else
        (when (constructor? self) (check-keywords! stx (known-its self)))
-       (datum->syntax stx (cons variable (cdr (syntax-e stx))) stx stx)])))
+       (define call (datum->syntax stx (cons variable (cdr (syntax-e stx))) stx stx))
+       (cond
+         [(and (constructor? self) (syntax-line stx) (syntax-column stx) (not (rally-own? (syntax-source stx))))
+          (with-syntax ([line (syntax-line stx)] [column (syntax-column stx)] [call call]) #'(at-site line column call))]
+         [else call])])))
 (struct constructor known ())
 (define known-options known)
+;; Whether a source is a part of Rally itself: a control that is made of others is called at one place by the program, and that is the one to tell.
+(define own-folders
+  (let-values ([(base _name _dir?) (split-path (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference))))])
+    (for/list ([f '("rally" "rally-kit" "rally-text")]) (path->bytes (path->directory-path (simplify-path (build-path base 'up 'up 'up f)))))))
+(define (rally-own? source)
+  (and (path? source)
+       (let ([file (path->bytes (simplify-path (path->complete-path source)))])
+         (for/or ([f (in-list own-folders)])
+           (and (< (bytes-length f) (bytes-length file)) (bytes=? f (subbytes file 0 (bytes-length f))))))))
 (define known-constructor constructor)
 (define (known-names id)
   (define v (syntax-local-value id (lambda () #f)))

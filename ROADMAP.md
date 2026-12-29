@@ -27,7 +27,7 @@ A release gets its number when it is next.
 2. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
    designer itself is an application and no part of Rally. Marc decides after the trial.
 
-With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, and **errors that name whose code was at fault**. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
+With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data. **Errors that name whose code was at fault** (#667) are being built. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
 
 **What programs with documents need** is done as far as it was agreed, in 0.44 and 0.47.
 

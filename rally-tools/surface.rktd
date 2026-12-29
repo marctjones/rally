@@ -634,10 +634,10 @@
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
    ((rally/owners rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
-    invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
+    fault-owner invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
   ("rally/private/tree/failures.rkt"   ; what failed, and running it again (#656): new
    ((rally/element may-change)
-    call-retryable failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
+    call-retryable failure-fault failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
     current-key-os default-text-keymap key-spec/c)
@@ -646,6 +646,9 @@
   ("rally/private/tree/owner.rkt"   ; whose code runs (#461, #411): new
    ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
+  ("rally/private/tree/owned-value.rkt"   ; what passes between the program and an owner's code (#667): new
+   ((rally/owners may-change)
+    value-for-owner value-from-owner))
   ("rally/private/tree/semantics.rkt"
    ((rally/objects may-change)     ; a thing that an element shows (#647): new
     object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)

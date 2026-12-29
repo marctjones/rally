@@ -40,7 +40,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require "../base/contract.rkt" "../base/invalid.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/invalid.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
          "line-input.rkt" "../drawing/text-layout.rkt"
@@ -74,7 +74,7 @@
   (define fmt (property el 'format))
   (cond [fmt (fmt v)]
         [(string? v) v]
-        [else (raise-arguments-error 'text-field "a value that is not a string needs #:format" "value" v)]))
+        [else (placed (raise-arguments-error 'text-field "a value that is not a string needs #:format" "value" v))]))
 ;; A text's value, or an `invalid`.
 (define (read-value el s)
   (define parse (property el 'parse)) (define validate (property el 'validate))

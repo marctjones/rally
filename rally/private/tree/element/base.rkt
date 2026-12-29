@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Lists of properties, the ones that every element has, and an element type made of a list and hooks over those.
-(require racket/contract/base (for-syntax racket/base "../../base/option-names.rkt") "../property.rkt" "../../base/geom.rkt" "../../base/cursor.rkt"
+(require (only-in "../../base/site.rkt" placed) racket/contract/base (for-syntax racket/base "../../base/option-names.rkt") "../property.rkt" "../../base/geom.rkt" "../../base/cursor.rkt"
          (only-in "../drag.rkt" drag? drop-target?) (only-in "../../drawing/theme.rkt" theme?) (only-in "../../drawing/effect.rkt" filter-value?)
          (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" key-spec/c) (only-in "../command.rkt" command?) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
          "type.rkt" "node.rkt")
@@ -170,13 +170,13 @@
                            #:outside? [outside? #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
-      (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
+      (placed (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v))))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
   (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:row-texts row-texts 2) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (when (procedure? relayout-boundary?) (hook '#:relayout-boundary? relayout-boundary? 1))
-  (unless (or (not role) (role/c role)) (raise-argument-error name (format "one of ~a for #:role" roles) role))
+  (unless (or (not role) (role/c role)) (placed (raise-argument-error name (format "one of ~a for #:role" roles) role)))
   (define base base-type)
   (element-type* name source
                  (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p))
