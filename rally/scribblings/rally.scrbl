@@ -3833,7 +3833,7 @@ program's own.}
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
-@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [scroll-x (>=/c 0)]
+@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [part any/c] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
                                            [preedit (or/c #f preedit?)] [switched (listof symbol?)]
@@ -3843,7 +3843,7 @@ The word at a position, or the run of spaces or other signs there.}
               @defproc[(text-view-state-caret [state text-view-state?]) exact-nonnegative-integer?]
               @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
               @defthing[initial-text-view-state text-view-state?])]{Where one view is: the row at its top, by a
-position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the side
+position in it and the distance scrolled past its start; on pages, which of the pages that a table's row goes over it is at; how far it is scrolled sideways; the selection; the side
 of its position the main caret is drawn on, and the x that Up and Down keep it to; the same two for the other carets, by position;
 an input method's composition; the styles that a command switched for what is typed next; the corners of a selection of whole cells; and what the last command leaves for the next one, such as
 @racket['marking] after @racket['set-mark]. The anchor and the caret are the main range's.}
