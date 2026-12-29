@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Skia backend (drawing/skia/), with which Rally draws.
 (require "temp.rkt" "missing.rkt" rackunit racket/file racket/list racket/port racket/string racket/system
-         "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
+         (only-in (submod "../rally/private/drawing/picture.rkt" stored) picture-stored picture-at-scale) "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
 
 (void (ensure-inter!))      ; as a theme does when it is loaded
 
@@ -90,6 +90,27 @@
   (define other (struct-copy drawing-backend (current-drawing-backend) [name 'other]))
   (define l (parameterize ([current-drawing-backend other]) (words "word")))
   (check-exn #rx"another drawing backend" (lambda () (render-picture 9 9 (lambda (g) (draw-text-layout! g l 0 0))))))
+
+(test-case "a large picture that has been drawn is in memory once, and its pixels are the same as before (#675)"
+  ;; every alpha, under colours that let it be told whether one was rounded on the way
+  (define (some wide high) (pixels->picture wide high (apply bytes (for*/list ([i (* wide high)] [c 4]) (modulo (+ (* 37 i) (* 101 c) (quotient i 251)) 256))) #:scale 2))
+  (define p (some 300 200))
+  (define before (bytes-copy (picture-stored p)))
+  (define shown (picture-at-scale p 1))
+  (define (draw! p) (render-picture 40 40 (lambda (g) (draw-image! g p 0 0))))
+  (check-eq? (picture-stored p) (picture-stored p))
+  (define first-time (draw! p))
+  (check-false (eq? (picture-stored p) (picture-stored p)) "they are read back")
+  (check-equal? (picture-stored p) before)
+  (check-equal? (picture-stored shown) before)
+  (check-equal? (draw! p) first-time)
+  (check-equal? p (some 300 200))
+  (check-equal? (read-picture (write-picture shown)) (read-picture (write-picture (picture-at-scale (some 300 200) 1))))
+  (collect-garbage)
+  (check-equal? (picture-stored shown) before "for as long as any that shares them is held")
+  (define icon (some 64 64))
+  (draw! icon)
+  (check-eq? (picture-stored icon) (picture-stored icon) "a small one keeps its own"))
 
 ;; the Linux machines get it with their packages (.github/workflows/test.yml); the other systems have none of their own
 (define pdftotext (find-executable-path "pdftotext"))

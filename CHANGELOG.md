@@ -6,6 +6,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - Linux: a letter typed into a window that was still is on the screen sooner, after about 9 ms in place of 24 in the demo notepad with 390 KB of text (#677).
+- A large picture that has been drawn is in memory once, and not twice: thirty photographs of 1500 x 1000 take 311 MB in a small program, where they took 513 (#675). `picture-pixels` and what else reads its pixels has them read back, which takes some 4 ms for each million.
 
 ## 0.51, beta (29 December 2026)
 
