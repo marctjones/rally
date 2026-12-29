@@ -169,6 +169,7 @@
                  [#:class field #:states (disabled) background 'control-disabled border 'stroke]
                  [#:part selection background 'selection foreground 'on-selection]
                  [#:part table-line border 'stroke-strong]
+                 [#:part table-guide border 'strip-line]
                  [#:part desk background 'window]
                  [#:part page background 'surface border 'stroke]
                  [#:part scroll-bar background 'stroke-strong]))

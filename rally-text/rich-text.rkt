@@ -89,7 +89,8 @@
   ;; tables, changed
   [keep-tables-whole (->* (rich-text? document-change?) (#:merged-cells? boolean?) (values document-change? changes?))]
   [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f) #:lines (or/c #f (looks/c 'table-lines)) #:margins (or/c #f (looks/c 'cell-margins))
-                                                                         #:heading-rows place/c) styled-text?)]
+                                                                         #:heading-rows place/c #:row-heights (listof (or/c #f (looks/c 'row-height)))
+                                                                         #:indent (or/c #f (looks/c 'table-indent)) #:align (or/c #f (looks/c 'table-align))) styled-text?)]
   [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [paste-table-cells (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [insert-page-break (-> rich-text? place/c place/c (values change/c selection/c))]

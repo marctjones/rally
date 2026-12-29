@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What holds inside an element: the styles, the attributes of paragraphs, the list and the marker that its name, its attributes and its inline CSS
 ;; give it. A CSS property that Rally's text has something for is a procedure in css-properties.
-(require racket/list racket/string "../text-runs.rkt" "../number-words.rkt"
+(require racket/list racket/string "../text-runs.rkt" "../number-words.rkt" (only-in "../table-look.rkt" make-line)
          "words.rkt" "page.rkt")
 (provide (struct-out context) (struct-out numbering) (struct-out opened) block? empty-names skipped-names ended-by context-inside item-of
          small-number)
@@ -11,7 +11,8 @@
 ;; What holds inside an element. numbering: the list it is in, or #f. attributes: of a paragraph there. fill: of a cell there, or #f.
 ;; width: what the element itself says of its width, or #f. marker: how an item there is marked. label: where its characters go when they are
 ;; an item's number, or #f. seen: see item; #f where items are lines with their number as text. look: of a cell, what its own CSS says of the lines
-;; around it and the margins in it (table-text.rkt's cell-text).
+;; around it, the margins in it and where its words stand (table-text.rkt's cell-text); of a row 'height and 'exactly?, of a cell too; and of a table
+;; 'indent-left, 'indent-right and 'align, 'left, 'center or 'right, which an element around it may say.
 (struct context (style pre? hidden? numbering attributes fill width marker label seen look))
 (struct numbering (ordered? [next #:mutable] depth))
 ;; An open element, and the context around it.
@@ -63,7 +64,7 @@
              (cond [(equal? name "ul") 'bullet]
                    [(equal? name "ol") (let ([type (rassoc-type (hash-ref attributes 'type ""))]) (or type 'decimal))]
                    [else (context-marker outer)])
-             (context-label outer) (context-seen outer) (hasheq)))
+             (context-label outer) (context-seen outer) (look-for name attributes outer)))
   (define css (hash-ref attributes 'style ""))
   (if (or (string=? css "") (> (string-length css) css-limit))
       named
@@ -71,6 +72,22 @@
         (define parts (string-split declaration ":" #:trim? #f))
         (if (= (length parts) 2) (declared c (string-trim (car parts)) (string-trim (cadr parts)) name outer) c))))
 (define css-limit 10000)
+;; What an element's attributes say of how a table, its rows or its cells look.
+(define (look-for name attributes outer)
+  (define (said key) (string-downcase (hash-ref attributes key "")))
+  (define (with look key value) (if value (hash-set look key value) look))
+  (cond
+    [(member name '("table" "div" "center"))
+     (define own (cond [(equal? name "center") 'center] [else (case (said 'align) [("center") 'center] [("right") 'right] [("left") 'left] [else #f])]))
+     (with (hasheq) 'align (or own (and (equal? name "table") (hash-ref (context-look outer) 'align #f))))]
+    [(equal? name "tr") (with (with (hasheq) 'height (above-zero (css-length (said 'height)))) 'vertical-align (place-named (said 'valign)))]
+    [(member name '("td" "th"))
+     (define row (hash-ref (context-look outer) 'vertical-align #f))
+     (with (with (hasheq) 'height (above-zero (css-length (said 'height)))) 'vertical-align (or (place-named (said 'valign)) row))]
+    [else (hasheq)]))
+(define (above-zero n) (and n (> n 0) n))
+(define (place-named word) (case word [("middle" "center") 'center] [("bottom") 'bottom] [else #f]))
+(define (with-look c key value) (struct-copy context c [look (if value (hash-set (context-look c) key value) (hash-remove (context-look c) key))]))
 
 (define (rassoc-type type) (for/first ([marker+type (in-list list-types)] #:when (equal? (cdr marker+type) type)) (car marker+type)))
 (define css-markers
@@ -178,11 +195,18 @@
 (define (text-align c value name outer) (if (paragraph? name) (with-attributes c (with-align (context-attributes c) value)) c))
 ;; a property that is the length of an attribute
 (define ((length-of key) c value name outer)
-  (if (paragraph? name) (with-attributes c (with-length (context-attributes c) key value (eq? key 'indent-first))) c))
+  (cond [(paragraph? name) (with-attributes c (with-length (context-attributes c) key value (eq? key 'indent-first)))]
+        [(and (equal? name "table") (memq key '(indent-start indent-end))) (table-margin c (if (eq? key 'indent-start) 'indent-left 'indent-right) value)]
+        [else c]))
+;; Room beside a table; where what is left goes to both sides it is in the middle, and where to its left at the right.
+(define (table-margin c side value)
+  (define with (with-look c side (if (string=? value "auto") 'auto (css-length value))))
+  (define (auto? side) (eq? (hash-ref (context-look with) side #f) 'auto))
+  (if (auto? 'indent-left) (with-look with 'align (if (auto? 'indent-right) 'center 'right)) with))
 (define (margin c value name outer)
   (define sides (string-split value))
   (define (side . places) (for/or ([i (in-list places)]) (and (< i (length sides)) (list-ref sides i))))
-  (if (and (paragraph? name) (<= 1 (length sides) 4))
+  (if (and (or (paragraph? name) (equal? name "table")) (<= 1 (length sides) 4))
       (for/fold ([c c]) ([property (in-list '("margin-top" "margin-right" "margin-bottom" "margin-left"))]
                          [value (in-list (list (side 0) (side 1 0) (side 2 0) (side 3 1 0)))])
         (declared c property value name outer))
@@ -204,7 +228,7 @@
         [else (struct-copy context c [fill color])]))
 ;; a border on the sides that have these attributes
 (define ((border-on keys) c value name outer)
-  (define border (css-border value))
+  (define border (css-border value (and (member name '("td" "th")) #t)))
   (cond [(member name '("td" "th"))
          (struct-copy context c [look (for/fold ([look (context-look c)]) ([key (in-list keys)]) (hash-set look (cdr (assq key cell-lines)) (or border 'none)))])]
         [(and border (block-name? name)) (with-attributes c (for/fold ([a (context-attributes c)]) ([key (in-list keys)]) (hash-set a key border)))]
@@ -223,6 +247,11 @@
 (define (with-margins c margins) (struct-copy context c [look (hash-set (context-look c) 'margins margins)]))
 (define (width c value name outer) (struct-copy context c [width (css-length value)]))
 
+;; how high a row is, and where words stand in a cell
+(define (height c value name outer) (if (member name '("tr" "td" "th")) (with-look c 'height (above-zero (css-length value))) c))
+(define (height-rule c value name outer) (if (member name '("tr" "td" "th")) (with-look c 'exactly? (string=? value "exactly")) c))
+(define (vertical-align c value name outer) (if (member name '("tr" "td" "th")) (with-look c 'vertical-align (place-named value)) c))
+
 ;; lists
 (define (list-style c value name outer)
   (define marker (for/or ([word (in-list (string-split value))]) (hash-ref css-markers word #f)))
@@ -239,15 +268,16 @@
 
 ;; What the paragraphs of an element of this name are in.
 (define (block-name? name) (and (block? name) (not (member name '("table" "tr" "caption")))))
-;; "1.0pt solid windowtext" as a border, or #f for none. A line of another kind is one all the same.
-(define (css-border value)
+;; "1.0pt solid windowtext" as a border, or #f for none. A line of a kind that a table's have none of is a plain one, and so is a paragraph's of any.
+(define (css-border value kinds?)
   (define words (string-split value))
   (define width (or (for/or ([word (in-list words)]) (case word [("thin") 1] [("medium") 3] [("thick") 5] [else (css-length word)])) 3))
   (define color (for/or ([word (in-list words)]) (css-color word)))
-  (and (ormap (lambda (word) (member word '("solid" "double" "dashed" "dotted" "groove" "ridge" "inset" "outset"))) words)
+  (define kind (for/or ([word (in-list words)]) (case word [("double") 'double] [("dashed") 'dashed] [("dotted") 'dotted] [("solid" "groove" "ridge" "inset" "outset") 'solid] [else #f])))
+  (and kind
        (> width 0)
        ;; black is what most programs write for the colour of the text, which on a dark window is another
-       (if (and color (not (string=? color "#000000"))) (list width color) width)))
+       (make-line width (and color (not (string=? color "#000000")) color) (if kinds? kind 'solid))))
 ;; A line's height as many times what its letters need, or #f. That is about 1.2 times a font's size, which a plain number is of; the per
 ;; cent that word processors write are of the need.
 (define (css-spacing value)
@@ -277,6 +307,7 @@
         "margin-top" (length-of 'space-before) "margin-bottom" (length-of 'space-after) "text-indent" (length-of 'indent-first)
         "padding" padding "padding-top" (padding-at 0) "padding-right" (padding-at 1) "padding-bottom" (padding-at 2) "padding-left" (padding-at 3)
         "background" background "background-color" background "width" width
+        "height" height "mso-height-rule" height-rule "vertical-align" vertical-align
         "border" (border-on (map car border-names)) "border-top" (border-on '(border-top)) "border-right" (border-on '(border-end))
         "border-bottom" (border-on '(border-bottom)) "border-left" (border-on '(border-start))
         "list-style-type" list-style "list-style" list-style "mso-list" mso-list))

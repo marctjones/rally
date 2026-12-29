@@ -6,7 +6,7 @@
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          "../rally/private/tree/element.rkt" (only-in "../rally/private/elements/text.rkt" text-type)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
-                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column))
+                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-break rich-text-change property-step text-table-cell-to text-table-cell-row text-table-cell-column))
 
 (define plain (font #:size 14 #:family 'sans-serif))
 (define (flow s #:width [w #f] . ds)
@@ -365,10 +365,15 @@
 ;; ---- tables (#363) -------------------------------------------------------------------------------------
 
 ;; "above", a table and "below". merged: two places in it, as (row column), whose cells become one
-(define (with-table cells #:widths [widths #f] #:merged [merged #f] #:lines [lines #f] #:margins [margins #f])
+;; says: (list row column key value) each, for a cell's break
+(define (with-table cells #:widths [widths #f] #:merged [merged #f] #:lines [lines #f] #:margins [margins #f] #:heights [heights '()] #:indent [indent #f] #:align [align #f]
+                    #:says [says '()])
   (define d0 (rich-text (string->rope "above\nbelow") empty-property-set))
   (define (step d command . args) (define-values (c _sel) (apply command d args)) (define-values (d* _back) (change-apply c d)) d*)
-  (define d (step d0 insert-table 6 (table-text cells #:column-widths widths #:lines lines #:margins margins)))
+  (define (said d)
+    (define (steps) (for/list ([s (in-list says)]) (let ([at (text-table-cell-break (text-table-cell-ref (text-table-at d 6) (first s) (second s)))]) (property-step at (add1 at) (third s) (fourth s)))))
+    (if (null? says) d (let-values ([(d* _back) (change-apply (rich-text-change (changes-empty (rope-length (rich-text-rope d))) (steps)) d)]) d*)))
+  (define d (said (step d0 insert-table 6 (table-text cells #:column-widths widths #:lines lines #:margins margins #:row-heights heights #:indent indent #:align align))))
   (define (at place) (text-table-cell-from (apply text-table-cell-ref (text-table-at d 6) place)))
   (if merged (step d merge-table-cells (at (first merged)) (at (second merged))) d))
 (define (table-flow d #:width [w 400])
@@ -414,6 +419,82 @@
   (define-values (as-ever _x) (let ([f (table-flow (with-table four))]) (values (table-height f) 0)))
   (define-values (usual _x2) (first-cell '(3 6 3 6)))
   (check-true (<= usual as-ever)))
+
+;; ---- heights, places, margins and lines of a table (#628) ----------------------------------------------------------
+
+(define none '(none none))
+(define (table-rows-of f) (filter (lambda (r) (not (flow-line? r))) (rows f)))
+;; where the first line of the cell that starts at a place in the text is, from its row's top
+(define (line-y f d r c) (flow-place-y (flow-place-at f (text-table-cell-from (cell-in d r c)))))
+
+(test-case "a row is as high as it says at least, or exactly, and what does not fit is out of it (#628)"
+  (define (heights cells said #:zoom [zoom 1])
+    (define d (with-table cells #:lines none #:margins '(0 0 0 0) #:heights said))
+    (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:zoom zoom #:properties (rich-text-properties d)))
+    (map flow-row-height (table-rows-of f)))
+  (define line (first (heights four '())))
+  (check-equal? (heights four '(50)) (list 50.0 line))
+  (check-equal? (heights four '(50) #:zoom 2) (list 100.0 (second (heights four '() #:zoom 2))))
+  (check-equal? (heights '(("a\nb\nc" "d") ("e" "f")) '(5 (exactly 10))) (list (* 3 line) 10))
+  (define d (with-table '(("a\nb\nc\nd" "x")) #:lines none #:margins '(0 0 0 0) #:heights (list (list 'exactly (+ line 5)))))
+  (define f (table-flow d))
+  (check-equal? (length (flow-row-places f (first (table-rows-of f)))) 3 "two lines of the first cell show, the second in part, and the other cell's")
+  (check-= (flow-row-height (flow-row-at f 6)) (+ line 5) 0.01)
+  (check-equal? (map flow-row-height (table-rows-of (table-flow (with-table four #:lines '(4 2) #:heights '((exactly 30) (exactly 30)))))) '(30 34) "from line to line; the last one's is below it"))
+
+(test-case "the words of a high cell stand at its top, in its middle or at its bottom (#628)"
+  (define d (with-table '(("a" "b" "c") ("d" "e" "f")) #:lines none #:margins '(4 0 6 0) #:heights '(100) #:says '((0 1 vertical-align center) (0 2 vertical-align bottom))))
+  (define f (table-flow d))
+  (define line (- (flow-row-height (second (table-rows-of f))) 10))
+  (check-equal? (line-y f d 0 0) 4)
+  (check-= (line-y f d 0 1) (+ 4 (/ (- 90 line) 2)) 0.5)
+  (check-= (line-y f d 0 2) (- 94 line) 0.01)
+  (check-equal? (flow-place-line (flow-place-in f (first (table-rows-of f)) 390 0)) (flow-place-line (flow-place-at f (text-table-cell-from (cell-in d 0 2)))) "a press above them is in them")
+  ;; over the rows that a merged cell takes
+  (define merged (with-table '(("a" "b" "c") ("" "e" "f") ("" "h" "i")) #:merged '((0 0) (2 0)) #:lines none #:margins '(0 0 0 0) #:says '((0 0 vertical-align bottom))))
+  (define g (table-flow merged))
+  (define p (flow-place-at g (text-table-cell-from (cell-in merged 0 0))))
+  (check-true (> (flow-row-index (flow-place-row p)) 0) "further down than its first row")
+  ;; one that is too high for its row starts at the top
+  (define full (with-table '(("a\nb\nc" "x")) #:lines none #:margins '(0 0 0 0) #:heights '((exactly 20)) #:says '((0 0 vertical-align bottom))))
+  (check-equal? (line-y (table-flow full) full 0 0) 0))
+
+(test-case "a cell has margins of its own (#628)"
+  (define d (with-table four #:lines none #:margins '(1 1 1 1) #:says '((0 0 cell-margins (10 0 5 30)))))
+  (define f (table-flow d))
+  (check-equal? (map (lambda (r) (- (flow-row-height r) (flow-row-line-height (flow-place-line (car (flow-row-places f r)))))) (table-rows-of f)) '(15.0 2.0))
+  (check-= (flow-x-at f 6 (quote after)) 30 0.01)
+  (check-equal? (line-y f d 0 1) 1))
+
+(test-case "a table starts further in, or before the text, or stands in the middle or at the end (#628)"
+  (define (at cells #:indent [indent #f] #:align [align #f] #:widths [widths '(100 60)])
+    (define f (table-flow (with-table cells #:lines none #:widths widths #:indent indent #:align align)))
+    (define r (first (table-rows-of f)))
+    (append (map (lambda (c) (rect-x (flow-cell-bounds c))) (flow-row-cells r)) (list (flow-row-right r))))
+  (check-equal? (at four) '(0 100 160))
+  (check-equal? (at four #:indent 25) '(25 125 185))
+  (check-equal? (at four #:indent -10) '(-10 90 150))
+  (check-equal? (at four #:align 'center) '(120 220 280))
+  (check-equal? (at four #:align 'end #:indent 25) '(240 340 400) "without an indent")
+  (check-equal? (at four #:indent 40 #:widths '(#f #f)) '(40 220 400) "what is left is shared")
+  (check-equal? (at four #:align 'center #:widths '(600 200)) '(0 300 400))
+  (check-equal? (at '(("\u05d0" "b")) #:indent 25) '(275 215 375) "from the right, where such a table starts"))
+
+(test-case "a table's lines are double, dashed or dotted, and a double one's gap goes on around its corners (#628)"
+  (define (pixels lines w h)    ; the ones that a table's lines cover, as (x . y)
+    (define d (with-table four #:lines lines #:widths '(20 20) #:heights '((exactly 20) (exactly 20)) #:margins '(0 0 0 0)))
+    (for*/hash ([op (in-list (cell-lines (table-flow d)))] [x (in-range (second op) (+ (second op) (fourth op)))] [y (in-range (third op) (+ (third op) (fifth op)))]) (values (cons x y) #t)))
+  (define (row-of covered y [n 46]) (list->string (for/list ([x n]) (if (hash-ref covered (cons x y) #f) #\# #\.))))
+  (define double (pixels '((3 #f double) (3 #f double)) 46 46))
+  (check-equal? (row-of double 0) "###########################################...")
+  (check-equal? (row-of double 1) "#.........................................#...")
+  (check-equal? (row-of double 2) "#.###################.###################.#...")
+  (check-equal? (row-of double 10) "#.#.................#.#.................#.#...")
+  (check-equal? (row-of double 21) "#.........................................#..." "where two cross, their gaps do")
+  (check-equal? (row-of (pixels '((3 #f double) (1 #f solid)) 46 46) 1) "#.........................................#...")
+  (check-equal? (row-of (pixels '((1 #f dotted) none) 46 46) 0) "#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.....")
+  (check-equal? (row-of (pixels '((1 #f dashed) none) 46 46) 0) "###..###..###..###..###..###..###..###..#....." "neighbours' lines are one")
+  (check-equal? (hash-count (pixels '((2 #f double) none) 46 46)) (hash-count (pixels '((3 #f double) none) 46 46)) "no thinner than its two lines and what is between them"))
 
 (test-case "a table that one flow of a text read is read by no other, whichever of them was made first (#529)"
   (define f (table-flow (with-table nine)))
