@@ -1,13 +1,27 @@
 #lang racket/base
-;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
+;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
 ;; starts; on everything once when its first window has been left alone; and again when enough has been allocated since to be worth it. In processes of their own, as
 ;; each start happens once in one.
 (require rackunit racket/port racket/runtime-path racket/system compiler/find-exe)
+(define-runtime-path here "rally-memory-test.rkt")
 (define-runtime-path main "../rally/main.rkt")
 (define-runtime-path startup "../rally/startup.rkt")
 (define-runtime-path window "../rally/private/windows/window.rkt")
 (define-runtime-path memory "../rally/private/base/memory.rkt")
+(define-runtime-path collector "../rally/private/base/start-collector.rkt")
 (define-runtime-path work "../rally/private/host/native/driver/work.rkt")
+;; what the places of the test below run: all of Rally, a start that ends when it is told to, and garbage
+(module in-place racket/base
+  (require racket/place)
+  (provide start)
+  (define (start channel)
+    (define-values (main memory) (apply values (place-channel-get channel)))
+    (dynamic-require main #f)
+    (place-channel-put channel 'loaded)
+    (place-channel-get channel)
+    ((dynamic-require memory 'give-back-memory!))
+    (for ([_ 100]) (make-bytes 1000000))
+    (place-channel-put channel 'over)))
 (module+ test
   (define (tried . program)
     (define out (open-output-string))
@@ -36,6 +50,26 @@
       (check-equal? (tried rally '(define kept (for/list ([_ 850]) (make-bytes 1000000 1))) '(void (length kept)) (allocate 40)) usual))
     (test-case "a program can have it so before the rest of it is read"
       (check-equal? (tried `(dynamic-require (string->path ,(path->string startup)) #f)) (list (* 32 megabyte) (cadr usual))))
+    (test-case "a second instance of Rally, as a place or a namespace has, leaves the collector whole when both starts are over"
+      (define (instance name) `(define ,name (parameterize ([current-namespace (make-base-empty-namespace)]) (dynamic-require (string->path ,(path->string collector)) 'end-start!))))
+      (for ([ends '(((one) (two)) ((two) (one)))])
+        (check-equal? (apply tried `(,(instance 'one) ,(instance 'two) ,@ends ,(allocate 200))) usual))
+      ;; and one that comes later does not begin the start again
+      (check-equal? (tried (instance 'one) '(one) (instance 'two) (allocate 200)) usual))
+    (test-case "places and a second namespace can load all of Rally at once, and each end its start"
+      (define (own-end) `(parameterize ([current-namespace other]) ((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))))
+      (check-equal?
+       (cadr (tried '(require racket/place) '(define other (make-base-empty-namespace))
+                    `(define places (for/list ([_ 2]) (dynamic-place '(submod (file ,(path->string here)) in-place) 'start)))
+                    `(for ([p places]) (place-channel-put p (list (string->path ,(path->string main)) (string->path ,(path->string memory)))))
+                    rally `(parameterize ([current-namespace other]) (dynamic-require (string->path ,(path->string main)) #f))
+                    '(for ([p places]) (place-channel-get p))
+                    '(place-channel-put (car places) 'end) '(place-channel-get (car places)) (allocate 100)
+                    (own-end) (allocate 100)
+                    '(place-channel-put (cadr places) 'end) '(place-channel-get (cadr places)) (allocate 100)
+                    `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) (allocate 200)
+                    '(for ([p places]) (place-wait p))))
+       0.25))
     (test-case "a window left alone gives the empty memory back, once"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define own `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own))
