@@ -1,3 +1,11 @@
+# From 0.53 to 0.54
+
+Nothing changes for a program that does none of these:
+
+- **A program that calls `diagram-part-rect` on a diagram of more than 500 parts and lines:** it is `#f` until the part has a place (#665).
+- **A tree whose data has no `items-revision` and changes unseen:** opening one branch no longer reads the other branches again (#449). Give changing data as `mutable-items`, or as a signal.
+- **A program that calls `mutable-items-treelist` after every change of a long list:** each first call after a change reads every item. Read with `items-ref` and `items-count` instead (#680).
+
 # From 0.51 to 0.52
 
 Nothing changes for a program that does none of these:

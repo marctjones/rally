@@ -27,6 +27,8 @@
 ;;   (rows-changes! rs) -> '() when rs is as the data is now; a list of items-change values, about rows, when
 ;;       the data changed in ways that can be told, after which rs is current again; 'reset when rs is to be
 ;;       made again (too much to tell)
+;;   (rows-open! rs expanded) -> the same, from the rows of one set of open items to those of another, with what the data changed first; or #f:
+;;       make them again. A few branches cost what is in them, and not all the rows (rally #449)
 ;;   (rows-watch rs) -> the signals that change when the data under rs does: the same list (eq?) until a
 ;;       change brings or takes away an open branch
 ;;   (rows-count rs)  (rows-ref rs i) -> row  (rows-index rs key) -> index or #f
@@ -57,6 +59,7 @@
   [source-rows (-> item-source? (and/c hash? immutable?) rows?)]
   [rows? (-> any/c boolean?)]
   [rows-changes! (-> rows? (or/c 'reset (listof items-change?)))]
+  [rows-open! (-> rows? (and/c hash? immutable?) (or/c #f (listof items-change?)))]
   [rows-watch (-> rows? (listof signal?))]
   [rows-arriving? (-> rows? boolean?)]
   [rows-count (-> rows? exact-nonnegative-integer?)]
@@ -129,7 +132,7 @@
 ;; The rows showing: how many, the row at an index, a row's parent, the signals to watch, what changed since that
 ;; was last asked, and the signals of whether more may come. Thunks, since the data is read as it is now.
 ;; codes: each row's key's hash code, once a key has been looked for.
-(struct rows (n at parent-of watch* changes!* arriving [codes #:mutable #:auto]) #:auto-value #f)
+(struct rows (n at parent-of watch* changes!* arriving open!* [codes #:mutable #:auto]) #:auto-value #f)
 (define (rows-count rs) ((rows-n rs)))
 (define (rows-ref rs i) ((rows-at rs) i))
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
@@ -148,13 +151,34 @@
 ;; compute the codes takes 5 ms, and to look along them for the few keys a list asks for is quicker than a frame.
 (define (key-codes rs)
   (define n (rows-count rs))
-  (for/fxvector #:length n ([i (in-range n)]) (equal-hash-code (source-row-key (rows-ref rs i)))))
+  (for/fxvector #:length n ([i (in-range n)]) (row-code rs i)))
 (define (rows-watch rs) ((rows-watch* rs)))
 (define (rows-arriving? rs) (and (ormap signal-peek ((rows-arriving rs))) #t))
 (define (rows-changes! rs)
   (define changes ((rows-changes!* rs)))
   (unless (null? changes) (set-rows-codes! rs #f))
   changes)
+(define (rows-open! rs expanded) ((rows-open!* rs) rs expanded))
+;; The codes after the changes, which the rows have gone through: those of the rows before the first that a change names and after the last
+;; are kept.
+(define (codes-follow! rs changes)
+  (define codes (rows-codes rs))
+  (when (and codes (pair? changes))
+    (define-values (head tail _len)
+      (for/fold ([head (fxvector-length codes)] [tail (fxvector-length codes)] [len (fxvector-length codes)]) ([c (in-list changes)])
+        (define-values (at n to) (values (items-change-at c) (items-change-count c) (items-change-to c)))
+        (case (items-change-kind c)
+          [(insert) (values (min head at) (min tail (- len at)) (+ len n))]
+          [(remove) (values (min head at) (min tail (- len at n)) (- len n))]
+          [(move) (values (min head at to) (min tail (- len (max at to) n)) len)]
+          [else (values (min head at) (min tail (- len at n)) len)])))
+    (define n (rows-count rs))
+    (define new (make-fxvector n))
+    (for ([i (in-range head)]) (fxvector-set! new i (fxvector-ref codes i)))
+    (for ([i (in-range head (- n tail))]) (fxvector-set! new i (row-code rs i)))
+    (for ([i (in-range (- n tail) n)] [j (in-naturals (- (fxvector-length codes) tail))]) (fxvector-set! new i (fxvector-ref codes j)))
+    (set-rows-codes! rs new)))
+(define (row-code rs i) (equal-hash-code (source-row-key (rows-ref rs i))))
 
 (define (source-rows s expanded)
   (if (item-source-tree? s) (tree-rows s expanded) (flat-rows s)))
@@ -175,10 +199,12 @@
                 [else (define changes (items-changes-since v seen))
                       (set! seen now)
                       (or changes 'reset)]))
-        (lambda () (arriving v))))
+        (lambda () (arriving v))
+        (lambda (rs expanded) #f)))
 
 ;; A tree's rows are kept as a value that catches up with the data (tree-rows.rkt), which is told here what an item is.
-(define (tree-rows s expanded)
+(define (tree-rows s expanded-first)
+  (define expanded expanded-first)
   (define leaf? (item-source-leaf? s))
   ;; One that is open and has no children is watched all the same, since it may get some; not where leaf? answers, which is there so that
   ;; children need not be made.
@@ -197,4 +223,24 @@
         (lambda (i) (tree-rows-parent-index t i))
         (lambda () (tree-rows-watch t))
         (lambda () (tree-rows-catch-up! t))
-        (lambda () (tree-rows-arriving t))))
+        (lambda () (tree-rows-arriving t))
+        (lambda (rs now)
+          (define turned (keys-turned expanded now))
+          (define before (if turned (rows-changes! rs) 'reset))
+          (cond
+            [(eq? before 'reset) #f]
+            [else
+             (set! expanded now)
+             (for/fold ([told before]) ([key (in-list turned)])
+               (define i (rows-index rs key))
+               (define changes (if i (tree-rows-turn! t i) '()))   ; one under a closed branch shows nothing yet
+               (codes-follow! rs changes)
+               (append told changes))]))))
+;; The keys that are open in one of two sets and not in the other, or #f when they are many
+(define turned-most 16)
+(define (keys-turned a b)
+  (define (only in out found)
+    (for/fold ([found found]) ([(key open?) (in-hash in)] #:unless (eq? (and open? #t) (and (hash-ref out key #f) #t)))
+      #:break (not found)
+      (and (or (not (pair? found)) (< (length found) turned-most)) (cons key (remove key found)))))
+  (only b a (only a b '())))

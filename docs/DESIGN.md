@@ -958,7 +958,8 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+#153). `mutable-items` is the one Rally provides, with a log of its last changes. It holds a `base/chunked.rkt`, vectors of at
+most 512 one after another, and not Racket's treelist, whose `take` and `drop` can give back a broken one (#680). `items-filter`, `items-sort` and
 `items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
 positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
 drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
@@ -968,7 +969,8 @@ read as it is at last, so a translator asks `items-index-after` where a changed 
 is. The list view brings its rows up to date by what changed: the row at the top stays there and the selected row
 is found where it went, at the cost of a page of rows. A tree's rows are kept with the open branch each is in, so a
 change of one branch's items is a stretch of rows put in, taken out, moved or made again (#221), and the rows of the
-other branches are not read; opening or closing a branch still walks them all. When the data
+other branches are not read. Opening or closing a branch by hand is such a change too (#449): only its own rows are
+put in or taken out, and the rest keep their keys, up to 16 branches at once; more, and the rows are made again. When the data
 says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
 still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.

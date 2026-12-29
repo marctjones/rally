@@ -1387,7 +1387,7 @@ the logarithm of the length. Like a signal, it belongs to the interface thread.
 (items-changes-since m 0)]}
 @defproc[(mutable-items? [v any/c]) boolean?]{}
 @defproc[(mutable-items-treelist [m mutable-items?]) treelist?]{What @racket[m] holds now, as an
-immutable treelist.}
+immutable treelist. It is made when it is asked for the first time after a change, which reads every item.}
 @defproc[(items-insert! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c] ...) void?]{Puts
 the items at @racket[i].}
 @defproc[(items-append! [m mutable-items?] [item any/c] ...) void?]{Puts the items at the end.}
@@ -4075,8 +4075,9 @@ names one.}
 @defproc[(draw-icon! [g gfx?] [name icon-name?] [x real?] [y real?] [size (and/c real? positive?)]
                      [color color/c] [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{Draws an icon in a square. To show
 one in a view, use @racket[image].}
-@defproc[(icon-mirrors? [name icon-name?]) boolean?]{Whether the icon points along the text, as an arrow back does, and so
-is mirrored when the direction is @racket['rtl].}
+@defproc[(icon-mirrors? [name icon-name?]) boolean?]{Whether the icon looks different when the direction is
+@racket['rtl]: one that points along the text, as an arrow back does, is mirrored, and @racket['text-number-list] and
+@racket['text-bullet-list] have their numbers and dots at the right.}
 
 @examples[#:eval ev
 (length (icon-names))
