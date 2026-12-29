@@ -2083,7 +2083,7 @@ no other, use @racket[choice].}
 
 @constructor-entry[(rally/private/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
 string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
-unless one is given. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
+unless one is given, or with @racket['all] that of the text. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
 what it is given changes nothing in the field, which keeps its caret and its undo; another string starts a new text, with
 nothing to undo.}
 @defproc[(text-area-text [area text-view?]) string?]{What is typed in it now.}
@@ -3185,6 +3185,11 @@ everything in the document is multiplied by: the letters, and also the indents, 
 The numbers and bullets of a rich text's lists are drawn before the items and are not in the text, so they are not selected or copied as plain text. A screen reader is told
 each. Enter in an item makes the next one, since a new paragraph takes over what is said of the one it was divided from.
 
+@racket[lines] says how high the view asks to be where nothing else does: so many lines of its font. With @racket['all] it is as high as its text at the width it
+gets, and higher or lower as the text, its letters or an element in it changes (rally #582). Give it a @racket[#:max-height] too, and it grows with what is typed up to that height and
+scrolls from there on. What is around it is laid out again when its height changes, and all of the text has to be measured first, so a long
+text is better in a view that scrolls by itself.
+
 The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
@@ -4271,7 +4276,7 @@ holds text counts as all of the clip it is in. An image is compared by identity,
 draw into one that was shown.
 
 @racket[#:relayout-boundary?], @racket[#:repaint-boundary?] and @racket[#:child-boundaries?] declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
-element's size does not follow its content. @racket[#:repaint-boundary?] says that what it draws and its
+element's size does not follow its content; a procedure says so for one element, as it is laid out. @racket[#:repaint-boundary?] says that what it draws and its
 children end at its bounds, whatever its @racket[#:clip-children?] says; give it to an element that shows part of its
 content, such as the rows in view of a long list, since nothing repaints what an element drew outside its bounds. @racket[#:child-boundaries?] says it clips
 each child to that child's bounds. Most types declare nothing: an element laid out under tight

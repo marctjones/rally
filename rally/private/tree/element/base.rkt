@@ -169,6 +169,7 @@
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
   (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:row-texts row-texts 2) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
+  (when (procedure? relayout-boundary?) (hook '#:relayout-boundary? relayout-boundary? 1))
   (unless (or (not role) (role/c role)) (raise-argument-error name (format "one of ~a for #:role" roles) role))
   (define base base-type)
   (element-type* name source
@@ -179,7 +180,7 @@
                  (or on-event (element-type-on-event base))
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows row-texts active-row out-of-flow?
-                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
+                 (if (procedure? relayout-boundary?) relayout-boundary? (and relayout-boundary? #t)) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
                  (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))
