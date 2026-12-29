@@ -59,18 +59,3 @@
     (define only (build-path dir "compiled-only.rkt"))
     (copy-file (build-path dir "ours" "compiled" "source_rkt.zo") only)
     (check-equal? (tried only) expected)))
-
-;; TRYING
-(when (eq? (system-type 'os) 'macosx)
-  (define home (build-path made "Tried.app" "Contents" "Resources" "rally-extensions"))
-  (define exe (build-path home "bin" "rally-extension"))
-  (define (show . words)
-    (printf "$ ~a\n" words)
-    (define-values (p o i e) (apply subprocess #f #f 'stdout words))
-    (close-output-port i) (write-string (port->string o)) (subprocess-wait p) (printf "= ~a\n" (subprocess-status p)))
-  (show "/usr/bin/find" (path->string home) "-maxdepth" "4")
-  (show "/usr/bin/otool" "-L" (path->string exe))
-  (show "/usr/bin/codesign" "-dvv" (path->string exe))
-  (show "/usr/bin/codesign" "--verify" "-v" (path->string exe))
-  (show (path->string exe) "-X" (path->string (build-path home "collections")) "-U" "-u" (path->string (build-path home "collections" "rally" "private" "description" "extension-start.rkt"))
-        (path->string (build-path home "collections" "rally")) (path->string (build-path home "collections" "rally-text")) (path->string (build-path dir "compiled-only.rkt"))))
