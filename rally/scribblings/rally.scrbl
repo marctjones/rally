@@ -6491,6 +6491,7 @@ It is drawn at the next frame:
 (place-channel-get theirs)]
 
 @include-section["door.scrbl"]
+@include-section["extensions.scrbl"]
 
 @section[#:tag "not-public"]{Modules that are not public}
 

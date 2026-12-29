@@ -22,7 +22,7 @@
          "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt" (only-in "../tree/element.rkt" element?)
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
          "../description/view-kinds.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
-         "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests) (only-in "window.rkt" call-soon))
+         "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests))
 ;; so that `raco make` of a program compiles the other one too (#506)
 (module compiled-too racket/base (require (for-label (only-in "../description/extension-start.rkt"))))
 (provide
@@ -56,8 +56,8 @@
 ;; been told and has not come back from, number -> when. gone: a semaphore, posted once it has ended
 (struct extension (name state ending commands surfaces kinds patience custodian gone lock
                         [worker #:mutable] [writer #:mutable] [unread #:mutable] [out #:mutable] [number #:mutable] [over? #:mutable] [ready? #:mutable] [complaints #:mutable]))
-;; described: a signal of the last checked view. arrived: a box of those that the interface has not taken yet
-(struct surface (described arrived))
+;; described: a signal of the last checked view. arrived: a box of those that the interface has not taken yet. came: a signal that is posted for each
+(struct surface (described arrived came))
 
 (define here (let ([source (variable-reference->module-source (#%variable-reference))]) (and (path? source) (path-only source))))
 (define (near . parts) (simplify-path (apply build-path here parts)))
@@ -79,7 +79,7 @@
   (define visitor (visit served void #:may may #:gone (semaphore-peek-evt gone) #:name name))
   (define e
     (extension name (signal 'starting) (signal #f) (signal '())
-               (for/hasheq ([v (in-list views)]) (values v (surface (signal (column-of-nothing)) (box empty-queue))))
+               (for/hasheq ([v (in-list views)]) (values v (make-surface)))
                (for/hasheq ([k (in-list kinds)]) (values (shared-kind-name k) k))
                patience (make-custodian) gone (make-semaphore 1) #f #f 0 (hasheqv) 0 #f #f 0))
   (define racket (find-exe))
@@ -95,7 +95,10 @@
           (thread (lambda () (read-all e (worker-stdout w) table visitor)))))
   (tell! e (list 'welcome views (allowed-operations visitor table)))
   e)
-(define (column-of-nothing) (description 'column #f (hasheq) '()))
+(define (make-surface)
+  (define s (surface (signal (description 'column #f (hasheq) '())) (box empty-queue) (signal #f)))
+  (signal-observe! (surface-came s) (lambda (_) (show-arrived! s)))
+  s)
 
 ;; ---- its end ----------------------------------------------------------------------------------------------
 
@@ -205,8 +208,11 @@
                  (define why (forbidden (checked-view c)))
                  (if why (raise-arguments-error 'description why) c)))
      (when c
-       (define first? (null? (queue-list (change! (surface-arrived s) (lambda (q) (queue-add q c))))))
-       (when first? (call-soon (lambda () (for ([c (in-list (queue-list (change! (surface-arrived s) (lambda (_) empty-queue))))]) (signal-set! (surface-described s) c))))))]))
+       (change! (surface-arrived s) (lambda (q) (queue-add q c)))
+       (signal-post! (surface-came s) c))]))
+;; On the interface thread: a view that is shown takes each, and not only the last (description-view.rkt)
+(define (show-arrived! s)
+  (for ([c (in-list (queue-list (change! (surface-arrived s) (lambda (_) empty-queue))))]) (signal-set! (surface-described s) c)))
 
 ;; Why a view of an extension's is not shown although it is a good description, or #f
 (define (forbidden d)

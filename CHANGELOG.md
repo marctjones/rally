@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- Extensions that nobody vouches for (#503). `rally/extensions` runs each in a program of its own in the system's sandbox: it has no files, no network and no other program. It shows views as data, adds commands to the menus of the
+  application's linked things, and asks for what the application offers, with the requests that a door has (`door-operation`). One that hangs, floods or crashes holds up no window. `rally/extension-program` is the extension's side, and
+  `rally-kit/extension-control` the person's: a switch that asks first, and a frame that says whose view it is. Each extension takes about 130 MB. A program made by `raco rally-bundle` can't start one yet. The gallery's page "Extensions
+  apart" shows it.
+
 ## 0.47, beta (29 December 2026)
 
 **Pictures that a text goes round, forms from one declaration, diagrams, and a running program that its developer can look into.** Three steps of the roadmap, 0.45 to 0.47, came out as one. It adds names and breaks

@@ -85,6 +85,14 @@
    'ask-lets "Read and Ask lets it read, and put questions to you, one at a time." 'read-lets "Read Only lets it read." 'read-and-ask "Read and Ask"
    'allow "Allow" 'read-only "Read Only" 'refuse "Refuse"
    'programs-may "Other programs may ask to use ~a" 'programs-in "Connected to ~a: ~a" 'stop "Stop"
+   ;; an extension: the question before it is turned on (~a is the program; then its requests), and where it shows
+   'extension-ask "Turn on the extension “~a”?"
+   'extension-detail
+   (string-append "An extension is a program that somebody else wrote. This one runs apart from ~a: it can't open your files, use the network or see your windows. "
+                  "It knows what you type and do in the part that it shows.")
+   'extension-reads "It can get: ~a." 'extension-asks "It can ask you: ~a." 'extension-acts "It can do without asking you: ~a."
+   'extension-less "Read and Ask leaves out what it could do without asking you."
+   'extension-from "From the extension “~a”" 'extension-slow "It is not answering."
    ;; a scripting prompt: its switch and the question before it, a script that was pasted, and what it says of a script
    'scripting "Scripting in ~a" 'scripting-ask "Turn on scripting in ~a?"
    'scripting-detail
