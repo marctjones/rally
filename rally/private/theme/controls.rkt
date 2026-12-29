@@ -18,7 +18,7 @@
          (only-in "../elements/dialog.rkt" dialog-layer-style-names)
          (only-in "../elements/dock.rkt" dock-tab-style-names)
          (only-in "../elements/grid-view.rkt" grid-view-style-names)
-         (only-in "../elements/diagram.rkt" diagram-style-names)
+         (only-in "../elements/diagram/style-names.rkt" diagram-style-names)   ; not the diagram: few programs have one
          (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
          (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
          (only-in "../controls/menu.rkt" menu-style-names)

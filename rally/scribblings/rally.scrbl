@@ -4289,6 +4289,9 @@ takes two things: it is in the menu of the first, and the person points at the s
 @bold{Keys.} An arrow chooses the nearest part that way, Home and End the first and the last, and a letter the next one whose label starts with it. Shift with an arrow moves the chosen part. Return is @racket[#:on-activate], as a double click is. The
 shortcut key with @litchar{+}, @litchar{-} and @litchar{0} zooms, as a pinch and the wheel with that key do. Escape puts a part that is being dragged back.
 
+@bold{How large.} The diagram finds the places in its first frame and again for another source, and the window waits meanwhile. 200 parts take about 20 ms. 1,000 take from under a tenth
+to a fifth of a second, and 3,000 from a quarter of a second to two, the most where many lines cross. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
+
 @bold{A screen reader} hears a part's label, its detail, and what it leads to and what leads to it, with the labels of the lines.
 
 @bold{On paper}, a diagram with @racket[#:zoom 'fit] is as wide as the page: give it to @racket[paginate].
@@ -4323,6 +4326,7 @@ some @racket[color] is written in black or white, whichever can be read. @racket
 @deftogether[(@defproc[(diagram-source? [v any/c]) boolean?] @defproc[(diagram-link? [v any/c]) boolean?] @defproc[(diagram? [v any/c]) boolean?])]{}
 @defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one.}
 @defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view.}
+@defthing[diagram-type element-type?]{The diagram's element type, as @secref["module-rally-element"] uses them.}
 @defidform[diagram-style-names]{The names of the diagram's style, for a theme's @racket[element-style].}
 
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
@@ -5866,12 +5870,6 @@ for @racket[inputs].}
 @margin-note{May still change before the first stable release: @racket[text-view-type].}
 
 @defthing[text-view-type element-type?]{}
-
-@subsubsection[#:style 'unnumbered]{Element types, from @racketmodname[rally/diagram] and @racketmodname[rally/element]}
-@declare-exporting[rally/element rally/diagram]
-@margin-note{May still change before the first stable release: @racket[diagram-type].}
-
-@defthing[diagram-type element-type?]{}
 
 @section[#:tag "module-rally-test"]{Tests: @racketidfont{rally/test}}
 @defmodule[rally/test]

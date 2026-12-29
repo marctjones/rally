@@ -89,8 +89,8 @@ with every part in sight.
 
 A graph with many crossing lines takes longer to find places for: 17 ms for 200 parts, 205 for 1,000 and 1,863 for 3,000. The window waits for it.
 
-A program without a diagram pays too, as the theme loads every control: beside 0.43, 338.5 MB allocated until the first frame, 3.1 more; 131.4 MB held by Racket at rest, 0.8 more; and
-494 module files, 4 more.
+A program without a diagram doesn't load one: beside 0.43, 335.8 MB allocated until the first frame, 0.4 more; 130.6 MB held by Racket at rest, the same; and 491 module files,
+one more, which has the names for its style.
 
 ## Pictures beside text, drawings in cells and tiles, 29 December 2026
 
