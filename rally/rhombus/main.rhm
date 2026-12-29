@@ -1,0 +1,56 @@
+#lang rhombus
+// The language for interfaces in Rhombus's notation (docs/LANGUAGE.md, rally #597). Each form here is one of rally/language's, which says
+// what it means; translate.rkt writes it. A name of rally's has _ where it has -, and an option leaves its ? out: ~enabled
+import:
+  rhombus/meta open
+  rhombus as rhombus
+  meta:
+    "translate.rkt" as translate
+  "names.rkt" as names
+
+export:
+  all_from(rhombus)      // but def, := and #%call, which are this module's own
+  all_from(.names)
+  def
+  :=
+  #%call
+  state derived window part each once signal_of
+  text button checkbox switch radio_group choice combo_box text_field text_area number_field slider stepper
+  column row wrap_row grid stack scroll_area split_pane reveal tabs toolbar popup dialog
+  list_view tree image icon icon_button canvas progress task_view keyed_view signal_view
+  action action_with items_filter items_sort
+  constructor
+
+// A constructor of rally's by that name, with - for _, or one that the module has from plain Racket
+defn.macro 'one_constructor $(name :: Identifier)':
+  '«expr.macro '$name $('$')tail $('...')': translate.#{constructor-call}('$name', '$name', '$('$')tail $('...')')»'
+defn.macro 'constructor $(name :: Identifier) ...':
+  'one_constructor $name
+   ...'
+
+constructor text button checkbox switch radio_group choice combo_box text_field text_area number_field slider stepper
+constructor column row wrap_row grid stack scroll_area split_pane reveal tabs toolbar popup dialog
+constructor list_view tree image icon icon_button canvas progress task_view keyed_view signal_view
+constructor action action_with items_filter items_sort
+
+defn.macro 'state $tail ...': translate.#{state-definition}('$tail ...')
+defn.macro 'derived $tail ...': translate.#{derived-definition}('$tail ...')
+defn.macro 'window $tail ...': translate.#{window-definition}('$tail ...')
+defn.macro 'def $tail ...': translate.#{value-definition}('rhombus.def $tail ...', '$tail ...')
+defn.macro 'part $tail ...': translate.#{part-definition}('$tail ...')
+expr.macro 'each $tail ...': translate.#{each-call}('$tail ...')
+expr.macro 'once $tail ...': translate.#{once-call}('$tail ...')
+expr.macro 'signal_of $tail ...': translate.#{signal-call}('$tail ...')
+expr.macro
+| '$left := $right ...':
+    ~order: assignment
+    if translate.#{is-state}(left)
+    | translate.#{set-state}(left, '$right ...')
+    | '$left rhombus.(:=) $right ...'
+// A call of a part, or of a constructor from a module of plain Racket: its arguments are followed too, and a block may come after them
+expr.macro
+| '$left #%call $tail ...':
+    ~stronger_than: ~other
+    if translate.#{is-maker}(left)
+    | translate.#{maker-call}(left, '$tail ...')
+    | '$left rhombus.#%call $tail ...'

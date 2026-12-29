@@ -38,17 +38,19 @@
 (define (live-ref v)
   (cond [(signal? v)
          (when (and noting? (not noted) (not (being-read?))) (set! noted (or (object-name v) "a state")))
-         (signal-ref v)]
+         (kept (signal-ref v))]
         [else v]))
 (define (live-set! who v new)
   (when (being-read?)
     (raise-arguments-error who "it is set by something that is being shown or derived, which would never end; set it where something happens, as in an #:action" "new value" new))
   (unless (writable-signal? v)
     (raise-arguments-error who "it can't be set: what was given for it is not a state" "value" (live-ref v)))
-  (signal-set! v new)
+  (signal-set! v (kept new))
   (void))
+;; A text that is kept doesn't change by itself: Rhombus's String is only such a one
+(define (kept v) (if (string? v) (string->immutable-string v) v))
 ;; For a control that writes to what it shows: a procedure, or #f when that can't be written to
-(define (writer v) (and (writable-signal? v) (lambda (new) (signal-set! v new) (void))))
+(define (writer v) (and (writable-signal? v) (lambda (new) (signal-set! v (kept new)) (void))))
 
 ;; ---- arguments --------------------------------------------------------------------------------------
 

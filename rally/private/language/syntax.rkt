@@ -17,11 +17,12 @@
 ;; An argument of a constructor follows the state that it reads, directly or through any function: #%app, which is the language's own, puts
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
-(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path (only-in "../base/late.rkt" load-late)
+(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows text-field text-area number-field combo-box text button checkbox switch radio-group choice icon image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window)))
+         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each once signal-of this-window
-         (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort]
+         plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
+         (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
                      [open-window* open-window]))
 
 (begin-for-syntax
@@ -47,13 +48,14 @@
         [_ (part-name-variable self)])))
 
   ;; a procedure of Rally's of which these arguments may be a signal: keywords, and numbers of positional ones
-  (struct following (real keys)
+  (struct following (real keys names)
     #:property prop:procedure
     (lambda (self stx)
       (syntax-case stx ()
         [(_ a ...) (quasisyntax/loc stx (#%app #,(following-real self) #,@(follow-all (syntax->list #'(a ...)) (lambda (k) (and (memv k (following-keys self)) 'value)))))]
         [_ (following-real self)])))
 
+  (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open))
   (define (value-of id) (syntax-local-value id (lambda () #f)))
   (define (live-of s) (and (identifier? s) (let ([v (value-of s)]) (and (live? v) v))))
   (define (check-options! stx who args names)
@@ -78,7 +80,7 @@
           [else #f]))
   (define (constant? s)
     (cond [(identifier? s) (not (live-of s))]
-          [(head-of s) => (lambda (h) (or (is? h lambda λ case-lambda quote once) (makes-element? h)))]
+          [(head-of s) => (lambda (h) (or (is? h lambda λ case-lambda quote once as-is) (makes-element? h)))]
           [else (not (pair? (syntax-e s)))]))
   (define (makes-element? h) (define v (value-of h)) (or (known-constructor? v) (part-name? v)))
 
@@ -127,7 +129,7 @@
       (cond [(is? who text-field text-area number-field combo-box) (values (first-positional args) '#:on-change)]
             [else (define found (for/first ([p (in-list shown-and-told)] #:when (after-keyword args (car p))) p))
                   (values (and found (after-keyword args (car found))) (and found (cdr found)))]))
-    (define its (and target (live-of target)))
+    (define its (and target (live-of (bare target))))
     (cond
       [(or (not its) (not (memq (string->symbol (keyword->string event)) names)) (after-keyword args event)) '()]
       [(eq? (live-may-set its) 'no)
@@ -135,6 +137,15 @@
       [else (list (datum->syntax #f event)
                   (if (eq? event '#:on-dismiss) #`(closer #,(live-variable its)) #`(writer #,(live-variable its))))]))
 
+  ;; Without the plain-value that the other notation puts around a value
+  (define (bare s) (syntax-case s () [(h x) (and (identifier? #'h) (is? #'h plain-value)) #'x] [_ s]))
+  ;; For the other notation: the names of the options that the head of a call takes, or #f; and the one that is meant by a name without its ?
+  (define (known-options-of id)
+    (define v (value-of id))
+    (cond [(known-constructor? v) (known-names id)] [(part-name? v) (part-name-names v)] [(following? v) (following-names v)] [else #f]))
+  (define (option-of name names)
+    (define asked (string->symbol (format "~a?" name)))
+    (if (and names (not (memq name names)) (memq asked names)) asked name))
   ;; The forms of a body, whose definitions of plain values are looked at
   (define (checked-body forms)
     (for/list ([f (in-list forms)])
@@ -155,18 +166,25 @@
      (define who (car its))
      (define args (cdr (syntax->list call)))
      ;; what these show first is no element. Any other may hold some, which shows when it runs
-     (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice icon image icon-button) 'value 'child))
+     (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice image icon-button) 'value 'child))
      (quasisyntax/loc stx
        (without-reading (lambda () (#%app #,(car (syntax-e call)) #,@(follow-all args (lambda (k) (cond [(keyword? k) (if (eq? k '#:key) #f 'value)] [(eqv? k 0) first-kind] [else 'child])))
                                           #,@(writes who (cdr its) args call)))))]
     [else (syntax-case stx () [(_ . more) (syntax/loc stx (#%app . more))])]))
 
 ;; Procedures of Rally's of which some arguments may be a signal: those follow too
-(define-syntax action* (following #'r:action '(#:enabled? #:checked?)))
-(define-syntax action-with* (following #'r:action-with '(#:enabled? #:checked?)))
-(define-syntax items-filter* (following #'r:items-filter '(0)))
-(define-syntax items-sort* (following #'r:items-sort '(0)))
-(define-syntax open-window* (following #'r:open-window '(#:title #:edited? #:file)))
+(define-syntax action* (following #'r:action '(#:enabled? #:checked?) '(run keys enabled? checked? icon edit)))
+(define-syntax action-with* (following #'r:action-with '(#:enabled? #:checked?) '(id title run keys enabled? checked? icon edit)))
+(define-syntax items-filter* (following #'r:items-filter '(0) '()))
+(define-syntax items-sort* (following #'r:items-sort '(0) '(key)))
+(define-syntax icon* (following #'r:icon '(0 #:size #:name #:foreground) (append (known-names #'image) '(size))))
+(define-syntax open-window* (following #'r:open-window '(#:title #:edited? #:file) window-options))
+;; What the other notation puts around an argument: a list of its own becomes one of Racket's. as-is: what never changes
+(define (plain-value v) (if (treelist? v) (map plain-value (treelist->list v)) v))
+(define-syntax-rule (as-is e) e)
+;; original, which defines x: looked at where it stands at the top of a module, and nowhere else
+(define-syntax (checked-in-module stx)
+  (syntax-case stx () [(_ x v original) (if (eq? (syntax-local-context) 'module) #'(checked-define x v original) #'original)]))
 
 ;; What is read of items follows them, as a state's name does
 (define (read-revision! xs) (define r (items-revision xs)) (when r (live-ref r)) (void))
@@ -201,7 +219,9 @@
      (define h (head-of #'v))
      (cond
        [(read-now #'v)
-        => (lambda (s) (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of define, or (once ...) around the value to keep what it is now" (syntax-e s)) #'original s))]
+        => (lambda (s)
+             (define-values (define-name once-form) (if (and h (eq? (syntax-e h) 'quoted-groups)) (values "def" "once(...)") (values "define" "(once ...)")))     ; Rhombus's (translate.rkt)
+             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of ~a, or ~a around the value to keep what it is now" (syntax-e s) define-name once-form) #'original s))]
        [(or (not (pair? (syntax-e #'v))) (and h (is? h lambda λ case-lambda quote once signal-of))) #'original]
        [else
         (define where (format "~a:~a:~a" (let ([s (syntax-source #'original)]) (if (path? s) (let-values ([(_b name _d) (split-path s)]) name) s)) (syntax-line #'original) (syntax-column #'original)))
@@ -224,8 +244,7 @@
     (pattern (~seq (~optional k:keyword) (~or* name:id [name:id default:expr]))
              #:with variable (car (generate-temporaries #'(name)))
              #:attr keyword (and (attribute k) (string->symbol (keyword->string (syntax-e #'k))))
-             #:with (formal ...) #`(#,@(if (attribute k) (list #'k) '()) #,(if (attribute default) #'[variable default] #'variable))))
-  (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open)))
+             #:with (formal ...) #`(#,@(if (attribute k) (list #'k) '()) #,(if (attribute default) #'[variable default] #'variable)))))
 
 ;; Its forms, then its element, which follows state as an argument does
 (define-syntax (body stx)
