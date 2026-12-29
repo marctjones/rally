@@ -2,7 +2,7 @@
 ;; The gallery's page of what a developer looks into a running program with (rally #594, #656, #474): a value as a tree, and what failed.
 (require racket/contract/base racket/string
          "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally-kit/value-view.rkt" "../../rally-kit/failure-bar.rkt" "../../rally-kit/look-inside.rkt"
-         (only-in "../../rally/test.rkt" headless-frame!))
+         (only-in "../../rally/test.rkt" accessibility-node-children accessibility-node-name accessibility-nodes headless-frame! headless-key!))
 (provide (contract-out [kit-looking-pages (listof page?)]))
 
 (define value
@@ -10,7 +10,7 @@
    (struct letter (to pages) #:transparent)
    (define now (signal (hash 'letters (list (letter "Ada" 2) (letter "Ben" 1)) 'numbers (for/list ([n 1000]) n) 'open? #t)))
    (column #:gap 10 #:grow 1
-           (value-view now #:key 'value #:grow 1 #:fields (lambda (v) (and (letter? v) '(to pages))))
+           (value-view now #:key 'tree #:grow 1 #:fields (lambda (v) (and (letter? v) '(to pages))))
            (button "Write one more" #:key 'more
                    #:action (lambda () (signal-update! now (lambda (h) (hash-update h 'letters (lambda (ls) (cons (letter "Clara" 3) ls))))))))))
 
@@ -45,10 +45,12 @@
          (check "a value's parts show once it is open, and the tree follows the signal"
                 (lambda (hl el)
                   (define x (show-example! hl el entries 'value))
-                  (define shown (part x 'value))
-                  (define (says? rx) (regexp-match? rx (said shown)))
+                  (define shown (part x 'tree))
+                  (define (says? rx)
+                    (let any ([n (car (accessibility-nodes shown))])
+                      (or (regexp-match? rx (or (accessibility-node-name n) "")) (ormap any (accessibility-node-children n)))))
                   (focus-on! hl shown)
-                  (press! (element-root shown) 'home) (press! (element-root shown) 'right) (headless-frame! hl)
+                  (headless-key! hl 'home) (headless-key! hl 'right) (headless-frame! hl)
                   (expect "the hash's parts" (says? #rx"letters") #t)
                   (click! hl (part x 'more)) (headless-frame! hl)
                   (expect "what was written" (says? #rx"Clara") #t)))
@@ -63,6 +65,6 @@
                   (click! hl (for/first ([e (in-list (element-descendants bar))] #:when (and (button? e) (equal? (button-text e) "Try Again"))) e))
                   (headless-frame! hl) (headless-frame! hl)
                   (expect "it was dealt with" (visible?) #f)
-                  (expect "it was fetched" (regexp-match? #rx"try 2" (said (part x 'said))) #t)))
+                  (expect "it was fetched" (regexp-match? #rx"try 2" (said x 'said)) #t)))
          (example-code-check entries))))
 (define kit-looking-pages (list looking-page))

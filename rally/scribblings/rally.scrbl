@@ -4335,6 +4335,7 @@ with what it had: the last layout, the last painting, no name for a screen reade
 
 @subsubsection{Failures that a person can do something about}
 @declare-exporting[rally/element]
+@margin-note{Everything here may still change before the first stable release.}
 
 An invoker that keeps what failed, so that it can be shown and run again (rally #656). @racketidfont{rally-kit/failure-bar} shows it.
 

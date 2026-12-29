@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/string rally rally/forms rally/objects
          (only-in rally/owners call-as-owner make-owner)
          (only-in rally/draw rect-x rect-y) (except-in rally/test text-run) (except-in rally/element text-run)
-         (only-in "../rally/private/base/record.rkt" unset) (only-in "../rally/private/tree/command.rkt" command-run-on))
+         (only-in "../rally/private/base/record.rkt" unset))
 
 (define-record server
   [name "Name" (text-value #:validate (lambda (s) (and (string=? s "") "A server has a name")))]
