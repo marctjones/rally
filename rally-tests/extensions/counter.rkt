@@ -15,12 +15,16 @@
                (field/data "" #:label "Name" #:key 'name #:on-change 'named))))
 (define (say! s) (set! said s) (show!))
 (define-syntax-rule (try e) (with-handlers ([exn:fail? (lambda (_) "refused")]) e "done"))
+(define (connection port)                     ; Windows lets it wait for an answer that never comes
+  (define made? #f)
+  (sync/timeout 5 (thread (lambda () (try (let-values ([(in out) (tcp-connect "127.0.0.1" port)]) (set! made? #t))))))
+  (if made? "done" "refused"))
 (define (heard _view e)
   (case (view-event-id e)
     [(press) (set! n (add1 n)) (show!)]
     [(ask) (say! (hash-ref (ask-application "title" (hasheq 'number 7)) 'title))]
     [(act) (say! (with-handlers ([exn:fail:refused? exn:fail:refused-code]) (ask-application "erase")))]
-    [(escape) (say! (string-append (try (call-with-input-file (vector-ref (current-command-line-arguments) 0) read-line)) " " (try (tcp-connect "127.0.0.1" (string->number (vector-ref (current-command-line-arguments) 1)))) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
+    [(escape) (say! (string-append (try (call-with-input-file (vector-ref (current-command-line-arguments) 0) read-line)) " " (connection (string->number (vector-ref (current-command-line-arguments) 1))) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
     [(fail) (error "this one fails")]
     [(named) (say! (format "Hello ~a" (view-event-value e)))]))
 (run-extension #:start (lambda ()
