@@ -159,7 +159,7 @@
                   (headless-frame! hl)
                   (expect "chosen" (said x 'font) (string-append name ", 16, 400"))
                   (click! hl (findf (lambda (e) (and (button? e) (eq? (property e 'role) 'checkbox))) (element-descendants (part x 'fonts)))) (headless-frame! hl)
-                  (expect "slanted" (said x 'font) (string-append name ", 16.0, 400, italic"))))
+                  (expect "slanted" (said x 'font) (string-append name ", 16, 400, italic"))))
          (example-code-check entries))))
 
 (define kit-picker-pages (list pickers-page))

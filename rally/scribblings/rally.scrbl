@@ -30,7 +30,7 @@
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
-                     (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
+                     (only-in rally/private/tree/clipboard set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
@@ -7212,13 +7212,8 @@ that scrolls nothing, or @racket[area] gives @racket[#f], the element's own edge
 @subsection{@racketidfont{rally/private/tree/clipboard}: what is not public}
 @defmodule[rally/private/tree/clipboard]
 
-@defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)]
-                       [write (-> clip? any)]
-                       [forms (-> (-> (listof clip-form/c) any) any)])]{For a host: a clipboard is three procedures, none of
-which waits. @racket[read] and @racket[forms] call what they are given once, at once or later. Each host has one for its
-system as a host service.}
 @defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
-@racket[c] from now on.}
+@racket[c] from now on. Each host has a @racket[clipboard] for its system as a host service.}
 
 @subsection{@racketidfont{rally/private/drawing/paint}: what is not public}
 @defmodule[rally/private/drawing/paint]

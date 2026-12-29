@@ -78,7 +78,10 @@ and answers at once, for a program or a test that wants its own. The headless ho
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
 and one in memory in a program without, such as a headless test.}
 
+@subsection{A clipboard of the program's own}
 @declare-exporting[rally/transfer]
+@margin-note{Everything here may still change before the first stable release.}
+
 @defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)] [write (-> clip? any)]
                        [forms (-> (-> (listof clip-form/c) any) any)])]{A clipboard of the program's own, made of three procedures, none of which waits.
 @racket[read] calls the procedure that it is given with the first of the wanted forms that the clipboard holds and the value, or with @racket[#f] twice;

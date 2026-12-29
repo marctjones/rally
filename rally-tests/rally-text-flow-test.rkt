@@ -114,7 +114,7 @@
     under)
   (define plain (starts-of (string-append "10. " words) 4))
   (check-true (> plain (starts-of (string-append "1. " words) 3)))
-  (check-true (> (starts-of (string-append "10. " words) 4 (style-range 0 3 'strong)) plain) "bold marks are wider")
+  (check-true (> (starts-of (string-append "10. " words) 4 (style-range 0 3 (text-style #:size 2))) plain) "larger marks are wider")
   (check-true (> (starts-of (string-append "10. " words) 4 (replace-range 0 3 "[...........]")) plain) "what stands for them is what counts")
   (define hinted (flow (string-append "10. " words) #:width 300 (line-decoration 0 #:wrap-prefix (wrap-under 4)) (virtual-text 4 "hint" #:joins 'after)))
   (check-= (flow-caret-x hinted (cadr (rows hinted)) (flow-row-start (cadr (rows hinted)))) plain 0.6 "a hint before the first word is no mark")
