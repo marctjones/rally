@@ -41,8 +41,8 @@ On macOS:
 On Windows and Linux:
 
 - Windows prints text as text (#557): pages go to the printer as an XPS document, in the text's own fonts, so a PDF printed with "Microsoft Print to PDF" can be searched. They went as pictures of
-  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows and letters in colours as pictures. Where Windows
-  takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
+  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows, letters in colours and
+  shapes that are see-through together as pictures. Where Windows takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
 - On Windows a drop takes files that another program only promises, such as an attachment out of Outlook (#577). `drag-data-files` gives them as files, as it does on macOS.
 - Notifications work from inside a Flatpak, through the desktop's portal and with no permission of their own (#570).
 - `#:cursor 'none` hides the pointer over an element, for a film or a full-screen show. It is back outside the element, and under an open menu or modal window (#493).
