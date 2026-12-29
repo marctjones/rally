@@ -91,23 +91,30 @@
     (define r (element-root-of el))
     (when (and r (completer-shown c)) (root-close-overlay! r (completer-list c)))
     (completions-closed! el)))
-;; The choice goes in, in place of what was typed of it, as one edit.
+;; The choice goes in, in place of what was typed of it, as one edit. One that is a procedure does as it likes with that place, or nothing (#625).
 (define (accept-completion! el i)
   (define c (open-completions el))
   (define v (and c (completer-shown c)))
   (when (and v (< -1 i (length (completions-choices v))))
     (define to (view-selection-to (view el)))
+    (define from (min (completions-from v) to))
+    (define what (choice-text (list-ref (completions-choices v) i)))
     (close-completions! el)
-    ((completer-insert! c) (choice-text (list-ref (completions-choices v) i)) (min (completions-from v) to) to)))
+    (if (string? what)
+        ((completer-insert! c) what from to)
+        (invoke-callback #:name 'completions #:element el what el from to))))
 ;; Whether the choice may go in for what is typed. While a question is out the list is of an earlier text: a choice that does not go on
-;; from the word as it is now would take away what the person typed since.
+;; from the word as it is now would take away what the person typed since. Of one that is a procedure the label is all there is to go by.
 (define (goes-on? el c i)
   (define v (completer-shown c))
   (define to (view-selection-to (view el)))
   (or (eq? (completer-cancel c) void)
       (let ([typed (rope-ref-string (editor-state-text (text-view-document el)) (min (completions-from v) to) to)]
-            [text (choice-text (list-ref (completions-choices v) i))])
-        (and (string-prefix? text typed) (not (string=? text typed))))))
+            [choice (list-ref (completions-choices v) i)])
+        (define text (choice-text choice))
+        (if (string? text)
+            (and (string-prefix? text typed) (not (string=? text typed)))
+            (string-prefix? (choice-label choice) typed)))))
 ;; What a key does while the list is open: #t when it was the list's.
 (define (completion-key! el e)
   (define c (open-completions el))

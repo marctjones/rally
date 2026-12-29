@@ -44,7 +44,8 @@
 ;;
 ;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
 ;;                                    is what a choice would replace. A choice is a string, or (completion label text)
-;;                                    where what the list shows is not what goes into the text
+;;                                    where what the list shows is not what goes into the text. A procedure in place of the
+;;                                    text puts nothing in: it is called with the view, from and to (rally #625)
 ;;   (word-completions document position)   the words of the text that start as the word before position does
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
@@ -97,10 +98,10 @@
   [completions? (-> any/c boolean?)]
   [completions-from (-> completions? position/c)]
   [completions-choices (-> completions? (listof (or/c string? completion?)))]
-  [rename make-completion completion (-> string? string? completion?)]
+  [rename make-completion completion (-> string? (or/c string? (procedure-arity-includes/c 3)) completion?)]
   [completion? (-> any/c boolean?)]
   [completion-label (-> completion? string?)]
-  [completion-text (-> completion? string?)]
+  [completion-text (-> completion? (or/c string? procedure?))]
   [word-completions (->* (editor-state? position/c) (#:least exact-positive-integer? #:most exact-positive-integer?) (or/c #f completions?))]))
 (define text-keymap/c keymap/c)
 ;; ---- scrolling ------------------------------------------------------------------------------------
