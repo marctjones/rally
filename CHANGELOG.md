@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.51, beta (29 December 2026)
+
 **Rally is easier to learn.** Three programs were built from the manual alone by authors who had never seen Rally's sources, and what tripped them is corrected (#674).
 
 - `raco rally-new NAME` makes the folder of a new program that works, with a test, a package description and what `raco rally-bundle` needs.
@@ -14,6 +18,13 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - An element that is given a colour that its theme lacks raises an error that names the element, the option, the colours there are and the one that was probably meant. It failed inside Rally before.
 - A role that no element has, given to `find`, is answered with the list of roles and the nearest one.
 - Corrected: a text that had been shown in one window could not be shown in another after the first was closed.
+
+It adds a command and removes nothing. The native libraries are those of 0.48, set 18.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.51"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.51"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. What a program written for 0.50 may have to change is there too.
+
+What was run on this version is written here once its round is over.
 
 ## 0.50, beta (29 December 2026)
 

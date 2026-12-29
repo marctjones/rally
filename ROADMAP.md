@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,18 +17,17 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.50
+## After 0.51
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Six releases, chosen by Marc on 2026-12-29. The first four prove and ship what Rally has.
+Five releases, of the six that Marc chose on 2026-12-29. The third, "Learned by somebody else", is out as 0.51.
 
 1. **Read by real screen readers** (#13), on GitHub's machines, and tables and styled text to LibreOffice and back (#433).
 2. **A packaged program can do all that a program can:** links that open it, as `name://` (#641), a start on Windows without Microsoft's runtime (#398), and a helper with which a person signs in through their own browser (#672).
-3. **Learned by somebody else:** programs built from the manual alone, what tripped their authors corrected, and a command that starts a new program (#674).
-4. **Packed into one file** (#652), which makes a program at rest smaller. It stops after a trial if it does not hold.
-5. **Large data stays smooth:** one changed value in a grid (#644), a large diagram's layout (#665) and a tree of 100,000 rows (#449).
-6. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window.
+3. **Packed into one file** (#652), which makes a program at rest smaller. It stops after a trial if it does not hold.
+4. **Large data stays smooth:** a typed letter that waits less for its frame on Linux (#677), one changed value in a grid (#644), a large diagram's layout (#665) a tree of 100,000 rows (#449), pictures kept once and not twice (#675), and memory handed back after a large file (#676).
+5. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window.
 
 Small corrections go into whichever is next: a question that can't be taken back once it is open (#669), a finer permission for requests at a door (#670), and a test that fails in its long form (#659).
 
@@ -344,6 +343,13 @@ It breaks nothing, and the native libraries are those of 0.48. The issues are on
 
 - **Extensions in programs of their own**, in the system's sandbox. They show views as data, add commands to the menus of linked things, and ask for what the program offers (#503).
 - **They also run from an application made by `raco rally-bundle`**, which then carries a small Racket for them (#668).
+
+## 0.51: easier to learn (released)
+
+It breaks almost nothing, and the native libraries are those of 0.48. The issue is on the milestone [Rally 0.51](https://github.com/marctjones/rally/milestone/77).
+
+- **Three programs built from the manual alone**, by authors who had never seen Rally's sources. What tripped them in the manual and in messages is corrected (#674).
+- **`raco rally-new`** makes the folder of a new program that works, with a test.
 
 ## In no release
 
