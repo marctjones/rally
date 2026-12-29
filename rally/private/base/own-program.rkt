@@ -1,14 +1,21 @@
 #lang racket/base
 ;; What an application made by raco rally-bundle can start of itself. Its executable is all it has, there is no Racket beside it, so it
 ;; starts that again with an argument and is then the program that decodes pictures (rally #445; rally-bundle/start.rkt looks for it).
+;; An extension runs in a Racket of its own that the bundle has for it (#668; rally-bundle/extension-modules.rkt), since the application started
+;; again would hold all the application's modules once more.
 ;; It needs racket/base alone, for start.rkt has nothing of Rally that could fail to load.
 ;;
 ;;   picture-worker-argument    what the program is started with to be that
 ;;   (startable-again!)         start.rkt says that this program knows the argument
 ;;   (own-program)              -> the executable, with no link in its path, and the folder that has all it reads; #f and #f in any other program
-(provide picture-worker-argument startable-again! own-program)
+;;   (extension-racket folder) -> of own-program's second folder: the program that an extension runs in, and the collections it finds there
+(provide picture-worker-argument startable-again! own-program extension-racket)
 
 (define picture-worker-argument "--rally-picture-worker")
+(define (extension-racket folder)
+  (define home (if (eq? (system-type 'os) 'macosx) (build-path folder "Resources" "rally-extensions") (build-path folder "lib" "rally-extensions")))
+  (values (if (eq? (system-type 'os) 'windows) (build-path home "rally-extension.exe") (build-path home "bin" "rally-extension")) (build-path home "collections")))
+
 (define startable? #f)
 (define (startable-again!) (set! startable? #t))
 

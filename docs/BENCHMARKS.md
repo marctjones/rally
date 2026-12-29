@@ -780,3 +780,19 @@ the Mac of the other tables, where it was about 23 ms before.
 | 0.17 with no reader | 0.9 ms | 1.1 ms |
 
 What the kept tree holds: 210 MB in the process at the end, against 207 MB in 0.16.
+
+## An extension in a program of its own (#503)
+
+`rally-tests/extensions/counter.rkt` in the sandbox, with the headless host. Linux x86_64 on a cloud machine with 4 cores, 29 December 2026, three runs.
+
+| | |
+| --- | --- |
+| From `start-extension` to its first view in the window | 530 to 560 ms |
+| A click in its view, until the window shows the extension's answer, median | 2.6 to 3.5 ms |
+| The same, 95 of 100 within | 3.5 to 4.8 ms |
+| Memory of the extension's process | 131 to 133 MB |
+
+Racket by itself takes 62 MB of that. The rest is `rally/describe` with Racket's contracts, about 45 MB of it in use and the remainder empty heap. An application that starts no extension loads none of this. macOS and Windows weren't measured.
+
+In an application made by `raco rally-bundle` (#668) a compiled extension takes 127 MB and one that is source 176 MB, since it is compiled in the process; from source it is 137 and 146 MB. The bundle grows by 76 MB on disk, of which 50 MB are
+Racket's runtime and 26 MB the modules, and by 25 MB when compressed.

@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,13 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.49
+## After 0.50
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-**0.50: extensions that nobody vouches for** run in the system's sandbox and send their view as data (#503), also in a packaged program (#668).
-
-Then six releases, chosen by Marc on 2026-12-29. The first four prove and ship what Rally has.
+Six releases, chosen by Marc on 2026-12-29. The first four prove and ship what Rally has.
 
 1. **Read by real screen readers** (#13), on GitHub's machines, and tables and styled text to LibreOffice and back (#433).
 2. **A packaged program can do all that a program can:** links that open it, as `name://` (#641), a start on Windows without Microsoft's runtime (#398), and a helper with which a person signs in through their own browser (#672).
@@ -339,6 +337,13 @@ It breaks almost nothing, and the native libraries are new, set 18. The issues a
 
 - **Stepping back** through what a program did, and seeing why each part changed. A live code change can be undone like an edit (#643).
 - **Corrected:** a worker's memory limit on Linux without systemd (#660), printing that held every page's pictures (#661), a caret one pixel off (#662), and a table left of the text that was cut off (#663).
+
+## 0.50: extensions that nobody vouches for (released)
+
+It breaks nothing, and the native libraries are those of 0.48. The issues are on the milestone [Rally 0.50](https://github.com/marctjones/rally/milestone/74).
+
+- **Extensions in programs of their own**, in the system's sandbox. They show views as data, add commands to the menus of linked things, and ask for what the program offers (#503).
+- **They also run from an application made by `raco rally-bundle`**, which then carries a small Racket for them (#668).
 
 ## In no release
 

@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-tools rally/door-client rally/door-mcp rally/dev))
+@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print (except-in rally/forms define-record text-value choice-value record-declaration?) (only-in rally/records define-record text-value choice-value record-declaration?) rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-tools rally/door-client rally/door-mcp rally/dev))
 
 @title[#:tag "door"]{A door for scripts and models}
 
@@ -201,10 +201,10 @@ is declared with. What a record cannot say, such as a list, is a JSON schema, an
 @tt{properties} does not name is refused, and so is everything in an object without @tt{properties}. A schema without a @tt{type} has the one that its other words speak of.}
 
 @subsection{What the program does for them}
-@declare-exporting[rally/door]
+@declare-exporting[rally/door rally/extensions]
 @margin-note{Everything here may still change before the first stable release.}
 
-These are in @racketmodname[rally/door].
+These are in @racketmodname[rally/door], and in @racketmodname[rally/extensions] for a program that has extensions and no door.
 
 @defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
 request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
