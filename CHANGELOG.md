@@ -5,7 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-## 0.44, beta (DATE)
+## 0.44, beta (29 December 2026)
 
 **What programs with documents need: notes at the foot of a page, headers edited in their place, many small gaps closed, and printing with real text on Windows.** Three releases of the roadmap came out as one. It adds
 names and breaks nothing. The native libraries are new: set 17.
@@ -32,6 +32,11 @@ Small gaps:
 - `pixels->picture` takes under half the time: 43 ms in place of 98 for 2048 by 2048 pixels on a cloud machine. With `#:stored?` it takes pixels in the form that a picture keeps, at once when the bytes are immutable (#586).
 - `clipboard` of `rally/transfer` makes a clipboard of the program's own, such as one that sees each clip that is copied in the program (#517).
 - The gallery's page "Text: notes" shows a note that grows, lists as they are typed, choices that act, and what was copied.
+
+On macOS:
+
+- Corrected: macOS could end a program that checked spelling, formatted by the person's locale or moved a file to the trash while another of its threads ran, with "Invalid or prematurely-freed autorelease
+  pool" or a fault in memory (#664). Versions up to 0.43 have the fault. 0.41.2, which stands beside the main line, is 0.41.1 with only this correction.
 
 On Windows and Linux:
 
@@ -77,7 +82,7 @@ What was run on this version's code; the commit after it changed only text. All 
 - **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. One test failed, on each system: the manual lacked an entry
   for a new internal name. With the entry written, that test ran again on all three and passed. An earlier Linux round had found a command's click handled as if it were
   a key, which is corrected.
-- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.41.1.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.42.
 - **Pictures** of the gallery's page with its menu, question and list of commands, light and dark.
 - **Speed and memory** beside 0.42 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.3 MB more at rest, and typing takes no longer. In a grid with 2,400 linked cells in sight a `hint-line` adds 5 ms to a move of the pointer.
 
