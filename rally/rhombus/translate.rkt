@@ -14,6 +14,19 @@
 ;; ---- arguments --------------------------------------------------------------------------------------
 
 (define (literal? t) (let ([v (syntax-e t)]) (or (string? v) (number? v) (boolean? v))))
+;; g with its place, from its first term to its last: a group of a block has none of its own, and without one what it makes would be at the container's
+(define (whole g)
+  (define places
+    (let in ([s g])
+      (define d (syntax-e s))
+      (cond [(pair? d) (append-map in (or (syntax->list s) '()))]
+            [(and (syntax-position s) (syntax-span s) (positive? (syntax-span s))) (list s)]
+            [else '()])))
+  (cond [(null? places) g]
+        [else
+         (define from (argmin syntax-position places))
+         (define end (apply max (map (lambda (s) (+ (syntax-position s) (syntax-span s))) places)))
+         (datum->syntax g (syntax-e g) (vector (syntax-source from) (syntax-line from) (syntax-column from) (syntax-position from) (- end (syntax-position from))))]))
 ;; An expression as an argument of a control: a list of Rhombus's becomes one of Racket's, and if and cond show their branches
 (define (argument g)
   (syntax-parse g
@@ -21,11 +34,11 @@
     [(group x) #:when (literal? #'x) (quasisyntax/loc #'x (quote #,(syntax->datum #'x)))]
     [(group x:id) (quasisyntax/loc #'x (plain-value x))]
     [(group fun . _) #`(as-is #,(expression g))]
-    [(group if c ...+ (alts (block a) (block b))) (quasisyntax/loc g (if #,(block-expression (syntax->list #'(c ...))) #,(argument #'a) #,(argument #'b)))]
-    [(group when c ...+ (alts (block a))) (quasisyntax/loc g (when #,(block-expression (syntax->list #'(c ...))) #,(argument #'a)))]
-    [(group unless c ...+ (alts (block a))) (quasisyntax/loc g (unless #,(block-expression (syntax->list #'(c ...))) #,(argument #'a)))]
+    [(group if c ...+ (alts (block a) (block b))) (quasisyntax/loc (whole g) (if #,(block-expression (syntax->list #'(c ...))) #,(argument #'a) #,(argument #'b)))]
+    [(group when c ...+ (alts (block a))) (quasisyntax/loc (whole g) (when #,(block-expression (syntax->list #'(c ...))) #,(argument #'a)))]
+    [(group unless c ...+ (alts (block a))) (quasisyntax/loc (whole g) (unless #,(block-expression (syntax->list #'(c ...))) #,(argument #'a)))]
     [(group cond (alts (block (group c ... (block a))) ...))
-     (quasisyntax/loc g
+     (quasisyntax/loc (whole g)
        (cond #,@(for/list ([c (in-list (syntax->list #'((c ...) ...)))] [a (in-list (syntax->list #'(a ...)))])
                   #`[#,(syntax-case c () [(k) (eq? (syntax-e #'k) '#:else) #'else] [ts (block-expression (syntax->list #'ts))]) #,(argument a)])))]
     [_ (quasisyntax/loc g (plain-value #,(expression g)))]))

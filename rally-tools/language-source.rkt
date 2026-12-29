@@ -77,6 +77,10 @@
     [(list (? identifier? name) (? (lambda (t) (eq? (tag t) 'block)) block)) (list (rhombus-piece name #f block))]
     [(list* (? identifier? name) t ... (? (lambda (t) (eq? (tag t) 'block)) block) '())     ; window "Title": ...
      (list (rhombus-piece name #f block))]
+    ;; when done | button(...): a piece, as (when done (button ...)) is, with what its branches show in it
+    [(list (? identifier? (app syntax-e (and name (or 'when 'unless 'if 'cond)))) t ... (? (lambda (t) (eq? (tag t) 'alts)) alts))
+     (define end (apply max (span-of alts)))
+     (list (piece name (at (car ts)) end (hasheq) (append-map (lambda (b) (group-pieces (inside b))) (inside alts)) 'rhombus #f #f end))]
     [(cons t more) (append (if (memq (tag t) '(parens brackets braces block)) (group-pieces (inside t))
                                (if (eq? (tag t) 'alts) (append-map (lambda (b) (group-pieces (inside b))) (inside t)) '()))
                            (term-pieces more))]))
