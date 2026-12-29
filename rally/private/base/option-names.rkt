@@ -9,7 +9,7 @@
 ;;                                        else it is the variable
 ;;   (known-names id)                     the names of what id is bound to, or #f: they are not known
 (require (for-template racket/base "site.rkt") "nearest-name.rkt")
-(provide known-options known-constructor known-names)
+(provide known-options known-constructor known-constructor? known-names)
 
 (struct known (variable its)
   #:property prop:procedure
@@ -20,13 +20,16 @@
       ;; the caller's own application, so that what it means there holds
       [else
        (when (constructor? self) (check-keywords! stx (known-its self)))
-       (define call (datum->syntax stx (cons variable (cdr (syntax-e stx))) stx stx))
+       (define plain-call (datum->syntax stx (cons variable (cdr (syntax-e stx))) stx stx))
+       ;; for a language whose own application makes the arguments of a constructor follow state (private/language/syntax.rkt, rally #597)
+       (define call (if (constructor? self) (syntax-property plain-call 'rally-constructor (cons (car (syntax-e stx)) (known-its self))) plain-call))
        (cond
          [(and (constructor? self) (syntax-line stx) (syntax-column stx) (not (rally-own? (syntax-source stx))))
           (with-syntax ([line (syntax-line stx)] [column (syntax-column stx)] [call call]) #'(at-site line column call))]
          [else call])])))
 (struct constructor known ())
 (define known-options known)
+(define (known-constructor? v) (constructor? v))
 ;; Whether a source is a part of Rally itself: a control that is made of others is called at one place by the program, and that is the one to tell.
 (define own-folders
   (let-values ([(base _name _dir?) (split-path (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference))))])

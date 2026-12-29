@@ -48,7 +48,7 @@ jobs:
           raco pkg install --scope user --deps force --batch --no-docs --link --name rally "$PWD"   # as people install it, but with the libraries built above
       - name: Compile
         id: compile
-        run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+        run: git ls-files '*.rkt' ':!*rhombus/*' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       - name: The machine
         run: (uname -a; lscpu; free -h; git rev-parse HEAD) | tee logs/machine.txt
       - name: Typing on X11 (Xvfb)
@@ -100,7 +100,7 @@ jobs:
       # in batches: the raco launcher refuses a command line over 1024 characters
       - name: Compile
         id: compile
-        run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+        run: git ls-files '*.rkt' ':!*rhombus/*' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       - name: The machine
         run: |
           powershell -NoProfile -Command '

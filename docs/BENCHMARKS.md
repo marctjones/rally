@@ -102,6 +102,23 @@ What was not meant to change: 343.2 MB allocated until the first frame, 0.7 more
 | long-line | 3.7 to 4.8 | 3.8 to 5.9 |
 | rich | 3.0 | 2.8 |
 
+## 0.53 beside 0.52, 29 December 2026
+
+On one cloud machine, headless, in turn, for a program that doesn't use the language: 342.9 MB allocated until the first frame, 132.7 MB held by Racket at rest and 504 module files with both. The first frame took 0.77 to 1.38 s, and 0.79 to 1.15 with 0.52,
+nine runs each on an uneven machine. What a program in the language costs is in [LANGUAGE.md](LANGUAGE.md).
+
+A key and its frame (`rally-tools/editor-bench.rkt`), median ms, the least and the most of the runs in turn: `program` of eight runs, `rich-cell` of eighteen, the others of three:
+
+| | 0.52 | 0.53 |
+| --- | --- | --- |
+| note | 3.6 to 4.0 | 3.3 to 5.0 |
+| program | 7.7 to 13.7 | 9.0 to 17.4 |
+| rich-cell | 6.8 to 11.2 | 5.9 to 13.1 |
+| long-line | 5.2 to 7.6 | 5.2 to 7.1 |
+| rich | 3.7 to 3.9 | 3.6 to 5.1 |
+
+The middle of the runs is 10.1 and 10.0 for `program`, and for `rich-cell` 8.4 and 7.9.
+
 ## 0.52 beside 0.51, 29 December 2026
 
 On one cloud machine, headless, in turn: 342.7 MB allocated until the first frame, 0.2 more; 132.6 MB held by Racket at rest with both; and 504 module files, 1 more, which tells a program's own links from files. The first frame took 0.91 to 1.07 s, and 1.09 to 1.14 with 0.51.

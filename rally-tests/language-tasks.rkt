@@ -1,0 +1,20 @@
+#lang racket/base
+;; What the last program of the manual's chapter on the language does, in either notation: rally-demo/language/tutorial-3.rkt and
+;; rally-demo/rhombus/tutorial.rhm (rally #597)
+(require rackunit "../rally/main.rkt" "../rally/test.rkt")
+(provide test-tasks says?)
+(define (says? w s) (pair? (find-all w #:role 'label #:name s)))
+(define (test-tasks open)
+  (test-case "the manual's tasks: added, done and removed, each with a state of its own"
+    (define w (open))
+    (define (click-on role name) (click! (find w #:role role #:name name)))
+    (check-true (says? w "Nothing to do"))
+    (for ([t '("Buy milk " "Call Ada")]) (type! (find w #:name "New task") t) (click-on 'button "Add"))
+    (check-true (says? w "Tasks: 2"))
+    (click-on 'checkbox "Call Ada")
+    (check-equal? (find-all w #:name "Remove Buy milk") '())
+    (click-on 'button "Remove Call Ada")
+    (check-true (says? w "Tasks: 1"))
+    (check-equal? (find-all w #:role 'checkbox #:name "Call Ada") '())
+    (check-equal? (length (find-all w #:role 'checkbox #:name "Buy milk")) 1)
+    (window-close! w)))

@@ -119,6 +119,14 @@
   (define t (reading))
   (lambda () (parameterize ([reading t]) (thunk))))
 
+;; Runs thunk so that what it reads is no dependency of a computed signal whose thunk calls this
+;; For the language (private/language/)
+(module* language #f (provide without-reading reads-nothing? being-read?))
+(define (without-reading thunk) (if (reading) (parameterize ([reading #f]) (thunk)) (thunk)))
+(define (being-read?) (and (reading) #t))
+;; Whether a computed signal read no signal when it last ran, and so will never have another value
+(define (reads-nothing? s) (null? (or (derived-reads s) '(#f))))
+
 (define (signal-ref s)
   (refresh! s)
   (define t (reading))

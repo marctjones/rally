@@ -7,6 +7,7 @@
 (define-runtime-path folder "extensions")
 (define asked '())
 (define answers '())
+(define usual-answer (current-choice-answer))
 (current-choice-answer (lambda (message buttons) (set! asked (cons (cons message buttons) asked)) (begin0 (car answers) (set! answers (cdr answers)))))
 
 (define operations
@@ -94,3 +95,4 @@
     (then (there? "The system refused it."))
     (window-close! w))
   (extension-control-stop! control))
+(current-choice-answer usual-answer)      ; the replay check runs other suites after this one in the same process

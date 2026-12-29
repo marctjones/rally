@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,7 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.52
+## After 0.53
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
@@ -32,7 +32,6 @@ A small correction goes into whichever is next: a test that fails in its long fo
 
 Beside the releases, without a number yet:
 
-- **A language for interfaces** (#597), built in full after a first trial.
 - **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
   designer itself is an application and no part of Rally. Marc decides after the trial.
 
@@ -357,6 +356,13 @@ It breaks almost nothing. The native libraries are new, set 19. The issues are o
 - **VoiceOver, NVDA and Orca have read Rally's windows** on GitHub's machines, and what they got wrong is corrected (#13). Tables and styled text go to LibreOffice and back (#433).
 - **A packaged program has links of its own** (#641), signs a person in through their own browser (#672), and starts on Windows without Microsoft's runtime installed (#398).
 - **A question can be taken back** once it is open (#669), and a request at a door can need more than its kind (#670).
+
+## 0.53: a language for windows (released)
+
+It breaks almost nothing, and the native libraries are those of 0.52. The issue is on the milestone [Rally 0.53](https://github.com/marctjones/rally/milestone/81).
+
+- **`#lang rally`** describes a window as a function of what the program keeps, and shows many mistakes before the program runs (#597).
+- **`#lang rally/rhombus`** is the same in Rhombus's notation, for who installs Rhombus.
 
 ## In no release
 

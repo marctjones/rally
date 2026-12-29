@@ -135,7 +135,9 @@
   (test-case "one that never pauses leaves the window most of the time"
     (unkind (e w "flood")
       (soon w (eq? (state e) 'running))
-      (define (work) (define-values (_v _cpu real _gc) (time-apply (lambda () (for ([i (in-range 30000000)]) (void i))) '())) real)
+      ;; the middle of nine: a single one of these short loops also waits whenever the machine does something else
+      (define (work)
+        (list-ref (sort (for/list ([_ 9]) (define-values (_v _cpu real _gc) (time-apply (lambda () (for ([i (in-range 30000000)]) (void i))) '())) real) <) 4))
       (define flooded (work))
       (extension-stop! e)
       (soon w (eq? (state e) 'ended))
