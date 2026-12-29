@@ -21,8 +21,8 @@
       held)
     (pass text-view (if (signal? value) (signal-map document-for value #:equal? eq?) held)
           #:style-class 'field #:lines 4
-          #:on-change (lambda (new _)
-                        (define before (editor-state-string held))
+          #:on-change (lambda (new tr)
+                        (define before (editor-state-string (transaction-start tr)))
                         (define s (editor-state-string new))
                         (set! held new)
                         (when (and on-change (not (string=? s before))) (on-change s))))))

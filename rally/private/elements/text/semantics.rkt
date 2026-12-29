@@ -13,6 +13,7 @@
   (define seen (make-hash))
   (append
    (selections-node el)
+   (caret-place-nodes el)
    (table-nodes el)
    (if (paper el)
        (for/list ([e (in-list (edges-in-view el))] #:unless (or (margin-edited? el e) (and (eq? (edge-side e) 'foot) (string=? (edge-text e) ""))))
@@ -73,6 +74,17 @@
 (define (selections-node el)
   (define n (length (ranges-of (text-view-state-of el))))
   (if (> n 1) (list (vnode 'selections 'label (word 'selections n) #:live 'polite)) '()))
+
+;; In a table the caret's lines are read as any others, so what table it came into and which cell it is in is said beside them (rally #679).
+(define (caret-place-nodes el)
+  (define d (text-view-document el))
+  (define at (and (active? el) (min (editor-state-length d) (text-view-state-caret (view el)))))
+  (define table (and at (text-table-at (state-rich-text d) at)))
+  (define cell (and table (text-table-cell-at table at)))
+  (if cell
+      (list (vnode 'caret-table 'label (word 'table-of (text-table-row-count table) (text-table-column-count table)) #:live 'polite)
+            (vnode 'caret-cell 'label (word 'cell-place (add1 (text-table-cell-row cell)) (add1 (text-table-cell-column cell))) #:live 'polite))
+      '()))
 
 ;; Where the run of a line ends: after its line break, if it has one. Runs follow one another, so in a table the last line of a
 ;; cell has the breaks up to the next line too, which end a row and are covered cells'.
