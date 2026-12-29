@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the driver does with each event of a backend's (backend.rkt lists them).
 (require "../../../tree/action.rkt" "../../../tree/signal.rkt" (only-in "../../../tree/paste-check.rkt" call-as-input) "../../../runtime/root.rkt" "../../../runtime/accessibility-bridge.rkt"
-         "../backend.rkt" "window.rkt" "frames.rkt" "drags.rkt" "opening.rkt" "dialogs.rkt" "../../../drawing/marks.rkt")
+         "../backend.rkt" "window.rkt" "frames.rkt" "drags.rkt" "opening.rkt" "dialogs.rkt")
 (provide dispatch! input? event-window)
 
 (define (dispatch! b e)
@@ -50,7 +50,7 @@
           (root-gesture! r (host-gesture-type e) (host-gesture-x e) (host-gesture-y e) #:phase (host-gesture-phase e)
                          #:scale (host-gesture-scale e) #:angle (host-gesture-angle e)
                          #:direction (host-gesture-direction e) #:mods (host-gesture-mods e))]
-         [(host-key? e) (when (eq? (host-key-type e) 'key-down) (mark! 'dispatched)) (begin0 (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e) #:unshifted (host-key-unshifted e)) (when (eq? (host-key-type e) 'key-down) (mark! 'edited)))]
+         [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e) #:unshifted (host-key-unshifted e))]
          [(host-text? e) (text-input! r e)]
          ;; a window that waits for a modal one takes no drop
          [(host-drag-over? e)

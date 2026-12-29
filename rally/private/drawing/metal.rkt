@@ -13,7 +13,7 @@
 ;;                              the GPU has done it. -> whether it could
 ;;
 ;; Only what runs on macOS may require this: ffi/unsafe/objc needs its library.
-(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/unsafe/objc "marks.rkt")
+(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/unsafe/objc)
 (provide
  (contract-out
   [metal (-> (or/c #f (cons/c cpointer? cpointer?)))]
@@ -112,7 +112,5 @@
                     (tellv copy invokeWithTarget: encoder)))
                 (tellv encoder endEncoding)
                 (tellv work commit)
-                (mark! 'committed)
-                (if (try? "scheduled") (tellv work waitUntilScheduled) (tellv work waitUntilCompleted))
-                (when marking? (mark! 'copied (tell #:type _double work kernelStartTime) (tell #:type _double work GPUStartTime) (tell #:type _double work GPUEndTime)))
+                (tellv work waitUntilCompleted)
                 (not (= status-error (tell #:type _NSUInteger work status))))))))

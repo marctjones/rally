@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Keys and the input method, and the keyboard kept from other programs while a password is typed (layer 3, macOS only).
-(require ffi/unsafe "ffi.rkt" "app.rkt" "../native/backend.rkt" "secure-input.rkt" "../../drawing/marks.rkt"
+(require ffi/unsafe "ffi.rkt" "app.rkt" "../native/backend.rkt" "secure-input.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "window-state.rkt" "pointer.rkt")
 (provide current-key composing? key-down key set-composition! insert-text! utf16-length utf16->index set-input-enabled! secure
          set-secure-input!)
@@ -19,8 +19,6 @@
 (define (composing? view) (let ([w (owner-of view)]) (and w (window-composition w) #t)))
 
 (define (key-down view e)
-  (when marking? (void (polled)))
-  (mark! 'key (tell #:type _double e timestamp))
   (define mods (event-mods e))
   (cond
     [(or (composing? view)
