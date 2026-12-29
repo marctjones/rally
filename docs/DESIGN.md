@@ -78,7 +78,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - those that pass on to native code: the hosts and their driver (`host/`), the windows and printing (`windows/window.rkt`, `print.rkt`), so that no call reaches a window that has
      closed, the drawing backend, pictures and materials
      (`drawing/`), and the services (`tree/clipboard.rkt`, `drag.rkt`, `print-service.rkt`, `service.rkt`, `settings.rkt`, `app-progress.rkt`,
-     `global-keys.rkt`, `backdrop.rkt`);
+     `keep-awake.rkt`, `global-keys.rkt`, `backdrop.rkt`);
    - those that read what comes from outside the program: the door (`base/door-*.rkt`, `base/mcp.rkt`, `base/one-copy.rkt`, `windows/door*.rkt`),
      the picture worker, and `description/`. `mechanisms/cell-look.rkt` makes a described cell's style with the constructors of `checked`,
      since their contracts say what a style is.
@@ -584,8 +584,8 @@ skipped when clean: style, layout, damage (at most six rectangles), then the acc
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
 code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
-`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
-each change to the backend. The root also owns focus (Tab order, roving groups,
+`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; `'none` hides it, but not
+under an open menu, which the pointer is needed for (#493); the driver hands each change to the backend. The root also owns focus (Tab order, roving groups,
 focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
@@ -606,12 +606,14 @@ one, which the next move corrects. GDK takes the answer whenever it comes, and i
 so `window-answer-drag!` comes for a drop too. What is dragged is a `clip`, the clipboard's value with its forms, and a
 value that stays in the process. A target knows the forms at once (`drag-data-forms`), has the text and the files at hand, and
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
-promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+promised are written once they are dropped (#293). On Windows Outlook and others promise them as a list of names (`FILEGROUPDESCRIPTORW`)
+with the content of each by its number, as a stream, a storage or memory (`host/win32/promised.rkt`, #577); a name is made safe before a
+file has it, and no path among them leads out of the folder. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
+pictures, and writes a PDF or an XPS document. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
 library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
 `rally/private/description/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
@@ -1179,10 +1181,12 @@ no element knows of paper. A page ends where nothing small is cut: a paragraph's
 what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. An element with `#:page-break-before?` starts a page (#637). `page-setup-dialog` is where a person chooses the paper and the margins.
 
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
-  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
-  page goes to the printer as a picture of at most 300 dots to the inch.
+  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF. What it
+  prints is XPS, so after `PrintDlgW` the pages go as such a document, whose text is text (#557): `native/rally-skia/src/xps.rs` writes it from the display lists a page at a time, so that no more than a page is held, and
+  `host/win32/xps-print.rkt` sends it with the person's settings as a print ticket. Microsoft calls that call (`StartXpsPrintJob`) unsupported, though every Windows since 7 has it; where it does not
+  start, each page goes as a picture of at most 300 dots to the inch.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
-- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the document has begun, and on GTK the dialog is
+- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
 
 **The application** (#344, `windows/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
@@ -1208,13 +1212,17 @@ on without a window until `quit-application!` or the person's Quit.
   the person may choose other keys; it binds a session's shortcuts once, so a change opens a new session.
 - A key that types text is refused: it would be taken from every program.
 - Notifications (`mechanisms/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
-  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
-  which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
+  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, or in a sandbox
+  (Flatpak, Snap) the Notification portal, which needs no permission of its own there (#570); each stands in where the other is missing. Not
+  GNotification, which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
 - The tray icon (`mechanisms/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
   are. Windows: the notification area's icon, which notifications share (`host/win32/notify-icon.rkt`). Linux: a StatusNotifierItem and a `com.canonical.dbusmenu`,
   two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.
 - Progress on the icon (`tree/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
   ITaskbarList3, for each open window. Linux: the signal of Unity's launcher, which KDE and Ubuntu's dock hear.
+- Staying awake (`tree/keep-awake.rkt`, #494) is a value that is held, and ends with its custodian. macOS: an activity of NSProcessInfo's. Windows: a power
+  request, one for each hold, where `SetThreadExecutionState` would have one for the thread. Linux: the Inhibit portal, or `org.freedesktop.ScreenSaver` and
+  `org.freedesktop.PowerManagement`; GTK's own way wants a GtkApplication.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.

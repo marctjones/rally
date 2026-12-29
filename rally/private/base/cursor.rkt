@@ -6,6 +6,7 @@
 (provide (contract-out [cursor/c flat-contract?]))
 
 ;; default: the arrow; text: the I-beam; pointer: the hand over a link; col-resize and row-resize: what is
-;; dragged moves sideways, or up and down; grab and grabbing: a hand that can take hold, and one that has
+;; dragged moves sideways, or up and down; grab and grabbing: a hand that can take hold, and one that has; none: no pointer
+;; shows, as over a film (#493)
 (define cursor/c
-  (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed))
+  (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed 'none))

@@ -18,7 +18,7 @@
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
-  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, its look")
+  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
@@ -586,6 +586,11 @@
     remove-global-key! set-global-key!)
    ((rally/test may-change)
     headless-global-key!))
+  ("rally/private/tree/keep-awake.rkt"   ; the display or the computer kept awake (#494): new
+   ((rally/system may-change)
+    awake? keep-awake! let-sleep!)
+   ((rally/test may-change)
+    headless-kept-awake))
   ("rally/private/tree/invoker.rkt"
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)

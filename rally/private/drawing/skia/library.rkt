@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-runtime-path-list built #:runtime?-id running?
@@ -95,6 +95,15 @@
                                  (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
 (define-keeping (rs-pdf* pages words n title) pdf)
 (define (rs-pdf pages words n title) (some-or-fail "write a PDF" (rs-pdf* pages words n title)))
+;; An XPS document, a page at a time: its id, and the bytes of its file that come with each page and with its end
+(define xps (find "rs_xps" (_fun f:-> _uint32)))
+(define (rs-xps) (or-fail "start an XPS document" (xps)))
+(define xps-page (find "rs_xps_page" (_fun _uint32 _double _double _f64vector _size (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
+(define-keeping (rs-xps-page* id width height words n) xps-page)
+(define (rs-xps-page id width height words n) (some-or-fail "write a page of an XPS document" (rs-xps-page* id width height words n)))
+(define xps-end (find "rs_xps_end" (_fun _uint32 (t : _bytes) (_size = (bytes-length t)) (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
+(define-keeping (rs-xps-end* id title) xps-end)
+(define (rs-xps-end id title) (some-or-fail "end an XPS document" (rs-xps-end* id title)))
 
 ;; ---- the Mac's GPU ------------------------------------------------------------------------------------
 

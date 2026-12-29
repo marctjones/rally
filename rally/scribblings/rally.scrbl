@@ -2692,7 +2692,7 @@ program's own targets, and never leaves the program.}
               @defproc[(drag-data-value [d drag-data?]) any/c])]{The parts that are at hand. The files are complete paths.}
 @defproc[(drag-data-forms [d drag-data?]) (listof clip-form/c)]{Every form of what is dragged, which is known at once, so
 @racket[#:over] decides by them. A drag of files that are not written yet has @racket['files] here and none in
-@racket[drag-data-files]: an attachment out of Mail, or a picture out of Photos.}
+@racket[drag-data-files]: an attachment out of Mail or Outlook, or a picture out of Photos.}
 @defproc[(request-drag-data [d drag-data?] [wanted (listof clip-form/c)] [on-answer (-> (or/c #f clip-form/c) any/c any)]
                             [#:folder folder (or/c #f (and/c path-string? complete-path?)) #f]) any]{Asks for the first of
 @racket[wanted] that can be had, as @racket[request-clipboard] does. @racket[on-answer] is called once, at once or later on
@@ -5242,10 +5242,14 @@ without room for the ring, so that boxes, labels and headings in a column share 
 @subsection{The pointer's shape}
 @declare-exporting[rally/element]
 
-@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed)]{
+@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed 'none)]{
 The shapes, by their CSS names: the arrow, the I-beam, the hand over a link, the two for dragging an edge sideways or up
 and down, a cross, an open and a closed hand, and one for what cannot be done. Each system shows its own picture for
-it. An element's @racket[#:cursor] takes one.}
+it. An element's @racket[#:cursor] takes one.
+
+@racket['none] shows no pointer, as over a film or a full-screen show. The pointer is back as soon as it leaves the element or
+the window, and while a menu or a modal window is open above the element. A program that hides a pointer at rest
+changes the element's @racket[#:cursor] once nothing has moved for a while.}
 
 @subsection{Events}
 @declare-exporting[rally/test rally/element]

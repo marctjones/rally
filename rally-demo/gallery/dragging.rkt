@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of drag and drop: rows put in order and moved between lists, text and files to and from other
 ;; applications, and controls that keep their press inside something that drags.
-(require racket/contract/base racket/list racket/path racket/string
+(require racket/contract/base (only-in racket/file delete-directory/files make-temporary-directory) racket/list racket/path racket/string
          "page.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-root headless-up! root-dragged root-drop! root-pointer!) "../../rally/draw.rkt")
 (provide (contract-out [drag-pages (listof page?)]))
 
@@ -36,22 +36,32 @@
   (define heard (signal "Nothing dropped yet"))
   (define level (signal 30)) (define count (signal 3))
   (define dropped (signal 0))
+  (define (names files) (string-join (for/list ([f (in-list files)]) (path->string (file-name-from-path f))) ", "))
+  (define (takes? d) (or (drag-data-text d) (memq 'files (drag-data-forms d))))
   (define (take! e action)
     (define d (drop-event-data e))
     (define files (drag-data-files d))
-    (signal-set! heard
-                 (cond [(pair? files) (string-append "Files: " (string-join (for/list ([f (in-list files)]) (path->string (file-name-from-path f))) ", "))]
-                       [(drag-data-text d) => (lambda (s) (string-append "Text: " s))]
-                       [else "Something else"])))
+    (cond [(pair? files) (signal-set! heard (string-append "Files: " (names files)))]
+          [(memq 'files (drag-data-forms d)) (take-promised! d)]
+          [(drag-data-text d) => (lambda (s) (signal-set! heard (string-append "Text: " s)))]
+          [else (signal-set! heard "Something else")]))
+  ;; an attachment out of a mail, or a picture out of an album, is no file before it is asked for
+  (define (take-promised! d)
+    (define folder (make-temporary-directory "rally-dropped-~a"))
+    (signal-set! heard "Files are on their way")
+    (request-drag-data d '(files) #:folder folder
+                       (lambda (_form files)
+                         (signal-set! heard (if files (string-append "Files written for this: " (names files)) "The files did not come"))
+                         (delete-directory/files folder #:must-exist? #f))))
   (column #:gap 12 #:padding 4 #:grow 1
           (row #:gap 24 #:grow 3
                (column #:gap 6 #:grow 1 (text "To do" #:style-class 'heading) (chore-list 'to-do "To do" to-do))
                (column #:gap 6 #:grow 1 (text "Done" #:style-class 'heading) (chore-list 'done "Done" done)))
           (row #:gap 24 #:grow 1
                (column #:key 'target #:name "Drop here" #:role 'group #:grow 1 #:gap 6 #:padding 12 #:backdrop box
-                       #:drop (drop-target #:over (lambda (e) (and (memq 'copy (drop-event-actions e)) (or (drag-data-text (drop-event-data e)) (pair? (drag-data-files (drop-event-data e)))) 'copy))
+                       #:drop (drop-target #:over (lambda (e) (and (memq 'copy (drop-event-actions e)) (takes? (drop-event-data e)) 'copy))
                                            #:on-drop take!)
-                       (text "Drop a row, or text or files of another application, here")
+                       (text "Drop a row here, or text, files or a mail's attachment out of another application" #:wrap? #t)
                        (text heard #:key 'heard))
                (column #:key 'card #:name "A card" #:role 'group #:grow 1 #:gap 6 #:padding 12 #:backdrop box
                        #:drag (lambda (x y)

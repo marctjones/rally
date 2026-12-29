@@ -33,7 +33,7 @@
          "../native/backend.rkt" "../native/event-queue.rkt" "../../drawing/system-look.rkt" "ffi.rkt"
          "loop.rkt" "look.rkt" "gwin.rkt" "displays.rkt" "text-input.rkt" "clipboard.rkt" "drops.rkt" "popups.rkt" "dialogs.rkt" "accessibility.rkt" "window.rkt"
          "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray)
-         (only-in "app-progress.rkt" gtk-app-progress))
+         (only-in "app-progress.rkt" gtk-app-progress) (only-in "keep-awake.rkt" gtk-keeper))
 (provide gtk-backend gtk-set-app-name! gtk-set-activation-token!      ; loaded late, so plain names (base/late.rkt)
          (contract-out [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -121,7 +121,7 @@
    #:popups gtk-popups
    #:window-set-edited! #f #:window-set-file! #f #:window-set-dark! set-dark! #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list system-clipboard
-                    (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
+                    (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress gtk-keeper
                     ;; GNOME's panel is dark whatever the scheme
                     (gtk-tray post! (lambda () (or (eq? (system-look-scheme (current-look)) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") ""))))
                               on-look-change!)
