@@ -19,7 +19,7 @@
 (require "../base/contract.rkt" racket/list racket/math racket/string "../base/geom.rkt" "../base/words.rkt" "../drawing/gfx.rkt" "../drawing/theme.rkt"
          "../tree/element.rkt" "../tree/semantics.rkt" "../tree/row-texts.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt" "../mechanisms/style.rkt"
          (only-in "../mechanisms/accessibility.rkt" vnode) "../mechanisms/diagram-source.rkt" "../mechanisms/diagram-layout.rkt"
-         "../runtime/behavior.rkt" "../runtime/element-services.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "diagram/drawing.rkt")
+         "../runtime/behavior.rkt" "../runtime/element-services.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "diagram/drawing.rkt" "diagram/style-names.rkt")
 (define places/c (and/c hash? immutable? (hash/c any/c (cons/c rational? rational?) #:flat? #t)))
 (define least-zoom 1/5)
 (define most-zoom 4)
@@ -518,7 +518,6 @@
 
 (define (key-of el thing) ((source-key-of (property el 'source)) thing))
 (define-element diagram
-  #:style-names (#:parts (part hover selected detail line scroll-bar))
   #:keeps '(seen)
   #:properties (append look-properties
                   (properties [source (diagram-source '() (lambda (_) '())) #:undescribed measure paint accessibility #:contract diagram-source?]

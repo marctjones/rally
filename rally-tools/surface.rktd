@@ -295,9 +295,7 @@
     diagram-link diagram-link? diagram-source diagram-source?))
   ("rally/private/elements/diagram.rkt"
    ((rally/diagram may-change)
-    diagram diagram-part-rect diagram-select! diagram-style-names diagram?)
-   ((rally/diagram rally/element may-change)
-    diagram-type))
+    diagram diagram-part-rect diagram-select! diagram-style-names diagram-type diagram?))
   ("rally/private/elements/image.rkt"
    ((rally settled)
     canvas canvas? image image?)
