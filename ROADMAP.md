@@ -348,7 +348,7 @@ It breaks nothing, and the native libraries are those of 0.48. The issues are on
 
 It breaks almost nothing, and the native libraries are those of 0.48. The issue is on the milestone [Rally 0.51](https://github.com/marctjones/rally/milestone/77).
 
-- **Three programs built from the manual alone**, by authors who had never seen Rally's sources. What tripped them in the manual and in messages is corrected (#674).
+- **Three programs built from the manual alone**, by AI assistants that had never seen Rally's sources. What tripped them in the manual and in messages is corrected (#674).
 - **`raco rally-new`** makes the folder of a new program that works, with a test.
 
 ## In no release
