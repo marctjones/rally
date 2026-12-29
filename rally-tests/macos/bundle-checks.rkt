@@ -82,13 +82,17 @@
      (check-true (wait-for 30 (lambda () (opened? "two.txt"))) "and one that comes while it runs")
      (check-equal? (processes) running "in the same copy")
      (check-true (wait-for 10 (lambda () (= 2 (window-count (car running))))) "in a window of its own")
+     ;; a link of its own (#641), by its scheme alone. Launch Services may choose the copy in dist, which hands it over
+     (check-true (tool "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister" "-f" (path->string installed)))
+     (check-true (tool "/usr/bin/open" "--env" (format "HOME=~a" home) "rally-notepad:Buy%20milk"))
+     (check-true (wait-for 30 (lambda () (= 3 (window-count (car running))))) "a link opens a note in the copy that runs")
      ;; a second copy of the application, as the one on the disk image is
      (define second-copy (build-path test-temp-dir "Second" "Notepad.app"))
      (make-directory* (build-path test-temp-dir "Second"))
      (check-true (tool "/usr/bin/ditto" (path->string installed) (path->string second-copy)))
      (check-true (tool "/usr/bin/open" "-n" "--env" (format "HOME=~a" home) "-a" (path->string second-copy) (path->string (file "three.txt"))))
      (check-true (wait-for 30 (lambda () (opened? "three.txt"))) "a file opened with another copy comes to the one that runs (#580)")
-     (check-true (wait-for 10 (lambda () (= 3 (window-count (car running))))))
+     (check-true (wait-for 10 (lambda () (= 4 (window-count (car running))))))
      (check-equal? (processes) running))
    (lambda () (for ([pid (in-list (processes))]) (tool "/bin/kill" (number->string pid))))))
 

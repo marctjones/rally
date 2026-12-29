@@ -4,7 +4,7 @@
 ;; demo for the person who runs it, then removes it, so it is run by itself:
 ;;   raco test rally-tests/windows/bundle-checks.rkt
 (require "../temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system ffi/unsafe
-         (submod "../../rally-bundle/windows.rkt" checks))
+         (submod "../../rally-bundle/windows.rkt" checks) "../../rally/platform/files.rkt")
 (define-runtime-path command "../../rally-bundle/command.rkt")
 (define-runtime-path description "../../rally-demo/apps/notepad-bundle.rktd")
 
@@ -56,8 +56,8 @@
   (check-equal? (length (regexp-match* #rx#"<assembly " bs)) 1 "and no other beside it")
   (check-true (file-exists? (build-path dist "Notepad" "licenses" "skia" "skia" "LICENSE.skia")) "with its licence texts (#508)"))
 
-;; it opens a file, is per-monitor DPI aware, and takes the file of a second start
-(define (check-program exe)
+;; it opens a file, is per-monitor DPI aware, and takes the file of a second start; installed, a link of its own too (#641)
+(define (check-program exe #:link? [link? #f])
   (define first (start exe (file "one.txt")))
   (dynamic-wind
    void
@@ -70,6 +70,10 @@
      (check-true (cpointer? (wait-for 30 (lambda () (window-titled (subprocess-pid first) "two.txt")))) "the running copy opens it")
      (check-true (wait-for 10 (lambda () (ended? second))) "and the second one ends")
      (unless (ended? second) (subprocess-kill second #t))
+     (when link?
+       (define before (length (windows-of (subprocess-pid first))))
+       (open-url "rally-notepad:Buy%20milk")
+       (check-true (wait-for 30 (lambda () (= (add1 before) (length (windows-of (subprocess-pid first)))))) "Windows hands a link to the running copy"))
      (for ([hwnd (in-list (windows-of (subprocess-pid first)))]) (PostMessageW hwnd WM_CLOSE 0 0))
      (check-true (wait-for 10 (lambda () (ended? first))) "it ends with its last window"))
    (lambda ()
@@ -110,8 +114,10 @@
      (define exe (build-path to "Notepad.exe"))
      (check-true (file-exists? exe))
      (check-true (registered? ".txt\\OpenWithProgids" "org.rally.notepad.txt"))
-     (check-program exe)
+     (check-true (registered? "rally-notepad" "URL Protocol"))
+     (check-program exe #:link? #t)
      (check-true (system* (build-path to "unins000.exe") "/VERYSILENT" "/SUPPRESSMSGBOXES" "/NORESTART"))
      ;; the uninstaller goes on in a copy of itself
      (check-true (wait-for 30 (lambda () (not (file-exists? exe)))))
-     (check-false (registered? ".txt\\OpenWithProgids" "org.rally.notepad.txt")))])
+     (check-false (registered? ".txt\\OpenWithProgids" "org.rally.notepad.txt"))
+     (check-false (registered? "rally-notepad" "URL Protocol")))])

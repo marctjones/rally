@@ -17,7 +17,13 @@
            (cons "NSHighResolutionCapable" '(true)))
      (if (null? (app-file-types a))
          '()
-         (list (cons "CFBundleDocumentTypes" (cons 'array (map document-type (app-file-types a))))))))
+         (list (cons "CFBundleDocumentTypes" (cons 'array (map document-type (app-file-types a))))))
+     (if (null? (app-link-schemes a))
+         '()
+         (list (cons "CFBundleURLTypes"
+                     `(array (dict (assoc-pair "CFBundleURLName" ,(app-identifier a))
+                                   (assoc-pair "CFBundleTypeRole" "Editor")
+                                   (assoc-pair "CFBundleURLSchemes" (array ,@(app-link-schemes a))))))))))
   ;; raco exe's Info.plist claims Racket's own document types, which the application does not open
   (define replaced (cons "CFBundleDocumentTypes" (map car entries)))
   `(dict ,@(filter-not (lambda (pair) (member (cadr pair) replaced)) (cdr plist))

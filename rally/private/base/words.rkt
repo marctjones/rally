@@ -53,6 +53,8 @@
    'all-tabs "All tabs"
    ;; the line of a grid that a new row is typed in
    'new-row "New row"
+   ;; what the browser shows once a person has signed in there (windows/sign-in.rkt)
+   'go-back-to "You can close this page and go back to ~a." 'go-back "You can close this page."
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"

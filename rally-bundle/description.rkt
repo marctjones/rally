@@ -10,23 +10,24 @@
 ;;    (icon       "tasks.icns" "tasks.ico" "tasks.svg")   ; optional: macOS's, Windows' and Linux's, those there are
 ;;    (file-type  "Task list" "tasks")     ; optional, and as often as there are types
 ;;    (file-type  "Plain text" "text/plain" "txt")        ; with a MIME type, for a type that others have too
+;;    (link       "tasks")                 ; optional, and as often as there are: tasks:today opens the program (#641)
 ;;    (flatpak    "--share=network")       ; optional: what more the Flatpak may do, as flatpak build-finish takes it
 ;;    (deb        "Depends: libsecret-1-0")    ; optional: fields of the .deb's control file; dependencies are added to Rally's
 ;;    (scripting  #t)                      ; needed when the program has a scripting prompt (rally-kit/scripting): build.rkt asks for it
 ;;    (door       #t)                      ; needed when the program can open a door (rally/door), likewise
 ;;    (extensions #t))                     ; needed when the program can start extensions (rally/extensions), likewise
-(require racket/contract/base racket/list racket/path "../rally/platform/paths.rkt")
+(require racket/contract/base racket/list racket/path "../rally/platform/paths.rkt" "../rally/private/base/links.rkt")
 (provide
  (contract-out
   [struct file-type ([title string?] [mime (or/c #f string?)] [extensions (non-empty-listof string?)])]
   [struct app ([program path?] [name app-name?] [identifier string?] [version string?] [icons (listof path?)]
-               [file-types (listof file-type?)] [flatpak-options (listof string?)] [deb-fields (listof (cons/c string? string?))] [summary (or/c #f string?)] [scripting? boolean?] [door? boolean?] [extensions? boolean?])]
+               [file-types (listof file-type?)] [link-schemes (listof link-scheme?)] [flatpak-options (listof string?)] [deb-fields (listof (cons/c string? string?))] [summary (or/c #f string?)] [scripting? boolean?] [door? boolean?] [extensions? boolean?])]
   [app-icon (-> app? string? (or/c #f path?))]
   [read-app-description (-> path-string? app?)]
   [datum->app (-> any/c (and/c path? complete-path?) app?)]))
 
 (struct file-type (title mime extensions) #:transparent)
-(struct app (program name identifier version icons file-types flatpak-options deb-fields summary scripting? door? extensions?) #:transparent)
+(struct app (program name identifier version icons file-types link-schemes flatpak-options deb-fields summary scripting? door? extensions?) #:transparent)
 
 ;; The icon file with this extension, or #f
 (define (app-icon a extension)
@@ -43,7 +44,7 @@
   (unless (and (list? datum) (andmap (lambda (c) (and (pair? c) (symbol? (car c)) (list? c))) datum))
     (fail "expected a list of clauses, each a list that starts with its name, got ~e" datum))
   (for ([clause (in-list datum)])
-    (unless (memq (car clause) '(program name identifier version summary icon file-type flatpak deb scripting door extensions))
+    (unless (memq (car clause) '(program name identifier version summary icon file-type link flatpak deb scripting door extensions))
       (fail "unknown clause ~e" clause)))
   (define (all key) (filter (lambda (c) (eq? (car c) key)) datum))
   (define (one key ok? what)
@@ -70,6 +71,11 @@
          (unless (and (pair? extensions) (andmap extension? extensions))
            (fail "expected extensions without their dot, got ~e in ~e" extensions clause))
          (file-type (cadr clause) mime extensions))
+       (remove-duplicates
+        (for*/list ([clause (in-list (all 'link))] [scheme (in-list (cdr clause))])
+          (unless (link-scheme? scheme)
+            (fail "expected the scheme of links that are the program's own, in small letters and without its colon, such as \"tasks\", got ~e" scheme))
+          scheme))
        (for*/list ([clause (in-list (all 'flatpak))] [option (in-list (cdr clause))])
          (unless (and (string? option) (regexp-match? #rx"^--" option))
            (fail "expected an option of flatpak build-finish, such as \"--share=network\", got ~e" option))
