@@ -36,6 +36,6 @@
      ((r 'run-application) #:id "org.rally.pool-probe" #:name "Pool probe" #:one-copy? #f
       (lambda (files)
         ((r 'open-window) ((r 'column) ((r 'text) "One") ((r 'text) "Two")) #:title "Pools" #:width 300 #:height 200)
-        (for ([_ 2]) (thread (lambda () (let loop () (c wrong) (sleep 0) (loop)))))
+        (for ([_ 2]) (thread (lambda () (let loop () (c wrong) (loop)))))
         ((r 'call-after) 1000 (r 'quit-application!))))])
   (exit 0))

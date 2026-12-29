@@ -35,5 +35,4 @@
   (apply system* (append raco (map (lambda (f) (build-path before f)) spelling)))
   (apply system* (append raco (list one turns (build-path main "rally/main.rkt")) (map (lambda (f) (build-path main f)) spelling)))
   (for ([r (list (cons "v0.42" before) (cons "corrected" main))])
-    (printf "~a: ~a" (car r) (cdr (run-once (cdr r) "wait")))
-    (printf "~a: ~a" (car r) (cdr (run-once (cdr r) "wait"))) (measure (car r) (cdr r) "window" 30)))
+    (measure (car r) (cdr r) "window" 24)))
