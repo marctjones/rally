@@ -5,7 +5,7 @@
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
                      rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
-                     rally/dev rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally/dev rally/editor rally/text rally/draw rally/objects rally/diagram rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -70,6 +70,8 @@
 @(drag-ev '(require rally/test rally/private/tree/drag rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/elements/button rally/private/host/headless (only-in rally/private/entry/with-menus make-headless make-root)))
 @(define objects-ev (make-base-eval))
 @(objects-ev '(require rally/objects rally rally/test (only-in rally/draw fill-rect! rect rect-x rect-y)))
+@(define diagram-ev (make-base-eval))
+@(diagram-ev '(require rally/diagram rally rally/test (only-in rally/draw rect-x rect-y)))
 @(define live-ev (make-base-eval))
 @(live-ev '(require racket/file rally/private/runtime/reload rally/private/tree/signal rally/private/runtime/root rally/element rally/private/elements/text rally/private/host/headless rally/private/theme/default (only-in rally/private/entry/with-menus make-headless make-root)))
 @; A logger of its own: the example of a callback that raises logs an error, which would otherwise print while the package installs.
@@ -84,13 +86,14 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of twenty-two modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
+A program requires one or more of twenty-three modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
 @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
-@racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
+@racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,
+@racketmodname[rally/diagram] for things and what joins them, laid out as a graph, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
@@ -4108,6 +4111,61 @@ always asks, since that code could run it with nobody choosing.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
 
+@section[#:tag "module-rally-diagram"]{Diagrams: @racketidfont{rally/diagram}}
+@defmodule[rally/diagram]
+Everything here may still change.
+
+A diagram shows a program's things as parts, and a line from each to what it leads to: who reports to whom, the parts of an agreement, the steps of some work. What it stands for is the program's.
+The diagram finds places for the parts, and a person chooses one, opens its menu and moves it.
+
+@bold{What it shows} is a @racket[diagram-source]: the things, and a procedure that gives what each leads to. The first thing alone will do when all others are reached from it. A thing that is reached twice is one part, by its
+@racket[#:key]. Lines may run in a circle. Give another source, or a signal of one, when the things have changed.
+
+@bold{Places.} The parts stand in layers the way that @racket[#:flow] says, and the same things always get the same places. A part that a person moves stays where it was put, and moves no other. @racket[#:places] has the places of those parts only,
+a hash from a key to the middle of the part, as @racket[(cons x y)] in the diagram's own units, and @racket[#:on-move] gets the new hash. It is data, to be written and read. An empty hash puts all parts back. Undo is the program's, which has the old hash.
+
+@bold{Parts are linked to their things} (@secref["module-rally-objects"]). So @racket[#:object-menu], @racket[#:commands] and @racket[ask-for-object!] work on them with nothing more. To let a person join two parts, declare a command that
+takes two things: it is in the menu of the first, and the person points at the second.
+
+@bold{Keys.} An arrow chooses the nearest part that way, Home and End the first and the last, and a letter the next one whose label starts with it. Shift with an arrow moves the chosen part. Return is @racket[#:on-activate], as a double click is. The
+shortcut key with @litchar{+}, @litchar{-} and @litchar{0} zooms, as a pinch and the wheel with that key do. Escape puts a part that is being dragged back.
+
+@bold{A screen reader} hears a part's label, its detail, and what it leads to and what leads to it, with the labels of the lines.
+
+@bold{On paper}, a diagram with @racket[#:zoom 'fit] is as wide as the page: give it to @racket[paginate].
+
+@examples[#:eval diagram-ev #:label "The gallery's page \"Diagrams\" shows three. One of four people, of whom one is moved by a key:"
+(define reports (hash "Ada" '("Ben" "Clara") "Clara" '("Dev")))
+(define people (diagram-source '("Ada") (lambda (name) (hash-ref reports name '()))))
+(define d (diagram #:source people #:name "Who reports to whom"
+                   #:on-move (lambda (places) (printf "moved: ~s\n" (hash-keys places)))))
+(define h (make-headless d #:width 400 #:height 300))
+(headless-frame! h)
+(diagram-select! d "Clara")
+(root-focus! (headless-root h) d)
+(headless-key! h 'right #:mods '(shift))
+(property d 'selected)]
+
+@constructor-entry[(rally/private/elements/diagram diagram) () element?]{Shows the things of @racket[#:source]. @racket[#:zoom] is a number, or @racket['fit] for as large as shows all of it and never larger than its own size; @racket[#:on-zoom] hears
+what the person zooms to. @racket[#:lines] are curves, or @racket['square] with right angles, as in a chart of an organization. With @racket[#:movable? #f] nobody moves a part. With a @racket[#:drag] of the program's own, the pointer drags what that gives, and only the keys move a part.
+@racket[#:selected] is a part's key, and @racket[#:empty] is what it says when it has no parts. A finger scrolls the diagram and doesn't move a part.
+
+Its style has the parts @racket['part], with the ground, border and text of a part, @racket['hover] and @racket['selected], whose border it has then, @racket['detail], @racket['line], whose border is the line's ink and whose foreground is its label's, and @racket['scroll-bar].}
+@defproc[(diagram-source [things list?] [joined (-> any/c list?)]
+                         [#:label label (-> any/c string?) ~a] [#:key key (-> any/c any/c) values]
+                         [#:detail detail (-> any/c (or/c #f string?)) (lambda (_) #f)]
+                         [#:icon icon (-> any/c (or/c #f icon-name?)) (lambda (_) #f)]
+                         [#:shape shape (-> any/c (or/c 'box 'round 'ellipse 'diamond)) (lambda (_) 'box)]
+                         [#:color color (-> any/c (or/c #f color/c)) (lambda (_) #f)]
+                         [#:presents presents (-> any/c any/c) values])
+         diagram-source?]{The parts are @racket[things] and all that is reached from them. @racket[joined] gives what a thing leads to: a list of things, or of @racket[diagram-link]s. A thing on a part of
+some @racket[color] is written in black or white, whichever can be read. @racket[presents] is what a part stands for, for menus and commands.}
+@defproc[(diagram-link [thing any/c] [#:label label (or/c #f string?) #f] [#:dashed? dashed? boolean? #f] [#:arrow? arrow? boolean? #t]) diagram-link?]{A line to @racket[thing] that says something, is dashed, or has no arrow.}
+@deftogether[(@defproc[(diagram-source? [v any/c]) boolean?] @defproc[(diagram-link? [v any/c]) boolean?] @defproc[(diagram? [v any/c]) boolean?])]{}
+@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one.}
+@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view.}
+@defidform[diagram-style-names]{The names of the diagram's style, for a theme's @racket[element-style].}
+
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
 @defmodule[rally/pictures]
 Everything here may still change.
@@ -5619,6 +5677,12 @@ for @racket[inputs].}
 @margin-note{May still change before the first stable release: @racket[text-view-type].}
 
 @defthing[text-view-type element-type?]{}
+
+@subsubsection[#:style 'unnumbered]{Element types, from @racketmodname[rally/diagram] and @racketmodname[rally/element]}
+@declare-exporting[rally/element rally/diagram]
+@margin-note{May still change before the first stable release: @racket[diagram-type].}
+
+@defthing[diagram-type element-type?]{}
 
 @section[#:tag "module-rally-test"]{Tests: @racketidfont{rally/test}}
 @defmodule[rally/test]

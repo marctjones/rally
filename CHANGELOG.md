@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- **Diagrams**, in the new module `rally/diagram`: a program gives its things and what each leads to, and `diagram` lays them out as a graph, with lines between them, labels on the lines, four shapes and colors. A person
+  chooses a part by pointer or by keys, opens its menu, and moves it; where it was put is data for the program to keep. Parts are linked to their things, so commands work on them and one can be joined to another
+  by pointing. It zooms, prints, and tells a screen reader what joins a part to others. The gallery's page "Diagrams" has three (#642).
+
 ## 0.43, beta (29 December 2026)
 
 **A name on the screen stays linked to the thing it stands for, and a command is declared once.** This version adds and breaks nothing. The native libraries are those of 0.42, set 16. Everything below is in the module
