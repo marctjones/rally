@@ -50,7 +50,7 @@
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word))
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../tree/action.rkt" perform) (only-in "../base/words.rkt" word))
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -81,6 +81,7 @@
   [accessibility-nodes (-> element? (listof accessibility-node?))]
   [accessibility-root (-> element? accessibility-node?)]
   [node-of (->* (element?) (#:semantics semantics? #:bounds rect? #:below (-> element? list?)) accessibility-node?)]
+  [all-objects? (parameter/c boolean?)]
   [node-or-children (-> accessibility-node? list?)]
   [shown-bounds (-> element? rect?)]
   [accessibility-element (-> element? exact-positive-integer? (or/c #f element?))]
@@ -241,15 +242,24 @@
 (define (shown-bounds el)
   (define host (element-host (element-root el)))
   (if host ((tree-host-shown-bounds host) el) (element-absolute-bounds el)))
+;; Whether a text gives nodes for the things it shows too. A reader hears their names in the text, so only a look for the things asks.
+(define all-objects? (make-parameter #f))
+(define (marks-of el give)
+  (perform #:default '() #:kind 'semantics #:name 'objects #:element el
+           (lambda ()
+             (define marks (give el))
+             (unless (and (list? marks) (andmap object-mark? marks))
+               (raise-arguments-error 'objects "an element's #:objects has to give a list of object-marks" "gave" marks))
+             marks)))
 ;; below: gives the nodes of a child, or of the element that shows a row; runtime/kept-tree.rkt has those of last time.
 (define (node-of el #:semantics [s (element-semantics el)] #:bounds [bounds (shown-bounds el)] #:below [below nodes-of])
   (define t (element-type el))
   (define own-rows (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
-  (define marks (property el 'objects))
+  (define marks (and (or (all-objects?) (not (or (semantics-text-source s) (semantics-text-runs s)))) (property el 'objects)))
   (define vnodes
     (if marks
-        (append own-rows (for/list ([m (in-list (marks el))] [i (in-naturals)])
-                           (vnode (list 'object i) 'label (cadr m) #:bounds (caddr m) #:presents (car m))))
+        (append own-rows (for/list ([m (in-list (marks-of el marks))] [i (in-naturals)])
+                           (vnode (list 'object i) 'label (object-mark-name m) #:bounds (object-mark-bounds m) #:presents (object-mark-value m))))
         own-rows))
   (define on? (element-enabled? el))
   (define rows (map (lambda (v) (virtual el bounds v on? below)) vnodes))

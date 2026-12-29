@@ -72,6 +72,7 @@
   [semantics-text-runs (-> semantics? (or/c #f (-> any)))]
   [semantics-text-bounds (-> semantics? text-bounds/c)]
   [semantics-extras (-> semantics? (listof pair?))]
+  [struct object-mark ([value (not/c #f)] [name string?] [bounds rect?])]
   [struct text-run ([start position/c] [text string?] [bounds (or/c #f rect?)])]
   [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c] [length position/c])]
   [text-content-with-ranges (-> (listof text-run?) position/c position/c position/c (non-empty-listof (cons/c position/c position/c)) text-content?)]
@@ -87,6 +88,9 @@
 (define semantic-actions/c actions/c)
 (define semantic-text/c text/c)
 
+;; What an element shows of the program's own things, for #:objects: a thing, what a person would call it, and where it is, in the element's
+;; coordinates. Rally carries the value and never looks into it (runtime/shown-objects.rkt).
+(struct object-mark (value name bounds) #:transparent)
 (struct semantics* (role name value states actions presents text relations live text-runs text-bounds extras))
 (struct text-run (start text bounds) #:transparent)
 (struct text-content (runs anchor caret length) #:transparent)

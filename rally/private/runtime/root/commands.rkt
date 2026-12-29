@@ -34,24 +34,37 @@
 (define (root-menus* r)
   (or (root-menus r) (error 'root-menus "the root has no menus: (root-set-menus! r menus), with controls/menu.rkt's menus")))
 
+;; What the program offers for the thing that is shown at (x, y), or that the keyboard is on: a non-empty list, or #f. It is the
+;; program's, also over an extension's view.
+(define (object-entries r el x y key?)
+  (define give (root-object-menu r))
+  (define entries (and give (perform #:default #f #:owner #f #:element el #:name 'object-menu give x y key?)))
+  (and (pair? entries) entries))
+;; The list of entries that the nearest #:context-menu gives, to stand under those; one that makes a menu of its own gives none.
+(define (own-entries el)
+  (define a (findf (lambda (a) (and (property a 'context-menu) (element-enabled? a))) (cons el (element-ancestors el))))
+  (define m (and a (property a 'context-menu)))
+  (define v (cond [(not (procedure? m)) m]
+                  [(procedure-arity-includes? m 0) (perform #:default #f #:element a #:name 'context-menu m)]
+                  [else (perform #:default #f #:element a #:name 'context-menu m a)]))
+  (and (pair? v) v))
+
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
 (define (context-menu! r el x y e)
   (define ce (if (pointer-event? e)
                  (struct-copy pointer-event e [type 'context-menu] [x x] [y y] [clicks 1])
                  (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e))))
-  (define for-object (element-datum (root-element r) 'object-menu #f))   ; TRIAL (objects): (r el x y key?) -> a list of entries or #f
-  (define entries (and for-object (perform #:default #f #:element el #:name 'object-menu for-object r el x y (key-event? e))))
   (cond
     [(route! r el ce) #t]
-    [(pair? entries)
-     (define own (for/or ([a (in-list (cons el (element-ancestors el)))]) (property a 'context-menu)))
-     (define more (cond [(pair? own) own] [(procedure? own) (if (procedure-arity-includes? own 0) (own) (own el))] [else '()]))
-     (define menu ((menu-service-for-context (root-menus* r)) (if (pair? more) (append entries (list menu-separator) more) entries) (root-edits r #:from el)))
-     (hash-set! (element-data menu) 'opened-at el)
-     (add-state! el 'menu)
-     (root-open-overlay! r menu #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
-     #t]
+    [(object-entries r el x y (key-event? e))
+     => (lambda (entries)
+          (define own (own-entries el))
+          (define menu ((menu-service-for-context (root-menus* r)) (if (pair? own) (append entries (list menu-separator) own) entries) (root-edits r #:from el)))
+          (hash-set! (element-data menu) 'opened-at el)
+          (add-state! el 'menu)
+          (root-open-overlay! r menu #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
+          #t)]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])
        (define m (property a 'context-menu))
        (and m (element-enabled? a) (cons m a)))

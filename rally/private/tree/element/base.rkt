@@ -105,8 +105,7 @@
          [labelled-by '() accessibility #:contract list?] [described-by '() accessibility #:contract list?]
          [live #f #:inherits accessibility #:contract live/c]
          [presents #f accessibility]
-         ;; TRIAL (objects): what the element shows of the program's own values besides itself, for a text and a canvas:
-         ;; (el) -> a list of (list value name bounds), bounds in the element's coordinates; only what is in view
+         ;; what the element shows of the program's own things, for a text or a canvas: (el) -> a list of object-marks (tree/semantics.rkt)
          [objects #f accessibility #:undescribed #:contract (or/c #f (takes/c (-> element? list?)))]
          ;; control: the element style that styles the element, when not its type's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it

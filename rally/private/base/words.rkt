@@ -35,6 +35,7 @@
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
+   'choose-from "~a to choose from" 'nothing-to-choose "Nothing here to choose"
    'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"
    ;; a document's (windows/documents.rkt): its actions, and what is asked and told of it
    'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close" 'close-tab "Close Tab"

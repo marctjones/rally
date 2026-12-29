@@ -16,6 +16,7 @@
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
   (rally/draw "rally/draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "rally/element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
+  (rally/objects "rally/objects.rkt" "a program whose names on the screen stay linked to its own things: menus by the thing, and commands that ask for one by pointing")
   (rally/test "rally/test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
@@ -40,6 +41,9 @@
     text-table-cell-ref text-table-cell-row text-table-cell-row-span text-table-cell-to text-table-cell? text-table-cells-between
     text-table-column-count text-table-column-widths text-table-from text-table-properties text-table-row-break text-table-row-cells
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
+  ("rally/private/windows/objects.rkt"   ; what is shown, linked to its thing (#647): new
+   ((rally/objects may-change)
+    allow-asking-for! ask-for-object! asking-for-object? focused-object set-object-menu! shown-object-at shown-object-bounds shown-object-name shown-object-value shown-object? shown-objects))
   ("rally/live.rkt"
    ((rally/dev may-change)
     run-live))
@@ -587,6 +591,8 @@
    ((rally rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
   ("rally/private/tree/semantics.rkt"
+   ((rally/objects may-change)     ; a thing that an element shows (#647): new
+    object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
    ((rally/element rally/test settled)
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name
     semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs
