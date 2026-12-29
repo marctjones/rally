@@ -252,7 +252,7 @@
   (define (run c arguments)
     (define said (hash-ref (door-request c (door-tool-name t) (hasheq 'input arguments)) 'result))
     (string-append own-note (if (string? said) said (jsexpr->string said))))
-  (tool (door-tool-name t) (door-tool-title t) (door-tool-description t) (hash-set (door-tool-inputs t) 'additionalProperties #f)
+  (tool (door-tool-name t) (door-tool-title t) (door-tool-description t) (hash-set (door-tool-schema t) 'additionalProperties #f)
         (hasheq 'readOnlyHint (eq? kind 'read) 'destructiveHint (eq? kind 'act) 'openWorldHint #f)
         (if (eq? kind 'ask)
             ;; on a connection of its own, as `wait`: the others go on while the person thinks, and one that is cancelled is gone

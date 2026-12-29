@@ -21,7 +21,7 @@
 ;;   (visitor-gone v)                 an event that is ready once the client has gone, also while a request of its runs: for an operation of
 ;;                                      the 'session thread that waits for the person, (sync answer (visitor-gone v)), so that it can take its question away (rally #650)
 ;;   (door-operation tool run #:thread)   a request of the program's own (base/door-own.rkt says what it is), rally #649.
-;;       run: (input caller) -> a string, or what JSON can say. input: a hash that has the form the tool says. An exn:fail is told
+;;       run: (input caller) -> a string, or what JSON can say. input: a hash that has the form the tool says, or its record. An exn:fail is told
 ;;            to the client with its message. #:thread: as an operation's; 'interface unless given, and 'session for one that asks
 ;;       (door-caller name gone)   who asked. The name is what the client calls itself, and proves nothing. gone: ready once it has gone, or the
 ;;            door was closed: then a question to the person is to be taken away
@@ -56,7 +56,7 @@
   [visitor-gone (-> visitor? evt?)]
   [visitor? (-> any/c boolean?)]
   [visitor-leave! (-> visitor? void?)]
-  [door-operation (->i ([tool door-tool?] [run (-> hash? door-caller? any)])
+  [door-operation (->i ([tool door-tool?] [run (-> any/c door-caller? any)])
                       (#:thread [thread (or/c 'interface 'session)])
                       #:pre/name (tool thread) "one that asks the person runs on the client's thread" (not (and (eq? thread 'interface) (eq? (door-tool-kind tool) 'ask)))
                       [_ door-operation?])]
@@ -118,20 +118,19 @@
 (struct door-caller (name gone))
 (define (door-operation tool run #:thread [thread (if (eq? (door-tool-kind tool) 'ask) 'session 'interface)])
   (define (checked m)
-    (define input (hash-ref m 'input (hasheq)))
-    (define wrong (input-fault (door-tool-inputs tool) input))
-    (when wrong (refuse "bad-request" "~a" wrong))
+    (define input (door-tool-input tool (hash-ref m 'input (hasheq))))
+    (when (wrong-input? input) (refuse "bad-request" "~a" (wrong-input-what input)))
     input)
-  (define (called v m)
-    (define said (run (checked m) (door-caller (visitor-name v) (visitor-gone v))))
+  (define (called v m [input (checked m)])
+    (define said (run input (door-caller (visitor-name v) (visitor-gone v))))
     (unless (jsexpr? said) (refuse "failed" "~a gave something that JSON cannot say" (door-tool-name tool)))
     (hasheq 'result said))
   (define (asked v m)
-    (checked m)
+    (define input (checked m))
     (define question (visitor-question v))
     (unless (semaphore-try-wait? question) (refuse "busy" "the person has not answered what you asked before"))
     ;; not on the client's thread, which ends with the door: a question must hear of that, and be taken away
-    (dynamic-wind void (lambda () (outlasting (served-outside (visitor-served v)) (lambda () (called v m)))) (lambda () (semaphore-post question))))
+    (dynamic-wind void (lambda () (outlasting (served-outside (visitor-served v)) (lambda () (called v m input)))) (lambda () (semaphore-post question))))
   (own tool (operation (door-tool-kind tool) thread (if (eq? (door-tool-kind tool) 'ask) asked called))))
 
 ;; What thunk gives, on a thread that the door's end does not stop

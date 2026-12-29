@@ -4,8 +4,8 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
-                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners
+                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -59,7 +59,7 @@
 
 @; What a program and code that it did not write require.
 @(define owner-ev (make-base-eval))
-@(owner-ev '(require rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
+@(owner-ev '(require rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
 
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
@@ -2018,12 +2018,12 @@ gives the later columns, as a list with columns does (rally #587).}
 @subsection{Number fields}
 @declare-exporting[rally]
 
-@constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c rational? signal?)])
+@constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c #f rational? signal?)])
                    element?]{A @racket[text-field] for a number from @racket[#:min] to @racket[#:max], with a
 @racket[stepper]. Up and Down go by @racket[#:step], and Page Up and Page Down by ten of them, and stop at the ends of the
 range. It is given every keyword of @racket[text-field], and @racket[#:on-change] gets only numbers in the range. They are
 exact whole numbers, or with @racket[#:decimals] above 0, inexact numbers of at most so many decimals. @racket[#:validate]
-is asked about a number that is in the range.}
+is asked about a number that is in the range. A value of @racket[#f] is an empty field, in which nothing has been typed yet.}
 @defproc[(number-field? [v any/c]) boolean?]{}
 @defproc[(number-field-text-field [f number-field?]) text-field?]{The field, for its text, its problem and the focus.}
 @deftogether[(@defproc[(number->text [n rational?] [decimals exact-nonnegative-integer? 0]) string?]
@@ -2106,10 +2106,11 @@ nothing to undo.}
 @margin-note{Everything here may still change before the first stable release.}
 
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
-@constructor-entry[(rally/private/controls/record-form record-form) ([fields (listof form-field?)] [record any/c])
+A record declared with @racket[define-record] has its fields already.
+@constructor-entry[(rally/private/controls/record-form record-form) ([fields (or/c record-declaration? (listof form-field?))] [record any/c])
                    element?]{Two columns, labels and controls. It shows @racket[record], or a signal of one, and gives
 @racket[#:on-change] the whole new record that a change makes. Given a signal, the caller stores it. What is wrong with a field
-shows below it, when @racket[text-field] says so.}
+shows below it, when @racket[text-field] says so. Until then a declared field's help stands there, which a screen reader says of the control.}
 @defform[(record-field struct-id field-id label-expr maybe-entry) #:grammar ([maybe-entry (code:line) entry-expr])]{A
 @racket[form-field] for a field of a struct, changed with @racket[struct-copy]. Its key is @racket['field-id].}
 @defproc[(form-field [label string?] [get (-> any/c any/c)] [set (-> any/c any/c any/c)] [entry form-entry? (text-entry)]
@@ -2157,6 +2158,80 @@ Unlike @racket[record-form-check!] it shows nothing, so a title or a question on
 (headless-key! h #\x)
 (signal-ref (record-form-pending form))
 (record-form-check! form)]
+
+@subsection[#:tag "records"]{Records, declared once}
+@declare-exporting[rally/records rally/forms]
+@defmodule[rally/records #:no-declare]
+@margin-note{Everything here may still change before the first stable release.}
+
+One declaration says what a record holds, and gives its struct, its checks and what a person reads of each part. A form shows it, a dialog
+asks for one, and a script reads it: this module loads nothing that draws. @racketmodname[rally/forms] gives the same names.
+
+@defform[(define-record id [part-id label-expr kind-expr option ...] ...+)
+         #:grammar ([option (code:line #:default expr) (code:line #:help expr) (code:line #:entry expr)])]{Defines an immutable, transparent
+struct @racket[id] with these parts, and its declaration as @racket[id]@racketidfont{-record}. The struct's constructor raises for a value
+that is not right, and names the part, so any @racket[id] there is is right. @racket[#:default] is evaluated each time a new record is begun.
+@racket[#:help] is a string that a form shows below the control. @racket[#:entry] is a @racket[form-entry] in place of the
+control that the kind has.}
+@deftogether[(@defproc[(text-value [#:lines lines exact-positive-integer? 1] [#:placeholder placeholder string? ""]
+                                   [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
+                                   [#:validate validate (-> any/c (or/c #f string?))]) value-kind?]
+              @defproc[(number-value [#:min min real? -inf.0] [#:max max real? +inf.0] [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]) value-kind?]
+              @defproc[(boolean-value) value-kind?]
+              @defproc[(choice-value [options (non-empty-listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))]) value-kind?])]{What
+a part may be. A text is a string, or a value of the program's own that @racket[format] writes and @racket[parse] reads;
+@racket[parse] gives an @racket[invalid] for a text that is no value. @racket[validate] says what is wrong with a value. A number with no decimals is an exact
+integer. A choice is one of @racket[options], compared with @racket[equal?].}
+@defproc[(value-kind? [v any/c]) boolean?]{}
+@defproc[(record-declaration? [v any/c]) boolean?]{}
+@defproc[(record-declaration-name [d record-declaration?]) symbol?]{}
+@defproc[(hash->record [d record-declaration?] [parts (hash/c symbol? any/c)]) any/c]{The record with these parts, the others by their
+defaults, or a @racket[record-problems].}
+@defproc[(record->hash [d record-declaration?] [record any/c]) (hash/c symbol? any/c)]{}
+@defstruct*[record-problems ([each (listof (cons/c symbol? string?))])]{What is wrong with a hash that was to be a record: a part, and why in words.}
+
+@examples[#:eval ev
+(require rally/records)
+(define-record site
+  [name "Name" (text-value #:validate (lambda (s) (and (string=? s "") "A site has a name")))]
+  [port "Port" (number-value #:min 1 #:max 65535) #:default 80 #:help "80 for most"]
+  [secure? "Encrypt" (boolean-value)])
+(site "main" 80 #f)
+(eval:error (site "main" 0 #f))
+(hash->record site-record (hasheq 'name "mail" 'port 25))
+(hash->record site-record (hasheq 'port 0))]
+
+@subsection{Asking for a record}
+@declare-exporting[rally/forms]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(ask-for-record! [place (or/c window? root? element?)] [declaration record-declaration?] [#:title title string?]
+                          [#:on-answer on-answer (-> any/c any)]
+                          [#:start start (or/c #f (hash/c symbol? any/c) any/c) #f] [#:done done string? "OK"]
+                          [#:check check (or/c #f (-> any/c (or/c #f string?))) #f]) void?]{Opens a dialog over the window with a control for
+each part, and returns. @racket[on-answer] gets the record once the person has filled it in, or @racket[#f] after Cancel or Escape.
+It begins with @racket[start], a record or a hash of the parts that are known, and the defaults. A number, a choice, or a text that
+@racket[""] is no value of, is empty until it is filled in. The button @racket[done] says what is missing or wrong, and closes the dialog when
+nothing is. @racket[check] looks at the whole record, for what no part shows alone. An extension's code may not ask this way.}
+@defproc[(record-need [declaration record-declaration?] [title (or/c string? procedure?)] [#:done done string? "OK"]
+                      [#:check check (or/c #f (-> any/c (or/c #f string?))) #f]) need?]{For a @racket[command]'s @racket[#:takes]: what the person
+fills in with such a dialog, where a @racket[need] is something to point at. @racket[title] is a string, or a procedure of the things that the command has by then.}
+
+@examples[#:eval ev
+(require rally/objects rally/forms)
+(define sites (signal '()))
+(define new-site
+  (command 'new-site "New site…" #:keys '((meta #\n))
+           #:takes (list (record-need site-record "New site" #:done "Add"))
+           #:run (lambda (s) (signal-update! sites (lambda (all) (cons s all))))))
+(define place (column #:commands (list new-site) (button "Sites")))
+(define asked (make-headless place #:width 480 #:height 360 #:theme light-theme))
+((command-action new-site (headless-root asked)))
+(headless-frame! asked)
+(for ([c "main"]) (headless-key! asked c))
+(headless-key! asked 'enter)
+(signal-ref sites)]
 
 @subsection{Data grids}
 @declare-exporting[rally/grid]
@@ -4144,6 +4219,8 @@ a row is still selected. A double click is preceded by a click, so give one thin
 @racket["its client"], or is a procedure of what it led to that says so. The program makes them; an @tech{owner}'s code is refused, as its procedures would be handed what is in sight.}
 @defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
 always asks, since that code could run it with nobody choosing.}
+@defproc[(command-run-on [command command?] [place (or/c window? root? element?)] [things list?]) any]{Runs @racket[command] in the window on @racket[things], one for each that it takes, for code that found
+them without a person, such as a request at a door (@secref["door-own"]). Raises when the command is not enabled, or does not take one of them. No conversion is used, for that is a person's choice.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the

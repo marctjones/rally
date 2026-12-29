@@ -174,27 +174,39 @@ A model's host starts a program that you ship beside the application, and which 
             #:server "letters" #:version "1.0")]
 
 @defproc[(door-tool [name string?] [kind (or/c 'read 'ask 'act)] [#:description description string?] [#:title title (or/c #f string?) #f]
-                    [#:inputs inputs door-inputs/c (hasheq 'type "object" 'properties (hasheq))]) door-tool?]{Says what a request is. @racket[name] has letters, digits,
+                    [#:inputs inputs (or/c door-inputs/c record-declaration?) (hasheq 'type "object" 'properties (hasheq))]) door-tool?]{Says what a request is. @racket[name] has letters, digits,
 @litchar{_} and @litchar{-}, 64 at the most, and is none of Rally's own. @racket[description] is for the model: what it does and when to use it. Without @racket[title] the name is one.
 
 @racket[kind] decides who may ask for it. One that @racket['read]s changes nothing. One that @racket['ask]s puts something to the person and waits for the answer: a client can be let in
 for that and still do nothing by itself, and has one question open at a time, by however many connections. One that @racket['act]s changes something without a question. A client that may act may
-also ask, and one that may ask may also read.}
+also ask, and one that may ask may also read.
+
+@racket[inputs] is best a record's declaration (@racketmodname[rally/records]), the one that a form of the program shows: then the door makes the record, with all that the declaration checks, and the
+operation gets it. A choice is said by its label, and a part with a default may be left out. What a record cannot say, such as a list, is a JSON schema, and the operation gets a hash.
+
+@racketblock[
+(define-record offer [text "Text" (text-value)] [tone "Tone" (choice-value '(plain warm)) #:default 'plain])
+(define offer-text (door-tool "offer_text" 'ask #:description "Offers a text." #:inputs offer-record))]}
 @deftogether[(@defproc[(door-tool? [v any/c]) boolean?]
               @defproc[(door-tool-name [tool door-tool?]) string?]
               @defproc[(door-tool-title [tool door-tool?]) string?]
               @defproc[(door-tool-description [tool door-tool?]) string?]
               @defproc[(door-tool-kind [tool door-tool?]) (or/c 'read 'ask 'act)]
-              @defproc[(door-tool-inputs [tool door-tool?]) hash?])]{What was said of it.}
+              @defproc[(door-tool-inputs [tool door-tool?]) (or/c hash? record-declaration?)])]{What was said of it.}
+@defproc[(door-tool-schema [tool door-tool?]) hash?]{Its inputs as a JSON schema, as a model's host gets them.}
 @defthing[door-inputs/c flat-contract?]{A JSON schema of an object, as a hash. The door checks each request against it, so it takes only the words that the door knows: @tt{type}, @tt{enum}, @tt{minimum},
 @tt{maximum}, @tt{minLength}, @tt{maxLength}, @tt{minItems}, @tt{maxItems}, @tt{items}, @tt{properties}, @tt{required}, and to say more @tt{title}, @tt{description} and @tt{default}. What
 @tt{properties} does not name is refused.}
 
-These are in @racketmodname[rally/door]:
+@subsection{What the program does for them}
+@declare-exporting[rally/door]
 
-@defproc[(door-operation [tool door-tool?] [run (-> hash? door-caller? any)] [#:thread thread (or/c 'interface 'session) (code:comment "'session for one that asks") 'interface]) door-operation?]{A
-request with what it does. @racket[run] gets the input, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
-@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on the client's, where it may take long and must leave elements alone. One that asks
+These are in @racketmodname[rally/door].
+
+@defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
+request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
+@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on the client's, where it may take long and must leave elements alone. To run a declared command from it, find the things and call
+@racket[command-run-on]. One that asks
 always runs on a thread of its own.}
 @deftogether[(@defproc[(door-operation? [v any/c]) boolean?]
               @defproc[(door-operation-tool [operation door-operation?]) door-tool?])]{Whether @racket[v] is one, and what was said of it.}
@@ -368,7 +380,7 @@ and its network is its own.
 
 @defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)] [#:act? act? boolean? #t]
                      [#:tools tools (listof door-tool?) '()] [#:without without (listof (or/c "windows" "tree" "text" "act" "wait")) '()]
-                     [#:server server string? "rally"] [#:version version string? (code:comment "Rally's")] [#:instructions instructions (or/c #f string?) #f]
+                     [#:server server string? "rally"] [#:version version string? "0.42"] [#:instructions instructions (or/c #f string?) #f]
                      [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
 the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew. With
 @racket[#f] for @racket[act?] there is no tool @tt{act} in the list, for a program whose door lets a client only read (@racket[open-door]'s @racket[#:act?]). It protects nothing: the door is what

@@ -8,22 +8,26 @@
 ;;                    'ask    puts something to the person, and waits for the answer
 ;;                    'act    changes something without asking
 ;;       description  for a model: what it does and when to use it
-;;       inputs       a JSON schema of an object, of the words in `known-words`: what those say is checked by the door, so another
+;;       inputs       a record's declaration (record.rkt): then the program gets the record. Or, for what a record cannot say, a JSON schema of an object, of the words in `known-words`: what those say is checked by the door, so another
 ;;                    word is refused here rather than believed
-;;   (input-fault inputs v)     what is wrong with v, a string, or #f
-(require racket/contract/base racket/list racket/string)
+;;   (door-tool-schema t)       the inputs as a JSON schema, for the client
+;;   (door-tool-input t v)      what the program is given for the input v, or a wrong-input that says what is wrong
+(require racket/contract/base racket/list racket/string "record.rkt" (only-in "invalid.rkt" invalid? invalid-message))
 (provide
  built-in-requests built-in-tools
  (contract-out
-  [door-tool (->* (door-tool-name/c door-tool-kind/c #:description string?) (#:title (or/c #f string?) #:inputs door-inputs/c) door-tool?)]
+  [door-tool (->* (door-tool-name/c door-tool-kind/c #:description string?) (#:title (or/c #f string?) #:inputs (or/c door-inputs/c record-declaration?)) door-tool?)]
   [door-tool? (-> any/c boolean?)]
   [door-tool-name (-> door-tool? string?)]
   [door-tool-title (-> door-tool? string?)]
   [door-tool-description (-> door-tool? string?)]
   [door-tool-kind (-> door-tool? door-tool-kind/c)]
-  [door-tool-inputs (-> door-tool? hash?)]
+  [door-tool-inputs (-> door-tool? (or/c hash? record-declaration?))]
+  [door-tool-schema (-> door-tool? hash?)]
+  [door-tool-input (-> door-tool? any/c any)]
+  [struct wrong-input ([what string?])]
   [door-inputs/c flat-contract?]
-  [input-fault (-> hash? any/c (or/c #f string?))]))
+))
 
 ;; What Rally's own requests and tools are called: a program's own take none of these names
 (define built-in-requests '("windows" "tree" "text" "watch" "act"))
@@ -35,7 +39,9 @@
   (flat-named-contract 'a-name-that-Rally-has-not-taken
                        (lambda (v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9_-]{1,64}$" v) (not (member v taken))))))
 
-(struct tool (name kind title description inputs))
+(struct tool (name kind title description inputs schema))
+(struct wrong-input (what))
+(define door-tool-schema tool-schema)
 (define door-tool? tool?)
 (define door-tool-name tool-name)
 (define door-tool-kind tool-kind)
@@ -43,7 +49,14 @@
 (define door-tool-description tool-description)
 (define door-tool-inputs tool-inputs)
 (define (door-tool name kind #:description description #:title [title #f] #:inputs [inputs (hasheq 'type "object" 'properties (hasheq))])
-  (tool name kind (or title (string-titlecase (regexp-replace* #rx"[_-]" name " "))) description inputs))
+  (tool name kind (or title (string-titlecase (regexp-replace* #rx"[_-]" name " "))) description inputs
+        (if (record-declaration? inputs) (record-schema inputs) inputs)))
+
+(define (door-tool-input t v)
+  (define inputs (tool-inputs t))
+  (cond [(input-fault (tool-schema t) v) => wrong-input]
+        [(record-declaration? inputs) (hash->input inputs v)]
+        [else v]))
 
 ;; ---- the inputs -----------------------------------------------------------------------------------
 
@@ -95,3 +108,37 @@
                     (define s (hash-ref fields k #f))
                     (if s (input-fault s (hash-ref v k) (symbol->string k)) (format "~a has nothing called ~a" at k)))))]
         [else #f])))
+
+;; ---- a record's declaration -----------------------------------------------------------------------
+
+;; A choice is said by its label, since its options can be any values.
+(define (choice-labels k) (map (choice-kind-label k) (choice-kind-options k)))
+(define (record-schema d)
+  (define parts (record-declaration-fields d))
+  (define (of-kind k)
+    (cond [(text-kind? k) (hasheq 'type "string")]
+          [(number-kind? k)
+           (define (bound s word n) (if (rational? n) (hash-set s word (if (integer? n) (inexact->exact n) (exact->inexact n))) s))
+           (bound (bound (hasheq 'type (if (zero? (number-kind-decimals k)) "integer" "number")) 'minimum (number-kind-min k)) 'maximum (number-kind-max k))]
+          [(boolean-kind? k) (hasheq 'type "boolean")]
+          [else (hasheq 'type "string" 'enum (choice-labels k))]))
+  (hasheq 'type "object"
+          'properties (for/hasheq ([p (in-list parts)])
+                        (define s (hash-set (of-kind (record-part-kind p)) 'title (record-part-label p)))
+                        (values (record-part-key p) (if (record-part-help p) (hash-set s 'description (record-part-help p)) s)))
+          ;; what starts as something that is right may be left out
+          'required (for/list ([p (in-list parts)] #:unless (or (record-part-default p) (boolean-kind? (record-part-kind p)))) (symbol->string (record-part-key p)))))
+
+(define (hash->input d v)
+  (define (value-of p said)
+    (define k (record-part-kind p))
+    (cond [(choice-kind? k) (list-ref (choice-kind-options k) (index-of (choice-labels k) said))]
+          [(and (text-kind? k) (text-kind-parse k)) ((text-kind-parse k) said)]
+          [else said]))
+  (define given
+    (for*/hasheq ([p (in-list (record-declaration-fields d))] [key (in-value (record-part-key p))] #:when (hash-has-key? v key)) (values key (value-of p (hash-ref v key)))))
+  (define unread (for/first ([(k x) (in-hash given #t)] #:when (invalid? x)) (format "~a: ~a" k (invalid-message x))))
+  (define made (if unread #f (hash->record d given)))
+  (cond [unread (wrong-input unread)]
+        [(record-problems? made) (wrong-input (string-join (for/list ([p (in-list (record-problems-each made))]) (format "~a: ~a" (car p) (cdr p))) "; "))]
+        [else made]))

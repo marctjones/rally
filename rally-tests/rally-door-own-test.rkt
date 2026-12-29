@@ -3,7 +3,7 @@
 ;; to the person is asked and taken away. The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string racket/tcp json
-         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/door-client.rkt" "../rally/door-mcp.rkt" "../rally-kit/door-control.rkt")
+         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/records.rkt" (only-in "../rally/objects.rkt" command command-run-on need) "../rally/door-client.rkt" "../rally/door-mcp.rkt" "../rally-kit/door-control.rkt")
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define (inputs required . fields) (hasheq 'type "object" 'properties (apply hasheq fields) 'required required))
@@ -141,6 +141,34 @@
   (define said (for/list ([_ 5]) (with-handlers ([exn:fail:door? exn-message]) (outside (call c "offer" 'text "a")))))
   (check-equal? said '("it ended without an answer" "it ended without an answer" "no such letter" "offer gave something that JSON cannot say" "yes"))
   (door-close! d))
+
+(define-record request [text "Text" (text-value #:validate (lambda (s) (and (string=? s "") "It says something")))] [tone "Tone" (choice-value (list 1 2) #:label (lambda (n) (if (= n 1) "plain" "warm"))) #:default 1]
+  [copies "Copies" (number-value #:min 1 #:max 9) #:default 1 #:help "How many"] [signed? "Signed" (boolean-value)])
+(test-case "inputs declared as a record: the client gets a schema, and the program the record"
+  (define t (door-tool "write" 'act #:description "Writes" #:inputs request-record))
+  (define schema (door-tool-schema t))
+  (check-pred door-inputs/c schema)
+  (check-equal? (hash-ref schema 'required) '("text"))
+  (check-equal? (hash-ref (hash-ref schema 'properties) 'tone) (hasheq 'type "string" 'title "Tone" 'enum '("plain" "warm")))
+  (check-equal? (hash-ref (hash-ref schema 'properties) 'copies) (hasheq 'type "integer" 'title "Copies" 'description "How many" 'minimum 1 'maximum 9))
+  (define got #f)
+  (define d (open-door (list window) #:name "Letters" #:directory dir #:operations (list (door-operation t (lambda (r _) (set! got r) "Done.")))))
+  (define c (outside (door-connect "Letters" #:directory dir)))
+  (check-equal? (outside (call c "write" 'text "a" 'tone "warm")) "Done.")
+  (check-equal? got (request "a" 2 1 #f))
+  (for ([bad (list (list 'text "") (list) (list 'text "a" 'tone "loud") (list 'text "a" 'copies 10) (list 'text "a" 'copies 1.5) (list 'text "a" 'other 1))])
+    (check-equal? (code-of (apply call c "write" bad)) "bad-request" (format "~s" bad)))
+  (door-close! d))
+
+(test-case "a request runs a declared command, which is refused where the command would not run"
+  (define done '())
+  (define enabled? (signal #t))
+  (define archive (command 'archive "Archive" #:takes (list (need string? "Which letter?")) #:enabled? enabled? #:run (lambda (s) (set! done (cons s done)))))
+  (command-run-on archive window '("a"))
+  (check-equal? done '("a"))
+  (check-exn #rx"does not take this thing" (lambda () (command-run-on archive window '(1))))
+  (signal-set! enabled? #f)
+  (check-exn #rx"not enabled" (lambda () (command-run-on archive window '("b")))))
 
 ;; ---- the tools ------------------------------------------------------------------------------------
 
