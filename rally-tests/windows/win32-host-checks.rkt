@@ -425,7 +425,8 @@
 (define (answer-dialog-with! f #:over [owner hwnd])
   (thread
    (lambda ()
-     (define dlg (for/or ([_ 100]) (sleep 0.1) (popup-of owner)))
+     ;; a minute: the first file dialog of a machine loads much of the shell, and one that nobody answers holds the check for good (#523)
+     (define dlg (for/or ([_ 600]) (sleep 0.1) (popup-of owner)))
      (cond
        [(not dlg) (eprintf "  no dialog came up\n")]
        [else
