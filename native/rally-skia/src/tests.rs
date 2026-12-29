@@ -765,7 +765,8 @@ fn an_xps_document_shows_what_the_list_draws() {
         vec![7.0, justified as f64, -1.0, 10.0, 5.0, BLACK],
         vec![10.0, 200.0, 0.0], text_op(mixed, BLACK), vec![12.0],
         vec![20.0, 300.0, 100.0, 30.0, 1.0, 1.0], vec![9.0, 280.0, 80.0, 40.0, 40.0], vec![1.0, 0.0, 0xFF008000u32 as f64, 270.0, 70.0, 60.0, 60.0], vec![12.0], vec![12.0],
-        vec![11.0, 0.5, 200.0, 140.0, 60.0, 40.0], vec![1.0, 0.0, BLACK, 200.0, 140.0, 60.0, 40.0], vec![12.0],
+        vec![11.0, 0.5, 200.0, 140.0, 60.0, 40.0], vec![1.0, 0.0, BLACK, 200.0, 140.0, 30.0, 40.0], vec![1.0, 0.0, RED, 220.0, 150.0, 30.0, 40.0], vec![12.0],
+        vec![11.0, 0.25, 300.0, 10.0, 60.0, 20.0], vec![1.0, 0.0, BLACK, 300.0, 10.0, 60.0, 20.0], vec![12.0],
         vec![8.0, 0x80000000u32 as f64, 0.0, 2.0, 8.0, 0.0, 20.0, 150.0, 60.0, 30.0, 4.0],
         vec![5.0, 0.0, BLACK, 3.0, 100.0, 150.0, 60.0, 30.0, 6.0],
         dashes([300.0, 160.0, 380.0, 160.0], 4.0, BUTT, &[10.0, 5.0]),
@@ -781,7 +782,7 @@ fn an_xps_document_shows_what_the_list_draws() {
     assert_eq!(&xps[place..place + 4], b"PK\x01\x02");
     assert!(xps.starts_with(b"PK"), "{}", why());
     let has = |s: &str| xps.windows(s.len()).any(|w| w == s.as_bytes());
-    assert!(has("A &lt;title&gt;") && has("BidiLevel=\"1\"") && has("LinearGradientBrush") && has("Opacity=\"0.5\"") && has("RenderTransform=\"0.866,0.5,-0.5,0.866,"), "parts are missing");
+    assert!(has("A &lt;title&gt;") && has("BidiLevel=\"1\"") && has("LinearGradientBrush") && has("Opacity=\"0.25\"") && !has("Opacity=\"0.5\"") && has("RenderTransform=\"0.866,0.5,-0.5,0.866,"), "parts are missing");
     let mut p = null();
     assert_eq!(unsafe { rs_xps_end(id, null(), 0, &mut p) }, 0, "it has ended");
     let id = rs_xps();
