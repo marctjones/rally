@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally-kit/main rally-kit/door-control rally-kit/scripting))
+@(require (for-label racket/base racket/contract/base rally rally/element rally/door rally/door-tools rally-kit/main rally-kit/door-control rally-kit/scripting))
 
 @title{Other programs, and scripts}
 

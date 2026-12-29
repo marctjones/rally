@@ -128,7 +128,7 @@ Rally is one package with one install address (#455). It holds several collectio
 | `rally-text` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
-| `rally-bundle` | `raco rally-bundle`, which makes an application people can install | `rally/platform` |
+| `rally-bundle` | `raco rally-bundle`, which makes an application people can install, and `raco rally-new`, which makes the folder of a new program | `rally/platform` |
 | `rally-tests`, `rally-demo`, `rally-tools` | for work on Rally. An install does not compile them, nor the tests inside the others | anything here |
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.

@@ -69,6 +69,8 @@ Installing Rally also brings the libraries that Rally loads, built for your comp
 AccessKit, for screen readers, and a small program that holds a worker in the system's sandbox. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
+`raco rally-new my-notes` makes a folder with a program to start from, its test, and the descriptions of its package and its application.
+
 To learn it, start with "Getting started" in the manual ([its source](rally/scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [rally-demo/tutorial](rally-demo/tutorial), and has recipes for common tasks.
 

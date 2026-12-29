@@ -5,6 +5,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+**Rally is easier to learn.** Three programs were built from the manual alone by authors who had never seen Rally's sources, and what tripped them is corrected (#674).
+
+- `raco rally-new NAME` makes the folder of a new program that works, with a test, a package description and what `raco rally-bundle` needs.
+- The manual: the programs of "Getting started" say `(require rally)`, which is what a program of your own has to say. There are recipes for finding in a text, for a switch between light and dark, and for work that can be
+  cancelled; a list of the theme's colours; and what the authors had to find out by trying, such as that a field left empty is not checked by itself.
+- `headless-picture` takes an open window of a test too.
+- An element that is given a colour that its theme lacks raises an error that names the element, the option, the colours there are and the one that was probably meant. It failed inside Rally before.
+- A role that no element has, given to `find`, is answered with the list of roles and the nearest one.
+- Corrected: a text that had been shown in one window could not be shown in another after the first was closed.
+
 ## 0.49, beta (29 December 2026)
 
 **An error says where in the program its cause is, and whose code was at fault.** It adds four names and removes none. The native libraries are those of 0.48, set 18.
@@ -16,7 +26,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `value-for-owner` and `value-from-owner` of `rally/owners` put a value between the program and an extension under a contract, and an error names the side that broke it.
 - What it can't tell: a value that another thread posted to a signal counts as the program's. And what a program's procedure raises while an extension calls it counts as the extension's, unless there is such a contract between them.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.49"`. The tag `v0.49` may come some days after this text; until then leave out `#v0.49`, since `main` has the same code. To go to it from 0.14 or later:
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.49"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.49"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.48 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
 
@@ -62,7 +72,7 @@ Corrected:
 
 A program that opens a door and asks the person should go to 0.47 or later.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. The tag `v0.48` may come some days after this text; until then take 0.49, which has all of it. To go to it from 0.14 or later:
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.48"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.47 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
 

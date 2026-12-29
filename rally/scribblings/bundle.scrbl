@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require (for-label racket/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
-@title{An application people can install}
+@title[#:tag "bundle"]{An application people can install}
 
 @tt{raco rally-bundle} makes an application of a program, and a file that people install it from: a disk image on macOS, a
 @tt{.deb} and a Flatpak on Linux, an installer on Windows. A file says what the application is. Racket goes inside, so the person who gets it
