@@ -31,7 +31,11 @@
   (report-scroll! el))
 ;; s with its selection where there can be one in a rich text; any other text has a caret everywhere. While an input method
 ;; composes the caret stays: the flow then has more text than the document.
-(define (settled el s)
+(define (settled el s0)
+  ;; the last line break of a text in a margin closes its last line: there is no place behind it
+  (define s (if (and (margin-view? el) (not (text-view-state-preedit s0)))
+                (struct-copy text-view-state s0 [selection (selection-within (text-view-state-selection s0) (max 0 (sub1 (editor-state-length (text-view-document el)))))])
+                s0))
   (cond
     [(or (text-view-state-preedit s) (= 0 (property-set-count (editor-state-properties (text-view-document el))))) s]
     [else (keep-view! el s) (view-settle s (flow-of el))]))
@@ -56,7 +60,8 @@
   (when what
     (set-text-state-unsettled?! (state el) #f)
     (if (eq? what 'reveal) (reveal! el) (keep-view! el (scrolled el (view el) 0)))))
-(define (reveal! el)
+(define (reveal! el) (unless (margin-view? el) (reveal-caret! el)))
+(define (reveal-caret! el)
   (define s (view el))
   (define-values (_f drawn) (shown el))
   (define r (revealed el (or drawn s)))
@@ -64,7 +69,7 @@
                               [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
 
 (define (dispatch! el tr)
-  (unless (property el 'read-only?)
+  (unless (or (property el 'read-only?) (and (margin-view? el) (unclosed? tr)))
     (define-values (new tr*) (state-dispatch/filtered (transaction-start tr) tr))
     (when new
       (define before (view el))
@@ -103,6 +108,11 @@
                                   [selection (selection-within (text-view-state-selection before) (rope-length text-now))]))
       (set-view! el next #:reveal? (and sel (not (eq? outcome 'refused))) #:edit? #t)
       (unless (eq? outcome 'refused) (completions-after-edit! el tr* (inserter el))))))
+;; Whether an edit takes away the line break that ends a text in a margin
+(define (unclosed? tr)
+  (define t (changes-apply (transaction-changes tr) (editor-state-text (transaction-start tr))))
+  (define n (rope-length t))
+  (not (and (> n 0) (char=? #\newline (rope-char-ref t (sub1 n))))))
 ;; Hears of a document or a change from the program as it is set. Else they are seen when the view is next laid out, and the program is
 ;; not told of the selection that came with them.
 (define (watch-document! el)
@@ -146,7 +156,7 @@
          (define (put-in! t) (dispatch! el (view-paste (context el) (line-breaks-of t))))
          (if (property el 'styled?) (paste-styled-clipboard! el put-in! #:rich? (rich-document? el)) (paste-clipboard! el put-in!))
          #t]
-        [(eq? r 'page-break) (let ([tr (and (paper el) (not (property el 'read-only?)) (view-page-break (context el)))]) (and tr (begin (dispatch! el tr) #t)))]
+        [(eq? r 'page-break) (let ([tr (and (paper el) (not (margin-view? el)) (not (property el 'read-only?)) (view-page-break (context el)))]) (and tr (begin (dispatch! el tr) #t)))]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el (inserter el)) #t))]
         [else (and r #t)]))
 (define (rich-document? el) (and (state-merged-cells (text-view-document el)) #t))

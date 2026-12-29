@@ -2,7 +2,7 @@
 ;; The elements in the text, and the view's layout, which is theirs and the text's.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
-         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt")
+         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt" "margin.rkt")
 (provide natural-size lay-out)
 
 (define inlines-kept 500)
@@ -84,5 +84,5 @@
 (define (lay-out el c)
   (watch-document! el)
   (define s (constraints-clamp c (natural-size el)))
-  (dynamic-wind (lambda () (set-text-state-laying! (state el) s)) (lambda () (settle-scroll! el) (settle-zoom! el) (lay-inlines! el) (measure-later! el)) (lambda () (set-text-state-laying! (state el) #f)))
+  (dynamic-wind (lambda () (set-text-state-laying! (state el) s)) (lambda () (settle-scroll! el) (settle-zoom! el) (settle-margin! el) (lay-inlines! el) (lay-margin! el) (measure-later! el)) (lambda () (set-text-state-laying! (state el) #f)))
   s)

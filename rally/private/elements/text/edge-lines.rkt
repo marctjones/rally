@@ -3,7 +3,7 @@
 ;; it is says how much of the page is left (sheets.rkt), and edges.rkt puts it in its place.
 (require racket/list "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../drawing/look.rkt"
          "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt" "../../runtime/element-services.rkt" "../../paint-kit/base.rkt" "state.rkt" "column.rkt")
-(provide edge-parts parts-baseline parts-height part-name part-flow part-rows part-places part-baseline part-from part-to)
+(provide foot-rows foot-flow edge-parts parts-baseline parts-height part-name part-flow part-rows part-places part-baseline part-from part-to)
 
 ;; A part of a header, laid out. places: how far right of the text's left edge each of its rows starts
 (struct part (name flow rows places))
@@ -56,9 +56,17 @@
   (define end (last rows))
   (if (and (pair? (cdr rows)) (flow-line? end) (= (flow-row-start end) (flow-row-end end))) (drop-right rows 1) rows))
 
+
+;; ---- at a page's foot ---------------------------------------------------------------------------------
+
+;; What stands at the foot of a page (page-foot.rkt): v laid out as wide as the text, with a string at the left
+(define (foot-flow el v width) (edge-flow el v width #f))
+(define (foot-rows el v width) (rows-of (foot-flow el v width)))
+
 (define kept-most 200)
 ;; v laid out: an editor state with what its own providers decorate it with, as in a view of its own. centred?: whether a string is
-(define (edge-flow el v width centred?)
+(define (edge-flow el v0 width centred?)
+  (define v (if (margin-text? v0) (margin-text-document v0) v0))
   (define d (if (and (string? v) centred?) (rich-text (string->rope (string-append v "\n")) (property-set-put empty-property-set (string-length v) (add1 (string-length v)) 'align 'center)) (if (string? v) (rich-text (string->rope v) empty-property-set) v)))
   (define ink (look-ref (element-look el) 'foreground))
   (define key (list v width centred? (font el) ink (element-theme el) (property el 'line-spacing) (property el 'paragraph-space)))

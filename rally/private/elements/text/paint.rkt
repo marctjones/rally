@@ -2,7 +2,7 @@
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt")
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt" "margin.rkt")
 (require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
 (provide paint paint-placement! paint-overlay)
 
@@ -37,7 +37,7 @@
     (draw-part! g el 'desk 0 0 w h)
     (for ([sheet (in-list sheets)]) (define on (setup-of sheet)) (draw-part! g el 'page (sheet-left el on) (cdr sheet) (sheet-width on) (sheet-height on))))
   (define again (rows-again-on-sheets el))
-  (define edges (edges-in-view el))
+  (define edges (filter (lambda (e) (not (margin-edited? el e))) (edges-in-view el)))
   ;; those on sheets that are as wide and stand below one another together, and so all in one, in most texts
   (define kinds (group-by (lambda (sheet) (define on (setup-of sheet)) (define-values (tx tw) (sheet-column el on)) (list (sheet-left el on) (sheet-width on) tx tw)) sheets))
   (for ([kind (in-list kinds)])

@@ -122,6 +122,17 @@
   (define two (flow-of (apply headed 2 (cons '("one" "h") (cons '("two" "h") (for/list ([i 9]) (list (format "~a" i) "x"))))) '()))
   (check-equal? (map cdr (again-on (afresh two (* 7 row-high)) two 1)) '(("one" "h") ("two" "h")))
   (check-equal? (again-on (afresh two (* 4 row-high)) two 1) '() "they would leave no room for the others"))
+(test-case "when a row of the head becomes higher, so does what stands again on the pages after, which hold less"
+  (define d (apply headed 1 (cons '("head" "h") (for/list ([i 20]) (list (format "~a" i) "x")))))
+  (define h (make-flow-heights (flow-of d '())))
+  (define room (* 8 row-high))
+  (define p (all-pages h (flow-of d '()) room))
+  (define c (changes-single (rope-length (rich-text-rope d)) 6 6 " that needs more than one row of its narrow cell"))
+  (define-values (d* _back) (change-apply (rich-text-change c '()) d))
+  (define f (flow-of d* '()))
+  (define next (paged-next p (flow-heights-next h f c) room))
+  (paged-measure! next f never)
+  (check-equal? (marks next) (marks (afresh f room))))
 (test-case "a row that is cut goes on below the head, each of its lines on one page"
   (define f (flow-of (headed 1 '("head" "h") (list "1" words-in-a-cell) '("2" "z")) '()))
   (for ([room (in-range (* 5 row-high) (* 9 row-high) 9)])

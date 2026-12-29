@@ -357,7 +357,7 @@
     text-view-state-of text-view-style-names text-view?)
    ((rally/editor may-change)
     text-view-completion-list text-view-completions text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal
-    text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
+    text-view-close-margin! text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/entry/inspector.rkt"
@@ -650,9 +650,10 @@
     door-clients door-close! door-file door-port door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
+    margin-text margin-text-document margin-text-on-change margin-text-on-selection margin-text?
     page-info-number page-info-section page-info-section-count page-info-section-page page-info-setup page-info-sheet page-info?
     page-line page-line-left page-line-middle page-line-right page-line?
-    page-setup page-setup-first-number page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
+    page-setup page-setup-first-number page-setup-foot page-setup-foot-separator page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
     page-setup-scale page-setup-sections page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally/print may-change)
