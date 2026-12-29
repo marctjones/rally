@@ -7,9 +7,26 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## 0.41.1, beta (29 December 2026)
 
-One correction to `rally/door`. Nothing else differs from 0.41, and the native libraries are the same, set 15.
+**A security correction for programs with a door that asks the person** (`open-door` with `#:ask`, and `rally-kit/door-control`). Versions 0.25 to 0.41 have the fault, and updating is advised.
+A program that opens no door, or one without `#:ask`, is not affected. Nothing else differs from 0.41, and the native libraries are the same, set 15.
 
-- The answer to a door's question (`open-door` with `#:ask`, and `rally-kit/door-control`) is for one client.
+- The person's answer was not tied firmly enough to the client it was given to. Now the door gives a client that is let in a pass, with which it comes again without a question, and any other client is asked
+  about. A client still needs the door's token, which only programs of the same person can read.
+- All connections that one process makes to a door under one name are one client, and lead to one question, also when they are made at the same time.
+
+What to do: update. A program that connects with `rally/door-client` or `rally/door-mcp` changes nothing. A client that you wrote yourself takes `"pass"` from the reply to its hello and sends it in its next
+hello; without it the person is asked again. The manual's section on the door says how.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.41.1"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41.1"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- On **macOS**, **Linux** and **Windows**: the full round that every release has. On Linux also with contracts between Rally's own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.40, on macOS and on Linux.
+
+Not tried: an update from 0.41, which came out at the same time; an assistant's client other than Rally's own. Speed and memory were not measured again.
 
 ## 0.41, beta (29 December 2026)
 

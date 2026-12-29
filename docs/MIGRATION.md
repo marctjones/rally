@@ -1,3 +1,8 @@
+# From 0.41 to 0.41.1
+
+Nothing changes for a program, nor for a client made with `rally/door-client` or `rally/door-mcp`. A client that you wrote yourself, for a door that asks the person, takes `"pass"` from the reply to its hello
+and sends it in its next hello. Without it the person is asked again.
+
 # From 0.40 to 0.41
 
 No public name went. Things to look at:
