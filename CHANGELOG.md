@@ -5,6 +5,40 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.55, beta (29 December 2026)
+
+**Rally has a look of its own, and six more themes to choose from** (#684). Every program looks different with it. Marc Jones chose the look from pictures of three.
+
+- **The new default look:** buttons and choices are filled and have no outline, corners are rounder, and the colours are cool greys with an indigo. What is selected or switched on has a pale ground, so that only the main button is loud.
+- **The person's accent colour is used only when a program asks for it**, as the look has a colour of its own: `(system-theme look #:accent (system-look-accent look))`. `#:accent` is new there.
+- **Six more themes**, each light and dark: Paper, Forest, Harbor, Graphite, Berry and Classic. `fluent-theme` and `system-theme` take one as `#:family`, and `theme-families` lists them. High contrast is the same in all of them.
+- **A theme of your own is a few colours.** `theme-family` takes the window, the surface, the text and an accent, for light and for dark. Rally works out the rest and moves the colours of text until they can be read (WCAG AA).
+- `rally-kit/theme-picker` lets a person choose a theme from small previews. The gallery has all of them on the page "Themes" and in its View menu.
+- Corrected in the look: a plain or subtle button that is switched on looks so, such as the chosen swatch of a colour picker; the highlight in a menu can be seen in dark; a button's face is as high as the button when it is stretched;
+  and the scroll thumb beside a tab strip, the gap above a status bar and a toolbar's separators are drawn right.
+
+What screen readers and live reloading still missed:
+
+- A screen reader hears how large a table in a text is as the caret comes into it, and the row and column of each cell (#679).
+- VoiceOver and NVDA hear what is wrong with a field just after one leaves it, and not only when one comes back (#679).
+- VoiceOver hears a progress bar move: every tenth at most, five seconds apart, and its end (#679).
+- What a person typed in a `text-view` whose `text-document` is made in the code stays when the code is loaded again, with its undo. It was lost (#659). `editor-state-extensions`, new in rally-text, gives the extensions that a state has.
+
+The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.55"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.55"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **Real screen readers**, NVDA on Windows and VoiceOver on macOS, on the corrections for them.
+- **Contrast** of every theme, light and dark: 53,424 pairs of a text and its ground, none below WCAG AA.
+- **Speed and memory** beside 0.54 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 2.3 MB more allocated until the first frame, as a theme works out its colours, and nothing measurably slower.
+
+Not tried: the themes on a person's own screen, on any system. Then all that 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.54, beta (29 December 2026)
 
 **Large texts, tables, diagrams and pictures stay smooth, and programs start sooner.** It also corrects a crash.

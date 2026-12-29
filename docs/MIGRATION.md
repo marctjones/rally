@@ -1,3 +1,16 @@
+# From 0.54 to 0.55
+
+**Every program looks different** (#684): filled buttons and choices without an outline, rounder corners, cool greys and an indigo. There is no switch back to the old look. Then:
+
+- **A program that used the accent colour the person chose in the system** gives it itself now: `(system-theme look #:accent (system-look-accent look))`. For a colour of the program's own, give that to `system-theme` or `fluent-theme` as `#:accent`.
+- **A theme with colours of its own over `default-control-themes`** needs the role `accent-on-selection`: accent text that can be read on `selection`.
+- **A control of a program's own that takes its outline from the effect `control-line`:** it draws nothing in light and dark now, and is the outline still in high contrast. Use the colour `stroke-strong`.
+- **A rule or a test that expects the accent under a switched-on `icon-button`:** its ground is `selection`.
+- **A test that compares colours or pictures** has new values. Compare with `(theme-color theme 'control)` and the like, and the next change of colour breaks nothing.
+- **A program with names of its own like the new ones:** `rally` and `rally/test` have `theme-family`, `theme-family?`, `theme-family-id`, `theme-family-name`, `rally-family`, `theme-families` and `find-theme-family`, and rally-text has
+  `editor-state-extensions` (#659). A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+- **Code that reads the announcements of an `accessibility-update`:** one may have `'left` beside `'polite` and `'assertive`: what is wrong with the field that was just left (#679).
+
 # From 0.53 to 0.54
 
 Nothing changes for a program that does none of these:
