@@ -11,7 +11,7 @@
 ;;
 ;;   (make-presenter view) -> presenter
 ;;   (present-frame! p frame damage)   damage: geom.rkt rects in points, or #f for all of it. -> #f, with the view as it was,
-;;                                 when the frame is a texture and the GPU did not copy it
+;;                                 when the frame is a texture and the GPU did not copy it, or not the one before it
 ;;   presentable-kinds             the kinds of frame it shows besides pixels
 ;;   (presented-argb p x y)        (list a r g b) at device pixel x, y of what the layer shows (tests)
 ;;   (presenter-path p)            'iosurface or 'cgimage

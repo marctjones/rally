@@ -20,6 +20,31 @@
     (get-argb-pixels bm x y 1 1 px #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
 
+(test-case "a frame that nobody waited for is whole when it is read: a large window that is light and dark in turn (#432)"
+  (define-values (wide high) (values 1000 700))
+  (define w (open-window (column (text "light and dark")) #:title "Rally light and dark" #:width wide #:height high #:theme light-theme))
+  (define places (for*/list ([x '(500 997)] [y '(350 697)]) (list (exact-round (* scale x)) (exact-round (* scale y)))))
+  ;; what the headless host has there with each
+  (define (expected t)
+    (define bm (headless-picture (make-headless (column (text "light and dark")) #:width wide #:height high #:scale scale #:theme t)))
+    (for/list ([p (in-list places)])
+      (define px (make-bytes 4))
+      (get-argb-pixels bm (car p) (cadr p) 1 1 px #:unscaled? #t)
+      (bytes->list px)))
+  (define themes (for/list ([t (list dark-theme light-theme)]) (cons t (expected t))))
+  (check-not-equal? (cdar themes) (cdadr themes))
+  (settle)
+  (define wrong
+    (for*/list ([_ (in-range 40)] [t (in-list themes)]
+                #:unless (begin
+                           (root-set-theme! (window-root w) (car t))
+                           (window-run-frame! w)
+                           (equal? (for/list ([p (in-list places)]) (presented-argb (native-window-handle w) (car p) (cadr p))) (cdr t))))
+      t))
+  (check-equal? (length wrong) 0 "frames that were not whole")
+  (window-close! w)
+  (settle))
+
 (test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
   (define b (from "backend.rkt" 'cocoa-backend))
   (define refresh-of (from "backend.rkt" 'window-refresh))
