@@ -21,6 +21,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `raco rally-bundle` and `write-program-notices!` add the licence texts of the sandbox's program also when it is carried under its own name, `rally_sandbox` or
   `rally_sandbox.exe`, as one built by cargo in Rally's folder is; they were left out. A library copied from an installed package under a name without its number has the
   texts of that package, so putting a program together no longer needs Rust for it (#648).
+- A window in use takes far less memory. Shaped text kept Skia's whole paragraph and the place of every letter for as long as a layout was cached; now it keeps the glyphs it
+  draws, and works out the rest again when a caret or the pointer asks. After 250 screens of a large grid a window takes 365 MB on Linux in place of 562, 347 on macOS in place of 412, and 328 on Windows in place of 399 (#651). The native libraries are new: set 16.
+- On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes some 204 MB at rest in place of 230. `GSK_RENDERER`, set before the program starts, still
+  chooses another renderer, and then GTK loads what that one needs.
 
 ## 0.41.1, beta (29 December 2026)
 

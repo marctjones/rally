@@ -54,7 +54,10 @@ pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e|
 #[no_mangle]
 pub unsafe extern "C" fn rs_font(bytes: *const u8, len: usize, family: *const u8, family_len: usize) -> c_int {
     let (bytes, family) = (many(bytes, len), many(family, family_len));
-    with(0, |s| s.fonts.add(bytes, &String::from_utf8_lossy(family)).map(|_| 1))
+    with(0, |s| {
+        for t in s.texts.values_mut() { t.keep(&s.fonts)? }
+        s.fonts.add(bytes, &String::from_utf8_lossy(family)).map(|_| 1)
+    })
 }
 /// The families text can be drawn in, a line each. The bytes are kept as rs_pdf's are. -> their count
 #[no_mangle]
@@ -85,7 +88,7 @@ pub unsafe extern "C" fn rs_lines(id: u32, out: *mut f64, room: usize) -> usize 
 #[no_mangle]
 pub unsafe extern "C" fn rs_clusters(id: u32, out: *mut f64, room: usize) -> usize {
     let out = many_mut(out, room);
-    with(0, |s| Ok(s.texts.get_mut(&id).ok_or("no such text")?.tell_clusters(out)))
+    with(0, |s| s.texts.get_mut(&id).ok_or("no such text")?.tell_clusters(&s.fonts, out))
 }
 /// Lets go of a shaped paragraph or a picture. An id that is not one is passed over.
 #[no_mangle]

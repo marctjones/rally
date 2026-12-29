@@ -8,8 +8,9 @@
 ;;   (styled-run-place run)                       how large its font is drawn, and how far above the baseline
 ;;   (make-box-run font ink width ascent descent) room for something else
 ;;   (make-layout-line from to x top width height baseline clusters), (cluster from to x w rtl?)
+;;   (held-weakly read)                          a function that reads something once for as long as anything holds it
 ;;   (shaped-text runs width direction indent justify? engine handle)
-(require "../base/contract.rkt" racket/promise "color.rkt" "font.rkt")
+(require "../base/contract.rkt" "color.rkt" "font.rkt")
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
                                          (lambda (s) (and (string? s) (not (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))))))))
 (define underline/c (or/c #f 'line 'wavy))
@@ -40,7 +41,7 @@
   [box-run-descent (-> box-run? real?)]
   [layout-line? (-> any/c boolean?)]
   [make-layout-line (-> exact-nonnegative-integer? exact-nonnegative-integer? real? real? (>=/c 0) (>=/c 0) real?
-                        (or/c vector? (promise/c vector?)) layout-line?)]
+                        (or/c vector? (-> vector?)) layout-line?)]
   [layout-line-from (-> layout-line? exact-nonnegative-integer?)]
   [layout-line-to (-> layout-line? exact-nonnegative-integer?)]
   [layout-line-x (-> layout-line? real?)]
@@ -49,6 +50,7 @@
   [layout-line-height (-> layout-line? (>=/c 0))]
   [layout-line-baseline (-> layout-line? real?)]
   [layout-line-clusters (-> layout-line? vector?)]
+  [held-weakly (-> (-> any/c) (-> any/c))]
   [struct shaped-text ([runs (listof styled-run?)] [width (or/c #f real?)] [direction symbol?] [indent real?] [justify? boolean?] [engine symbol?] [handle any/c])]
   [shaped-text-source (-> shaped-text? list?)]))
 
@@ -86,10 +88,21 @@
             (unless (and (exact-nonnegative-integer? from) (exact-nonnegative-integer? to) (real? x) (real? w) (>= w 0) (boolean? rtl?))
               (raise-argument-error who "two positions, a real x, a width of 0 or more and a boolean" (list from to x w rtl?)))
             (values from to x w rtl?)))
-;; x: where the line's text starts. clusters: a vector in the order they are drawn, left to right, or a promise of one:
+;; x: where the line's text starts. clusters: a vector in the order they are drawn, left to right, or a function that reads one:
 ;; a label is measured and drawn without them, and reading them costs as much again as the shaping (#173).
 (struct layout-line (from to x top width height baseline clusters*) #:constructor-name make-layout-line #:omit-define-syntaxes)
-(define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
+(define (layout-line-clusters ln)
+  (define clusters (layout-line-clusters* ln))
+  (if (procedure? clusters) (clusters) clusters))
+;; read, but what it read last is given again while something still holds it. For clusters: a struct and three numbers for each letter, in every
+;; layout that a cache keeps, came to 24 MB after a few thousand keys, and only the text that has the caret or the pointer is asked for them.
+(define (held-weakly read)
+  (define held (make-weak-box #f))
+  (lambda ()
+    (or (weak-box-value held)
+        (let ([v (read)])
+          (set! held (make-weak-box v))
+          v))))
 
 ;; Text a backend has shaped. runs, width, direction, indent, justify?: what it was made from. engine: the backend's name; only it
 ;; can draw the handle. Two are equal when one backend made them from equal things, so display lists are compared without a

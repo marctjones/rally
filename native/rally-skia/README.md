@@ -21,7 +21,7 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_families` | the names of the families text can be drawn in |
 | `rs_shape` | shapes a paragraph of runs, wrapped or not, its first line or its others set in; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's. Justified or not |
 | `rs_lines` | the lines again, for more than there was room for |
-| `rs_clusters` | the glyph clusters, for carets and selections. Only when asked |
+| `rs_clusters` | the glyph clusters, for carets and selections. Only when asked: once a text was drawn it is laid out again for them, since Skia's paragraph is let go of |
 | `rs_forget` | lets go of shaped text, a picture or a kept layer |
 | `rs_layer` | an id for a layer that the paint functions keep from frame to frame (operation 17) |
 | `rs_image` | copies pixels in as a picture |

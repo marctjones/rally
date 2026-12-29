@@ -270,6 +270,52 @@ fn clusters_are_characters_in_drawn_order() {
     assert_eq!(clusters(shape(&[plain("e\u{301}x")], -1.0, 0).0).len(), 2);
 }
 
+/// Texts of every kind, in fonts of the test's own: another test's rs_font would have every shaped text keep its paragraphs.
+fn of_every_kind() -> Vec<(&'static str, Vec<f64>, f64, f64, bool)> {
+    let one = |t: &str| [t.len() as f64, 20.0, 400.0, 5.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0].to_vec();
+    let boxed = [[1.0, 20.0, 400.0, 5.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0], [3.0, 20.0, 400.0, 5.0, 8.0, -1.0, 50.0, 40.0, 10.0, 0.0, -1.0], [1.0, 30.0, 700.0, 5.0, 0.0, RED, 0.0, 0.0, 0.0, 4.0, -1.0]].concat();
+    let mut all = vec![("a\u{FFFC}b", boxed, -1.0, 0.0, false), ("", one(""), 100.0, 0.0, false)];
+    for t in ["a label", "one two three four five six  ", "tabs\tand\tstops, and more than a line of it", "a😀b ❤\u{FE0F} ❤ 漢字 e\u{301}", "say שלום now, سلام and שלום again"] {
+        for (width, indent) in [(-1.0, 0.0), (90.0, 0.0), (90.0, 20.0), (90.0, -20.0)] { for justify in [false, true] { all.push((t, one(t), width, indent, justify)) } }
+    }
+    all
+}
+fn told(t: &mut text::Shaped, fonts: &text::Fonts) -> Vec<f64> {
+    let mut out = vec![0.0; 1200];
+    let n = t.tell_clusters(fonts, &mut out).unwrap();
+    out.truncate(n);
+    out
+}
+#[test]
+fn a_text_that_was_drawn_keeps_its_glyphs_and_not_skias_paragraph() {
+    let inter = include_bytes!("../../../rally/private/drawing/fonts/Inter-Regular.ttf");
+    let mut fonts = text::Fonts::new();
+    fonts.add(inter, "Inter").unwrap();
+    for (t, runs, width, indent, justify) in of_every_kind() {
+        let families = "Inter".repeat(runs.len() / text::RUN);
+        let make = |fonts: &text::Fonts| text::Shaped::new(fonts, t.as_bytes(), &runs, families.as_bytes(), width, indent, -1, justify).unwrap();
+        let what = format!("{t:?} in {width}, indent {indent}, justified {justify}");
+        let (mut drawn, mut read_first, mut kept) = (make(&fonts), make(&fonts), make(&fonts));
+        let clusters = told(&mut read_first, &fonts);
+        assert!(read_first.holds_paragraph(), "{what}: it is still to be drawn");
+        let pieces = drawn.pieces().len();
+        assert_eq!(read_first.pieces().len(), pieces, "{what}");
+        assert!(!drawn.holds_paragraph() && !read_first.holds_paragraph(), "{what}: a paragraph is kept");
+        for _ in 0..2 {
+            assert_eq!(told(&mut drawn, &fonts), clusters, "{what}");
+            assert!(!drawn.holds_paragraph(), "{what}: a paragraph is kept after its clusters were read");
+        }
+        assert_eq!(drawn.pieces().len(), pieces, "{what}");
+        // a font that the text would be laid out in from now on
+        kept.pieces();
+        let mut more = text::Fonts::new();
+        more.add(inter, "Inter").unwrap();
+        kept.keep(&more).unwrap();
+        more.add(include_bytes!("../../../rally/private/drawing/fonts/Inter-SemiBold.ttf"), "Inter").unwrap();
+        assert_eq!(told(&mut kept, &more), clusters, "{what}: after a font was added");
+    }
+}
+
 #[test]
 fn a_box_takes_its_place() {
     let (without, _) = (shape(&[plain("ab")], -1.0, 0).1, 0);
