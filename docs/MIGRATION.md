@@ -1,3 +1,23 @@
+# From 0.48 to 0.49
+
+Nothing changes for a program that does none of these:
+
+- **A program or a test that compares the whole text of an error:** when a constructor refuses a value, the text ends with `called at:` and the place of the call. `invocation->string` says `on-change of button at notes.rkt:14:2, owner Notes`, with the place
+  in the middle, and for a signal's observer the procedure (#667).
+- **A program that takes an empty `element-sources` to mean that it isn't loaded for development:** the list now has the constructor's call in any program.
+- **A program with names of its own like the new ones:** `rally/owners` and `rally/element` have `fault-owner`, `value-for-owner` and `value-from-owner`, `rally/test` has `fault-owner`, and `rally/element` has `failure-fault`. A definition in the program's own
+  module wins over a required one; another module's needs an `except-in`.
+
+# From 0.47 to 0.48
+
+Nothing changes for a program that does none of these:
+
+- **A program that catches an error of a page's drawing around `print-pages!`:** the error is reported in the log instead, and `then` is called with `#f` (#661). On macOS and Linux the dialog comes once every page is drawn; `#:on-progress` says how far that is.
+- **A worker with a `#:memory-limit` on Linux without systemd:** the limit now counts the memory in use, so a worker that was ended for memory it had only reserved goes on (#660).
+- **A program with names of its own like the new ones:** `rally/print` has `pages->pdf-soon` (#661), and `rally/dev` has `record-changes!`, `undo-code-change!`, `redo-code-change!` and `code-changes` (#643). A definition in the program's own module wins over a
+  required one; another module's needs an `except-in`.
+- **A test that picks the inspector's tabs by number:** "Why" and "Changes" stand before "Events" (#643).
+
 # From 0.44 to 0.47
 
 0.45 and 0.46 were never released by themselves. Nothing changes for a program that does none of these:
