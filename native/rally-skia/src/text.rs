@@ -84,9 +84,7 @@ pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
 /// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
 /// in it, the first of its lines, and where it is.
 struct Part { para: Paragraph, from: usize, to: usize, line: usize, lines: usize, x: f64, y: f64 }
-pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified>, asked: Asked }
-/// What it was made from, to be laid out again once Skia's paragraphs were let go of.
-struct Asked { runs: Vec<f64>, families: String, width: f64, indent: f64, direction: i32, justify: bool }
+pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified> }
 /// What the lines of justified text hold, and for a line and the byte a cluster starts at how far it was moved and how much it was widened.
 struct Justified { clusters: Vec<Cluster>, moves: HashMap<(usize, usize), (f64, f64)> }
 
@@ -195,7 +193,7 @@ impl Shaped {
             space.layout(f32::INFINITY);
             lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0 }).collect();
         }
-        let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None, asked: Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction, justify } };
+        let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None };
         if justify && width >= 0.0 && shaped.lines.len() > 1 { shaped.justify(|line| within(if line == 0 { first } else { others })) }
         Ok(shaped)
     }
@@ -256,16 +254,7 @@ impl Shaped {
     /// Where a line's text starts: its left end and its baseline.
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
-    pub fn tell_clusters(&mut self, fonts: &Fonts, out: &mut [f64]) -> usize {
-        if self.parts.is_empty() && self.justified.is_none() {
-            let a = &self.asked;
-            if let Ok(s) = Shaped::new(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction, a.justify) { self.parts = s.parts }
-        }
-        let n = self.read_clusters(out);
-        if self.pieces.is_some() { self.parts = Vec::new() }
-        n
-    }
-    fn read_clusters(&mut self, out: &mut [f64]) -> usize {
+    pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
         let read;
         let all = match &self.justified {
             Some(j) => &j.clusters,
@@ -293,11 +282,7 @@ impl Shaped {
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
         let Shaped { parts, text, styles, lines, pieces, justified, .. } = self;
-        if pieces.is_none() {
-            *pieces = Some(cut(parts, lines, text, styles, justified.as_ref()));
-            *parts = Vec::new();        // the glyphs are all that drawing needs, and a paragraph takes far more
-        }
-        pieces.as_deref().unwrap_or(&[])
+        pieces.get_or_insert_with(|| cut(parts, lines, text, styles, justified.as_ref()))
     }
 }
 /// Skia counts a run's glyphs in 15 bits here, and one with more has a count that means nothing.

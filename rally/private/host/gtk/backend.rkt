@@ -69,9 +69,6 @@
     (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
     ;; GTK only shows the picture that Rally drew, and Cairo does that as well as OpenGL, whose driver takes 59 MB when it draws in software
     (unless (getenv "GSK_RENDERER") (putenv "GSK_RENDERER" "cairo"))
-    ;; and then GTK need not load OpenGL and its driver at all, some 30 MB. GTK 4.16 and later have another name for it
-    (unless (getenv "GDK_DEBUG") (putenv "GDK_DEBUG" "gl-disable"))
-    (unless (getenv "GDK_DISABLE") (putenv "GDK_DISABLE" "gl"))
     ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
     ;; writes a truncated entry into the desktop's shared recently-used.xbel after a file dialog
     (unless (g_get_prgname)

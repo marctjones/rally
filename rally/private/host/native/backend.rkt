@@ -144,7 +144,7 @@
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
-(require "../../base/contract.rkt" (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
+(require racket/contract/base (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
          "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
          (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
          (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)

@@ -107,16 +107,13 @@
   (define n (whole out 0))
   (define words (+ 2 (* line-words n)))
   (define all (if (<= words room) out (let ([v (make-f64vector words)]) (rs-lines id v) v)))
-  ;; Read again when the collector has let go of them: a struct and three numbers for each letter, for every layout kept, took 24 MB
-  ;; after a few thousand keys
-  (define memo (make-weak-box #f))
-  (define (clusters) (or (weak-box-value memo) (let ([v (read-clusters handle n)]) (set! memo (make-weak-box v)) v)))
+  (define clusters (delay (read-clusters handle n)))
   (values (= 1.0 (f64vector-ref all 1))
           (for/list ([i (in-range n)])
             (define at (+ 2 (* line-words i)))
             (define (size k) (max 0.0 (f64vector-ref all (+ at k))))
             (make-layout-line (whole all at) (whole all (+ at 1)) (f64vector-ref all (+ at 2)) (f64vector-ref all (+ at 3))
-                              (size 4) (size 5) (f64vector-ref all (+ at 6)) (lambda () (vector-ref (clusters) i))))
+                              (size 4) (size 5) (f64vector-ref all (+ at 6)) (delay (vector-ref (force clusters) i))))
           handle))
 
 ;; For each of n lines, a vector of its clusters in the order they are drawn.

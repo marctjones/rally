@@ -19,12 +19,10 @@
 (define collect-request-handler (parameter-of 'collect-request-handler))
 (define heap-reserve-ratio (parameter-of 'heap-reserve-ratio))         ; the empty memory kept, to that in use
 
-(define in-place-minimum-generation (parameter-of 'in-place-minimum-generation))
 (define first-collection-after (* 256 1024 1024))
 (define kept-empty 0.25)
 
 (define put-back! void)
-(when chez? (in-place-minimum-generation 5))      ; a full collection moves all that is left together, and leaves no holes
 (when (and chez? (< (collect-trip-bytes) first-collection-after))
   (let ([usual (collect-trip-bytes)] [collect! (collect-request-handler)])
     (set! put-back! (lambda ()
@@ -38,7 +36,4 @@
   (put-back!)
   (when chez?
     (heap-reserve-ratio kept-empty)
-    (collect-garbage)
-    ;; What is loaded stays: nearly all of what is in use now. From here on no collection looks at it again, which took 75 to 110 ms each time
-    (unless frozen? (set! frozen? #t) ((vm-eval '(lambda () (with-interrupts-disabled (collect 4 'static))))))))
-(define frozen? #f)
+    (collect-garbage)))
