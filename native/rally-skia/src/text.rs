@@ -3,8 +3,9 @@
 //!
 //! A run is RUN words: bytes of text, size, weight, bytes of its families (which follow one another in a string of their
 //! own: names with commas between them, the one to prefer first, then, when it asks for OpenType features, a NUL and those, as
-//! tnum=1,liga=0), flags (1 underlined, 2 slanted, 4 struck through, 8 a box), colour (0xAARRGGBB, or -1: the drawing's),
-//! and for a box its width, ascent and descent. A box is room for something else; its text is one U+FFFC.
+//! tnum=1,liga=0), flags (1 underlined, 2 slanted, 4 struck through, 8 a box, 16 the underline is a wave), colour (0xAARRGGBB, or
+//! -1: the drawing's), for a box its width, ascent and descent, then how far above the line's baseline the run stands, or below it when
+//! under 0, and the colour of its underline, -1 for the run's own. A box is room for something else; its text is one U+FFFC.
 //!
 //! Lines are told as: how many, whether the paragraph is right to left, then for each from and to (characters, as Racket
 //! counts them), x, top, width, height, baseline. Clusters as 6 words each, in the order they are drawn: line, from, to,
@@ -13,10 +14,10 @@
 //! Justified text is laid out as any other, and then the spaces of each line that wraps are made wider (Shaped::justify), so it
 //! wraps where the same text does at its start. Skia can justify too, but it leaves out the spaces a line starts with, takes a
 //! tab for a space, and tells only some of its callers where the letters went.
-use skia_safe::{font_style, textlayout::*, Data, FontMgr, FontStyle, Point, Rect, TextBlob, TextBlobBuilder};
+use skia_safe::{font_style, textlayout::*, Data, FontMgr, FontStyle, Path, PathBuilder, Point, Rect, TextBlob, TextBlobBuilder};
 use std::{collections::HashMap, ops::Range, panic};
 
-pub const RUN: usize = 9;
+pub const RUN: usize = 11;
 /// Fonts for characters that ask for their colour form.
 const EMOJI: [&str; 3] = ["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"];
 /// Fonts that have signs in the text's own colour, for characters that are text unless they ask for their colour form: macOS's, Windows' and Linux's.
@@ -76,8 +77,8 @@ struct Space { at: usize, x: f64, width: f64 }
 struct Tab { at: usize, space: f64, wider: f64 }
 /// Something the caret passes: its line, the byte it starts at, x, width, and whether it is right to left.
 type Cluster = (usize, usize, f64, f64, bool);
-struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32> }
-pub enum Mark { Glyphs(TextBlob), Bar(Rect) }
+struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32>, raised: f32, under: Option<u32> }
+pub enum Mark { Glyphs(TextBlob), Bar(Rect), Wave(Path, f32) }
 /// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's.
 pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
 /// Skia knows no indent. A paragraph with one is laid out as two where it wraps: its first line at one width, and the text after
@@ -115,7 +116,7 @@ impl Shaped {
                 boxes.push(at);
             }
             told.push((r, family));
-            styles.push(Style { bytes: at..at + part.len(), flags, ink: (r[5] >= 0.0).then_some(r[5] as u32) });
+            styles.push(Style { bytes: at..at + part.len(), flags, ink: (r[5] >= 0.0).then_some(r[5] as u32), raised: r[9] as f32, under: (r[10] >= 0.0).then_some(r[10] as u32) });
             at += part.len();
             fam += family.len();
         }
@@ -449,7 +450,19 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
 fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justified: Option<&Justified>) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
-    for part in &mut *parts { let from = part.from; part.visit(|_, i| ends.extend(i.utf8_starts()[..i.count()].iter().map(|b| from + *b as usize))); }
+    // the lines under the text beside raised and lowered runs, which go on under those
+    let moved_runs = styles.iter().any(|s| s.raised != 0.0 && s.flags & 1 != 0);
+    let mut level: HashMap<usize, Under> = HashMap::new();
+    for part in &mut *parts {
+        let (from, dy) = (part.from, part.y as f32);
+        part.visit(|line, i| {
+            let starts = &i.utf8_starts()[..i.count()];
+            ends.extend(starts.iter().map(|b| from + *b as usize));
+            if !moved_runs { return }
+            let Some(first) = starts.first().map(|b| from + *b as usize) else { return };
+            if styles.get(styles.partition_point(|s| s.bytes.end <= first)).is_some_and(|s| s.raised == 0.0) { level.entry(line).or_insert(Under::of(i.font(), i.origin().y + dy)); }
+        });
+    }
     ends.push(text.len());
     ends.sort_unstable();
     for part in parts {
@@ -465,7 +478,7 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
             while from < i.count() {
                 let style = of(from);
                 let to = (from..i.count()).find(|g| of(*g) != style).unwrap_or(i.count());
-                let Style { flags, ink, .. } = styles[style];
+                let Style { flags, ink, raised, under, .. } = styles[style];
                 let mut b = TextBlobBuilder::new();
                 let first = starts[from..to].iter().min().copied().unwrap_or(0);
                 let last = starts[from..to].iter().max().copied().unwrap_or(0);
@@ -481,16 +494,45 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
                     let (left, right) = (o.x + ps[from].x + moved(from).0, by + wider + if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
                     let (_, m) = i.font().metrics();
                     let size = i.font().size();
-                    let mut bar = |middle: f32, thick: f32| out.push(Piece { line, ink, mark: Mark::Bar(Rect::new(left, o.y + middle - thick / 2.0, right, o.y + middle + thick / 2.0)) });
-                    let thick = m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0);
-                    if flags & 1 != 0 { bar(m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0), thick) }
-                    if flags & 4 != 0 { bar(m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), thick) }
+                    let bar = |middle: f32, thick: f32| Mark::Bar(Rect::new(left, middle - thick / 2.0, right, middle + thick / 2.0));
+                    let own = Under::of(i.font(), o.y);
+                    if flags & 1 != 0 {
+                        // one that is lowered further than an index is has its own
+                        let u = if raised != 0.0 && -raised < 0.3 * size { level.get(&line).copied().unwrap_or(own) } else { own };
+                        let mark = if flags & 16 != 0 { wave(left, right, &u) } else { bar(u.middle, u.thick) };
+                        out.push(Piece { line, ink: under.or(ink), mark });
+                    }
+                    if flags & 4 != 0 { out.push(Piece { line, ink, mark: bar(o.y + m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), own.thick) }) }
                 }
                 from = to;
             }
         });
     }
     out
+}
+
+/// Where the line under text of a font goes, whose baseline is at y: its middle, how thick it is, and the font's size.
+#[derive(Clone, Copy)]
+struct Under { middle: f32, thick: f32, size: f32 }
+impl Under {
+    fn of(font: &skia_safe::Font, y: f32) -> Under {
+        let (size, (_, m)) = (font.size(), font.metrics());
+        Under { middle: y + m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0),
+                thick: m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0), size }
+    }
+}
+/// A wave under text from left to right. Its crests are at the same places in all of a paragraph, so that the waves of runs side by side
+/// are one.
+fn wave(left: f32, right: f32, &Under { middle, thick, size }: &Under) -> Mark {
+    let (long, high) = (size * 0.3, size * 0.05);
+    let step = long / 8.0;
+    let at = |x: f32| Point::new(x, middle + high * (x / long * std::f32::consts::TAU).sin());
+    let mut b = PathBuilder::new();
+    b.move_to(at(left));
+    let mut n = (left / step).floor() + 1.0;
+    while step > 0.0 && n * step < right { b.line_to(at(n * step)); n += 1.0 }
+    b.line_to(at(right));
+    Mark::Wave(b.detach(), thick)
 }
 
 fn style(r: &[f64], family: &str, form: Form) -> TextStyle {
@@ -500,6 +542,7 @@ fn style(r: &[f64], family: &str, form: Form) -> TextStyle {
     s.set_font_families(&names);
     for (tag, value) in features.split(',').filter_map(|f| f.rsplit_once('=')) { s.add_font_feature(tag, value.parse().unwrap_or(0)); }
     s.set_font_size(r[1] as f32);
+    s.set_baseline_shift(-r[9] as f32);
     let slant = if r[4] as u32 & 2 != 0 { font_style::Slant::Italic } else { font_style::Slant::Upright };
     s.set_font_style(FontStyle::new(font_style::Weight::from(r[2] as i32), font_style::Width::NORMAL, slant));
     s

@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 is being built. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -16,14 +16,6 @@ The numbers only go on with the count. Releases that are ready at the same time 
 3. **Tests before moves, moves before the features that need them.**
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
-
-## 0.41: pages, tables and drawing (being built)
-
-Three additions, chosen by Marc on 2026-12-29, in one release with a new native set:
-
-- **Pages that differ:** sections with paper, headers and page numbers of their own (#621), and a high header moves only its own page (#629).
-- **Tables:** an indent, and a program's own text in place of a number that does not fit (#515), a mark in a cell (#500), a double line (#623), copying with styles, borders and merged cells (#540), and what tables in a text lack (#628).
-- **Drawing and text:** line ends, joins and dashes (#491), struck, raised and lowered text (#492), and an underline with a colour of its own (#519).
 
 ## 0.42: narrower modules, and what goes
 
@@ -306,6 +298,14 @@ One fault that 0.38 brought. The issue is on the milestone [Rally 0.39](https://
 Rackmac asked for it, for its extensions. The issue is on the milestone [Rally 0.40](https://github.com/marctjones/rally/milestone/62). The native libraries stayed the same.
 
 - A program that shows views made by other code decides which pastes an element takes, and is told whether the person asked for each (#634).
+
+## 0.41: pages, tables and drawing (released)
+
+Three additions, chosen by Marc on 2026-12-29, in one release with a new set of native libraries, 15. The issues are on the milestone [Rally 0.41](https://github.com/marctjones/rally/milestone/70).
+
+- **Pages that differ:** sections with paper, headers and page numbers of their own (#621), and a high header moves only its own page (#629).
+- **Tables:** in a grid an indent, and `###` in place of a number that does not fit (#515), a mark in a cell (#500), a double line (#623), and copying with looks, borders and merged cells (#540); and row heights, alignment, margins and more kinds of line for tables in a text (#628).
+- **Drawing and text:** line ends, joins and dashes (#491), struck, raised and lowered text (#492), and an underline with a colour of its own (#519).
 
 ## In no release
 

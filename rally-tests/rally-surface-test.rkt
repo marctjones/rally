@@ -58,7 +58,7 @@
 ;; name that reaches a public module by a way that leaves its contract behind would be checked by nothing. The procedures that have none here
 ;; check their arguments themselves (an element's constructor, a struct's). A new one belongs under a contract, or the number goes up with it.
 (define without-contract
-  (hash 'main 91 'editor 49 'element 116 'draw 50 'text 34 'pictures 1 'test 80 'description 16 'describe 16 'door 1 'dev 1))
+  (hash 'main 92 'editor 50 'element 116 'draw 50 'text 34 'pictures 1 'test 80 'description 16 'describe 16 'door 1 'dev 1))
 (test-case "a public name keeps its contract"
   (define checked
     (for/sum ([(f most) (in-hash without-contract)])

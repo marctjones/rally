@@ -590,7 +590,7 @@
      (define said 'none)
      (define drawn '())
      (define steps 0)
-     (define pages (for/list ([n 3]) (print-page 595 842 (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
+     (define pages (for/list ([n 3]) (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
      ((from "print.rkt" 'print-to!) dc pages (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)))
      (check-eq? said 'none "it is not over when print-to! is")
      (for ([_ 1500] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))

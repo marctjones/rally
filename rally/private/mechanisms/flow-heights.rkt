@@ -179,7 +179,7 @@
   (define age (if (and (flow-measures-as? old f) (same-procedures? old f)) (flow-heights-age h) (add1 (flow-heights-age h))))
   (define-values (index places) (text-changed (flow-heights-index h) (changes-ranges c)))
   (define-values (index* places*)
-    (for/fold ([ix index] [places places]) ([span (in-list (append (said-otherwise old f c) (sized-otherwise index f)))])
+    (for/fold ([ix index] [places places]) ([span (in-list (append (said-otherwise old f c) (sized-otherwise index f) (flow-widths-otherwise old f c)))])
       (define end (sub1 (places-in f)))
       (define-values (from to) (touched ix (min (car span) end) (min (cdr span) end)))
       (values (index-splice ix from to (list (gap (- to from)))) (cons from places))))

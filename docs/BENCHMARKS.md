@@ -75,6 +75,14 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Pages that differ, tables, and drawing, 29 December 2026
+
+0.41 beside 0.40 on one cloud machine, headless, three runs of five starts each: 356.9 MB allocated until the first frame, 1.9 more than 0.40; 137.2 MB held by Racket at rest, 0.7 more; and
+492 module files, one more. That is the code that came. The first frame took 0.70 to 1.11 s with either.
+
+A key and its frame in documents of one kind of page, 172 to 490 pages long, take 2.7 to 5 ms, 1 to 4% more than with 0.40: each page that is found again after an edit is given its place anew, its section, its number and
+how much room it has. All 1,158 pages of four such documents end where they did, before and after typing. A key in a table's text and a page of the gallery with tables allocate 2 to 4% more, for what a row and a cell can now say.
+
 ## The check before a paste, 29 December 2026
 
 0.40 on the machine of the measurement below, headless, three runs of five starts: 354.9 MB allocated until the first frame, 1.2 more than 0.38; 136.5 MB held by Racket at rest,

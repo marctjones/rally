@@ -3,7 +3,7 @@
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt")
-(require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet?))
+(require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
 (provide paint paint-placement! paint-overlay)
 
 (define (paint el g w h)
@@ -22,24 +22,37 @@
       (define s (or drawn (view el)))
       (cond [(paper el)
              (define z (sheet-zoom el))
-             (define (sheets) (paint-sheets el g p s tx tw (/ w z) (/ h z)))
+             (define (sheets) (paint-sheets el g p s (/ w z) (/ h z)))
              (if (= z 1) (sheets) (call-with-transform g 0 0 #:scale z sheets))]
             [else (paint-placement! el g p s tx tw 0 w)])
       (paint-bar el g p w)
       (paint-overview el g w h))))
 
 ;; The sheets of paper in view, on their desk, and what is on them. A surface that is a sheet itself, as a printer's is, has its own ground.
-(define (paint-sheets el g p s tx tw w h)
-  (define on (paper el))
-  (define left (sheet-left el))
-  (unless (page-setup-sheet? on)
+(define (paint-sheets el g p s w h)
+  (define f (placement-flow p))
+  (define pages (pages-of el f))
+  (define sheets (sheets-in-view el))
+  (define (setup-of sheet) (paged-page-setup pages (car sheet)))
+  (unless (page-setup-sheet? (paper el))
     (draw-part! g el 'desk 0 0 w h)
-    (for ([sheet (in-list (sheets-in-view el))]) (draw-part! g el 'page left (cdr sheet) (sheet-width on) (sheet-height on))))
-  (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
-    (lambda ()
-      (paint-placement! el g (placement (placement-flow p) (rows-again-on-sheets el)) #f tx tw tx tw)
-      (paint-placement! el g p s tx tw tx tw)
-      (for ([e (in-list (edges-in-view el))]) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
+    (for ([sheet (in-list sheets)]) (define on (setup-of sheet)) (draw-part! g el 'page (sheet-left el on) (cdr sheet) (sheet-width on) (sheet-height on))))
+  (define again (rows-again-on-sheets el))
+  (define edges (edges-in-view el))
+  ;; those on sheets that are as wide and stand below one another together, and so all in one, in most texts
+  (define kinds (group-by (lambda (sheet) (define on (setup-of sheet)) (define-values (tx tw) (sheet-column el on)) (list (sheet-left el on) (sheet-width on) tx tw)) sheets))
+  (for ([kind (in-list kinds)])
+    (define on (setup-of (car kind)))
+    (define left (sheet-left el on))
+    (define-values (tx tw) (sheet-column el on))
+    (define (on-these rows)
+      (if (null? (cdr kinds)) rows
+          (filter (lambda (r) (for/or ([sheet (in-list kind)]) (<= (cdr sheet) (placed-row-top r) (placed-row-bottom r) (+ (cdr sheet) (sheet-height (setup-of sheet)))))) rows)))
+    (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
+      (lambda ()
+        (paint-placement! el g (placement f (on-these again)) #f tx tw tx tw)
+        (paint-placement! el g (placement f (on-these (placement-rows p))) s tx tw tx tw)
+        (for ([e (in-list edges)] #:when (or (null? (cdr kinds)) (assv (sub1 (edge-page e)) kind))) (paint-placement! el g (edge-placement e) #f tx tw tx tw))))))
 
 ;; Draws the rows of a placement (placed-text.rkt), in the view el's look, with the selection and the carets of state s, or none for #f. tx, tw: the text's
 ;; column, which cuts the letters; gx, gw: where the ground of a line is that has one.
@@ -112,7 +125,7 @@
     (in-column at
       (lambda ()
         (draw-flow-cells! g f (placed-row-row at) (placed-row-x at) (placed-row-y at) #:line (look-ref (element-look el 'table-line) 'border #f)
-          #:guide (table-guide el) #:zoom zoom
+          #:guide (and s (table-guide el)) #:zoom zoom
           #:closed (if (cut-row? at)
                        (cons (and (cut-row-after? at) (max 0 (- (placed-row-top at) (placed-row-y at))))
                              (and (cut-row-before? at) (- (min (placed-row-bottom at) (+ (placed-row-y at) (flow-row-height (placed-row-row at)))) (placed-row-y at))))
@@ -141,10 +154,11 @@
        ;; a table's row is cut at its edges, where a merged cell goes on in the next, and where less of it shows
        (define from (max row-y (placed-row-top at)))
        (call-with-clip g (min gx (- tx 2)) from (max gw (+ tw 4 (pad-x el))) (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
-;; The color of what shows a person who edits where the cells are of a table without lines. It is not printed.
+;; The color of what shows a person who edits where the cells are of a table without lines. It is not printed, nor drawn where nobody edits: in
+;; headers and footers, and in the rows that stand again on a page.
 (define (table-guide el)
-  (define line (look-ref (element-look el 'table-line) 'border #f))
-  (and line (not (property el 'read-only?)) (not (and (paper el) (page-setup-sheet? (paper el)))) (color-with-alpha line 0.35)))
+  (define line (look-ref (element-look el 'table-guide) 'border #f))
+  (and line (not (property el 'read-only?)) (not (and (paper el) (page-setup-sheet? (paper el)))) line))
 ;; Where a cell's part of a row starts, and how wide it is, with the row's left end at x.
 (define (cell-room row cell x)
   (define b (for/first ([c (in-list (flow-row-cells row))] #:when (eq? (flow-cell-cell c) cell)) (flow-cell-bounds c)))

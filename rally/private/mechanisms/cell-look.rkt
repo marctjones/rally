@@ -1,11 +1,13 @@
 #lang racket/base
 ;; A cell's style (grid-source.rkt, rally #105) as plain data, and back (layer 2; rally #407). The data is an immutable hash with
-;; what the style says: the parts of its text-style by their names, 'fill, 'wrap?, 'vertical-align, 'overflow? and 'border.
+;; what the style says: the parts of its text-style by their names, 'fill, 'wrap?, 'vertical-align, 'overflow?, 'border, 'indent, 'whole?
+;; and 'mark, a hash of 'text and 'color.
 ;; Colours are strings, or the theme's names. A border is a hash of 'top, 'right, 'bottom and 'left, each a hash of
 ;; 'width, 'color and 'kind, or #f. The way back goes through the constructors under contract, so that they say what a style is, whoever made
 ;; the hash: a description's may come from another program.
 (require "../base/contract.rkt" "../drawing/color.rkt" (except-in "../drawing/text-style.rkt" text-style) (only-in (submod "../drawing/text-style.rkt" checked) text-style)
-         (except-in "grid-source.rkt" cell-style cell-line cell-border) (only-in (submod "grid-source.rkt" checked) cell-style cell-line cell-border))
+         (except-in "grid-source.rkt" cell-style cell-line cell-border cell-mark)
+         (only-in (submod "grid-source.rkt" checked) cell-style cell-line cell-border cell-mark))
 (provide (contract-out [cell-style->data (-> cell-style? (and/c hash? immutable?))]
                        [data->cell-style (-> any/c (or/c #f cell-style?))]))   ; #f for what is no style
 
@@ -23,15 +25,20 @@
            (values name (line->data ln)))))
 (define (cell-style->data s)
   (define t (cell-style-text s))
-  (for/hasheq ([name (in-list '(color background weight slant underline strike family size fill wrap? vertical-align overflow? border))]
+  (define mark (cell-style-mark s))
+  (for/hasheq ([name (in-list names)]
                [v (in-list (list (ink (text-style-color t)) (ink (text-style-background t)) (text-style-weight t) (text-style-slant t)
-                                 (text-style-underline t) (text-style-strike t) (text-style-family t) (text-style-size t)
+                                 (text-style-underline t) (ink (text-style-underline-color t)) (text-style-strike t) (text-style-family t) (text-style-size t)
                                  (ink (cell-style-fill s)) (cell-style-wrap? s) (cell-style-vertical-align s)
-                                 (cell-style-overflow? s) (border->data (cell-style-border s))))]
+                                 (cell-style-overflow? s) (border->data (cell-style-border s))
+                                 (and (positive? (cell-style-indent s)) (cell-style-indent s)) (cell-style-whole? s)
+                                 (and mark (let ([text (hasheq 'text (cell-mark-text mark))] [color (ink (cell-mark-color mark))])
+                                             (if color (hash-set text 'color color) text)))))]
                #:when v)
     (values name v)))
 
-(define names '(color background weight slant underline strike family size fill wrap? vertical-align overflow? border))
+(define names '(color background weight slant underline underline-color strike family size fill wrap? vertical-align overflow? border indent whole? mark))
+(define mark-names '(text color))
 (define line-names '(width color kind))
 (define border-names '(top right bottom left))
 (define (data->line v)
@@ -43,7 +50,7 @@
      (define kind (hash-ref v 'kind 'solid))
      (and (or (not width) (and (real? width) (positive? width)))
           (or (not color) (symbol? color) (and (string? color) (parse-color color) #t))
-          (memq kind '(solid dashed dotted))
+          (memq kind '(solid double dashed dotted))
           (cell-line #:width width #:color color #:kind kind))]
     [else #f]))
 (define (data->border v)
@@ -58,6 +65,10 @@
           (or (not (hash-ref v 'bottom #f)) bottom) (or (not (hash-ref v 'left #f)) left)
           (cell-border #:top top #:right right #:bottom bottom #:left left))]
     [else #f]))
+(define (data->mark v)
+  (and (hash? v) (immutable? v) (for/and ([k (in-hash-keys v)]) (memq k mark-names))
+       (let ([text (hash-ref v 'text #f)] [color (hash-ref v 'color #f)])
+         (and (string? text) (or (not color) (symbol? color) (and (string? color) (parse-color color) #t)) (cell-mark text #:color color)))))
 (define (data->cell-style h)
   (define (ref name) (hash-ref h name #f))
   (define (ink-ok? v) (or (not v) (symbol? v) (and (string? v) (parse-color v) #t)))
@@ -67,14 +78,17 @@
          (define size (ref 'size))
          (define overflow? (ref 'overflow?))
          (define border (data->border (ref 'border)))
-         (and (ink-ok? (ref 'color)) (ink-ok? (ref 'background)) (ink-ok? (ref 'fill))
+         (define mark (data->mark (ref 'mark)))
+         (and (ink-ok? (ref 'color)) (ink-ok? (ref 'background)) (ink-ok? (ref 'fill)) (ink-ok? (ref 'underline-color))
               (or (not size) (<= 1/4 size 8))
               (or (not overflow?) (eq? overflow? #t))
               (or (not (ref 'border)) border)
+              (or (not (ref 'mark)) mark)
               (cell-style #:text (text-style #:color (ref 'color) #:background (ref 'background) #:weight (ref 'weight) #:slant (ref 'slant)
-                                             #:underline (ref 'underline) #:strike (ref 'strike) #:family (ref 'family) #:size size)
+                                             #:underline (ref 'underline) #:underline-color (ref 'underline-color) #:strike (ref 'strike) #:family (ref 'family) #:size size)
                           #:fill (ref 'fill) #:wrap? (ref 'wrap?) #:vertical-align (or (ref 'vertical-align) 'center)
-                          #:overflow? (and overflow? #t) #:border border)))))
+                          #:overflow? (and overflow? #t) #:border border
+                          #:indent (or (ref 'indent) 0) #:whole? (ref 'whole?) #:mark mark)))))
 
 (module+ test
   (require rackunit)

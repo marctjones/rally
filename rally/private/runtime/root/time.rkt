@@ -22,7 +22,7 @@
     (set-root-tip-pending! r #f)
     (define owner (vector-ref p 0))
     (when (element-root-of? r owner)
-      (define tip (make-tooltip (property owner 'tooltip) (element-theme owner)))
+      (define tip (make-tooltip (vector-ref p 4) (element-theme owner)))
       (set-root-tip! r (cons owner tip))
       ;; below the pointer, clear of the cursor
       (root-open-overlay! r tip #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)

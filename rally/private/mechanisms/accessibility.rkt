@@ -22,6 +22,7 @@
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
 ;;     range of the text it stands for, both ends the same when it only stands at a place
+;;     description: what assistive technology says after its name, as a mark in a cell's corner in words
 ;;     row-span and column-span: how many rows and columns a merged cell of a grid covers. They are sent
 ;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
@@ -65,7 +66,7 @@
               (#:value (or/c #f string? real?) #:states (listof state/c) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:row-span span/c #:column-span span/c #:text-range text-range/c #:live live/c #:children (listof vnode?)
+               #:row-index index/c #:column-index index/c #:row-span span/c #:column-span span/c #:text-range text-range/c #:description (or/c #f string?) #:live live/c #:children (listof vnode?)
                #:element (or/c #f element?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
@@ -100,7 +101,7 @@
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
-               #:text-range [text-range #f] #:live [live #f] #:children [children '()] #:element [element #f])
+               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f])
   (define merged (let ([rows (or row-span 1)] [columns (or column-span 1)]) (and (or (> rows 1) (> columns 1)) (word 'merged-cell rows columns))))
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
@@ -109,7 +110,7 @@
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)
-                                                  (text-range . ,text-range) (description . ,merged))))
+                                                  (text-range . ,text-range) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
                 bounds children element))
 
 ;; ---- the one reading ------------------------------------------------------------------------------

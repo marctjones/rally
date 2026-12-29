@@ -16,6 +16,8 @@
 ;;   'list-level 'list-marker 'list-format 'list-start    the paragraph is an item of a list (lists.rkt)
 ;;   'page-break-before 'keep-with-next 'keep-together    #t: on pages (rally #436) it starts a new one, ends on the page where the
 ;;                    next paragraph starts, or is not divided between two. No page breaks inside a table go by these
+;;   'section         a symbol, a string or an integer from 0: a section of the text starts with it, and goes on to the next paragraph that
+;;                    has one. The name says which: on pages, a view has paper, margins, headers and page numbers for it (rally #621)
 ;;
 ;; Choices:
 ;; - The numbers are in whatever unit the program shows them in; nothing here measures.

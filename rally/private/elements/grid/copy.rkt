@@ -1,7 +1,9 @@
 #lang racket/base
 ;; A grid's rows as text, those out of view too (tree/row-texts.rkt; rally #466), and copying what is selected (rally #409).
-(require racket/string "../../tree/element.rkt" "../../tree/row-texts.rkt" "../../mechanisms/grid-source.rkt" "../copy-rows.rkt" "table.rkt" "merges.rkt"
+(require racket/string racket/lazy-require "../../tree/element.rkt" "../../tree/row-texts.rkt" "../../mechanisms/grid-source.rkt" "../copy-rows.rkt" "table.rkt" "merges.rkt"
          "selection.rkt")
+(lazy-require ["html.rkt" (cells->html)])
+(module compiled-too racket/base (require (for-label (only-in "html.rkt"))))
 (provide row-text texts-of can-copy? copy!)
 
 ;; The texts of the cells of row r from left to right. A merged cell is its first one, and the others are empty.
@@ -29,4 +31,10 @@
     [else (row-texts (if (eq? which 'all) (data-rows el) 0) (lambda (i) (list 'row i)) (lambda (i) (cell-texts el i)))]))
 
 (define (can-copy? el) (and (property el 'copy) (chosen-range el) #t))
-(define (copy! el) (and (can-copy? el) (copy-chosen! el (lambda () (chosen-range el)))))
+;; Of more cells than this only the text is copied: each is some hundred characters of HTML.
+(define html-cells 20000)
+(define (copy! el)
+  (define (html)
+    (define range (chosen-range el))
+    (and range (<= (grid-range-count range) html-cells) (cells->html el range)))
+  (and (can-copy? el) (copy-chosen! el (lambda () (chosen-range el)) #:html html)))

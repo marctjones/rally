@@ -25,15 +25,19 @@
 ;;                                                     Its text is what #:cell gives meanwhile, as ""
 ;;                #:revision signal)                   changes when the data did; none for data that never changes
 ;;   (cell-style #:text (text-style ...) #:fill 'accent-soft #:wrap? #t #:vertical-align 'top
-;;               #:overflow? #t #:border (cell-border #:bottom (cell-line)))
+;;               #:overflow? #t #:border (cell-border #:bottom (cell-line)) #:indent 12 #:whole? #t #:mark (cell-mark "Has a comment"))
 ;;       text: weight, slant, colour, size, lines under and through. A colour is a theme's role or a colour. All that is in
 ;;       one is symbols, numbers, strings, booleans and colours, so that it can be sent as data (rally #407).
 ;;       To the left, the middle or the right is #:align's.
 ;;       #:overflow? lets text that does not wrap run over empty neighbours, in the direction of #:align, up to the next
 ;;       cell with content (rally #485). The cell stays one cell for selection and editing.
+;;       #:indent is how much further in than usual the text begins, at the side it is aligned to (rally #515); a centered one has none.
+;;       #:whole? is for a number, which must not be shortened: its text is all there on one line, or else the cell is full of #.
+;;       #:mark is a cell-mark: a small triangle in the cell's corner, as for a comment, and what it means in words (rally #500).
 ;;       #:border is a cell-border: for each edge a cell-line, or none (rally #484). A line's width, when it is #f, is
 ;;       the theme's border-width; its colour, when it is #f, is the theme's text. Two neighbours that name their
-;;       shared edge: the wider line shows, and if they are as wide the one above or to the left.
+;;       shared edge: the wider line shows, of two as wide a 'double one, and else the one above or to the left.
+;;       A 'double line is two with as much between them, and its width is that of all three (rally #623).
 ;;   A merged range is one cell (rally #105): its top left one, whose text, kind and style it has. What the source says of
 ;;   the others it covers is not shown.
 ;;   (grid-source-merged-at s row col)          the merged range that a cell is in, or #f
@@ -109,7 +113,8 @@
   [grid-source-whole-range (-> grid-source? grid-range? grid-range?)]
   [rename make-cell-style cell-style
           (->* () (#:text text-style? #:fill (or/c #f symbol? color/c) #:wrap? boolean? #:vertical-align (or/c 'top 'center 'bottom)
-                   #:overflow? boolean? #:border (or/c #f cell-border?))
+                   #:overflow? boolean? #:border (or/c #f cell-border?)
+                   #:indent (and/c rational? (>=/c 0)) #:whole? boolean? #:mark (or/c #f cell-mark?))
                cell-style?)]
   [cell-style? (-> any/c boolean?)]
   [cell-style-text (-> cell-style? text-style?)]
@@ -118,14 +123,21 @@
   [cell-style-vertical-align (-> cell-style? (or/c 'top 'center 'bottom))]
   [cell-style-overflow? (-> cell-style? boolean?)]
   [cell-style-border (-> cell-style? (or/c #f cell-border?))]
+  [cell-style-indent (-> cell-style? (and/c rational? (>=/c 0)))]
+  [cell-style-whole? (-> cell-style? boolean?)]
+  [cell-style-mark (-> cell-style? (or/c #f cell-mark?))]
+  [rename make-cell-mark cell-mark (->* (string?) (#:color (or/c #f symbol? color/c)) cell-mark?)]
+  [cell-mark? (-> any/c boolean?)]
+  [cell-mark-text (-> cell-mark? string?)]
+  [cell-mark-color (-> cell-mark? (or/c #f symbol? color/c))]
   [rename make-cell-line cell-line
           (->* () (#:width (or/c #f (and/c real? positive?)) #:color (or/c #f symbol? color/c)
-                   #:kind (or/c 'solid 'dashed 'dotted))
+                   #:kind (or/c 'solid 'double 'dashed 'dotted))
                cell-line?)]
   [cell-line? (-> any/c boolean?)]
   [cell-line-width (-> cell-line? (or/c #f (and/c real? positive?)))]
   [cell-line-color (-> cell-line? (or/c #f symbol? color/c))]
-  [cell-line-kind (-> cell-line? (or/c 'solid 'dashed 'dotted))]
+  [cell-line-kind (-> cell-line? (or/c 'solid 'double 'dashed 'dotted))]
   [rename make-cell-border cell-border
           (->* () (#:top (or/c #f cell-line?) #:right (or/c #f cell-line?) #:bottom (or/c #f cell-line?) #:left (or/c #f cell-line?))
                cell-border?)]
@@ -219,14 +231,14 @@
   (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))
        (<= (grid-range-left a) (grid-range-right b)) (<= (grid-range-left b) (grid-range-right a))))
 
-(define line-kind/c (or/c 'solid 'dashed 'dotted))
+(define line-kind/c (or/c 'solid 'double 'dashed 'dotted))
 (define line-width/c (or/c #f (and/c real? positive?)))
 (define line-color/c (or/c #f symbol? color/c))
 (struct cell-line (width color kind) #:transparent
   #:guard (lambda (width color kind name)
             (unless (line-width/c width) (raise-argument-error name "(or/c #f (and/c real? positive?))" width))
             (unless (line-color/c color) (raise-argument-error name "(or/c #f symbol? color/c)" color))
-            (unless (line-kind/c kind) (raise-argument-error name "(or/c 'solid 'dashed 'dotted)" kind))
+            (unless (line-kind/c kind) (raise-argument-error name "(or/c 'solid 'double 'dashed 'dotted)" kind))
             (values width color kind)))
 (define (make-cell-line #:width [width #f] #:color [color #f] #:kind [kind 'solid])
   (cell-line width color kind))
@@ -239,12 +251,15 @@
 (define (make-cell-border #:top [top #f] #:right [right #f] #:bottom [bottom #f] #:left [left #f])
   (cell-border top right bottom left))
 
-(struct cell-style (text fill wrap? vertical-align overflow? border) #:transparent)
+(struct cell-mark (text color) #:transparent)
+(define (make-cell-mark text #:color [color #f]) (cell-mark text color))
+
+(struct cell-style (text fill wrap? vertical-align overflow? border indent whole? mark) #:transparent)
 (define (make-cell-style #:text [text plain-text-style] #:fill [fill #f] #:wrap? [wrap? #f] #:vertical-align [vertical-align 'center]
-                         #:overflow? [overflow? #f] #:border [border #f])
+                         #:overflow? [overflow? #f] #:border [border #f] #:indent [indent 0] #:whole? [whole? #f] #:mark [mark #f])
   (unless (or (not border) (cell-border? border))
     (raise-argument-error 'cell-style "(or/c #f cell-border?)" border))
-  (cell-style text fill wrap? vertical-align overflow? border))
+  (cell-style text fill wrap? vertical-align overflow? border indent whole? mark))
 
 ;; Rows of strings; a short row reads as empty cells, so ragged tables need no padding.
 (define (vector-grid-source rows #:header-rows [header-rows 0])

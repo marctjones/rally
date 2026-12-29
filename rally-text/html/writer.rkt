@@ -101,25 +101,32 @@
                  (format "~apx" (length-value (car stop)))))
 
 (define (write-table block out)
-  (fprintf out "<table~a style=\"border-collapse:collapse\">" (if (from-right? block) " dir=\"rtl\"" ""))
+  (define align (table-block-align block))
+  (define indent (table-block-indent block))
+  (fprintf out "<table~a~a style=\"border-collapse:collapse~a\">" (if (from-right? block) " dir=\"rtl\"" "")
+           (case align [(center) " align=\"center\""] [(end) (if (from-right? block) " align=\"left\"" " align=\"right\"")] [else ""])
+           (if (not (zero? indent)) (format ";margin-~a:~apx" (if (from-right? block) "right" "left") (length-value indent)) ""))
   (when (ormap values (table-block-widths block))
     (write-string "<colgroup>" out)
     (for ([w (in-list (table-block-widths block))]) (if w (fprintf out "<col width=\"~a\">" (length-value w)) (write-string "<col>" out)))
     (write-string "</colgroup>" out))
   (define heading-rows (table-block-heading-rows block))
-  (define margins (table-block-margins block))
   (define rtl? (from-right? block))
   (when (> heading-rows 0) (write-string "<thead>" out))
-  (for ([row (in-list (table-block-rows block))] [i (in-naturals)])
+  (for ([row (in-list (table-block-rows block))] [height (in-list (table-block-heights block))] [i (in-naturals)])
     (when (and (= i heading-rows) (> i 0)) (write-string "</thead><tbody>" out))
-    (write-string "<tr>" out)
+    (if height
+        (fprintf out "<tr style=\"height:~apx~a\">" (length-value (if (pair? height) (cadr height) height)) (if (pair? height) ";mso-height-rule:exactly" ""))
+        (write-string "<tr>" out))
     (for ([cell (in-list row)] #:when (cell-block? cell))
       (define fill (cell-block-fill cell))
+      (define margins (cell-block-margins cell))
       (write-string "<td" out)
       (when (> (cell-block-row-span cell) 1) (fprintf out " rowspan=\"~a\"" (cell-block-row-span cell)))
       (when (> (cell-block-column-span cell) 1) (fprintf out " colspan=\"~a\"" (cell-block-column-span cell)))
-      (fprintf out " style=\"~a;vertical-align:top~a~a\">"
+      (fprintf out " style=\"~a;vertical-align:~a~a~a\">"
                (if (cell-block-lines cell) (lines-css (cell-block-lines cell) rtl?) "border:1px solid")
+               (case (cell-block-place cell) [(center) "middle"] [(bottom) "bottom"] [else "top"])
                (if margins (format ";padding:~a" (string-join (for/list ([m (in-list (physical margins rtl?))]) (format "~apx" (length-value m))) " ")) "")
                ;; a program's own value, such as a name in its theme, means nothing elsewhere
                (let ([color (or (solid-color fill) (named-color fill))]) (if color (string-append ";background-color:" color) "")))
@@ -134,8 +141,8 @@
 (define (lines-css lines rtl?)
   (string-join
    (for/list ([l (in-list (physical lines rtl?))] [side (in-list '("top" "right" "bottom" "left"))])
-     (define color (and (pair? l) (cdr l) (or (solid-color (cdr l)) (named-color (cdr l)))))
-     (format "border-~a:~a" side (if (pair? l) (format "~apx solid~a" (length-value (car l)) (if color (string-append " " color) "")) "none")))
+     (define color (and (pair? l) (cadr l) (or (solid-color (cadr l)) (named-color (cadr l)))))
+     (format "border-~a:~a" side (if (pair? l) (format "~apx ~a~a" (length-value (car l)) (caddr l) (if color (string-append " " color) "")) "none")))
    ";"))
 
 ;; HTML runs spaces together and drops those at a line's ends, so of such spaces all but one are no-break ones.
