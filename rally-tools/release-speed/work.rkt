@@ -1,0 +1,123 @@
+#lang racket/base
+;; work.rkt [--only a,b]: what a step takes, from the event to the end of its frame, in a window on the host RALLY_HOST names.
+;; Each line: name, then the median, the 95th percentile and the least ms, the median KB allocated, and what shows that the step did its work.
+(require racket/list racket/string "api-work.rkt")
+(define only (let ([a (current-command-line-arguments)]) (and (= 2 (vector-length a)) (string-split (vector-ref a 1) ","))))
+(current-host-loop 'stepped)
+(define (now) (current-inexact-monotonic-milliseconds))
+(define (at l p) (list-ref l (min (sub1 (length l)) (inexact->exact (floor (* p (length l)))))))
+(define (r1 x) (/ (round (* 1000.0 x)) 1000.0))
+(define (turns w n) (for ([_ n]) (run-host-step! #:timeout 0) (window-run-frame! w)))
+;; make: -> element, (window root -> step), (-> proof). The first `warm` steps aren't counted.
+(define (measure name make #:steps [steps 60] #:warm [warm 15] #:width [width 1200] #:height [height 800])
+  (when (or (not only) (member (symbol->string name) only))
+    (define-values (el prepare proof) (make))
+    (define t0 (now))
+    (define w (open-window el #:title "Work" #:width width #:height height #:theme light-theme))
+    (window-run-frame! w)
+    (define first-ms (- (now) t0))
+    (turns w 5)
+    (define step (prepare w (window-root w)))
+    (turns w 5)
+    (for ([i warm]) (step i) (window-run-frame! w) (run-host-step! #:timeout 0))
+    (define before (proof))
+    (collect-garbage) (collect-garbage 'minor)
+    (define times
+      (for/list ([i (in-range warm (+ warm steps))])
+        (define m0 (current-memory-use 'cumulative))
+        (define t0 (now))
+        (step i)
+        (window-run-frame! w)
+        (define t1 (now))
+        (define m1 (current-memory-use 'cumulative))
+        (run-host-step! #:timeout 0)
+        (list (- t1 t0) (/ (- m1 m0) 1000.0))))
+    (define ms (sort (map first times) <)) (define kb (sort (map second times) <))
+    (printf "~s\n" (list name (r1 (at ms 1/2)) (r1 (at ms 95/100)) (r1 (car ms)) (r1 (at kb 1/2)) (r1 first-ms) (list before (proof))))
+    (flush-output)
+    (window-close! w)
+    (for ([_ 3]) (run-host-step! #:timeout 0))
+    (collect-garbage)))
+
+;; ---- typing
+(define line "The tenant shall keep the premises in good repair and order now.")
+(define ((typing lines) )
+  (define str (string-join (for/list ([i lines]) line) "\n"))
+  (define d (signal (text-document str) #:equal? eq?))
+  (define v (text-view d #:name "Text" #:grow 1 #:on-change (lambda (new _tr) (signal-set! d new))))
+  (values v
+          (lambda (w r) (define mid (+ 20 (* (add1 (string-length line)) (quotient lines 2))))
+            (text-view-select! v mid mid) (turns w 5) (root-focus! r v)
+            (lambda (i) (root-key! r 'key-down (string-ref "etaoin" (modulo i 6)))))
+          (lambda () (editor-state-length (text-view-document v)))))
+(measure 'type-short (typing 30) #:steps 100)
+(measure 'type-long (typing 60000) #:steps 100)
+
+;; ---- scrolling: two rows' height by the trackpad, which goes there at once (a wheel's notch is a movement over time), 40 down and 40 up
+(define (wheel r) (lambda (i) (root-pointer! r 'wheel 600 400 #:phase 'changed #:dy (if (< (modulo i 80) 40) 48 -48))))
+(measure 'scroll-list
+         (lambda ()
+           (define l (list-view #:source (list-source (for/list ([i 100000]) (format "Row ~a of the list" i))) #:name "Rows" #:grow 1))
+           (values l (lambda (w r) (wheel r)) (lambda () (list-view-top l))))
+         #:steps 80 #:warm 20)
+(measure 'scroll-text
+         (lambda ()
+           (define d (signal (text-document (string-join (for/list ([i 60000]) line) "\n")) #:equal? eq?))
+           (define v (text-view d #:name "Text" #:grow 1))
+           (values v (lambda (w r) (wheel r)) (lambda () (text-view-state-top (text-view-state-of v)))))
+         #:steps 80 #:warm 20)
+(define (grid-of cell rows revision)
+  (grid-view #:source (grid-source #:rows (lambda () rows) #:columns (lambda () 24) #:revision revision #:cell cell)
+             #:name "Cells" #:column-width 60 #:grow 1))
+(measure 'scroll-grid
+         (lambda ()
+           (define g (grid-of (lambda (r c) (format "~a" (+ r c))) 100000 #f))
+           (values g (lambda (w r) (wheel r)) (lambda () (and grid-view-top (grid-view-top g)))))
+         #:steps 80 #:warm 20 #:width 1500 #:height 1000)
+
+;; ---- lists
+(define ((rows-in-a-scroll-area n all?))
+  (define signals (for/vector ([i n]) (signal (format "Row ~a" i))))
+  (values (scroll-area (apply column #:gap 2 (for/list ([s signals] [i (in-naturals)]) (row #:gap 8 (text s) (text (format "value ~a" i)) (text "open")))) #:grow 1)
+          (lambda (w r) (lambda (i) (if all? (for ([s signals] [j (in-naturals)]) (signal-set! s (format "Row ~a, ~a" j i)))
+                                        (signal-set! (vector-ref signals 5) (format "Row 5, ~a" i)))))
+          (lambda () (signal-peek (vector-ref signals 5)))))
+(measure 'one-row-of-300 (rows-in-a-scroll-area 300 #f))
+(measure 'all-300-rows (rows-in-a-scroll-area 300 #t) #:steps 30 #:warm 8)
+(measure 'one-cell-in-a-grid
+         (lambda ()
+           (define rev (signal 0))
+           (values (grid-of (lambda (r c) (if (and (= r 3) (= c 2)) (format "~a" (signal-peek rev)) (format "~a" (+ r c)))) 1000 rev)
+                   (lambda (w r) (lambda (i) (signal-update! rev add1))) (lambda () (signal-peek rev))))
+         #:width 1500 #:height 1000)
+;; ---- a table of 20,000 rows, sorted anew and filtered. The sorting and the choosing are the program's own and were done before: what is timed is Rally's
+(define records (for/vector ([i 20000]) (vector (format "Person ~a" (modulo (* i 7919) 20000)) (modulo (* i 31) 97) (format "City ~a" (modulo i 40)) (* 5 i))))
+(define by-name (sort (vector->list records) string<? #:key (lambda (v) (vector-ref v 0))))
+(define by-age (sort (vector->list records) < #:key (lambda (v) (vector-ref v 1))))
+(measure 'sort-table
+         (lambda ()
+           (define orders (vector (list->vector by-name) (list->vector by-age)))
+           (define order 0) (define rev (signal 0))
+           (define g (grid-view #:source (grid-source #:rows (lambda () 20000) #:columns (lambda () 4) #:revision rev
+                                                      #:cell (lambda (r c) (format "~a" (vector-ref (vector-ref (vector-ref orders order) r) c))))
+                                #:name "People" #:column-width 250 #:grow 1))
+           (values g (lambda (w r) (lambda (i) (set! order (modulo i 2)) (signal-update! rev add1))) (lambda () (signal-peek rev)))))
+(measure 'filter-list
+         (lambda ()
+           (define half (filter (lambda (v) (even? (vector-ref v 1))) by-name))
+           (define (source l) (list-source l #:label (lambda (v) (vector-ref v 0)) #:key (lambda (v) (vector-ref v 3))))
+           (define s (signal (source by-name) #:equal? eq?))
+           (define l (list-view #:source s #:name "People" #:grow 1))
+           (values l (lambda (w r) (lambda (i) (signal-set! s (source (if (even? i) half by-name))))) (lambda () (list-view-top l))))
+         #:steps 30 #:warm 6)
+(measure 'open-a-branch
+         (lambda ()
+           (define t (tree (range 1000) (lambda (i) (if (< i 1000) (for/list ([j 99]) (+ 1000 (* 100 i) j)) '())) #:name "Tree" #:grow 1))
+           (values t (lambda (w r) (for ([i 1000] #:unless (= i 3)) (list-view-expand! t i #t)) (lambda (i) (list-view-expand! t 3 (even? i)))) (lambda () (list-view-top t))))
+         #:steps 30 #:warm 6)
+(measure 'light-and-dark
+         (lambda ()
+           (values (row #:padding 10 #:gap 12 #:align 'stretch
+                        (apply column #:gap 4 #:align 'start (for/list ([i 20]) (row #:gap 8 (text (format "Setting ~a" i) #:width 100) (text-field #:value "a value" #:width 200) (checkbox "On"))))
+                        (list-view #:source (list-source (for/list ([i 1000]) (format "Row ~a" i))) #:name "Rows" #:grow 1))
+                   (lambda (w r) (lambda (i) (root-set-theme! r (if (even? i) dark-theme light-theme)))) void)))
