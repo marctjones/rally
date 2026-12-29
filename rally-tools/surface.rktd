@@ -89,7 +89,7 @@
     exn:fail:door?))
   ("rally/private/windows/extension.rkt"
    ((rally/extensions may-change)
-    extension-commands extension-digest extension-ending extension-name extension-problem extension-state extension-stop! extension-view extension?
+    extension-commands extension-digest extension-ending extension-name extension-problem extension-state extension-stop! extension-title? extension-view extension?
     shared-kind shared-kind? start-extension))
   ("rally/private/description/extension-program.rkt"
    ((rally/extension-program may-change)

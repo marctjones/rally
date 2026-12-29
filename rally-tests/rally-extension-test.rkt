@@ -3,7 +3,7 @@
 ;; what one shows and hears, what it may ask for, its commands on linked things; and those that misbehave (extensions/unkind.rkt),
 ;; each of which ends or is passed over, while the window goes on. The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path racket/string rally rally/test rally/door rally/door-tools rally/extensions rally/objects
+(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path racket/string rally rally/test rally/door rally/door-tools rally/extensions rally/objects rally/transfer (only-in rally/element accessibility-node-states)
          "../rally/private/description/extension-wire.rkt" (only-in rally/describe column/data button/data list/data item view-event))
 (define-runtime-path folder "extensions")
 (define problem (extension-problem))
@@ -107,7 +107,8 @@
   (define (why e) (signal-peek (extension-ending e)))
 
   (test-case "a view with what an extension may not have is passed over, and the last good one stays"
-    (for ([way '("files" "claims" "kind" "place")] [says '(#rx"can't drag files" #rx"can't present" #rx"not a kind of view" #rx"no place for a view")])
+    (for ([way '("files" "claims" "kind" "place" "untagged" "parts" "letters")]
+          [says '(#rx"can't drag files" #rx"can't present" #rx"not a kind of view" #rx"no place for a view" #rx"starts with a tag" #rx"at most 1000 parts" #rx"at most 50000 letters")])
       (unkind (e w way)
         (soon w (logged? says))
         (soon w (shows? w "Ready"))
@@ -140,12 +141,67 @@
         (soon w (eq? (state e) 'ended))
         (check-true (if (regexp? says) (regexp-match? says (why e)) (equal? says (why e))) (format "~a: ~a" way (why e))))))
 
+  (test-case "what it drags is taken by its own drops, which read its tag again, and by none of the application's with the same tag"
+    (define got '())
+    (define (client-in ev) (define v (drag-data-value (drop-event-data ev))) (and (pair? v) (eq? (car v) 'client) v))
+    (define e (start-extension (build-path folder "unkind.rkt") #:name "Bad" #:arguments '("rows")))
+    (define w (open-window (column (button "Bin" #:drop (drop-target #:over (lambda (ev) (and (client-in ev) (drop-event-action ev))) #:on-drop (lambda (ev _a) (set! got (client-in ev)))))
+                                   (extension-view e #:height 200))
+                           #:title "Letters" #:width 300 #:height 300))
+    (soon w (shows? w "Mine"))
+    (drag! (find w #:name "Mine") (find w #:name "Bin"))
+    (check-equal? got '())
+    (drag! (find w #:name "Mine") (find w #:name "Mine"))
+    (soon w (logged? #rx"dropped value [(]client 1[)]"))
+    (extension-stop! e)
+    (window-close! w))
+
+  (test-case "a question follows what the person did, or waits"
+    (define asked 0)
+    (define question (door-operation (door-tool "question" 'ask #:description "Asks") (lambda (_i _c) (set! asked (add1 asked)) "no")))
+    (unkind (e w "nag" #:operations (list question))
+      (soon w (logged? #rx"too-soon"))
+      (check-equal? asked 1)
+      (press-in w "Ready")
+      (soon w (= asked 2))
+      (set! logged '())
+      (soon w (logged? #rx"too-soon"))
+      (check-equal? asked 2)))
+
+  (test-case "one that takes nothing in ends before it fills the memory"
+    (define long (door-operation (door-tool "long" 'read #:description "Long") (lambda (_i _c) (make-string 7000000 #\x))))
+    (with-extension (e w "deaf.rkt" #:operations (list long))
+      (soon w (eq? (state e) 'ended))
+      (check-equal? (why e) "It did not take what it was sent.")))
+
+  (test-case "what it writes for the log costs the application little"
+    (unkind (e w "errors")
+      (soon w (logged? #rx"AAAA"))
+      (define before (current-process-milliseconds))
+      (sleep 1)
+      (check-true (< (- (current-process-milliseconds) before) 500) (format "~a ms of a second" (- (current-process-milliseconds) before)))))
+
+  (test-case "ended, a view of it that still stands takes nothing"
+    (with-extension (e w "counter.rkt")
+      (soon w (shows? w "Press"))
+      (define (states name) (accessibility-node-states (handle-node (find w #:role 'button #:name name))))
+      (check-false (memq 'disabled (states "Press")))
+      (extension-stop! e)
+      (soon w (memq 'disabled (states "Press")))
+      (check-false (memq 'disabled (states "Mine")))))
+
   (test-case "eight requests are open at a time"
     (unkind (e w "questions" #:operations operations)
       (soon w (logged? #rx"busy"))
       (for ([_ 8]) (semaphore-post slow)))))
 
 ;; ---- the wire, and what needs no sandbox ---------------------------------------------------------------
+
+(test-case "a name and a command's title are one line that looks like what it is"
+  (for ([good '("Letters" "Brief schreiben…" "ΑΒΓ-2" "書く" "Café")]) (check-true (extension-title? good) good))
+  (for ([bad (list "" " a" "a " "a  b" "a\nb" "a\u202Eb" "a\u200Bb" "a\u3164" "a\u2800b" "a\u00A0b" "Delete (Letters)" (make-string 61 #\a) "a\u0301\u0301\u0301" 'a)])
+    (check-false (extension-title? bad) (format "~s" bad)))
+  (check-exn exn:fail:contract? (lambda () (start-extension (build-path folder "counter.rkt") #:name "a\nb"))))
 
 (test-case "a message says what was sent, and one that is spoiled says so and nothing else"
   (define v (column/data #:gap 8 (button/data "Go" #:action 'go) (list/data (list (item 1 "é" #:cells '("a" "b"))) #:key 'l)))

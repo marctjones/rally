@@ -19,7 +19,7 @@
 (define allowed/c (and/c hash? immutable? (hash/c string? (or/c 'read 'ask 'act))))
 (provide
  (contract-out
-  [extension-offer (->* (string? string? (-> (or/c 'read 'ask 'act) extension?)) (#:operations (listof door-operation?)) extension-offer?)]
+  [extension-offer (->* (string? extension-title? (-> (or/c 'read 'ask 'act) extension?)) (#:operations (listof door-operation?)) extension-offer?)]
   [extension-offer? (-> any/c boolean?)]
   [make-extension-control (->* (string? (-> (listof window?)) (listof extension-offer?)) (#:allowed allowed/c #:on-allowed (-> allowed/c any)) extension-control?)]
   [extension-control? (-> any/c boolean?)]

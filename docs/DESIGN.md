@@ -1385,8 +1385,17 @@ Off ends the process at once. There is no withdrawal of a part: the level is giv
 
 **The person is not to take an extension for the application.** `extension-frame` puts its name and a way to stop it over what it shows, outside the view and beyond its reach. The view gets no key that the program keeps (`#:kept-keys`).
 
-**What is refused in a view**, beyond what a description can't say: a drag that names files, since the person would hand the target a file that the extension itself may not read; and a value for `presents`, with which
-a row would pass for one of the application's things. A view with one of these is reported and changes nothing.
+**What is refused in a view** (`description/extension-views.rkt`), beyond what a description can't say: more than 1,000 parts, 5,000 choices, actions and columns, or 50,000 letters outside of rows, cells and editors, since all of that is laid out
+at once; a drag that names files, since the person would hand the target a file that the extension itself may not read; and a value for `presents`, with which
+a row would pass for one of the application's things. A view with one of these is reported and changes nothing. What a view drags has a tag, and an application's target knows its own things by one. So the tags of an extension's drags and
+drops are replaced by symbols of its own (`sealed-view`): its drops take its drags, and nothing else does.
+
+**A question follows the person.** An alert after each refusal would stand in front of the switch that turns the extension off, and Rally can't tell a refusal from another answer. So a request of the kind `'ask` has to follow something that the
+person did with the extension, one for each time and within a minute: an action, an activated row, Enter, a key of the view's, or a command. Events that come without a person, such as a grid's `#:on-need`, don't count. Without that an
+extension may ask once, and then after a pause that starts at a minute and doubles up to an hour. Else the answer is `too-soon`.
+
+**Names.** The extension's name and its commands' titles are what tells a person whose something is, so both have to be `extension-title?`: one line of at most 60 letters, with no parentheses, in which the name stands after a title, no
+row of spaces, and nothing that shows as nothing or turns the order of letters round.
 
 **Stopping.** The process is killed; it has no say. It is told first, and has half a second to end by itself, only when the application asks for that (`#:gently? #t`).
 
@@ -1398,10 +1407,13 @@ the extension's state is `'slow`: the frame says so and the person decides. It i
 - Memory, 500 MB unless the program says otherwise, held by the system as for any worker.
 - One message, 8 MB. In it at most 500,000 values, 100 deep. A view keeps to `description-limits` besides, and one that does not is reported and passed over.
 - *The time that the application spends on it.* All of Racket's threads share one processor core, so a stream of messages could slow the windows although no message is large. After each message its reader rests for three
-  times as long as the message took, which leaves an extension at most a quarter of the core. It does not end: the pipe fills and the extension waits.
+  times as long as the message took, which leaves an extension at most a quarter of the core. It does not end: the pipe fills and the extension waits. Most of what a view costs comes later, on the interface thread. So a view or a list
+  of commands also waits until the last one was taken there, and until the interface thread has been free for three quarters of the time since then, by its own clock (`current-process-milliseconds`). What the application does itself
+  counts too: a busy application slows its extensions, 2 seconds a view at most.
 - Views that come faster than they are drawn are joined (`description/view-queue.rkt`), as from a place.
 - Eight requests at a time, one question to the person at a time. More are answered `busy`.
-- What it has not read: 1,000 messages.
+- What it has not read: 1,000 messages, or 32 MB.
+- What it writes for the log: 4,000 bytes at a time, 100 times a second; more waits in the pipe.
 - 30 seconds to start.
 - The processor is not limited by the system, as the sandbox's section says. A busy extension takes a core of the computer and none of the application's time.
 

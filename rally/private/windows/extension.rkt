@@ -18,17 +18,17 @@
 ;; error port, and one looks whether it answers and when it ends. What it says is believed only as far as it is checked here:
 ;; extension-wire.rkt has the size of a message and what can be in one, view-kinds.rkt what a view can be, and `forbidden` what an extension's may not.
 (require racket/contract/base racket/list racket/path racket/string compiler/find-exe file/sha1 json
-         "../base/words.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" "../description/extension-wire.rkt"
+         "../base/words.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" (only-in "../base/interface-thread.rkt" interface-thread) "../description/extension-wire.rkt"
          "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt" (only-in "../tree/element.rkt" element?)
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
-         "../description/view-kinds.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
-         "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests))
+         "../description/view-kinds.rkt" "../description/extension-views.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
+         "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests door-tool-kind door-tool-name))
 ;; so that `raco make` of a program compiles the other one too (#506)
 (module compiled-too racket/base (require (for-label (only-in "../description/extension-start.rkt"))))
 (provide
- extension-view
+ extension-view extension-title?
  (contract-out
-  [start-extension (->* (path-string? #:name string?)
+  [start-extension (->* (path-string? #:name extension-title?)
                         (#:operations (listof door-operation?) #:may (or/c 'read 'ask 'act) #:views (non-empty-listof symbol?) #:kinds (listof shared-kind?)
                          #:read (listof path-string?) #:arguments (listof string?) #:memory-limit exact-positive-integer? #:patience (>/c 0))
                         extension?)]
@@ -48,14 +48,22 @@
 (define seconds-to-start 30)
 (define most-requests 8)
 (define most-unread 1000)
+(define most-unread-bytes (* 32 1024 1024))
 (define most-commands 50)
-(define most-title 200)
+(define most-tags 100)
+(define prompted-for 60000)            ; ms: how long a question may follow what the person did
+(define first-pause 60000) (define longest-pause 3600000)
 (define most-complaints 20)
 
 ;; surfaces: name -> surface. writer: the thread that writes, by its mailbox; unread: how many messages it has. out: what the extension has
-;; been told and has not come back from, number -> when. gone: a semaphore, posted once it has ended
-(struct extension (name state ending commands surfaces kinds patience custodian gone lock
-                        [worker #:mutable] [writer #:mutable] [unread #:mutable] [out #:mutable] [number #:mutable] [over? #:mutable] [ready? #:mutable] [complaints #:mutable]))
+;; been told and has not come back from, number -> when. gone: a semaphore, posted once it has ended. unread-bytes: of the messages counted in
+;; unread. tags: its own symbols for those of what it drags. prompted: when the person last did what a question may follow, or #f; free-at and
+;; pause: when it may ask without that, and how long after that not again. posted, drawn: how many views and lists of commands have been handed
+;; to the interface thread, and how many of them that has done; turned: a semaphore, posted with each
+(struct extension (name state ending commands surfaces kinds patience custodian gone lock tags turned turn
+                        [worker #:mutable] [writer #:mutable] [unread #:mutable] [out #:mutable] [number #:mutable] [over? #:mutable] [ready? #:mutable] [complaints #:mutable] [looked #:mutable]
+                        [unread-bytes #:auto #:mutable] [prompted #:auto #:mutable] [free-at #:auto #:mutable] [pause #:auto #:mutable] [posted #:auto #:mutable] [drawn #:auto #:mutable])
+  #:auto-value 0)
 ;; described: a signal of the last checked view. arrived: a box of those that the interface has not taken yet. came: a signal that is posted for each
 (struct surface (described arrived came))
 
@@ -95,12 +103,15 @@
   (define gone (make-semaphore 0))
   (define served (make-served (lambda () '()) #t #f))      ; before the custodian below: what an operation has open outlives the extension by a moment
   (define table (operations-with operations built-in-requests))
+  (define asking       ; the requests that put a question to the person, of those it may make
+    (if (eq? may 'read) '() (for*/list ([o (in-list operations)] [t (in-value (door-operation-tool o))] #:when (eq? (door-tool-kind t) 'ask)) (door-tool-name t))))
   (define visitor (visit served void #:may may #:gone (semaphore-peek-evt gone) #:name name))
   (define e
     (extension name (signal 'starting) (signal #f) (signal '())
                (for/hasheq ([v (in-list views)]) (values v (make-surface)))
                (for/hasheq ([k (in-list kinds)]) (values (shared-kind-name k) k))
-               patience (make-custodian) gone (make-semaphore 1) #f #f 0 (hasheqv) 0 #f #f 0))
+               patience (make-custodian) gone (make-semaphore 1) (make-hasheq) (make-semaphore 0) (signal 0) #f #f 0 (hasheqv) 0 #f #f 0 #f))
+  (signal-observe! (extension-turn e) (lambda (n) (set-extension-drawn! e n) (semaphore-post (extension-turned e))))
   (define-values (command before its-files) (extension-starter))
   (parameterize ([current-custodian (extension-custodian e)] [current-subprocess-custodian-mode 'kill])
     (define w
@@ -110,7 +121,7 @@
     (set-extension-writer! e (thread (lambda () (write-all e (worker-stdin w)))))
     (void (thread (lambda () (hear-errors e (worker-stderr w))))
           (thread (lambda () (watch! e w)))
-          (thread (lambda () (read-all e (worker-stdout w) table visitor)))))
+          (thread (lambda () (read-all e (worker-stdout w) table visitor asking)))))
   (tell! e (list 'welcome views (allowed-operations visitor table)))
   e)
 (define (make-surface)
@@ -167,7 +178,10 @@
   (when m
     (define full?
       (call-with-semaphore (extension-lock e)
-        (lambda () (set-extension-unread! e (add1 (extension-unread e))) (> (extension-unread e) most-unread))))
+        (lambda ()
+          (set-extension-unread! e (add1 (extension-unread e)))
+          (set-extension-unread-bytes! e (+ (extension-unread-bytes e) (bytes-length m)))
+          (or (> (extension-unread e) most-unread) (> (extension-unread-bytes e) most-unread-bytes)))))
     (if full? (end! e (word 'extension-deaf)) (thread-send (extension-writer e) m void)))
   (and m #t))
 (define (write-all e out)
@@ -176,7 +190,9 @@
       (define m (thread-receive))
       (write-bytes m out)
       (flush-output out)
-      (call-with-semaphore (extension-lock e) (lambda () (set-extension-unread! e (sub1 (extension-unread e)))))
+      (call-with-semaphore (extension-lock e) (lambda ()
+          (set-extension-unread! e (sub1 (extension-unread e)))
+          (set-extension-unread-bytes! e (- (extension-unread-bytes e) (bytes-length m)))))
       (loop))))
 ;; Something that it is to come back from: (tag number a b)
 (define (tell-event! e tag a b)
@@ -191,29 +207,46 @@
 
 ;; ---- what it says -------------------------------------------------------------------------------------------
 
-;; After each message the reader rests for three times as long as that took: Racket's threads share one core, and the windows need it.
-(define (read-all e in table visitor)
+;; After each message the reader rests for three times as long as that took: Racket's threads share one core, and the windows need it. What a
+;; view costs is mostly the interface thread's, which lays it out and draws it later. So the next one waits until that has taken the last, and
+;; until the interface thread has been free for three quarters of the time since then. That counts what the application did meanwhile too.
+(define (read-all e in table visitor asking)
   (define places (make-semaphore most-requests))
   (with-handlers ([exn:fail? (lambda (x) (complain! e (exn-message x)) (end! e (word 'extension-nonsense)))])
     (let loop ()
       (define b (read-message in))
       (unless (eof-object? b)
         (define began (current-inexact-milliseconds))
-        (hear! e (message-value b) table visitor places)
+        (hear! e (message-value b) table visitor asking places)
         (sleep (min 2 (* 0.003 (max 0 (- (current-inexact-milliseconds) began)))))
         (loop)))))
 
+(define (wait-for-interface! e)
+  (define waiting (alarm-evt (+ (current-inexact-milliseconds) 2000)))       ; a menu of the system's may hold it for as long as the person likes
+  (let loop () (when (and (< (extension-drawn e) (extension-posted e)) (not (eq? waiting (sync (extension-turned e) waiting)))) (loop)))
+  (define ui (interface-thread))
+  (when ui
+    (define-values (used now) (values (current-process-milliseconds ui) (current-inexact-milliseconds)))
+    (define-values (used-before before) (let ([l (extension-looked e)]) (if l (values (car l) (cdr l)) (values used now))))
+    (sleep (/ (max 0 (min 2000 (- (* 4 (- used used-before)) (- now before)))) 1000))
+    (set-extension-looked! e (cons (current-process-milliseconds ui) (current-inexact-milliseconds)))))
+;; Something for the interface thread is posted, and after it a signal that says that it has been taken
+(define (hand-over! e post!)
+  (post!)
+  (set-extension-posted! e (add1 (extension-posted e)))
+  (signal-post! (extension-turn e) (extension-posted e)))
+
 (define (nonsense v) (raise (exn:fail (format "it said ~.100s" v) (current-continuation-marks))))
-(define (hear! e m table visitor places)
+(define (hear! e m table visitor asking places)
   (define tag (and (list? m) (pair? m) (car m)))
   (define n (if tag (length m) 0))
   (cond
     [(and (eq? tag 'hello) (= n 2) (equal? (cadr m) wire-version)) (set-extension-ready?! e #t) (say-state! e 'running)]
     [(not (extension-ready? e)) (nonsense m)]
-    [(and (eq? tag 'view) (= n 3)) (take-view! e (cadr m) (caddr m))]
-    [(and (eq? tag 'commands) (= n 2) (list? (cadr m))) (take-commands! e (cadr m))]
+    [(and (eq? tag 'view) (= n 3)) (wait-for-interface! e) (take-view! e (cadr m) (caddr m))]
+    [(and (eq? tag 'commands) (= n 2) (list? (cadr m))) (wait-for-interface! e) (take-commands! e (cadr m))]
     [(and (eq? tag 'done) (= n 2)) (done! e (cadr m))]
-    [(and (eq? tag 'request) (= n 4)) (take-request! e (cadr m) (caddr m) (cadddr m) table visitor places)]
+    [(and (eq? tag 'request) (= n 4)) (take-request! e (cadr m) (caddr m) (cadddr m) table visitor asking places)]
     [else (nonsense m)]))
 
 (define (take-view! e name d)
@@ -223,53 +256,68 @@
     [else
      (define c (with-handlers ([exn:fail? (lambda (x) (complain! e (exn-message x)) #f)])
                  (define c (weigh-view d))
-                 (define why (forbidden (checked-view c)))
-                 (if why (raise-arguments-error 'description why) c)))
+                 (define why (view-problem d))
+                 (when why (raise-arguments-error 'description why))
+                 (checked (sealed-view d (lambda (tag) (own-tag e tag))) (checked-weight c))))
      (when c
-       (change! (surface-arrived s) (lambda (q) (queue-add q c)))
-       (signal-post! (surface-came s) c))]))
+       (hand-over! e (lambda ()
+                       (change! (surface-arrived s) (lambda (q) (queue-add q c)))
+                       (signal-post! (surface-came s) c))))]))
+;; An extension's symbol for a tag: the same each time, and no other code's
+(define (own-tag e tag)
+  (define tags (extension-tags e))
+  (or (hash-ref tags tag #f)
+      (let ([own (string->uninterned-symbol (symbol->string tag))])
+        (when (>= (hash-count tags) most-tags) (raise-arguments-error 'description (format "an extension has at most ~a tags for what it drags" most-tags)))
+        (hash-set! tags tag own)
+        own)))
 ;; On the interface thread: a view that is shown takes each, and not only the last (description-view.rkt)
 (define (show-arrived! s)
   (for ([c (in-list (queue-list (change! (surface-arrived s) (lambda (_) empty-queue))))]) (signal-set! (surface-described s) c)))
 
-;; Why a view of an extension's is not shown although it is a good description, or #f
-(define (forbidden d)
-  (define p (description-properties d))
-  (define (files? x) (and x (pair? (drag-description-files x))))
-  (define (any-value? x) (and x (memq 'value (drop-description-takes x)) #t))
-  (define (presents? i) (or (item-presents i) (ormap presents? (item-children i))))
-  (cond [(files? (hash-ref p 'drag #f)) "an extension's view can't drag files, which the extension itself may not read"]
-        [(or (hash-ref p 'presents #f) (ormap presents? (hash-ref p 'items '()))) "an extension's view can't present one of the application's things"]
-        [(ormap (lambda (k) (any-value? (hash-ref p k #f))) '(drop drop-row drop-cells)) "an extension's drop takes a value only by its tag, as (value tag)"]
-        [else (ormap forbidden (description-children d))]))
-
-;; No line breaks and nothing that turns the order of letters round: whose command it is stands after the title, and has to be seen
-(define (plain-title? s)
-  (and (<= 1 (string-length s) most-title) (for/and ([c (in-string s)]) (not (memq (char-general-category c) '(cc cf zl zp cs co cn))))))
 (define (take-commands! e all)
   (define (good? c)
-    (and (list? c) (= (length c) 4) (symbol? (first c)) (string? (second c)) (plain-title? (second c))
+    (and (list? c) (= (length c) 4) (symbol? (first c)) (string? (second c)) (extension-title? (second c))
          (symbol? (third c)) (or (not (fourth c)) (icon-name? (fourth c)))))
   (unless (and (<= (length all) most-commands) (andmap good? all) (not (check-duplicates (map first all)))) (nonsense (list 'commands all)))
-  (signal-post! (extension-commands e)
-                (for*/list ([c (in-list all)]
-                            [k (in-value (hash-ref (extension-kinds e) (third c) (lambda () (complain! e (format "the application shares no kind called ~a" (third c))) #f)))]
-                            #:when k)
-                  ;; whose it is stands beside what it is called
-                  (command (string->symbol (format "~a/~a" (extension-name e) (first c))) (word 'extension-command (second c) (extension-name e))
-                           #:icon (fourth c) #:takes (list (need (shared-kind-of? k) (second c)))
-                           #:run (lambda (thing) (tell-event! e 'command (first c) ((shared-kind-to-data k) thing)))))))
+  (define commands
+    (for*/list ([c (in-list all)]
+                [k (in-value (hash-ref (extension-kinds e) (third c) (lambda () (complain! e (format "the application shares no kind called ~a" (third c))) #f)))]
+                #:when k)
+      (define title (word 'extension-command (second c) (extension-name e)))      ; whose it is stands beside what it is called
+      (command (string->symbol (format "~a/~a" (extension-name e) (first c))) title
+               #:icon (fourth c) #:takes (list (need (shared-kind-of? k) title))
+               #:run (lambda (thing) (prompted! e) (tell-event! e 'command (first c) ((shared-kind-to-data k) thing))))))
+  (hand-over! e (lambda () (signal-post! (extension-commands e) commands))))
 
-(define (take-request! e id name input table visitor places)
+(define (take-request! e id name input table visitor asking places)
   (unless (and (exact-integer? id) (string? name) (hash? input)) (nonsense (list 'request id name input)))
   (define (answer! a) (unless (tell! e (list 'answer id a)) (tell! e (list 'answer id (failure id "failed" "the answer is too long")))))
   (define (ask) (if (jsexpr? input) (answer visitor (hasheq 'id id 'op name 'input input) table) (failure id "bad-request" "the input is not what JSON can say")))
   (define o (hash-ref table name #f))
   (cond
+    [(and (member name asking) (not (may-question? e)))
+     (answer! (failure id "too-soon" "a question to the person has to follow what they did in the extension's view, or wait"))]
     ;; what runs at a turn of the interface thread is short: the reader waits for it, and rests as long as for all else
     [(or (not o) (eq? (operation-thread o) 'interface)) (answer! (ask))]
     [(semaphore-try-wait? places) (void (thread (lambda () (answer! (ask)) (semaphore-post places))))]
     [else (answer! (failure id "busy" "too many requests are open"))]))
+
+;; An extension that asks again after each refusal would keep an alert in front of the switch that turns it off. So a question follows what the
+;; person did with the extension, one for each time. Without that it may ask once, and then after a pause that doubles.
+(define (prompted! e) (set-extension-prompted! e (current-inexact-milliseconds)))
+(define (may-question? e)
+  (define now (current-inexact-milliseconds))
+  (call-with-semaphore (extension-lock e)
+    (lambda ()
+      (cond
+        [(< (- now (extension-prompted e)) prompted-for) (set-extension-prompted! e 0) #t]
+        [(>= now (extension-free-at e))
+         (define pause (max first-pause (extension-pause e)))
+         (set-extension-free-at! e (+ now pause))
+         (set-extension-pause! e (min longest-pause (* 2 pause)))
+         #t]
+        [else #f]))))
 
 (define (change! b f)
   (define old (unbox b))
@@ -281,10 +329,13 @@
   (set-extension-complaints! e (add1 n))
   (when (< n most-complaints) (log-warning "rally: the extension ~a: ~a" (extension-name e) what)))
 (define (hear-errors e in)
-  (define line (make-bytes 1000))
+  (define line (make-bytes 4000))
   (let loop ()
     (define l (read-bytes-avail! line in))
-    (unless (eof-object? l) (complain! e (string-trim (bytes->string/utf-8 (subbytes line 0 l) #\?))) (loop))))
+    (unless (eof-object? l)
+      (complain! e (string-trim (bytes->string/utf-8 (subbytes line 0 (min l 1000)) #\?)))
+      (sleep 0.01)                                  ; one that writes without a pause waits for this, and not the application
+      (loop))))
 
 ;; ---- a view ---------------------------------------------------------------------------------------------------
 
@@ -295,7 +346,10 @@
     (unless (extension? e) (raise-argument-error 'extension-view "extension?" e))
     (define name (hash-ref opts '#:view))
     (define s (hash-ref (extension-surfaces e) name (lambda () (raise-arguments-error 'extension-view "the extension was started without a view of this name" "view" name))))
-    (pass description-view #:kept-keys (hash-ref opts '#:kept-keys) #:on-event (lambda (v) (tell-event! e 'event name v)) (surface-described s))))
+    (define (heard v)
+      (when (hash-ref (question-ids (let ([d (signal-peek (surface-described s))]) (if (checked? d) (checked-view d) d))) (view-event-id v) #f) (prompted! e))
+      (tell-event! e 'event name v))
+    (pass description-view #:enabled? (signal-map (lambda (s) (not (eq? s 'ended))) (extension-state e)) #:kept-keys (hash-ref opts '#:kept-keys) #:on-event heard (surface-described s))))
 
 ;; ---- what it is ------------------------------------------------------------------------------------------------
 
