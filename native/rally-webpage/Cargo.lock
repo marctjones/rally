@@ -1549,6 +1549,7 @@ name = "rally-webpage"
 version = "0.1.0"
 dependencies = [
  "tao",
+ "webkit2gtk",
  "wry",
 ]
 

@@ -12,6 +12,9 @@ fn say(line: String) {
 }
 
 fn main() {
+    // WebKitGTK holds a page's process to a sandbox only when asked, before its first process; wry has no way to ask
+    #[cfg(target_os = "linux")]
+    unsafe { std::env::set_var("WEBKIT_FORCE_SANDBOX", "1") };
     let mut args = std::env::args().skip(1);
     let url = args.next().expect("an address");
     let allowed = args.next().expect("what it may go to, as the start of an address");
@@ -42,6 +45,11 @@ fn main() {
     #[cfg(not(target_os = "linux"))]
     let web = web.build(&window);
     let web = match web { Ok(w) => w, Err(e) => { say(format!("failed {}", e)); std::process::exit(3) } };
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::{WebContextExt, WebViewExt}; use wry::WebViewExtUnix;
+        say(format!("sandbox {}", web.webview().context().unwrap().is_sandbox_enabled()));
+    }
     say(format!("engine {:?}", wry::webview_version()));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;

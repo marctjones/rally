@@ -97,4 +97,6 @@ P
     (sync/timeout 10 p) (note "closed in ~a ms, status ~a" (round (- (clock) closing)) (subprocess-status p))
     (when (eq? (subprocess-status p) 'running) (subprocess-kill p #t)) (sleep 2)
     (note "left behind: ~a" (for/list ([(k v) (all-processes)] #:when (and (not (hash-ref before k #f)) (regexp-match? #rx"(?i:web|bwrap)" (car v)))) (car v))))
+  (when (eq? os 'unix)
+    (system "cat /etc/os-release | head -2; id -u; sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone; ls /etc/apparmor.d | grep -i 'bwrap\\|unpriv'; bwrap --ro-bind / / --unshare-user true; echo bwrap says $?; dpkg-query -W -f '${Package} ${Installed-Size}\n' libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0"))
   (run "first") (run "second"))
