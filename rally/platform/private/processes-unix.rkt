@@ -5,13 +5,17 @@
 ;; - launch, under a limit, where systemd runs the person's session and hands out memory control (cgroup v2): systemd-run
 ;;   puts itself in a scope, a control group of its own, and execs the command in the same process. The kernel ends the
 ;;   command when it and what it starts hold more memory than the limit, and systemd tells of it afterwards.
-;; - launch, under a limit, elsewhere: /bin/sh sets RLIMIT_AS with `ulimit -v` and execs the command in the same
-;;   process, so the limit holds from the command's first instruction (no window in which a limit set
-;;   after start, as prlimit would, has not yet applied). An allocation past it fails in the worker;
-;;   the OS does not report that as the reason, so a failed limited worker answers 'unknown.
+;; - launch, under a limit, on other Linux systems: a watchdog (watchdog.rkt) reads from /proc/<pid>/status what the worker has in use,
+;;   and ends it past the limit. What a program reserves and does not touch does not count: one with a garbage collector or a compiler
+;;   of its own reserves far more than it uses (rally #660). For a burst between two looks, and for when this program is held up,
+;;   RLIMIT_DATA is a second guard, several times as high; /bin/sh sets it with `ulimit -d` and execs the command in the same process,
+;;   so that it holds from the command's first instruction.
+;; - launch, under a limit, without such a /proc: RLIMIT_AS in the same way, with `ulimit -v`, which counts what is reserved too.
+;;   An allocation past either of them fails in the worker; the OS does not report that as the reason, so a failed worker that the
+;;   watchdog did not end answers 'unknown.
 ;; - launch in the sandbox: the same, of rally_sandbox, which becomes the worker in its turn (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/string racket/port ffi/unsafe
-         "../processes.rkt" "sandbox.rkt" "spawn.rkt")
+         "../processes.rkt" "sandbox.rkt" "spawn.rkt" "watchdog.rkt")
 (provide unix-processes-backend
          (contract-out [posix-alive? (c-> exact-nonnegative-integer? boolean?)]))
 
@@ -30,24 +34,46 @@
     (define fields (string-split (file->string f)))
     (* (string->number (cadr fields)) (getpagesize))))
 
+;; What a process has in use, in bytes, swapped out or not: its own pages and those it shares with others, but not the files it reads as
+;; memory, which the system can let go of. #f where the system does not say. RssAnon and RssShmem are there since Linux 4.5.
+(define (status-memory pid)
+  (define lines
+    (with-handlers ([exn:fail:filesystem? (lambda (_) '())])
+      (file->lines (build-path "/proc" (number->string pid) "status"))))
+  (define (said name)
+    (for/or ([line (in-list lines)])
+      (define found (regexp-match #px"^([A-Za-z]+):\\s+([0-9]+) kB" line))
+      (and found (equal? (cadr found) name) (* 1024 (string->number (caddr found))))))
+  (define own (said "RssAnon"))
+  (define held (if own (+ own (or (said "RssShmem") 0)) (said "VmRSS")))
+  (and held (+ held (or (said "VmSwap") 0))))
+
 (define (launch exe args limit out in err)
+  (define way (cond [(not limit) 'none] [(scopes?) 'scope] [(status-memory (getpid)) 'watchdog] [else 'ulimit]))
   (define-values (command more limited)
-    (cond [(not limit) (values exe args (lambda (code) #f))]
-          [(scopes?) (in-scope exe args limit)]
-          [else (under-ulimit exe args limit)]))
+    (case way
+      [(none) (values exe args (lambda (code) #f))]
+      [(scope) (in-scope exe args limit)]
+      [(watchdog) (under-ulimit "-d" exe args (guard-above limit))]
+      [(ulimit) (under-ulimit "-v" exe args limit)]))
   (define-values (sp o i e) (apply subprocess out in err command more))
+  (define ended-by-watchdog? (if (eq? way 'watchdog) (watch-memory sp limit status-memory) (lambda () #f)))
   (define asked #f)      ; what was said once the worker had ended: a box of it
   (values sp o i e
           (lambda ()
-            (unless asked (set! asked (box (let ([code (subprocess-status sp)]) (and (not (eqv? code 0)) (limited code))))))
+            (unless asked (set! asked (box (let ([code (subprocess-status sp)]) (or (ended-by-watchdog?) (and (not (eqv? code 0)) (limited code)))))))
             (unbox asked))))
 
 ;; Each of the two: a command and its arguments that become the worker, and a procedure from its exit code, when that is not
 ;; 0, to whether the limit ended it.
 
-(define limit-script "ulimit -v \"$1\" && shift && exec \"$@\"")
-(define (under-ulimit exe args limit)
-  (values "/bin/sh" (list* "-c" limit-script "sh" (number->string (quotient limit 1024)) (path->string exe) args) (lambda (code) 'unknown)))
+(define limit-script "ulimit \"$1\" \"$2\" && shift 2 && exec \"$@\"")
+(define (under-ulimit which exe args limit)
+  (values "/bin/sh" (list* "-c" limit-script "sh" which (number->string (quotient limit 1024)) (path->string exe) args) (lambda (code) 'unknown)))
+
+;; Memory that may be written counts for RLIMIT_DATA, touched or not, so it is far above what may be in use.
+(define gigabyte (* 1024 1024 1024))
+(define (guard-above limit) (max (* 4 limit) (+ limit (* 2 gigabyte))))
 
 (define getuid (get-ffi-obj "getuid" #f (_fun -> _uint32) (lambda () (lambda () 0))))
 (define (systemd-run) (find-program "systemd-run" '("/usr/bin/systemd-run")))

@@ -13,7 +13,7 @@ system holds it to the files it is given.
   (list (list @bold{Service} @bold{macOS} @bold{Windows} @bold{Linux})
         (list @racket[process-alive?] "kill(pid, 0)" "GetExitCodeProcess" "kill(pid, 0)")
         (list @racket[process-memory] "proc_pid_rusage" "K32GetProcessMemoryInfo" "/proc/pid/statm")
-        (list "memory limit" "a watchdog on the footprint" "a Job Object" "a systemd scope, or RLIMIT_AS")
+        (list "memory limit" "a watchdog on the footprint" "a Job Object" "a systemd scope, or a watchdog")
         (list "sandbox" "sandbox-exec" "an AppContainer in a Job Object" "Landlock and seccomp"))]
 
 @section{Asking About a Process}
@@ -42,9 +42,12 @@ worker has a pipe instead. With @racket[mb], the system holds the worker to @rac
 @itemlist[
  @item{On Linux where systemd runs the session and may limit memory (control groups, version 2), the worker is in a scope
        of its own. The system ends it when it and the programs it starts hold more memory than the limit.}
- @item{On other Linux and Unix systems, @tt{/bin/sh} sets @tt{RLIMIT_AS} (address space) and execs
-       the program in the same process, so the limit holds from its first instruction. An allocation
-       past the limit fails in the worker.}
+ @item{On other Linux systems, a watchdog thread reads every 50 ms how much memory the worker has in use and kills it once past
+       the limit. What it reserves and does not touch does not count, as in a program with a garbage collector. The memory it
+       may write to is limited too, touched or not, to four times as much and at least 2 GB more, for a burst between two looks: an
+       allocation past that fails in the worker.}
+ @item{On Unix systems without Linux's @filepath{/proc}, @tt{/bin/sh} sets @tt{RLIMIT_AS} (address space) and execs
+       the program in the same process. What the worker reserves counts there. An allocation past the limit fails in the worker.}
  @item{On Windows, the worker's Job Object limits its committed memory and ends it if
        this program exits. An allocation past the limit fails in the worker.}
  @item{On macOS, which has no per-process memory limit a program may set on its child, a watchdog
@@ -69,8 +72,8 @@ output, or @racket[#f] if a port was given.}
 @defproc[(worker-memory-limited? [w worker?]) (or/c #t #f 'unknown)]{
 Whether the system stopped @racket[w] for exceeding its limit: @racket[#f] while it runs, when it
 had no limit, or when it exited with code 0. On Windows the job reports the limit being hit and on
-macOS the watchdog knows. On Linux systemd reports it, from version 253 on; without that, a limited worker that failed answers
-@racket['unknown].}
+macOS and on Linux without systemd the watchdog knows. With systemd it reports it, from version 253 on. On Linux and other Unix systems
+a limited worker that failed and was not seen to pass its limit may answer @racket['unknown].}
 
 @section[#:tag "sandbox"]{Workers in a Sandbox}
 
