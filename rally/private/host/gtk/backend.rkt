@@ -68,13 +68,20 @@
     ;; Rally's accessibility tree is the one AT-SPI should see, not GTK's empty drawing area
     (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
     ;; GTK only shows the picture that Rally drew, and Cairo does that as well as OpenGL, whose driver takes 59 MB when it draws in software
+    ;; So GTK need not load it at all, 30 MB more. A person who names a renderer, or sets the variable that this uses, has what they ask for
+    (define no-gl (if (>= (gtk_get_minor_version) 16) '("GDK_DISABLE" . "gl") '("GDK_DEBUG" . "gl-disable")))
+    (define no-gl? (not (or (getenv "GSK_RENDERER") (getenv (car no-gl)))))
     (unless (getenv "GSK_RENDERER") (putenv "GSK_RENDERER" "cairo"))
+    (when no-gl? (putenv (car no-gl) (cdr no-gl)))
     ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
     ;; writes a truncated entry into the desktop's shared recently-used.xbel after a file dialog
     (unless (g_get_prgname)
       (define-values (_dir run-file _must-be-dir?) (split-path (find-system-path 'run-file)))
       (g_set_prgname (path->string run-file)))
-    (unless (gtk_init_check) (error 'gtk-backend "gtk_init_check failed"))
+    (define ready? (gtk_init_check))
+    ;; read by now, and not for the programs that this one starts
+    (when no-gl? (environment-variables-set! (current-environment-variables) (string->bytes/utf-8 (car no-gl)) #f))
+    (unless ready? (error 'gtk-backend "gtk_init_check failed"))
     ;; the name GTK files recent documents under: set-app-name!'s, else RALLY_APP_NAME. Set unasked, since
     ;; g_get_application_name answers with the program name when none is set.
     (g_set_application_name (or app-name (getenv "RALLY_APP_NAME") "Rally"))

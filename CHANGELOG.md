@@ -7,6 +7,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 - A window in use takes far less memory. Shaped text kept Skia's whole paragraph and the place of every letter for as long as a layout was cached; now it keeps the glyphs it
   draws, and works out the rest again when a caret or the pointer asks. On Linux a window took 527 MB after 250 screens of a large grid and now takes 366 (#651). The native libraries are new: set 16.
+- On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes some 204 MB at rest in place of 230. `GSK_RENDERER`, set before the program starts, still
+  chooses another renderer, and then GTK loads what that one needs.
 
 ## 0.41, beta (29 December 2026)
 
