@@ -21,9 +21,9 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Large plans are done. What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+One addition is being built. What is left after it are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
-5. **Key profiles** (#691): one switch from the system's shortcuts to those of Emacs, keys in sequence such as Ctrl-X Ctrl-S among them. The system's stay the default, and a program can add profiles of its own.
+1. **Key profiles** (#691): one switch from the system's shortcuts to those of Emacs, keys in sequence such as Ctrl-X Ctrl-S among them. The system's stay the default, and a program can add profiles of its own.
 
 Beside the releases, without a number yet:
 
