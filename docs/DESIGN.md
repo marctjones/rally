@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.42 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.43 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -1450,6 +1450,34 @@ Each element type may give one hook:
 These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) needs from Rally. Rackmac fills
 `presents` with its own presented value and `text` with a thunk over its `present-text`.
 
+### What is shown, linked to its object (#647)
+
+Rally's half of what CLIM calls presentations. The program's half is its types, its commands and how it finds a thing again;
+Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to Rally as a predicate.
+
+- **Rally carries a value and asks a predicate.** It has no types of its own, so there is one system of them, the program's. A contract
+  can test a value but can't say what one kind is a kind of, nor what parts it has.
+- **One thin layer, read from what is there.** `presents` is in the accessibility tree already. `#:objects` adds what a text and a
+  canvas show, as `object-mark`s, and `runtime/root/objects.rkt` finds things by reading that tree when something asks. No table of
+  things on screen is kept, so nothing is held for a window in which nobody asks.
+- **A text's marks are not nodes** for a screen reader, which hears the names in the text itself. A canvas's are.
+- **`#:object-menu` is looked up outwards** from the element that shows the thing, as `#:context-menu` is.
+- **Asking** (`controls/ask-object.rkt`, `elements/object-question.rkt`) is a modal overlay with a hole for each candidate. It looks again only
+  in a frame after something in the window's own tree changed (`watch-contents!`): not when the pointer moves, and it leaves the flag that the
+  accessibility session reads alone. The ring round the current one is an element of its own, so that moving it repaints one place.
+- **Owners** (section 5) may not list or look. They may ask, with a predicate the program allowed that owner (`allow-asking-for!`): one of their own
+  would be called with every value in sight. The person's choice is what grants the value.
+- **Staleness is the program's.** The value is that of the frame it was drawn in; the program looks it up again before it acts.
+- **A command is declared once** (#653): `command` says what it takes, as `need`s, each a predicate with a prompt. `#:commands`, on any element, has a list of them. `runtime/root/offers.rkt` reads it where a menu, a key or a click
+  asks, and nothing is kept. The struct (`tree/command.rkt`) has a procedure that starts it, given by `controls/commands.rkt`, so the root needs nothing of the layer that asks questions. The commands of all elements around a thing
+  count, the nearest first, while of `#:object-menu` only the nearest does. A key alone is only taken for a thing that has the focus; a shortcut asks.
+- **A click for a command** is taken before the element hears it, and only the click: the press went to the element before. It needs the pointer to be where it was pressed, so that selecting a text that has a name in it runs nothing.
+- **One thing for another** (#654): a `conversion` belongs to the program. It is part of a `need` and not of the window, so a command says from what it can be reached. Rally tries it when it looks for what lights up and again when
+  one is chosen, since the thing may lead elsewhere by then. Several results are the person's to choose from. An owner's code is refused `conversion`, and may use one that `allow-asking-for!` names.
+- **What a click will do** (#655) is one string, made by `mechanisms/command-hints.rkt`: `hint-line` shows it, and the accessibility node of what has the focus has it as its description. The line looks once a frame, after the pointer
+  moved or something changed; a window without one does nothing for it.
+- **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
+
 ### C1. Actions (#121, as amended)
 
 ```racket
@@ -2056,7 +2084,7 @@ They are in section 3's table.
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
   A program requires one or more of twenty-two modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
@@ -2065,7 +2093,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, eight modules for what not every one needs (#472), and thirteen more: pictures from strangers, a program being written and running it as it is saved, text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, eight modules for what not every one needs (#472), and fourteen more: pictures from strangers, names linked to what they stand for, a program being written and running it as it is saved, text editors, texts without a window, drawing, making new
   controls, testing, views as data, the two sides of the door, and a model's tools over it. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -2169,6 +2197,7 @@ Change first what is expensive to change later.
 | 0.40 | A program decides which pastes an element takes (#634, from #503) | Addition |
 | 0.41 | Pages that differ (#621, #629), richer tables (#515, #500, #623, #540, #628), and richer drawing and text (#491, #492, #519), with a native set | Additions |
 | 0.42 | `rally` narrower: the grid, the dock, documents, printing, forms, the clipboard and drags, services of the system and views from other code in public modules of their own (#472). What goes: a text's overview, two groups of menu entries, eight names that show how a text is stored, four controls of the kit (#635). A time picker by locale (#636), a page break as a property (#637), the guide from `racket/gui` (#638). The owner of `inputs` (#645), saved names without an ending (#646), the sandbox's licence texts (#648). Less memory for windows in use (#651), with a native set | Yes, once: a `require` more for most programs, which a tool adds |
+| 0.43 | what a window shows linked to the thing it stands for, `rally/objects` (#647), and commands declared once: in the menu, on a key, on a click and in the palette (#653), with one thing standing in for another (#654) and a line that says what a click does (#655) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

@@ -33,6 +33,7 @@
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
+   'choose-from "~a to choose from" 'nothing-to-choose "Nothing here to choose"
    'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"
    ;; a document's (windows/documents.rkt): its actions, and what is asked and told of it
    'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close" 'close-tab "Close Tab"
@@ -71,6 +72,9 @@
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"
    'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins" 'space "Space"
+   'click "Click" 'double-click "Double-click" 'right-click "Right-click"
+   ;; what a click or a key does on the thing it is on, and what stands between two of them (mechanisms/command-hints.rkt)
+   'does "~a: ~a" 'does-between "   " 'menu "Menu"
    'home "Home" 'end "End" 'page-up "PgUp" 'page-down "PgDn" 'left "Left" 'right "Right" 'up "Up" 'down "Down"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))

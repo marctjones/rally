@@ -5,7 +5,7 @@
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
                      rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
-                     rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally/dev rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -68,6 +68,8 @@
 @; The driver and the test backend, which need no window system.
 @(define drag-ev (make-base-eval))
 @(drag-ev '(require rally/test rally/private/tree/drag rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/elements/button rally/private/host/headless (only-in rally/private/entry/with-menus make-headless make-root)))
+@(define objects-ev (make-base-eval))
+@(objects-ev '(require rally/objects rally rally/test (only-in rally/draw fill-rect! rect rect-x rect-y)))
 @(define live-ev (make-base-eval))
 @(live-ev '(require racket/file rally/private/runtime/reload rally/private/tree/signal rally/private/runtime/root rally/element rally/private/elements/text rally/private/host/headless rally/private/theme/default (only-in rally/private/entry/with-menus make-headless make-root)))
 @; A logger of its own: the example of a callback that raises logs an error, which would otherwise print while the package installs.
@@ -82,13 +84,13 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of twenty-one modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
+A program requires one or more of twenty-two modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
 @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
-@racketmodname[rally/pictures] for one that shows pictures made by strangers,
+@racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
@@ -3986,6 +3988,126 @@ of it as fits in @racket[width] with an ellipsis where it is cut, and drawing it
 @deftogether[(@defproc[(ink [role symbol?]) any/c])]{The theme's colour for a role, and the same for
 text, which is @racket['text-disabled] when the state is not enabled.}
 
+@section[#:tag "module-rally-objects"]{Names linked to things: @racketidfont{rally/objects}}
+@defmodule[rally/objects]
+Everything here may still change.
+
+A program shows the name of a client or a file in a table, a sentence and a drawing. With this module each stays linked to the thing it stands for: a right click offers
+what can be done with it, and a command that needs one lights up every one in sight, so that the person points at it.
+
+Rally carries the things and never looks into them. Which of them count is a test of the program's, a procedure of one value.
+
+@bold{Saying what is shown.} A cell has its thing by the @racket[#:presents] of @racket[grid-source], a row by that of @racket[list-source], and any element, such as a
+label, by its own @racket[#:presents]. A text or a canvas shows several, so every element also takes @racket[#:objects]: a procedure of the element that gives a list of
+@racket[object-mark]s, those that are in view. It is asked again when the element's look or accessibility is @racket[invalidate!]d; a canvas whose things changed without that says so itself.
+In a text, keep a number or a name that finds the thing as a text property, and not its place: it moves with the text as it is edited.
+
+@bold{The menu.} @racket[#:object-menu], on any element, is a procedure of a thing that gives a list of actions, or @racket[#f]. A right click, or the keyboard's key for a
+menu, on a thing in the element shows them first in the context menu, with the entries of the element's own @racket[#:context-menu] under them. The nearest one counts, so one on
+the window's content serves all of it. The procedure only says what can be done: it may be called at any time, also when no menu opens, so it is quick and changes nothing.
+
+@bold{Commands, declared once.} A @racket[command] says what it is called, what it takes and what it does. Give a list of them to any element as its @racket[#:commands], and each is there
+for all that is shown in the element: in the menu of the things that it works on, above what @racket[#:object-menu] gives; on its keys, for the thing that the keyboard is on; and on a click, when it says so with @racket[#:press].
+A menu bar, a toolbar or a palette takes an @racket[action], which @racket[command-action] makes from the same declaration. The commands of a panel come before those of what it is in. Plain actions go on working as they do.
+
+What a command still needs, the person points at. The first thing it takes is the one it was reached from.
+
+@bold{One thing for another.} A @racket[conversion] says how to get from one kind of thing to another, as from an invoice to its client. Where a command asks for a client, the invoices light up too, and the command gets the client.
+
+@bold{Saying what a click does.} A @racket[hint-line] shows, for what is under the pointer or has the focus, what a click and the keys will do there. It reads the declared commands. A screen reader hears the same words after the name of what
+gets the focus, with or without the line.
+
+@bold{Dragging and copying.} Both have what they need already. A @racket[drag-data] takes the thing as its @racket[#:value]; @racket[shown-object-at] says which one was pressed in a
+canvas. A @racket[clip] takes the name as text, and what finds the thing again as a form of the program's own (@racket[as-own]).
+
+@bold{Things change.} What was pointed at is the thing as it was drawn. Look it up again before a command changes it, and say so when it is gone.
+
+@bold{Extensions.} Code that runs under an @tech{owner} can't list what a window shows. It may ask the person, but only with a test that the program let it use, since a test
+of its own would be handed everything in sight. It gets what the person chose and nothing else. So with a command that it declares: its tests and conversions are ones that the program let it use, and of a conversion it is told only what that led to. A screen reader and a @racketmodname[rally/door] are told names and places, never a thing.
+
+@examples[#:eval objects-ev #:label "The gallery's page \"Linked names\" shows all of it. A question, answered by a click:"
+(struct person (name))
+(define ada (person "Ada"))
+(define ben (person "Ben"))
+(define asked (signal "Nobody"))
+(define desk
+  (column (text "Ada, in charge" #:presents ada)
+          (canvas (lambda (g w h look) (fill-rect! g "teal" 0 0 60 20)) #:name "Desks" #:height 20
+                  #:objects (lambda (el) (list (object-mark ben "Ben" (rect 0 0 60 20)))))
+          (text asked)))
+(define window (make-headless desk #:theme test-theme))
+(ask-for-object! desk person? #:prompt "Who gets it?"
+                 #:on-answer (lambda (p) (when p (signal-set! asked (person-name p)))))
+(headless-frame! window)
+(map shown-object-name (shown-objects desk person?))
+(let ([b (shown-object-bounds (cadr (shown-objects desk)))])
+  (headless-click! window (+ 5 (rect-x b)) (+ 5 (rect-y b))))
+(signal-ref asked)]
+
+@examples[#:eval objects-ev #:label "A command that works on a file and asks for a person, reached from a menu bar or a palette with nothing chosen:"
+(struct file (name owner))
+(define plan (file "Plan" ada))
+(define shared "nothing yet")
+(define share
+  (command 'share "Share…" #:keys '((meta shift #\s))
+           #:takes (list (need file? "Share which file?")
+                         (need person? (lambda (f) (format "Share ~a with whom?" (file-name f)))
+                               #:conversions (list (conversion "its owner" file? file-owner))))
+           #:run (lambda (f p) (set! shared (list (file-name f) (person-name p))))))
+(define files (column #:commands (list share) (text "Plan" #:presents plan) (text "Ben" #:presents ben) (hint-line)))
+(define desktop (make-headless files #:theme test-theme))
+(define (point-at! v)
+  (define b (shown-object-bounds (car (shown-objects files (lambda (x) (eq? x v))))))
+  (headless-click! desktop (+ 5 (rect-x b)) (+ 5 (rect-y b)))
+  (headless-frame! desktop))
+((command-action share files))
+(point-at! plan)
+(point-at! ben)
+shared]
+
+In what follows, @racket[place] is a window, a root or an element, which stands for the window it is in, and @racket[accepts?] takes everything unless it is given.
+
+@defstruct*[object-mark ([value (not/c #f)] [name string?] [bounds rect?])]{A thing that an element shows, for @racket[#:objects]: the thing, what a person calls it, and its place in the element's coordinates.
+A thing whose name goes over two lines has two.}
+@defproc[(shown-objects [place (or/c window? root? element?)] [accepts? (-> any/c any/c) (const #t)]) (listof shown-object?)]{The things in sight in the window that @racket[accepts?] takes, in reading order, one for
+each place where one shows. What is in a dialog or a menu is not among them.}
+@defproc[(shown-object-at [place (or/c window? root? element?)] [x real?] [y real?] [accepts? (-> any/c any/c) (const #t)]) (or/c #f shown-object?)]{The innermost one at a point of the window.}
+@defproc[(focused-object [place (or/c window? root? element?)] [accepts? (-> any/c any/c) (const #t)]) (or/c #f shown-object?)]{The one that the keyboard is on: the selected row or cell of the element with the focus, or the element's own.}
+@deftogether[(@defproc[(shown-object? [v any/c]) boolean?] @defproc[(shown-object-value [s shown-object?]) any/c]
+              @defproc[(shown-object-name [s shown-object?]) string?] @defproc[(shown-object-bounds [s shown-object?]) rect?])]{One of them. The bounds are in the window's coordinates.}
+@defproc[(ask-for-object! [place (or/c window? root? element?)] [accepts? (-> any/c any/c)] [#:prompt prompt string?] [#:on-answer on-answer (-> any/c any)]
+                          [#:conversions conversions (listof conversion?) '()]
+                          [#:more more (or/c #f action?) #f]) void?]{Dims the window but for the things that @racket[accepts?] takes, and shows @racket[prompt]. The person clicks one, or goes to one by the arrow keys or the first letters
+of its name and presses Return; a screen reader has them as a list. @racket[on-answer] then gets the thing, or @racket[#f] after Escape or Cancel. It returns at once.
+
+The window scrolls and goes on changing meanwhile, and what goes away can no longer be chosen. Only what is in sight can be pointed at, so give @racket[more] where there may be others: an action
+that stands as a button beside the question, such as one that opens the program's own list. It ends the question, and @racket[on-answer] is not called.
+
+What one of the @racket[conversions] leads from can be pointed at too, when it leads to something that @racket[accepts?] takes. @racket[on-answer] gets what it led to. Where it leads to several different things, a menu asks which.
+All of them are tried on everything in sight, so they are quick and change nothing. A second question in a window takes the place of the first, which gets no answer.}
+@defproc[(asking-for-object? [place (or/c window? root? element?)]) boolean?]{Whether a question is open in the window.}
+@defproc[(allow-asking-for! [owner owner?] [accepts? (-> any/c any/c)] [#:conversions conversions (listof conversion?) '()]) void?]{Lets code that runs under @racket[owner] ask with @racket[accepts?], and use these @racket[conversions]. They are the very same
+values that it then has to give, so hand it those.}
+@defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof key-spec/c) '()]
+                  [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? signal?) #t] [#:icon icon (or/c #f icon-name?) #f]) command?]{A command, for @racket[#:commands] and @racket[command-action]. The title, the keys, the icon and
+whether it can run now are as in an @racket[action]. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
+
+A key runs the command on the thing that the keyboard is on. Where there is none that fits, a shortcut, a key with modifiers, asks for one, and a key alone such as @racket['delete] is left to whatever else hears it. A command that takes nothing is on its keys and in
+no menu of a thing.
+
+@racket[press] is a click that runs the command on the thing under it: @racket['click], @racket['double-click], or modifiers and then one of these, as @racket['(meta click)]. What shows the thing then does not hear that click, but it hears the press before it, so
+a row is still selected. A double click is preceded by a click, so give one thing a command for only one of the two.}
+@defproc[(need [accepts? (-> any/c any/c)] [prompt (or/c string? procedure?)] [#:conversions conversions (listof conversion?) '()] [#:more more (or/c #f action?) #f]) need?]{One thing that a command takes: which will do, and what the person is asked. A procedure for
+@racket[prompt] is called with the things that the command has so far. The others are as for @racket[ask-for-object!].}
+@defproc[(conversion [title (or/c string? (-> any/c string?))] [from? (-> any/c any/c)] [to (-> any/c any/c)]) conversion?]{Leads from a thing that @racket[from?] takes to the one that @racket[to] gives, or nowhere when that is @racket[#f]. @racket[title] says what it leads to, such as
+@racket["its client"], or is a procedure of what it led to that says so. The program makes them; an @tech{owner}'s code is refused, as its procedures would be handed what is in sight.}
+@defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
+always asks, since that code could run it with nobody choosing.}
+@deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
+              @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
+@constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
+keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
+
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
 @defmodule[rally/pictures]
 Everything here may still change.
@@ -4131,7 +4253,7 @@ Every element accepts these properties:
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
 @item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
-      for), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
+      for), @racket[#:objects], @racket[#:object-menu] and @racket[#:commands] (@secref["module-rally-objects"]), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
       announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as

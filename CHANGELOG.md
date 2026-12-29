@@ -5,6 +5,30 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.43, beta (29 December 2026)
+
+**A name on the screen stays linked to the thing it stands for, and a command is declared once.** This version adds and breaks nothing. The native libraries are those of 0.42, set 16. Everything below is in the module
+`rally/objects`, and the gallery's page "Linked names" shows it.
+
+- `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
+  what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
+  lets it, and gets only what was chosen (#647).
+- A command is declared once, with `command`: what it is called, what it takes and what it does. `#:commands`, on any element, puts it in the menu of the things it works on, on its keys and on a click;
+  `command-action` makes the action for a menu bar or a palette. What it still needs, the person points at (#653).
+- Where a command asks for one thing, the person may point at another that leads to it, such as an invoice for its client: `conversion` (#654).
+- `hint-line` says what a click and the keys will do on what is under the pointer or has the focus. A screen reader hears the same after the name of what has the focus (#655).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.43"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.43"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.42 needs no change.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- ROUND
+- **Speed and memory** beside 0.42 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.3 MB more at rest, and typing takes no longer. In a grid with 2,400 linked cells in sight a `hint-line` adds 5 ms to a move of the pointer.
+
+Not tried: a screen reader with a real person, on any system; pointing at things on a touch screen; and all that 0.12 lists as not tried.
+
 ## 0.42, beta (29 December 2026)
 
 **This version breaks programs once, and a tool makes most of the change.** `rally` had grown to 701 names; it has 369 now, and the rest are in modules named for what they do. Besides that, some
@@ -35,6 +59,17 @@ controls went that were no part of a toolkit, and a window in use takes much les
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.42"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.42"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.41.1, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **`split-requires.rkt`** on a copy of Rackmac's source: it changed 90 files, and all 269 that use Rally compiled. Rackmac's tests were not run.
+- **Speed and memory** beside 0.41.1 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 7 MB less at rest, and typing takes no longer.
+
+Not tried: installing and updating on Windows; typing speed in real windows; OpenGL left out on a desktop with a graphics card; and all that 0.12 lists as not tried.
 
 ## 0.41.1, beta (29 December 2026)
 

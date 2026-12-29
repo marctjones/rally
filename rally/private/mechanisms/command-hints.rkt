@@ -1,0 +1,29 @@
+#lang racket/base
+;; What a click and the keys do on a thing, in words, from the commands declared for it (rally #655): for a line that a window shows
+;; (elements/hint-line.rkt), and for assistive technology as the description of what has the focus (accessibility.rkt).
+(require "../base/contract.rkt" racket/list racket/string "../base/words.rkt" "../tree/element.rkt" "../tree/command.rkt" "menu-bar.rkt")
+(provide (contract-out [commands-around (-> element? (listof command?))]
+                       [command-hints (-> element? any/c (or/c #f string?))]))
+
+;; An element's #:commands hold for all that is shown in it: those of every element around el, the nearest first
+(define (commands-around el)
+  (let up ([el el])
+    (cond [(not el) '()]
+          [else (define mine (property el 'commands))
+                (define above (up (element-parent el)))
+                (if (or (null? mine) (not (element-enabled? el))) above (append mine above))])))
+
+;; For a thing that el shows: "Double Click: Open   Del: Remove   Right Click: Menu", or #f when no command works on it. A click or a key
+;; that two commands have is the nearest one's.
+(define (command-hints el thing)
+  (define all (commands-around el))
+  (define mine (if (null? all) '() (filter (lambda (c) (command-fits? c thing)) all)))
+  (and (pair? mine)
+       (let ([ready (filter command-ready? mine)])
+         (define (said how c) (cons (shortcut->string how) (menu-label-text (command-title c))))
+         (define each
+           (remove-duplicates
+            (append (for/list ([c (in-list ready)] #:when (command-press c)) (said (command-press c) c))
+                    (for*/list ([c (in-list ready)] [k (in-value (command-keys c))] #:when (pair? k)) (said (car k) c)))
+            #:key car))
+         (string-join (for/list ([e (in-list (append each (list (cons (word 'right-click) (word 'menu)))))]) (word 'does (car e) (cdr e))) (word 'does-between)))))

@@ -71,6 +71,7 @@
 (define left-out
   (hasheq 'dock-tab "it is measured in the dock"
           'task-view "it is a signal-view, and what it takes besides is the work it is given"
+          'hint-line "it is one text, and what it takes besides is finding the thing it speaks of, which docs/BENCHMARKS.md has"
           'owned-view "what it shows is made by other code, and what it adds is one element that clips"
           'place-view "what it shows comes from another place, whose time is not the control's"))
 

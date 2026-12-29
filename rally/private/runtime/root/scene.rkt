@@ -110,7 +110,7 @@
 (define (look-at-sights! r)
   (unless (hash-empty? (root-sights r))
     (for ([(el proc) (in-hash (hash-copy (root-sights r)))])
-      (cond [(not (still-in r el)) (hash-remove! (root-sights r) el)]
+      (cond [(not (still-in r el)) (hash-remove! (root-sights r) el) (hash-remove! (root-stale-hints r) el)]
             [(element-shown? el) (proc)]))))
 ;; Where el shows, in the surface's coordinates: its bounds, through every filter that moves it.
 (define (element-shown-bounds el)

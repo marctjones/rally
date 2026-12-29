@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Which element is at a point, and who hears an event.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" key-lookup) (only-in "../../tree/paste-check.rkt" call-as-hearing) "../../drawing/effect.rkt" "state.rkt" "scene.rkt")
+         (only-in "../../tree/keys.rkt" key-lookup) (only-in "../../tree/paste-check.rkt" call-as-hearing) "../../drawing/effect.rkt" "state.rkt" "scene.rkt" "offers.rkt")
 (provide root-hit claims? root-find find-in route! keeper-of)
 
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
@@ -50,7 +50,7 @@
                 (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
-;; a key, the element's own key bindings (an application's #:keys win over what the element does
+;; a key, the element's own key bindings (an application's #:keys, and its #:commands, win over what the element does
 ;; with that key by itself), then the element type's input hook (#t when it consumed the event:
 ;; element authors only). #t when something took it.
 ;; within?: whether it ends where the reach of the code that runs does, which is an owner's (state.rkt's fire-within!).
@@ -72,7 +72,7 @@
     ;; a handler may take target out of the tree: where the event goes next is settled first
     (define parent (element-parent target))
     (define b (element-bounds target))
-    (or (let ([action (binding-for target e)])
+    (or (let ([action (or (binding-for target e) (key-offer r target e))])
           (and action (begin (perform #:element target #:name 'keys action) target)))
         (and (call-as-hearing target (lambda () (call-hook target event on-event element-type-on-event #f e*))) target)
         (and parent (or (not within?) (element-within-reach? parent)) (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))

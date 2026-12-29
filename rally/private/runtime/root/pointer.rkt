@@ -39,6 +39,7 @@
   (when (eq? type 'pointer-down) (stop-pan! r))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (set-root-pointer! r (and (not (eq? type 'pointer-leave)) (cons x y)))
+  (when (stale-hints! r) ((root-request r)))
   (unless (drag-pointer! r type x y button mods e) (route-pointer! r type x y button mods e target)))
 
 ;; The system recognised a gesture at (x, y): it goes to what is there and up from it (input.rkt's gesture-event).
