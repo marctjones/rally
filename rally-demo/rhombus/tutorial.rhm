@@ -1,0 +1,31 @@
+#lang rally/rhombus
+// The third program of the manual's chapter on the language (tutorial-3.rkt), in Rhombus's notation
+class Task(id, title)
+state tasks = []
+state typed = ""
+derived title = typed.trim()
+derived has_text = title != ""
+
+fun add():
+  when has_text
+  | tasks := tasks.add(Task(Symbol.gen(), title))
+    typed := ""
+fun remove(t):
+  tasks := tasks.remove(t)
+
+part task_row(title, ~on_remove: on_remove):
+  state done = #false
+  row(~gap: 8, ~align: #'center):
+    checkbox(title, ~grow: 1, ~checked: done)
+    when done | button("Remove", ~name: "Remove " +& title, ~action: on_remove)
+
+window "Tasks":
+  ~width: 360
+  ~height: 260
+  column(~padding: 12, ~gap: 8):
+    row(~gap: 8):
+      text_field(typed, ~grow: 1, ~name: "New task", ~on_enter: fun (_): add())
+      button("Add", ~enabled: has_text, ~action: add)
+    each (t in tasks, ~key: t.id, ~gap: 4):
+      task_row(t.title, ~on_remove: fun (): remove(t))
+    text(if tasks.length() == 0 | "Nothing to do" | "Tasks: " +& tasks.length())

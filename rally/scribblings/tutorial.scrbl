@@ -1,28 +1,11 @@
 #lang scribble/manual
 @; The way in: one program grown in steps (rally-demo/tutorial/, which rally-tests/rally-tutorial-test.rkt runs), then recipes, whose
 @; examples run when the manual is made, and a table for those who know another toolkit.
-@(require scribble/example "program.rkt"
+@(require scribble/example "program.rkt" "picture-evaluator.rkt"
           (for-label racket/base racket/contract/base racket/list racket/string racket/file racket/port rackunit
                      rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/description))
 
-@; Its own evaluator and environment: the programs open windows, on the host that has no screen.
-@(define tut (make-base-eval))
-@(tut '(begin (current-environment-variables (environment-variables-copy (current-environment-variables)))
-              (void (putenv "RALLY_HOST" "headless"))))
-@(tut '(require (only-in rally/private/drawing/drawing-backend drawing-backend-read-frame frame-backend) racket/class racket/list racket/string rally/private/windows/window rally/private/runtime/root rally/test rally/private/theme/default))
-@(tut '(define (frame-picture f) ((drawing-backend-read-frame (frame-backend f)) f)))
-@; A picture of a program of rally-demo/tutorial/ in a window, after (use window).
-@(tut '(define (picture module width height use #:theme [theme light-theme])
-         (define window ((dynamic-require module 'open-tasks)))
-         (define handle (last ((headless-control) 'windows)))
-         (define (turns) (for ([_ 5]) (run-host-step!)))
-         ((headless-control) 'resize! handle width height 2)
-         (root-set-theme! (window-root window) theme)
-         (turns)
-         (use window)
-         (turns)
-         (begin0 (frame-picture (first (first ((headless-control) 'presents handle))))
-                 (window-close! window))))
+@(define tut (picture-evaluator))
 @(tut '(define (add-tasks! window)
          (for ([title '("Buy milk" "Call Ada" "Book the room")])
            (type! (find window #:name "New task") title)

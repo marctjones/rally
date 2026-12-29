@@ -20,6 +20,9 @@
 ;; when the field is left or Enter is pressed, or by text-field-check!, and goes as soon as the text is right. Until then
 ;; it is in no value: (text-field-pending? el) is a signal that says so, for a program that asks before it is lost.
 ;;
+;; #:problem is for a program that knows by itself what is wrong, and when to say so: the field shows it as it shows its own, whatever is typed.
+;; #:on-leave is called when the field is left, after its own check, also when nothing was typed (rally #597).
+;;
 ;; #:obscured? #t is for a password: a dot is drawn for each character, Copy and Cut do nothing, the keys that go by word
 ;; do not stop at its words, and assistive technology is given the dots.
 ;;
@@ -130,9 +133,10 @@
   (when pending (signal-set! pending (pending-now? el))))
 
 ;; What is shown to be wrong with the text, or #f.
-(define (text-field-problem el) (state el) (hash-ref (element-data el) 'problem #f))
+(define (text-field-problem el) (or (property el 'problem) (own-problem el)))
+(define (own-problem el) (state el) (hash-ref (element-data el) 'problem #f))
 (define (set-problem! el message)
-  (unless (equal? message (text-field-problem el))
+  (unless (equal? message (own-problem el))
     (if message (hash-set! (element-data el) 'problem message) (hash-remove! (element-data el) 'problem))
     (invalidate! el '(style paint accessibility))
     (run-callback! el 'on-problem message)))
@@ -144,7 +148,7 @@
 ;; The field was left: a text that was typed in is checked, and a right one becomes its value's own text.
 (define (settle! el)
   (define st (state el))
-  (when (and (hash-ref (element-data el) 'edited? #f) (not (text-field-check! el)) (property el 'format))
+  (when (and (hash-ref (element-data el) 'edited? #f) (begin (text-field-check! el) (not (own-problem el))) (property el 'format))
     (define s (text-of el (property el 'value)))
     (unless (string=? s (field-text st))
       (hash-set! (element-data el) 'state (field-insert (field-select-all st) s #:line-breaks (property el 'line-breaks))))))
@@ -170,7 +174,7 @@
     (define v (read-value el (field-text new)))
     (cond
       ;; not a value yet: the last right one stays, and nothing is said unless something was already wrong
-      [(invalid? v) (when (text-field-problem el) (set-problem! el (invalid-message v)))]
+      [(invalid? v) (when (own-problem el) (set-problem! el (invalid-message v)))]
       [else
        (set-problem! el #f)
        (unless (equal? v (property el 'value))
@@ -331,7 +335,7 @@
     [(wheel) (and (not (zero? (wheel-event-dx e))) (scroll-sideways! el (wheel-event-dx e)))]
     ;; the menu about the field takes the keys for a while: the field is not left
     ;; nor is one whose text is on its way elsewhere, which the text it was dragged from has to wait for
-    [(blur) (unless (or (has-state? el 'menu) (dragged-out? el)) (settle! el) (hash-remove! (element-data el) 'scroll))
+    [(blur) (unless (or (has-state? el 'menu) (dragged-out? el)) (settle! el) (hash-remove! (element-data el) 'scroll) (run-callback! el 'on-leave))
             (clear-composition! el)
             (invalidate! el '(paint)) #f]
     [else #f]))
@@ -400,6 +404,8 @@
                               [on-step #f accessibility #:contract (or/c #f (takes/c (-> exact-integer? any)))]
                               [range #f accessibility #:undescribed #:contract (or/c #f (cons/c real? real?))]
                               [on-problem #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
+                              [problem #f style paint accessibility #:contract (or/c #f string?)]
+                              [on-leave #f #:contract (or/c #f (takes/c (-> any)))]
                               [on-edit #f #:contract (or/c #f (takes/c (-> string? any)))]
                               [suggestions #f accessibility #:undescribed #:contract (or/c #f element?)]
                               [context-menu own-menu #:undescribed #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))

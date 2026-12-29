@@ -101,9 +101,10 @@ gives a model tools for that. The reference has a section
 for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
 new, and may be different in the first stable release; the others are settled.
 
-New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
+New here? Start with @secref["tutorial"], which makes a small application step by step. @secref["language"] is a shorter way to write the same programs. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
+@include-section["language.scrbl"]
 @include-section["coming-from.scrbl"]
 @include-section["bundle.scrbl"]
 
@@ -729,7 +730,9 @@ A field that is left as it was, with nothing typed, is not checked, so an empty 
 A wrong text is not called wrong while it is being typed. The problem shows when the field is left or Return is pressed: the
 field is in the state @racket['invalid], which the theme draws, assistive technology hears why, and @racket[#:on-problem] gets
 the message, for the application to show beside it. It gets @racket[#f] as soon as the text is right.
-@racket[record-form] does this for a whole record.
+@racket[record-form] does this for a whole record. A program that decides itself what is wrong, and when to say so, gives the message as
+@racket[#:problem], or a signal of it: the field shows it whatever is typed. @racket[#:on-leave] is called when the field is left, also when
+nothing was typed in it.
 
 With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page Down with 10 and -10, instead of moving the
 caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.
@@ -2583,7 +2586,8 @@ goes back.}
 @defproc[(set-window-title! [window window?] [title string?]) void?]{Changes the title of a window that was not given a signal for
 one, which would change it again.}
 @defproc[(window-content [window window?]) element?]{The tree the window was opened with.}
-@defproc[(focus! [el element?] [window window?]) any]{Gives @racket[el] the keyboard focus. @racket[window] may be left out when the
+@defproc[(focus! [el element?] [window window?]) any]{Gives @racket[el] the keyboard focus, or the first in it
+that takes it when @racket[el] is a row, say, with a field in it. @racket[window] may be left out when the
 element is in a window. When a signal was set just now that is about to show the element, name the window: the
 element has the keys from now on, and loses the focus if the window's next frame does not add it.}
 @defproc[(window-root [window window?]) root?]{The window's @tech{root}, for @racket[root-set-theme!]. Where Rally draws the menu bar, the root's element holds the bar and the content.}

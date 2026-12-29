@@ -1,0 +1,378 @@
+#lang racket/base
+;; The forms of the language for interfaces (docs/LANGUAGE.md, rally #597): what they mean when a program runs is in live.rkt.
+;;
+;;   (state name value)  (state name #:from signal)    what a program keeps. The name is its value, and (set! name v) changes it
+;;   (derived name value)                              what follows from state. It can't be set
+;;   (window "Title" option ... body ... element)      the program's window: racket opens it, and another module with (open-main-window)
+;;                                                     A title that changes is given as #:title in place of the string
+;;   (window (name parameter ...) "Title" option ... body ... element)     a window that (name argument ...) opens. Its parameters are plain values
+;;   (part (name parameter ...) body ... element)      a piece of a window. Its parameters follow what is given for them
+;;   (each ([name items]) #:key key option ... body ... element)           an element for each item, kept while its key is there
+;;   (snapshot value)                                  the value of now, on purpose
+;;   (signal-of value)                                 a signal of it, for a procedure of plain Racket that wants one
+;;   this-window                                       in a window's body: the window
+;;
+;; A window's options are open-window's, and  #:document d (rally/documents)  #:menus (menu-bar ...)  #:focus element  #:on-open procedure
+;;
+;; An argument of a constructor follows the state that it reads, directly or through any function: #%app, which is the language's own, puts
+;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
+;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
+(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
+         "live.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
+         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
+(provide state derived window part each snapshot signal-of this-window
+         plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
+         (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
+                     [open-window* open-window]))
+
+(begin-for-syntax
+  ;; What the name of a state, a derived value or a parameter is bound to. variable: it holds the signal, or for a parameter perhaps a constant.
+  ;; may-set: 'yes, 'no, or 'perhaps, which shows only when the program runs
+  (struct live (variable may-set)
+    #:property prop:set!-transformer
+    (lambda (self stx)
+      (syntax-parse stx
+        #:literals (set!)
+        [(set! x v)
+         (when (eq? (live-may-set self) 'no) (raise-syntax-error #f "it follows from state, and can't be set" stx #'x))
+         (quasisyntax/loc stx (live-set! 'x #,(live-variable self) v))]
+        [(x a ...) (datum->syntax stx (cons (quasisyntax/loc #'x (live-ref #,(live-variable self))) #'(a ...)) stx)]
+        [x:id (quasisyntax/loc stx (live-ref #,(live-variable self)))])))
+  ;; a part: applied, its arguments are followed; anywhere else it is a procedure of plain values
+  (struct part-name (variable names)
+    #:property prop:procedure
+    (lambda (self stx)
+      (syntax-parse stx
+        [(x a ...) (check-options! stx #'x (syntax->list #'(a ...)) (part-name-names self))
+                   (quasisyntax/loc stx (without-reading (lambda () (#%app #,(part-name-variable self) #,@(follow-all (syntax->list #'(a ...)) (lambda (k) 'given))))))]
+        [_ (part-name-variable self)])))
+
+  ;; a procedure of Rally's of which these arguments may be a signal: keywords, and numbers of positional ones
+  (struct following (real keys names)
+    #:property prop:procedure
+    (lambda (self stx)
+      (syntax-case stx ()
+        [(_ a ...) (quasisyntax/loc stx (#%app #,(following-real self) #,@(follow-all (syntax->list #'(a ...)) (lambda (k) (and (memv k (following-keys self)) 'value)))))]
+        [_ (following-real self)])))
+
+  (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open))
+  (define (value-of id) (syntax-local-value id (lambda () #f)))
+  (define (live-of s) (and (identifier? s) (let ([v (value-of s)]) (and (live? v) v))))
+  (define (check-options! stx who args names)
+    (for ([a (in-list args)] #:when (keyword? (syntax-e a)))
+      (define given (string->symbol (keyword->string (syntax-e a))))
+      (unless (memq given names)
+        (define meant (nearest-name given names))
+        (raise-syntax-error (syntax-e who) (if meant (format "no option ~s; did you mean #:~a?" (syntax-e a) meant) (format "no option ~s" (syntax-e a))) stx a))))
+
+  (define-syntax-rule (is? id name ...) (or (free-identifier=? id #'name) ...))
+  (define (head-of s) (define e (syntax-e s)) (and (pair? e) (identifier? (car e)) (car e)))
+  ;; The first live name that s reads when it is evaluated: not in a procedure, nor where the program says snapshot
+  (define (read-now s)
+    (let find ([s s])
+      (cond [(live-of s) s]
+            [(identifier? s) #f]
+            [(head-of s) => (lambda (h) (if (or (is? h lambda λ case-lambda quote quote-syntax snapshot signal-of) (makes-element? h) (following? (value-of h))) #f (or (find h) (find-in (cdr (syntax-e s)) find))))]
+            [else (find-in (syntax-e s) find)])))
+  (define (find-in e find)
+    (cond [(pair? e) (or (find-in (car e) find) (find-in (cdr e) find))]
+          [(syntax? e) (find e)]
+          [else #f]))
+  (define (constant? s)
+    (cond [(identifier? s) (not (live-of s))]
+          [(head-of s) => (lambda (h) (or (is? h lambda λ case-lambda quote snapshot as-is) (makes-element? h)))]
+          [else (not (pair? (syntax-e s)))]))
+  (define (makes-element? h) (define v (value-of h)) (or (known-constructor? v) (part-name? v)))
+
+  ;; An argument. kind: 'value, or 'child for one that may be an element, or 'given for a part's, which gets a state itself, to set it
+  (define (follow-one s kind)
+    (cond
+      [(constant? s) s]
+      [(and (live-of s) (eq? kind 'given)) (live-variable (live-of s))]
+      [(and (live-of s) (eq? kind 'value)) #`(follow-name #,(live-variable (live-of s)))]
+      [(eq? kind 'given) (follow-one s 'value)]
+      [(eq? kind 'value) (quasisyntax/loc s (follow (lambda () #,s)))]
+      [else (or (choice-of-children s kind) (quasisyntax/loc s (follow-child (lambda () #,s) #,@(several kind))))]))
+  ;; What puts several children of a row or a column in place of one: kind is its name and its options that say how they stand, or 'child
+  (define (several kind)
+    (if (pair? kind) (list #`(lambda (them) (#%app #,(car kind) #,@(cdr kind) them))) '()))
+  (define (child-of who args)
+    (if (is? who row column) (cons who (append* (for/list ([k '(#:gap #:align)]) (define v (after-keyword args k)) (if v (list (datum->syntax #f k) (follow-one v 'value)) '())))) 'child))
+  ;; An if, cond, case, when or unless with one expression in each branch: what is shown stays while the branch does
+  (define (choice-of-children s kind)
+    (define (choose which branches)
+      (quasisyntax/loc s (choose-child (lambda () #,which) (vector #,@(for/list ([b (in-list branches)]) #`(lambda () #,(follow-one b kind))))
+                                   #,@(several kind))))
+    (syntax-parse s
+      #:literals (if when unless cond else case)
+      [(if c a b) (choose #'(if c 0 1) (list #'a #'b))]
+      [(when c a) (choose #'(if c 0 #f) (list #'a))]
+      [(unless c a) (choose #'(if c #f 0) (list #'a))]
+      [(cond [c a] ... [else b])
+       #:with (n ...) (range (length (syntax->list #'(c ...))))
+       (choose #`(cond [c 'n] ... [else '#,(length (syntax->list #'(c ...)))]) (append (syntax->list #'(a ...)) (list #'b)))]
+      [(cond [c a] ...) #:with (n ...) (range (length (syntax->list #'(c ...)))) (choose #'(cond [c 'n] ... [else #f]) (syntax->list #'(a ...)))]
+      [(case v [(d ...) a] ... (~optional [else b]))
+       #:with (n ...) (range (length (syntax->list #'(a ...))))
+       (choose #`(case v [(d ...) 'n] ... [else '#,(if (attribute b) (length (syntax->list #'(a ...))) #f)]) (append (syntax->list #'(a ...)) (if (attribute b) (list #'b) '())))]
+      [_ #f]))
+  ;; args: with keywords. kind-of: a keyword, or the number of a positional one -> 'value, 'child or #f, which leaves it as it is
+  (define (follow-all args kind-of)
+    (let loop ([as args] [n 0])
+      (cond [(null? as) '()]
+            [(and (keyword? (syntax-e (car as))) (pair? (cdr as)))
+             (define kind (kind-of (syntax-e (car as))))
+             (list* (car as) (if kind (follow-one (cadr as) kind) (cadr as)) (loop (cddr as) n))]
+            [else (define kind (kind-of n))
+                  (cons (if kind (follow-one (car as) kind) (car as)) (loop (cdr as) (add1 n)))])))
+  (define (after-keyword args k)
+    (cond [(null? args) #f] [(and (eq? (syntax-e (car args)) k) (pair? (cdr args))) (cadr args)] [else (after-keyword (cdr args) k)]))
+  (define (first-positional args)
+    (cond [(null? args) #f] [(keyword? (syntax-e (car args))) (and (pair? (cdr args)) (first-positional (cddr args)))] [else (car args)]))
+
+  ;; What a control shows and a person changes, and the event that tells of it, when the program gave no such event itself
+  (define shown-and-told '((#:checked? . #:on-change) (#:value . #:on-change) (#:selection . #:on-change) (#:selected . #:on-change) (#:selected . #:on-select) (#:position . #:on-change) (#:open? . #:on-dismiss)))
+  (define (writes who names args stx)
+    (define (has? event) (memq (string->symbol (keyword->string event)) names))
+    (define-values (target event)
+      (cond [(is? who text-field text-area number-field combo-box) (values (first-positional args) '#:on-change)]
+            [else (define found (for/first ([p (in-list shown-and-told)] #:when (and (after-keyword args (car p)) (has? (cdr p)))) p))
+                  (values (and found (after-keyword args (car found))) (and found (cdr found)))]))
+    (define its (and target (live-of (bare target))))
+    (cond
+      [(or (not its) (not (has? event)) (after-keyword args event)) '()]
+      [(eq? (live-may-set its) 'no)
+       (raise-syntax-error (syntax-e who) (format "~a follows from state, so nothing could keep what a person enters here; give a state, or say with ~s what happens" (syntax-e target) event) stx target)]
+      [else (list (datum->syntax #f event)
+                  (if (eq? event '#:on-dismiss) #`(closer #,(live-variable its)) #`(writer #,(live-variable its))))]))
+
+  ;; Without the plain-value that the other notation puts around a value
+  (define (bare s) (syntax-case s () [(h x) (and (identifier? #'h) (is? #'h plain-value)) #'x] [_ s]))
+  ;; For the other notation: the names of the options that the head of a call takes, or #f; and the one that is meant by a name without its ?
+  (define (known-options-of id)
+    (define v (value-of id))
+    (cond [(known-constructor? v) (known-names id)] [(part-name? v) (part-name-names v)] [(following? v) (following-names v)] [else #f]))
+  (define (option-of name names)
+    (define asked (string->symbol (format "~a?" name)))
+    (if (and names (not (memq name names)) (memq asked names)) asked name))
+  ;; The forms of a body, whose definitions of plain values are looked at
+  (define (checked-body forms)
+    (for/list ([f (in-list forms)])
+      (define h (head-of f))
+      (syntax-parse f
+        [(d x:id v:expr) #:when (is? #'d define) (quasisyntax/loc f (checked-define x v #,f))]
+        [_ f]))))
+
+(define (closer v) (and (writable-signal? v) (lambda () (signal-set! v #f) (void))))
+
+;; What is wrong with a control however the program runs: found while it is compiled
+(define-for-syntax (check-control! who names args stx)
+  (define (say message at) (raise-syntax-error (syntax-e who) message stx at))
+  (when (and (is? who text-field text-area number-field combo-box slider radio-group choice icon-button list-view tree progress)
+             (not (after-keyword args '#:name)) (not (after-keyword args '#:labelled-by)))
+    (say "it needs a #:name: what a screen reader calls it, which nothing else in the window tells" #f))
+  (let loop ([as args])
+    (cond [(null? as) (void)]
+          [(and (keyword? (syntax-e (car as))) (pair? (cdr as)))
+           (define h (head-of (cadr as)))
+           (when (and h (is? h set!) (regexp-match? #rx"^(on-|action$)" (keyword->string (syntax-e (car as)))))
+             (say (format "~s wants a procedure, and this would be done at once: (lambda () ~s)" (syntax-e (car as)) (syntax->datum (cadr as))) (cadr as)))
+           (loop (cddr as))]
+          [else (when (and (is? who row column wrap-row grid stack scroll-area) (or (string? (syntax-e (car as))) (number? (syntax-e (car as)))))
+                  (say (format "~s is no element; to show it write (text ~s)" (syntax-e (car as)) (if (string? (syntax-e (car as))) (syntax-e (car as)) (format "~a" (syntax-e (car as))))) (car as)))
+                (loop (cdr as))])))
+
+;; ---- applications -----------------------------------------------------------------------------------
+
+(define-syntax (app stx)
+  (define call (cdr (syntax-e stx)))
+  (define its (and (syntax? call) (syntax-property call 'rally-constructor)))
+  (cond
+    [its
+     (define who (car its))
+     (define args (cdr (syntax->list call)))
+     (check-control! who (cdr its) args (datum->syntax call (cons who args) call))      ; as it is written, for the message
+     ;; what these show first is no element. Any other may hold some, which shows when it runs
+     (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice image icon-button) 'value (child-of who args)))
+     (define child-kind (child-of who args))
+     (quasisyntax/loc stx
+       (without-reading (lambda () (#%app #,(car (syntax-e call)) #,@(follow-all args (lambda (k) (cond [(keyword? k) (if (eq? k '#:key) #f 'value)] [(eqv? k 0) first-kind] [else child-kind])))
+                                          #,@(writes who (cdr its) args call)))))]
+    [else (syntax-case stx () [(_ . more) (syntax/loc stx (#%app . more))])]))
+
+;; Procedures of Rally's of which some arguments may be a signal: those follow too
+(define-syntax action* (following #'r:action '(#:enabled? #:checked?) '(run keys enabled? checked? icon edit)))
+(define-syntax action-with* (following #'r:action-with '(#:enabled? #:checked?) '(id title run keys enabled? checked? icon edit)))
+(define-syntax items-filter* (following #'r:items-filter '(0) '()))
+(define-syntax items-sort* (following #'r:items-sort '(0) '(key)))
+(define-syntax icon* (following #'r:icon '(0 #:size #:name #:foreground) (append (known-names #'image) '(size))))
+(define-syntax open-window* (following #'r:open-window '(#:title #:edited? #:file) window-options))
+;; What the other notation puts around an argument: a list of its own becomes one of Racket's. as-is: what never changes
+(define (plain-value v) (if (treelist? v) (map plain-value (treelist->list v)) v))
+(define-syntax-rule (as-is e) e)
+;; original, which defines x: looked at where it stands at the top of a module, and nowhere else
+(define-syntax (checked-in-module stx)
+  (syntax-case stx () [(_ x v original) (if (eq? (syntax-local-context) 'module) #'(checked-define x v original) #'original)]))
+
+;; What is read of items follows them, as a state's name does
+(define (read-revision! xs) (define r (items-revision xs)) (when r (live-ref r)) (void))
+(define (read-items-count xs) (read-revision! xs) (items-count xs))
+(define (read-items-ref xs i) (read-revision! xs) (items-ref xs i))
+(define (read-items->list xs) (read-revision! xs) (items->list xs))
+
+;; ---- definitions ------------------------------------------------------------------------------------
+
+(define-syntax (state stx)
+  (syntax-parse stx
+    [(_ name:id #:from s:expr) #'(begin (define its (state-from 'name s)) (define-syntax name (live #'its 'perhaps)))]
+    [(_ name:id v:expr) #'(begin (define its (signal v #:name 'name)) (define-syntax name (live #'its 'yes)))]
+    [(_ name:id) (raise-syntax-error #f "a state needs a value to begin with" stx)]))
+(define (state-from name s)
+  (unless (signal? s) (raise-argument-error 'state "signal?" s))
+  s)
+(define-syntax (derived stx)
+  (syntax-parse stx
+    [(_ name:id v:expr) #'(begin (define its (derived-of (lambda () v) 'name)) (define-syntax name (live #'its 'no)))]))
+(define-syntax-rule (snapshot e) (value-now (lambda () e)))
+(define-syntax (signal-of stx)
+  (syntax-parse stx
+    [(_ x:id) #:when (live-of #'x) #`(a-signal #,(live-variable (live-of #'x)))]
+    [(_ e:expr) (quasisyntax/loc stx (derived-of (lambda () e) #f))]))
+(define (a-signal v) (if (signal? v) v (computed (lambda () v))))
+
+;; (define x v) among the definitions of a module, a window or a part. original: the form as it is written
+(define-syntax (checked-define stx)
+  (syntax-parse stx
+    [(_ x v original)
+     (define h (head-of #'v))
+     (cond
+       [(read-now #'v)
+        => (lambda (s)
+             (define-values (define-name snapshot-form) (if (and h (eq? (syntax-e h) 'quoted-groups)) (values "def" "snapshot(...)") (values "define" "(snapshot ...)")))     ; Rhombus's (translate.rkt)
+             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of ~a, or ~a around the value to keep what it is now" (syntax-e s) define-name snapshot-form) #'original s))]
+       [(or (not (pair? (syntax-e #'v))) (and h (is? h lambda λ case-lambda quote snapshot signal-of))) #'original]
+       [else
+        (define where (format "~a:~a:~a" (let ([s (syntax-source #'original)]) (if (path? s) (let-values ([(_b name _d) (split-path s)]) name) s)) (syntax-line #'original) (syntax-column #'original)))
+        #`(begin (define-values () (begin (start-noting!) (values)))
+                 original
+                 (define-values () (begin (stop-noting! 'x #,where) (values))))])]))
+
+;; ---- windows and parts ------------------------------------------------------------------------------
+
+(define-syntax-parameter this-window
+  (lambda (stx) (raise-syntax-error #f "it is known only in the body of a window" stx)))
+(define (the-window now)
+  (or now (raise-arguments-error 'this-window "the window is not open yet; read it in a procedure that runs later")))
+
+(begin-for-syntax
+  (define-splicing-syntax-class option (pattern (~seq k:keyword v:expr)))
+  ;; a parameter as a procedure's, and what its name is bound to in the body
+  (define-splicing-syntax-class parameter
+    #:attributes (name variable [formal 1] keyword)
+    (pattern (~seq (~optional k:keyword) (~or* name:id [name:id default:expr]))
+             #:with variable (car (generate-temporaries #'(name)))
+             #:attr keyword (and (attribute k) (string->symbol (keyword->string (syntax-e #'k))))
+             #:with (formal ...) #`(#,@(if (attribute k) (list #'k) '()) #,(if (attribute default) #'[variable default] #'variable)))))
+
+;; Its forms, then its element, which follows state as an argument does
+(define-syntax (body stx)
+  (syntax-parse stx
+    [(_ form ...)
+     (define forms (syntax->list #'(form ...)))
+     #`(let () #,@(checked-body (drop-right forms 1)) (child #,(last forms)))]))
+(define-syntax (child stx) (syntax-case stx () [(_ e) (follow-one #'e 'child)]))
+(define-syntax-rule (with-parameters ([name variable] ...) e)
+  (let-syntax ([name (live #'variable 'perhaps)] ...) e))
+
+(define-syntax (part stx)
+  (syntax-parse stx
+    [(_ (name:id p:parameter ...) form:expr ...+)
+     #:with (keyword ...) (filter values (attribute p.keyword))
+     (quasisyntax/loc stx
+       (begin (define its (let ([name (lambda (p.formal ... ...) (with-parameters ([p.name p.variable] ...) (body form ...)))]) name))
+              (define-syntax name (part-name #'its '(keyword ...)))))]
+    [(_ (name:id p:parameter ...)) (raise-syntax-error #f "a part needs an element, after its definitions" stx)]))
+
+(define-syntax (window stx)
+  (unless (memq (syntax-local-context) '(module module-begin))
+    (raise-syntax-error #f "a window is described at the top of a module, outside every other form" stx))
+  (define-values (options forms)
+    (syntax-parse stx
+      [(_ (~optional (_:id . _)) (~optional _:string) o:option ... form:expr ...) (values (append* (map list (syntax->list #'(o.k ...)))) (syntax->list #'(form ...)))]
+      [_ (raise-syntax-error #f "(window \"Title\" option ... definition ... element) is wanted, or (window (name parameter ...) \"Title\" option ... definition ... element)" stx)]))
+  (check-options! stx #'window options window-options)
+  (when (null? forms) (raise-syntax-error #f "a window needs an element, after its title, its options and its definitions" stx))
+  (syntax-parse stx
+    [(_ (name:id p:parameter ...) (~optional title:string) o:option ... form:expr ...+)
+     (quasisyntax/loc stx
+       (begin (define (view w p.name ...) (let () (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...)))
+              (define (name p.formal ... ...) (opened (w) (reloadable 'name (view w p.variable ...))))))]
+    [(_ (~optional title:string) o:option ... form:expr ...+)
+     #:with open (datum->syntax stx 'open-main-window)
+     (quasisyntax/loc stx
+       (begin (define (view w) (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...))
+              (define (open) (opened (w) (reloadable 'main (view w))))
+              (provide open)))]))
+;; The options are inside the body, so that they can name its definitions. The window is not open yet when they are evaluated: they are kept in w
+(define-syntax (window-body stx)
+  (syntax-parse stx
+    [(_ w (option ...) form ...)
+     (define forms (syntax->list #'(form ...)))
+     (define options (syntax->list #'(option ...)))
+     (define (given k) (after-keyword options k))
+     (define plain (let loop ([os options]) (cond [(null? os) '()] [(memq (syntax-e (car os)) '(#:document #:focus #:menus #:on-open)) (loop (cddr os))] [else (list* (car os) (cadr os) (loop (cddr os)))])))
+     #`(in-window (window-now w)
+         (let ()
+           #,@(checked-body (drop-right forms 1))
+           (define element (child #,(last forms)))
+           (set-opening-how! w (lambda (content)
+                                 #,(if (given '#:menus) #`(set-menu-bar! #,(given '#:menus)) #'(void))
+                                 #,(let ([options (follow-all plain (lambda (k) (and (memq k '(#:title #:edited? #:file)) 'value)))])
+                                     (if (given '#:document)
+                                         #`((document-window) #,@options #,(given '#:document) content)
+                                         #`(open-window #,@options content)))))
+           (set-opening-then! w (lambda (now)
+                                  #,(if (given '#:focus) #`(focus! #,(given '#:focus) now) #'(void))
+                                  #,(if (given '#:on-open) #`(#,(given '#:on-open)) #'(void))))
+           element))]))
+;; window: once it is open. how: what opens it with its content. then: what follows
+(struct opening ([window #:mutable] [how #:mutable] [then #:mutable]))
+(define (window-now w) (opening-window w))
+(define-syntax-rule (in-window now e) (syntax-parameterize ([this-window (lambda (stx) (syntax-case stx () [x (identifier? #'x) #'(the-window now)]))]) e))
+(define-syntax-rule (opened (w) content)
+  (without-reading (lambda ()
+    (define w (opening #f #f #f))
+    (define made content)
+    (define now ((opening-how w) made))
+    (set-opening-window! w now)
+    ((opening-then w) now)
+    now)))
+;; loaded only for a window with a document, whose program has loaded it
+(define-runtime-module-path-index documents "../windows/documents.rkt")
+(module compiled-too racket/base (require (for-label (only-in "../windows/documents.rkt"))))
+(define (document-window) (load-late documents 'open-document-window))
+
+(define-syntax (each stx)
+  (syntax-parse stx
+    [(_ ([x:id items:expr]) #:key key:expr o:option ... form:expr ...+)
+     (quasisyntax/loc stx
+       (without-reading (lambda ()
+         (each-child #,(follow-one #'items 'value) (lambda (x) key) (lambda (variable) (let-syntax ([x (live #'variable 'no)]) (body form ...)))
+                     '(o.k ...) (list #,@(for/list ([v (in-list (syntax->list #'(o.v ...)))]) (follow-one v 'value)))))))]
+    [(_ ([x:id items:expr]) . _) (raise-syntax-error #f "an item needs a #:key, first of all: what tells it from the others while the list changes, as (task-id t)" stx)]
+    [_ (raise-syntax-error #f "(each ([name items]) #:key key option ... element) is wanted" stx)]))
+
+;; ---- the module -------------------------------------------------------------------------------------
+
+(define-syntax (module-begin stx)
+  (syntax-parse stx
+    [(_ form ...)
+     (define forms (syntax->list #'(form ...)))
+     (define (main-window? f)
+       (syntax-case f () [(h second . _) (and (identifier? #'h) (free-identifier=? #'h #'window) (not (pair? (syntax-e #'second)))) #t] [_ #f]))
+     (define mains (filter main-window? forms))
+     (when (> (length mains) 1)
+       (raise-syntax-error 'window "the module has a window that opens by itself already; give this one a name: (window (name) \"Title\" ...)" (cadr mains)))
+     #`(#%module-begin
+        #,@(checked-body forms)
+        #,@(if (null? mains) '() (with-syntax ([open (datum->syntax (car mains) 'open-main-window)]) (list #'(module+ main (void (open)) (wait-for-windows))))))]))
