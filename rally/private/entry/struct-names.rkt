@@ -16,6 +16,7 @@
            (with-syntax ([(name ...) (map syntax-e (reverse names))]) #'(quote (name ...)))
            #'(quote #f)))]))
 
+(define here (variable-reference->module-source (#%variable-reference)))
 (define (struct-field-names v namespaces)
   (define-values (type _more?) (struct-info v))
   (define types     ; the names of its type and of those above it
@@ -28,6 +29,8 @@
     (define accessors
       (with-handlers ([exn:fail? (lambda (_) #f)])
         (parameterize ([current-namespace ns])
+          ;; so that the macro is there for eval; it brings no name
+          (namespace-require (list 'only here))
           (define id (namespace-symbol->identifier (car types)))
           ;; the module may have another thing of that name
           (and (identifier-binding id) (eval #`(accessors-of #,id))))))

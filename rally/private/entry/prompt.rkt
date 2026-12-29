@@ -255,8 +255,13 @@
 
 ;; This module is a tool's, and loaded beside the program, not by it
 (define tools-inspector (current-inspector))
-(define (field-names v)
-  (struct-field-names v (for/list ([f (in-list (live-files))]) (module->namespace f))))
+;; ns: a namespace of the program's, whose modules are asked. The answer may be wanted later, where another is current
+(define ((field-names ns) v)
+  (struct-field-names v (for*/list ([f (in-list (live-files))]
+                                        ;; one that was loaded and is not running here has none
+                                        [of-it (in-value (with-handlers ([exn:fail? (lambda (_) #f)]) (parameterize ([current-namespace ns]) (module->namespace f))))]
+                                        #:when of-it)
+                               of-it)))
 
 ;; "$3 button “Save”". What had a number keeps it
 (define (numbered p v)
@@ -340,7 +345,7 @@
      (define look (or (prompt-look p) (raise-user-error ",value needs a window: racket -l- rally-kit/prompt-window app.rkt")))
      (define stx (parameterize ([current-namespace (names p)]) (read-syntax 'prompt (open-input-string rest))))
      (when (eof-object? stx) (usage "value"))
-     (evaluate p stx #:show (lambda (p vs) (for ([v (in-list vs)]) (turn (lambda () (look v field-names tools-inspector) 'shown)))))]
+     (evaluate p stx #:show (lambda (p vs) (for ([v (in-list vs)]) (turn (lambda () (look v (field-names (names p)) tools-inspector) 'shown)))))]
     [("source")
      (define sources (element-sources (element-for p rest "source")))
      (when (null? sources) (say p "it was made by no line of the program's own files"))
