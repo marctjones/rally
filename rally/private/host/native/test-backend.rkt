@@ -50,6 +50,7 @@
                                   #:os host-os/c #:native-menu-bar? boolean?
                                   #:services (listof host-service?))
                                   (values backend? procedure?))]
+          [test-backend? (-> any/c boolean?)]
           [test-backend-control (-> backend? procedure?)]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
@@ -65,6 +66,7 @@
 
 ;; backend -> its control
 (define controls (make-ephemeron-hasheq))
+(define (test-backend? v) (hash-has-key? controls v))
 (define (test-backend-control b)
   (hash-ref controls b (lambda () (raise-argument-error 'test-backend-control "a backend of make-test-backend's" b))))
 
@@ -151,7 +153,11 @@
                                (define paths ((current-file-choice) mode title dir name filters multiple?))
                                (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths))))))
      #:ask-choice! (lambda (t message detail buttons default title token)
-                     (post! (lambda () (host-choice-made t token ((current-choice-answer) message buttons)))))
+                     (post! (lambda ()
+                              (define answer ((current-choice-answer) message buttons))
+                              ;; one that nobody answers stays until it is taken away
+                              (if (eq? answer 'waiting) (host-call void) (host-choice-made t token answer))))
+                     void)
      #:screens (lambda () screens)
      ;; full screen: the window takes the screen's size, and leaving gives the old size back
      #:window-set-fullscreen! (lambda (t i)

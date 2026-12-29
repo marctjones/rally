@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the Cocoa host does beside its windows: queued work and timers, the clipboard, the desktop's appearance, the file
 ;; panels and alerts. What cocoa.rkt says holds for this.
-(require rackunit racket/port racket/system ffi/unsafe ffi/unsafe/objc (only-in "../../rally/private/tree/keep-awake.rkt" keep-awake! let-sleep!)
+(require rackunit racket/port racket/system ffi/unsafe ffi/unsafe/objc (only-in "../../rally/private/tree/keep-awake.rkt" keep-awake! let-sleep!) (only-in "../../rally/private/tree/signal.rkt" signal signal-set!)
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/drawing/system-look.rkt" (only-in "../../rally/private/drawing/theme.rkt" theme-axis)
          "../../rally/private/elements/text.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt"
          (only-in "../../rally/private/host/native/driver.rkt" native-window-ask-choice!)
@@ -82,6 +82,30 @@
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
 
+(test-case "a sheet goes when what it asked about has, also one that waits behind another (#669)"
+  (define got '())
+  (define (ask what until) (ask-choice w what '("Yes" "No") (lambda (i) (set! got (cons (cons what i) got))) #:until until))
+  (define-values (first? second? third?) (values (signal #f) (signal #f) (signal #f)))
+  (define (sheet) (tell nswin attachedSheet))
+  (define (answered? n) (lambda () (= (length got) n)))
+  (ask "first" first?) (ask "second" second?)
+  (step-until sheet 30000)
+  (signal-set! second? #t)
+  (step-until (answered? 1) 30000)
+  (signal-set! first? #t)
+  (step-until (lambda () (and (= (length got) 2) (not (sheet)))) 30000)
+  (check-equal? got '(("first" . #f) ("second" . #f)))
+  (check-false (sheet) "neither is there")
+  ;; the window takes the next one as ever
+  (ask "third" third?)
+  (step-until sheet 30000)
+  (check-true (and (sheet) #t))
+  (tellv nswin endSheet: (sheet) returnCode: #:type _NSInteger 1001)
+  (step-until (answered? 3) 30000)
+  (check-equal? (car got) '("third" . 1))
+  (signal-set! third? #t)
+  (check-equal? (length got) 3))
+
 (import-class NSButton)
 (define (press-alert-button! alert-window title)
   (let look ([v (tell alert-window contentView)])
@@ -112,7 +136,14 @@
   (check-true (and a (press-alert-button! a "Cancel")))
   (step-until (lambda () (not (eq? got 'none))) 30000)
   (check-equal? got 1)
-  (check-false (alone) "it is gone once answered"))
+  (check-false (alone) "it is gone once answered")
+  (set! got 'none)
+  (define withdraw! (native-window-ask-choice! (from "backend.rkt" 'cocoa-backend) "Still?" '("Yes") (lambda (i) (set! got i))))
+  (step-until alone 30000)
+  (withdraw!)
+  (check-false got)
+  (check-false (alone) "and once it is taken away (#669)")
+  (withdraw!))
 
 (test-case "the display, or the Mac alone, is kept awake for a reason that pmset lists, until it may sleep (#494)"
   (define (held reason) (regexp-match* (string-append "Prevent[A-Za-z]*Sleep named: \"" reason) (with-output-to-string (lambda () (system* "/usr/bin/pmset" "-g" "assertions")))))

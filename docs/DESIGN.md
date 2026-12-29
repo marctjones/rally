@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.50 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.52 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -128,7 +128,7 @@ Rally is one package with one install address (#455). It holds several collectio
 | `rally-text` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
-| `rally-bundle` | `raco rally-bundle`, which makes an application people can install | `rally/platform` |
+| `rally-bundle` | `raco rally-bundle`, which makes an application people can install, and `raco rally-new`, which makes the folder of a new program | `rally/platform` |
 | `rally-tests`, `rally-demo`, `rally-tools` | for work on Rally. An install does not compile them, nor the tests inside the others | anything here |
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
@@ -860,6 +860,10 @@ read each time. So a small change in a window of thousands costs little, but scr
 the window, and it goes with its last reader. A type whose semantics follow something that is neither its own, below it nor a relation invalidates its element with
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
 
+**What a screen reader says** (#13) is tried with real ones: `rally-tests/screen-readers` has two windows, the keys to press in them, and a script each for Orca, VoiceOver and NVDA that keeps what is said. The workflow "screen readers" runs them
+on GitHub's machines, by hand only. It shows what no test of the tree can: VoiceOver takes an attribute that an element answers at all for one that it has, so an element refuses those that aren't its own (`isAccessibilitySelectorAllowed:`); it
+asks while the program waits for events, so `queue-event!` ends that wait; and AccessKit counts places from 0 and takes a set's size from what holds it (`accesskit-sets.rkt`).
+
 **The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. One policy
 (`base/accessibility-policy.rkt`) says, for each state and action, whether a bridge tells it and why it is passed over. Cocoa and AccessKit stay two
 bridges: each spells that policy in its OS (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), with its own role names. A test fails for a
@@ -1224,10 +1228,17 @@ again when the desktop or a second start has some. It is called on the interface
   system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
 - On Linux the second start hands over its activation token too, without which a Wayland desktop does not let the running copy
   come to the front.
+- Links of the program's own (#641) are given with `#:link-schemes`, whose rules are in `base/links.rkt`. A web page can send one, so what is no proper address, or no scheme of the program's, stops there and
+  is noted in the log. The command line goes in as it is: a link is told from a file by its scheme, and Linux's `file:` addresses, which `%U` brings, become paths. A sign-in that waits for a link is asked before the program is.
 - Recent files are a setting, and each is told to the system's own list too (`host/gtk/shell.rkt`, `host/win32/shell.rkt`).
 - Settings and About are actions. `menu-bar-with-application` places them: in the application menu on macOS, else where the program's bar has them, else at the end of
   the first menu and in a Help menu.
 - An entry of a menu may be a signal of entries, which is how Open Recent follows the list.
+
+**Signing in through the browser** (#672, `windows/sign-in.rkt`). RFC 8252 with PKCE: the person's own browser, and the answer back by a port on 127.0.0.1 that the system picks, or by a link of the program's own. Each
+sign-in has a state and a verifier of 256 bits. A request with another state, path, method or `Host`, or one that says a thing twice, gets a 404 and changes nothing, so a page that tries all ports can't end a sign-in. Eight
+connections at once, 16 kB and ten seconds for each. What a sign-in opened is under one custodian, which its only outcome shuts down. Exchanging the code is left to the program, since services differ there and Rally then never
+has a token. An owner may not start one.
 
 **Services with no window** (#361). Each is a host service with a module of its own, and `(host-offers? 'global-keys)` says whether the desktop has it, which on
 Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `tree/service.rkt`. With `#:stay? #t` a program goes
@@ -2294,6 +2305,8 @@ description is data: program, name, identifier, version, icons, file types, what
 that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
 (`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
 
+- **Links** (#641): `CFBundleURLTypes` on macOS, `x-scheme-handler/` in the desktop file on Linux, and the registry on Windows. Windows puts the link into a command line, where a quotation mark in it starts new arguments. So
+  the command there has `--rally-link` before the link, and `start.rkt` gives the program the one argument after it and drops the rest.
 - **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
 - **Linux:** a folder laid out as `/usr` is, and two packages of it (Marc, 2026-12-22), each made when its tool is there. The `.deb` is for
   Debian 13, Ubuntu 24.04 and later: it uses the system's GTK 4, and has no sandbox and nothing more to download. It puts the program
@@ -2383,6 +2396,8 @@ Change first what is expensive to change later.
 | 0.48 | Stepping back through what a program did, and a live code change undone (#643); a worker's memory limit without systemd (#660), PDFs written a page at a time (#661), the caret between overlapping runs (#662), tables that start before the text (#663), with a native set | Additions; an error in a page's drawing no longer comes out of `print-pages!` |
 | 0.49 | Errors that say where in the program their cause is and whose code was at fault (#667) | Longer texts of errors |
 | 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
+| 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
+| 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

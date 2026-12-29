@@ -8,7 +8,7 @@
 ;; It asks the system itself and nothing of Rally, whose own start may be what fails.
 ;;
 ;; The application also starts itself to decode pictures apart (rally/pictures, #445). It is then that program and nothing else.
-(require racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt")
+(require racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt" "../rally/private/base/links.rkt")
 (provide (contract-out [start-program (-> string? (-> any) any)]))
 
 ;; loaded only by the program that decodes pictures
@@ -16,7 +16,11 @@
 
 (define (start-program name thunk)
   (cond [(equal? (current-command-line-arguments) (vector picture-worker-argument)) ((dynamic-require picture-worker 'main))]
-        [else (startable-again!) (run-program name thunk)]))
+        [else (startable-again!)
+              (parameterize ([current-command-line-arguments (without-what-follows-a-link (current-command-line-arguments))]) (run-program name thunk))]))
+;; Windows gives the program a link that any web page can make up as (vector link-argument link). More than these two came out of the link (rally #641)
+(define (without-what-follows-a-link arguments)
+  (if (and (> (vector-length arguments) 1) (equal? (vector-ref arguments 0) link-argument)) (vector (vector-ref arguments 1)) arguments))
 (define (run-program name thunk)
   (with-handlers ([(lambda (e) (not (exn:break? e)))
                    (lambda (e)

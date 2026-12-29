@@ -17,7 +17,7 @@
 ;; An argument of a constructor follows the state that it reads, directly or through any function: #%app, which is the language's own, puts
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
-(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
+(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
          (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each once signal-of this-window

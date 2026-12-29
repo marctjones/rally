@@ -52,6 +52,16 @@
     (answering no)
     (check-exn #rx"did not let this client in" (lambda () (connect name)))))
 
+(test-case "the question about a program goes when the program goes, and the next one is asked about (#669)"
+  (answering 'waiting 1)
+  (define hasty (make-custodian))
+  (define gone (parameterize ([current-custodian hasty]) (thread (lambda () (with-handlers ([exn:fail? void]) (door-connect "Notes" #:directory dir #:as "Hasty"))))))
+  (wait-until window (lambda () (pair? asked)))
+  (kill-thread gone)
+  (custodian-shutdown-all hasty)
+  (door-disconnect! (connect "Patient"))
+  (check-equal? (map cadr (map (lambda (a) (regexp-match #rx"“(.*)”" (car a))) asked)) '("Patient" "Hasty")))
+
 (test-case "a program that is in cannot use the switch or the sign, and Stop ends it all"
   (answering 0)
   (define c (connect "Helper"))

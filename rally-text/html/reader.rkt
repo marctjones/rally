@@ -43,11 +43,18 @@
 ;; ---- reading --------------------------------------------------------------------------------------------------------
 
 (define (html->styled-text s #:rich? [rich? #f]) (read-html s rich?))
-(define (read-html s rich?)
-  (unless (string? s) (raise-argument-error 'html->styled-text "string?" s))
+(define (read-html source rich?)
+  (unless (string? source) (raise-argument-error 'html->styled-text "string?" source))
+  (define s (if (<= (string-length source) input-limit) (one-empty-line source) source))
   (and (<= (string-length s) input-limit)
        (or (and rich? (let ([st (let/ec stop (read-page s (lambda () (stop #f))))]) (and st (without-needless-starts st))))
            (read-page s #f))))
+
+;; LibreOffice writes an empty paragraph as one of two breaks, which is two empty lines anywhere else (#433).
+(define (one-empty-line s)
+  (if (regexp-match? #rx"content=\"(?:LibreOffice|OpenOffice)" s 0 (min 1000 (string-length s)))
+      (regexp-replace* #px"(<p[^<>]{0,300}>)<br/>\\s{0,20}<br/>\\s{0,20}</p>" s "\\1<br/></p>")
+      s))
 
 ;; What is read of a page.
 ;; now: what is read goes here, a page for the text between two tables and one for each cell. pieces: the styled texts before it, the last one first.

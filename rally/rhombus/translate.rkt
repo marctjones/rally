@@ -2,7 +2,7 @@
 ;; From Rhombus's notation to the forms of rally/language, for the macros of main.rhm. Each takes the syntax after the macro's name and gives a
 ;; form; the expressions of Rhombus's in it stay as they are, in rhombus-expression. Only what a program may see is looked at here: options,
 ;; blocks and branches.
-(require rhombus/syntax racket/list syntax/parse (only-in "../private/base/option-names.rkt" nearest-name)
+(require rhombus/syntax racket/list syntax/parse (only-in "../private/base/nearest-name.rkt" nearest-name)
          (for-template rally/language rhombus/parse (only-in "../private/language/syntax.rkt" plain-value as-is checked-define checked-in-module known-options-of option-of window-options)))
 (provide constructor-call state-definition derived-definition value-definition window-definition part-definition each-call once-call signal-call set-state is-state is-maker maker-call)
 

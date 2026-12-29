@@ -11,7 +11,7 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-theme tab tabs text theme? with-transaction) "../rally/system.rkt" (only-in "../rally/dev.rkt" reloadable) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?)
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/tiles.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-programs.rkt" "gallery/kit-looking.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/strokes.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/show.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/lists.rkt" "gallery/notes.rkt" "gallery/rich-text.rkt" "gallery/text-tables.rkt" "gallery/long-text.rkt" "gallery/pages.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/linked.rkt" "gallery/diagrams.rkt" "gallery/described.rkt" "gallery/language.rkt" "gallery/add-ons.rkt" "gallery/sandbox.rkt" "gallery/extensions.rkt" "gallery/window-text.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/tiles.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-programs.rkt" "gallery/kit-looking.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/strokes.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/show.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/lists.rkt" "gallery/notes.rkt" "gallery/rich-text.rkt" "gallery/text-tables.rkt" "gallery/long-text.rkt" "gallery/pages.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/linked.rkt" "gallery/diagrams.rkt" "gallery/described.rkt" "gallery/language.rkt" "gallery/add-ons.rkt" "gallery/sandbox.rkt" "gallery/extensions.rkt" "gallery/signing-in.rkt" "gallery/window-text.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -31,7 +31,7 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-program-pages kit-looking-pages kit-history-pages menu-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages list-pages note-pages rich-text-pages text-table-pages long-text-pages paper-pages cell-pages tile-pages undo-pages drag-pages linked-pages diagram-pages look-pages stroke-pages motion-pages show-pages described-pages add-on-pages sandbox-pages extension-pages window-text-pages language-pages live-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-program-pages kit-looking-pages kit-history-pages menu-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages list-pages note-pages rich-text-pages text-table-pages long-text-pages paper-pages cell-pages tile-pages undo-pages drag-pages linked-pages diagram-pages look-pages stroke-pages motion-pages show-pages described-pages add-on-pages sandbox-pages extension-pages signing-in-pages window-text-pages language-pages live-pages))
 
 ;; What the pages list as missing, each issue once. rally-tools/gallery-gaps.rkt compares it with the issues.
 (define (all-gaps pages) (remove-duplicates (append-map page-gaps pages) #:key gap-issue))
@@ -268,21 +268,25 @@
   ok?)
 
 (module+ main
-  (require racket/cmdline "../rally/private/windows/window.rkt" (only-in "../rally/element.rkt" current-invoker))
+  (require racket/cmdline "../rally/private/windows/window.rkt" (only-in "../rally/main.rkt" run-application) (only-in "../rally/element.rkt" current-invoker))
   (define report? #f)
-  (command-line #:program "gallery" #:once-each ["--report" "Write every check and speed as text, off screen" (set! report? #t)])
+  (define links (command-line #:program "gallery" #:once-each ["--report" "Write every check and speed as text, off screen" (set! report? #t)]
+                              #:args links links))      ; rally-gallery:menus goes to that page
   (cond
     [report? (void (putenv "RALLY_HOST" "headless"))      ; a page may use a service of the host
              (exit (if (report gallery-pages) 0 1))]
     [else
      (define g (make-gallery))
-     (set-app-name! "Rally Gallery")
-     (define (open)
-       (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
-                              #:follow-appearance (lambda (look) (gallery-theme g look))))
-       (set-box! gallery-windows (list w))
-       (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
-       (set-menu-bar! (gallery-menu-bar g)))
+     (define (open _files)
+       (when (null? (unbox gallery-windows))
+         (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
+                                #:follow-appearance (lambda (look) (gallery-theme g look))))
+         (set-box! gallery-windows (list w))
+         (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
+         (set-menu-bar! (gallery-menu-bar g))))
+     (define (go-to! link)
+       (define id (string->symbol (cadr (string-split link ":" #:trim? #f))))
+       (when (memq id (cons 'overview (map page-id gallery-pages))) (gallery-show! g id)))
      ;; the window's callbacks run with the settings it is opened with, so this invoker hears of the add-ons on that page
-     (void (parameterize ([current-invoker add-on-invoker]) (call-now open)))
-     (wait-for-windows)]))
+     (void (parameterize ([current-invoker add-on-invoker])
+             (run-application open #:id "org.rally.gallery" #:name "Rally Gallery" #:files links #:link-schemes '("rally-gallery") #:on-link go-to!)))]))

@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.50, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.52, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -52,7 +52,7 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) and `rally/owners` (other people's code in a program's windows). There are nineteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser) and `rally/owners` (other people's code in a program's windows). There are nineteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
@@ -69,6 +69,8 @@ starts a program that the system holds to the files it is given, for work on fil
 Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
 AccessKit, for screen readers, and a small program that holds a worker in the system's sandbox. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
+
+`raco rally-new my-notes` makes a folder with a program to start from, its test, and the descriptions of its package and its application.
 
 To learn it, start with "Getting started" in the manual ([its source](rally/scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [rally-demo/tutorial](rally-demo/tutorial), and has recipes for common tasks.

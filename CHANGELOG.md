@@ -5,6 +5,75 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.52, beta (29 December 2026)
+
+**What real screen readers say has been heard and corrected, and a packaged program can be opened by a link and sign a person in through their own browser.** Two releases of the plan that were ready together.
+
+- **Real screen readers have read Rally on each system** (#13): VoiceOver on macOS, NVDA on Windows and Orca on Linux, on GitHub's machines. A program presses the keys in two windows with most of the controls and keeps what the reader says
+  (`rally-tests/screen-readers`, the workflow "screen readers"). What they showed is corrected:
+  - macOS: VoiceOver no longer calls every control "collapsed", plain buttons too. It did since 0.6.
+  - macOS: what VoiceOver asks for, such as a press or another row, is done at once. It could wait until the next key or click.
+  - macOS: a branch that opens, a dialog's title and the chosen row of a table are told, a tab is called a tab, and choosing another row in a list with one choice no longer chooses the old one again.
+  - Linux: Orca says what a choice has chosen, and whether a choice or a branch is open, and it no longer reads every list again when a dialog closes. This needs the new native libraries.
+  - Linux and Windows: a row says which of how many it is, one too high until now and without the number; NVDA says how deep a row of a tree is; a grid's cell isn't read twice.
+  - Everywhere: a list with columns says all of them and not only the first, and a message from before a dialog isn't said again when the dialog closes.
+- Tables and styled text go to LibreOffice and back (#433), tried with LibreOffice 24.2 itself: a text with a table, merged cells, fills, lists, links and headings, as HTML and as RTF, into Writer and back, and a grid into Calc. Headings now arrive as headings
+  in RTF, a grid's fills, bold and alignment arrive in Calc, and what LibreOffice gives back has no empty paragraphs or list marks that nobody wrote.
+- `ask-choice` has `#:until`, a signal or an event: when the reason for a question goes, the alert goes, and the callback gets `#f`. The question of `make-door-control` about a program goes when that program does (#669).
+  In a test `current-choice-answer` may give `'waiting`.
+- `door-tool` has `#:needs`: a request that only reads can be kept for clients that were let in to ask or to act (#670).
+- A packaged program can have links of its own (#641). `(link "notes")` in the description that `raco rally-bundle` reads makes `notes:today` open the program, or go to the one that runs, on macOS, Windows and Linux. `run-application` takes
+  the same names as `#:link-schemes` and lets only proper links of those through to `#:on-link`. Notepad opens `rally-notepad:Buy%20milk` as a new note, and the gallery goes to a page with `rally-gallery:menus`.
+- `rally/sign-in`, a new module, signs a person in at a service on the web through their own browser and brings the answer back to the program (#672): OAuth for programs on a computer, with PKCE. The gallery's page "Signing in and links"
+  shows it with a stand-in service.
+- Windows: the published libraries and a packaged program need no runtime of Microsoft's that has to be installed (#398). A packaged Notepad opened a document in its window on a Windows machine of GitHub's from whose system folder all 26 files of that runtime
+  had been taken away.
+
+The native libraries are new, set 19 (`rally-native-0.52`): AccessKit's part for Linux changed, two marked places in one of its crates (`native/rally-accesskit/vendor/README.md`).
+
+It adds to what there is; [docs/MIGRATION.md](docs/MIGRATION.md) has the two things that a program may notice.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.52"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.52"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.51.
+- **The three screen readers** on the code of their part, before the two parts were put together.
+- **Links** opened by the desktop itself with packaged programs, on all three systems.
+- **Speed and memory** beside 0.51 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower or larger.
+
+Not tried: a person using a screen reader, on any system, since the transcripts say what is said and not whether it is pleasant to use; Narrator; Microsoft Word and Excel; and signing in at a real service. Orca reads a table in a text as plain lines, and a field's mistake is
+said when the person comes back to the field and not as they leave it (#679). Then all that 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
+## 0.51, beta (29 December 2026)
+
+**Rally is easier to learn.** Three programs were built from the manual alone by AI assistants that had never seen Rally's sources, and what tripped them is corrected (#674).
+
+- `raco rally-new NAME` makes the folder of a new program that works, with a test, a package description and what `raco rally-bundle` needs.
+- The manual: the programs of "Getting started" say `(require rally)`, which is what a program of your own has to say. There are recipes for finding in a text, for a switch between light and dark, and for work that can be
+  cancelled; a list of the theme's colours; and what the assistants had to find out by trying, such as that a field left empty is not checked by itself.
+- `headless-picture` takes an open window of a test too.
+- An element that is given a colour that its theme lacks raises an error that names the element, the option, the colours there are and the one that was probably meant. It failed inside Rally before.
+- A role that no element has, given to `find`, is answered with the list of roles and the nearest one.
+- Corrected: a text that had been shown in one window could not be shown in another after the first was closed.
+
+It adds a command and removes nothing. The native libraries are those of 0.48, set 18.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.51"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.51"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. What a program written for 0.50 may have to change is there too.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.50.
+- **Speed and memory** beside 0.50 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower or larger.
+
+Not tried: the corrected manual with new authors, and the three programs by a person. The authors who built from the manual were AI assistants and not people. Then all that 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.50, beta (29 December 2026)
 
 **A program can run extensions that nobody vouches for.** Each runs in a program of its own in the system's sandbox. It adds two modules and one clause of `raco rally-bundle`, and removes nothing. The native libraries are those of 0.48, set 18.
@@ -46,7 +115,7 @@ connection, which the system refuses, ends by itself, since Racket 9.3 fails at 
 - `value-for-owner` and `value-from-owner` of `rally/owners` put a value between the program and an extension under a contract, and an error names the side that broke it.
 - What it can't tell: a value that another thread posted to a signal counts as the program's. And what a program's procedure raises while an extension calls it counts as the extension's, unless there is such a contract between them.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.49"`. The tag `v0.49` may come some days after this text; until then leave out `#v0.49`, since `main` has the same code. To go to it from 0.14 or later:
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.49"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.49"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.48 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
 
@@ -92,7 +161,7 @@ Corrected:
 
 A program that opens a door and asks the person should go to 0.47 or later.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. The tag `v0.48` may come some days after this text; until then take 0.49, which has all of it. To go to it from 0.14 or later:
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.48"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.47 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
 

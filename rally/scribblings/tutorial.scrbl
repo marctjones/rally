@@ -16,11 +16,19 @@
 
 @title[#:tag "tutorial" #:style 'toc]{Getting started}
 
-The first section makes a small application, a list of things to do, in seven steps. The next has recipes for common
+The first section makes a new program with one command. The second makes a small application, a list of things to do, in seven steps. The next has recipes for common
 tasks. The last says what things are called here for those who know @tt{racket/gui} or @tt{gui-easy}. The rest of the manual is
 the reference.
 
 @local-table-of-contents[]
+
+@section[#:tag "new-program"]{A new program}
+
+@verbatim|{raco rally-new my-notes}|
+
+This makes the folder @filepath{my-notes} with a small program that works, a test of it, and two descriptions: @filepath{info.rkt}, by which
+others install it as a package, and @filepath{my-notes.rktd}, from which @tt{raco rally-bundle} makes an application (@secref["bundle"]). The
+command says how to run each. The files are yours to change: nothing reads them again.
 
 @section[#:tag "tasks"]{An application, step by step}
 
@@ -138,6 +146,9 @@ Before the person closes the window, @racket[open-window] asks @racket[#:can-clo
 
 @excerpt["step-5.rkt" close! can-close? window]
 
+A program with one file to a window need not write any of this: @racketmodname[rally/documents] has a document that opens and saves its
+file, asks before changes are lost, and finds unsaved work again after a crash (@secref["documents"]).
+
 @(tut '(picture 'rally-demo/tutorial/step-5 360 300 add-and-tick! #:theme dark-theme))
 
 @subsection{A test}
@@ -148,7 +159,7 @@ finds what is in one by its role and its name, as a screen reader does, and clic
 @program["tasks-test.rkt"]
 
 @racket[current-choice-answer] and @racket[current-file-choice] answer the dialogs. When @racket[find] finds nothing,
-its error shows what there is.
+its error shows what there is. To see what a window looks like in a test, save a picture of it: @racket[(call-with-output-file "window.png" (lambda (o) (write-bytes (write-picture (headless-picture window)) o)))].
 
 @subsection{A program to give away}
 
@@ -289,6 +300,37 @@ A dialog is a window with an owner. It works on a copy, and hands it over when t
 @racket[items-filter] takes a signal of a predicate, so the list follows the search as well as the items.
 @racket[items-sort] does the same for an order, and the two can be put one on the other.
 
+@subsection[#:tag "find-in-text"]{Finding in a text}
+
+@racket[text-search] says what to look for, and @racket[search-source] marks every place of it in a text. The marks are a signal,
+so they follow what is typed. Both functions of the text, @racket[text-search] and @racket[search-count], are in @racketmodname[rally/text],
+and the marks in @racketmodname[rally/editor].
+
+@(cook '(require (only-in rally/text text-search search-count string->rope) (only-in rally/editor search-source) (only-in rally text-area)))
+@examples[#:eval cook #:label #f #:no-prompt
+(define (searched-text note)          (code:comment "a signal of a string")
+  (define sought (signal ""))
+  (define search                      (code:comment "#f while nothing is sought")
+    (signal-map (lambda (s) (and (not (string=? s "")) (text-search s)))
+                sought))
+  (define (how-many)
+    (define s (signal-ref search))
+    (if s
+        (format "~a found" (search-count s (string->rope (signal-ref note))))
+        ""))
+  (column #:gap 8
+          (text-field sought #:name "Find" #:placeholder "Find"
+                      #:on-change (lambda (s) (signal-set! sought s)))
+          (text (computed how-many))
+          (text-area note #:name "Note" #:grow 1
+                     #:on-change (lambda (s) (signal-set! note s))
+                     #:decorations
+                     (signal-map (lambda (s) (if s (search-source s) '()))
+                                 search))))]
+
+@(cook '(picture (column #:padding 12 (searched-text (signal "one fish, two fish\nred fish, blue fish"))) 260 170
+                 (lambda (host) (type! (find host #:name "Find") "fish"))))
+
 @subsection{The details of the chosen row}
 
 Keep the key of the chosen row in a signal, and give the list that signal. @racket[signal-view] shows what a function makes of a
@@ -330,6 +372,42 @@ and shows something until it is done:
           (delete-file file)))
 
 When the path changes, or the view is taken away, the work is stopped.
+
+Work that a person starts with a button and may cancel is a thread under a custodian of its own. Shutting that down ends the thread and closes
+what it had open, such as a connection. The answer goes to the interface's thread with @racket[call-soon]:
+
+@(cook '(require (only-in rally call-soon)))
+@examples[#:eval cook #:label #f #:no-prompt
+(define (send-button request)         (code:comment "a procedure that takes long")
+  (define said (signal ""))
+  (define running (signal #f))        (code:comment "the custodian of what runs")
+  (define (answer! mine what)
+    (when (eq? mine (signal-peek running))   (code:comment "not cancelled meanwhile")
+      (signal-set! running #f)
+      (signal-set! said what)))
+  (define (send!)
+    (define mine (make-custodian))
+    (signal-set! running mine)
+    (signal-set! said "Sending...")
+    (parameterize ([current-custodian mine])
+      (thread (lambda ()
+                (define what
+                  (with-handlers ([exn:fail? (lambda (e) "It could not be sent.")])
+                    (request)))
+                (call-soon (lambda () (answer! mine what)))))))
+  (define (cancel!)
+    (custodian-shutdown-all (signal-peek running))
+    (signal-set! running #f)
+    (signal-set! said "Cancelled"))
+  (row #:gap 8 #:align 'center
+       (button "Send" #:enabled? (signal-map not running) #:action send!)
+       (button "Cancel" #:enabled? (signal-map custodian? running) #:action cancel!)
+       (text said)))]
+
+@(cook '(let ([window (open-window (send-button (lambda () "Sent")))])
+          (click! (find window #:name "Send"))
+          (void (wait-until window (lambda () (pair? (find-all window #:name "Sent")))))
+          (window-close! window)))
 
 For a thread of your own, there is one rule: it must not change elements or signals. It sends what it has to say with
 @racket[signal-post!], which the interface's thread stores at its next turn:
@@ -373,8 +451,33 @@ theme as a function of what the desktop says of looks:
 
 @(cook '(plum 'dark))
 
+@racket[system-look-scheme] is in @racketmodname[rally/system]. For a switch of the program's own, let the function read a signal too. The
+window follows it, as it follows the desktop:
+
+@examples[#:eval cook #:label #f #:no-prompt
+(define wanted (signal 'system))      (code:comment "or 'light, or 'dark")
+
+(define (theme-for look)
+  (case (signal-ref wanted)
+    [(system) (system-theme look)]
+    [else (fluent-theme #:scheme (signal-ref wanted)
+                        #:accent (system-look-accent look))]))
+
+(define (open-with-switch el)
+  (open-window (column #:padding 12 #:gap 8
+                       (checkbox "Dark" #:on-change
+                                 (lambda (on?) (signal-set! wanted (if on? 'dark 'light))))
+                       el)
+               #:title "Notes" #:follow-appearance theme-for))]
+
+@(cook '(let ([w (open-with-switch (text ""))])
+          (click! (find w #:role 'checkbox))
+          (for ([_ 3]) (run-host-step!))
+          (unless (eq? (theme-axis (property (window-content w) 'theme) 'scheme) 'dark) (error "the switch does nothing"))
+          (window-close! w)))
+
 In a program, name colours by what they are for, such as @racket['text-2] or @racket['accent], and not by a value; then they are right in
-both. @racket[theme-refine] adds rules for how an element looks (@secref["styles"]).
+both. @secref["themes"] lists the names. @racket[theme-refine] adds rules for how an element looks (@secref["styles"]).
 
 @subsection[#:tag "own-control"]{A control of your own}
 

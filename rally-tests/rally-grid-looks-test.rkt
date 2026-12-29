@@ -159,7 +159,7 @@
   (select! el 0 0 1 2) (headless-frame! hl)
   (define-values (text html) (copied el hl))
   (check-equal? text "Title & \"more\"\t\t\n\"a\nb\"\t<12>\t  two  spaces" "the text is as before")
-  (for ([part (list "<col width=\"70\"><col width=\"70\"><col width=\"70\">" "<td colspan=\"3\" style=\"" "color:#0000FF" "background-color:#FFEEAA" "font-weight:bold" "Title &amp; &quot;more&quot;</td></tr>"
+  (for ([part (list "<col width=\"70\"><col width=\"70\"><col width=\"70\">" "<td colspan=\"3\" style=\"" "color:#0000FF" "background-color:#FFEEAA" "font-weight:bold" "<b>Title &amp; &quot;more&quot;</b></td></tr>" " bgcolor=\"#FFEEAA\"" "</s></u></i></td>"
                     "font-style:italic" "text-decoration: underline line-through" "vertical-align:top" "white-space:normal" "padding-left:18px" "mso-char-indent-count:1" "a<br style=\"mso-data-placement:same-cell\">b"
                     "border-top:1px solid;" "border-bottom:3px double #FF0000" "border-left:2px dashed #" "&lt;12&gt;" "<td>&nbsp;&nbsp;two &nbsp;spaces</td>")])
     (check-true (string-contains? html part) part))
@@ -181,7 +181,7 @@
   (define-values (el hl) (grid (hash '(0 . 0) (cons "Head" #f)) #:kind (lambda (r c) (if (= r 0) 'header 'plain))))
   (select! el 0 0 1 0) (headless-frame! hl)
   (define-values (_text html) (copied el hl))
-  (check-true (string-contains? html "<tr><th style=\"text-align:left\">Head</th></tr><tr><td></td></tr>") html))
+  (check-true (string-contains? html "<tr><th style=\"text-align:left\" align=\"left\">Head</th></tr><tr><td></td></tr>") html))
 (test-case "of very many cells only the text is copied"
   (define el (grid-view #:source (grid-source #:rows (lambda () 30000) #:columns (lambda () 1) #:cell (lambda (r c) "x"))))
   (define hl (make-headless el #:width 300 #:height 200 #:theme light-theme))

@@ -166,17 +166,18 @@
 ;; command: what starts the program, which a Flatpak finds by its name
 (define (desktop-entry a [command (app-identifier a)])
   (define id (app-identifier a))
-  (define types (app-file-types a))
+  (define types (append (remove-duplicates (for/list ([t (in-list (app-file-types a))]) (mime-of a t)))
+                        (for/list ([scheme (in-list (app-link-schemes a))]) (string-append "x-scheme-handler/" scheme))))
   (string-append
    ;; StartupNotify: the desktop gives a program the token that lets its window come to the front only when this says so
    "[Desktop Entry]\nType=Application\nTerminal=false\nStartupNotify=true\n"
    (format "Name=~a\n" (app-name a))
    (if (app-summary a) (format "Comment=~a\n" (app-summary a)) "")
-   (format "Exec=~a~a\n" command (if (null? types) "" " %F"))
+   (format "Exec=~a~a\n" command (cond [(null? types) ""] [(null? (app-link-schemes a)) " %F"] [else " %U"]))
    (if (or (app-icon a "svg") (app-icon a "png")) (format "Icon=~a\n" id) "")
    (if (null? types)
        ""
-       (format "MimeType=~a;\n" (string-join (remove-duplicates (for/list ([t (in-list types)]) (mime-of a t))) ";")))))
+       (format "MimeType=~a;\n" (string-join types ";")))))
 
 ;; A type's own MIME type, or one made from the identifier for a type that only this application has
 (define (mime-of a type)

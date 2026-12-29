@@ -12,13 +12,13 @@
 ;; copy of a packaged one. Elsewhere, and for a program started by racket, a second start hands its files over
 ;; (base/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
 (require "../base/contract.rkt" racket/runtime-path racket/list racket/string (for-syntax racket/base)
-         "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/late.rkt" "../base/one-copy.rkt"
+         "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/late.rkt" "../base/one-copy.rkt" "../base/links.rkt"
          (only-in "../tree/service.rkt" set-program!) (only-in "../base/platform-lib.rkt" app-name?)
          (only-in "../tree/owner.rkt" check-program))
 (provide
  (contract-out
   [run-application (->* ((-> (listof path?) any) #:id app-name? #:name string?)
-                        (#:files (listof path-string?) #:links (listof string?) #:on-link (-> string? any) #:one-copy? boolean? #:stay? boolean?
+                        (#:files (listof path-string?) #:links (listof string?) #:on-link (-> string? any) #:link-schemes (listof link-scheme?) #:one-copy? boolean? #:stay? boolean?
                          #:settings (or/c #f action?) #:about (or/c #f action?))
                         boolean?)]
   [quit-application! (-> void?)]
@@ -84,14 +84,20 @@
 
 (define (full p) (path->complete-path (if (string? p) (string->path p) p)))
 
-(define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t] #:stay? [stay? #f]
+(define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [take-link void] #:link-schemes [schemes '()] #:one-copy? [one-copy? #t] #:stay? [stay? #f]
                          #:settings [settings #f] #:about [about #f])
   (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
-  (define given (map full files))
+  (define-values (given-links given-files) (partition (lambda (f) (and (string? f) (starts-as-link? f schemes))) files))
+  (define given (for/list ([f (in-list given-files)]) (full (or (and (string? f) (file-url->path f)) f))))
+  ;; a link comes from whoever wrote the page that it was on
+  (define (on-link link)
+    (if (or (null? schemes) (own-link? link schemes))
+        (unless (link-taken? link) (take-link link))
+        (log-warning "rally: a link that is not the application's was left out: ~.80s" link)))
   (when (and one-copy? (eq? (current-host) 'win32)) ((load-late win32-shell 'let-another-copy-forward!)))
   (define claim (and one-copy? (claim-copy! id (lambda ()
                                                     (define-values (more-files more-links) (if (eq? (current-host) 'cocoa) (launched-with) (values '() '())))
-                                                    (list (map path->bytes (append given more-files)) (append links more-links) (activation-token))))))
+                                                    (list (map path->bytes (append given more-files)) (append links given-links more-links) (activation-token))))))
   (cond
     [(and one-copy? (not claim)) #f]
     [else
@@ -104,7 +110,7 @@
       (lambda ()
         (set-app-name! name)
         (call-now (lambda () (screens) (set-application-actions! settings about)))   ; asking for the displays starts the window system
-        (start! open on-link given links settings about claim helpers)
+        (start! open on-link given (append links given-links) settings about claim helpers)
         (if stay? (stay-until-quit!) (wait-for-windows))
         #t)
       (lambda ()

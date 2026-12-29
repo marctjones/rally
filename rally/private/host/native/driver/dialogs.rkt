@@ -9,7 +9,7 @@
   (define settings (settings-now))
   (hash-set! choosers token (lambda (v) (in-settings settings (lambda () (perform on-done v))))))
 (define (answer! token v)
-  (define k (hash-ref choosers token void))
+  (define k (hash-ref choosers token (lambda () void)))      ; one that was taken away has none
   (hash-remove! choosers token)
   (k v))
 (define (dialog-owner w)
@@ -26,6 +26,7 @@
                             (and multiple? (eq? mode 'open)) add-ending? token)
   (void))
 
+;; -> a thunk that takes the alert away, if nobody has answered yet: on-done then gets #f, at once
 (define (native-window-ask-choice! w message buttons on-done #:title [title #f] #:detail [detail #f]
                                    #:default [default #f])
   (unless (<= 1 (length buttons) 3)
@@ -33,5 +34,8 @@
   (define token (gensym 'ask))
   (define-values (b handle) (dialog-owner w))
   (await-answer! token on-done)
-  ((backend-ask-choice! b) handle message detail buttons (and default (< default (length buttons)) default) title token)
-  (void))
+  (define close! ((backend-ask-choice! b) handle message detail buttons (and default (< default (length buttons)) default) title token))
+  (lambda ()
+    (when (hash-has-key? choosers token)
+      (close!)
+      (answer! token #f))))

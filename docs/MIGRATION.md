@@ -1,3 +1,17 @@
+# From 0.51 to 0.52
+
+Nothing changes for a program that does none of these:
+
+- **A program with a name of its own like the new one:** `rally/door-tools` has `door-tool-needs` (#670).
+- **A test that compares a list's accessibility tree:** a row of a list with columns has a description now, with the text of the further columns (#13).
+
+# From 0.50 to 0.51
+
+Nothing changes for a program that does none of these:
+
+- **A program that catches the error of an element given a colour that its theme lacks:** the error comes when the element is given it, and names the element, the option and the nearest colour (#674).
+- **A test that compares the text of the error for a role that no element has:** it lists the roles now (#674).
+
 # From 0.49 to 0.50
 
 Nothing changes for a program. The new names are in modules of their own, `rally/extensions`, `rally/extension-program` and `rally-kit/extension-control`.

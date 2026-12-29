@@ -104,7 +104,7 @@
 ;;                                       in its own points, -scale, and -work, what bars and docks leave free of it
 ;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
 ;;                                       full screen; the window hears of its new size as a resize
-;;   (ask-choice w message buttons on-done #:title #:detail #:default)
+;;   (ask-choice w message buttons on-done #:title #:detail #:default #:until)
 ;;       the OS's alert over window w (or the oldest open one, or alone), not blocking: buttons 1 to 3
 ;;       labels, the affirmative first; #:default the index Return presses. (on-done index) runs
 ;;       later, index 0-based, or #f when dismissed
@@ -190,7 +190,8 @@
   [ask-choice (->* ((or/c #f open/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
                     (-> (or/c #f exact-nonnegative-integer?) any))
                    (#:title (or/c #f string?) #:detail (or/c #f string?)
-                    #:default (or/c #f exact-nonnegative-integer?))
+                    #:default (or/c #f exact-nonnegative-integer?)
+                    #:until (or/c #f signal? evt?))
                    void?)]
   [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
   [headless-control (-> procedure?)]
@@ -520,6 +521,17 @@
   ((backend-window-set-fullscreen! (backend)) (native-window-handle w) (and on? i))
   (void))
 
-(define/any-thread (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title (or title (program-name)) #:detail detail #:default default))
+;; until: what ends the question without the person: a signal, once it is true, or an event, once it is ready (rally #669)
+(define/any-thread (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f] #:until [until #f])
+  (define stop! void)      ; listening to until
+  (define withdraw!
+    (native-window-ask-choice! (dialog-owner w) message buttons (lambda (i) (stop!) (on-done i)) #:title (or title (program-name)) #:detail detail #:default default))
+  (cond
+    [(signal? until)
+     (set! stop! (signal-observe! until (lambda (over?) (when over? (withdraw!)))))
+     (when (signal-peek until) (withdraw!))]
+    [until
+     (define listener (thread (lambda () (sync until) (call-soon withdraw!))))
+     (set! stop! (lambda () (kill-thread listener)))])
+  (void))
 (define (wait-for-answer start) (native-host-wait (backend) start))

@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require (for-label racket/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
-@title{An application people can install}
+@title[#:tag "bundle"]{An application people can install}
 
 @tt{raco rally-bundle} makes an application of a program, and a file that people install it from: a disk image on macOS, a
 @tt{.deb} and a Flatpak on Linux, an installer on Windows. A file says what the application is. Racket goes inside, so the person who gets it
@@ -19,6 +19,7 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (icon       "tasks.icns" "tasks.ico" "tasks.svg")  ; optional: macOS, Windows, Linux
  (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
+ (link       "tasks")               ; optional: links such as tasks:today open the program
  (scripting  #t)                    ; only for a program with a scripting prompt: see below
  (door       #t)                    ; only for a program that can open a door: see below
  (extensions #t)                    ; only for a program that starts extensions: see below
@@ -33,6 +34,9 @@ pixels. One that is not there leaves the application with Racket's icon, or on L
 @tt{.icns} file from a folder of PNG files named as Apple asks, with @tt{iconutil -c icns Tasks.iconset}.}
 @item{@bold{File types.} The system offers the application for files of these types, and hands it the ones a person opens.
 @racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}
+@item{@bold{Links.} A link that begins with the name and a colon opens the application, or goes to the one that runs, from a web page, a mail or another program. Take a name that nobody else has: where two
+programs declare the same, the system picks one. The identifier is the safest, as in @tt{org.example.tasks:today}. Give @racket[run-application] the same names as its @racket[#:link-schemes], and read there what a link may do. On
+Windows a link works once the application is installed, and on Linux with the @tt{.deb} or the Flatpak. On macOS it works once the application is in Applications.}
 @item{@bold{Scripting.} A program that has a scripting prompt for its users (@racketidfont{rally-kit/scripting}) is made only when its description says @tt{(scripting #t)}, so that no
 application has one unnoticed. The prompt of @exec{rally/live} and the door for developing are never packed: a program that requires them is refused.}
 @item{@bold{Doors.} A program that can open a door (@secref["door"]), itself or by a library that it requires, is made only when its description says @tt{(door #t)}. A door that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not

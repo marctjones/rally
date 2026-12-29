@@ -2,7 +2,7 @@
 ;; What a program says of a request of its own at its door (layer 0; docs/DESIGN.md §13.6, rally #649): plain data, in a module that loads no
 ;; window, so that the program and the tools that a model's host starts (rally/door-mcp) read the same declaration.
 ;;
-;;   (door-tool name kind #:title #:description #:inputs)
+;;   (door-tool name kind #:title #:description #:inputs #:needs)
 ;;       name         what a client asks for, and a model's tool is called
 ;;       kind         'read   gives something and changes nothing
 ;;                    'ask    puts something to the person, and waits for the answer
@@ -10,18 +10,22 @@
 ;;       description  for a model: what it does and when to use it
 ;;       inputs       a record's declaration (record.rkt): then the program gets the record. Or, for what a record cannot say, a JSON schema of an object, of the words in `known-words`: what those say is checked by the door, so another
 ;;                    word is refused here rather than believed
+;;       needs        'read, 'ask or 'act: what a client must be let in for to use it, the kind unless given and never less: what only gives something
+;;                    may be kept for clients that were let in for more (rally #670)
 ;;   (door-tool-schema t)       the inputs as a JSON schema, for the client
 ;;   (door-tool-input t v)      what the program is given for the input v, or a wrong-input that says what is wrong
 (require racket/contract/base racket/list racket/string "record.rkt" (only-in "invalid.rkt" invalid invalid? invalid-message))
 (provide
  built-in-requests built-in-tools
  (contract-out
-  [door-tool (->* (door-tool-name/c door-tool-kind/c #:description string?) (#:title (or/c #f string?) #:inputs (or/c door-inputs/c record-declaration?)) door-tool?)]
+  [door-tool (->* (door-tool-name/c door-tool-kind/c #:description string?) (#:title (or/c #f string?) #:inputs (or/c door-inputs/c record-declaration?) #:needs door-tool-kind/c) door-tool?)]
   [door-tool? (-> any/c boolean?)]
   [door-tool-name (-> door-tool? string?)]
   [door-tool-title (-> door-tool? string?)]
   [door-tool-description (-> door-tool? string?)]
   [door-tool-kind (-> door-tool? door-tool-kind/c)]
+  [door-tool-needs (-> door-tool? door-tool-kind/c)]
+  [enough? (-> door-tool-kind/c door-tool-kind/c boolean?)]
   [door-tool-inputs (-> door-tool? (or/c hash? record-declaration?))]
   [door-tool-schema (-> door-tool? hash?)]
   [door-tool-input (-> door-tool? any/c any)]
@@ -39,18 +43,26 @@
   (flat-named-contract 'a-name-that-Rally-has-not-taken
                        (lambda (v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9_-]{1,64}$" v) (not (member v taken))))))
 
-(struct tool (name kind title description inputs schema))
+;; Whether a client that may do the one may do the other: one that may act may ask, and one that may ask may read
+(define (enough? may needed)
+  (define (rank k) (case k [(read) 0] [(ask) 1] [else 2]))
+  (<= (rank needed) (rank may)))
+
+(struct tool (name kind title description inputs schema needs))
 (struct wrong-input (what))
 (define door-tool-schema tool-schema)
 (define door-tool? tool?)
 (define door-tool-name tool-name)
 (define door-tool-kind tool-kind)
+(define door-tool-needs tool-needs)
 (define door-tool-title tool-title)
 (define door-tool-description tool-description)
 (define door-tool-inputs tool-inputs)
-(define (door-tool name kind #:description description #:title [title #f] #:inputs [inputs (hasheq 'type "object" 'properties (hasheq))])
+(define (door-tool name kind #:description description #:title [title #f] #:inputs [inputs (hasheq 'type "object" 'properties (hasheq))] #:needs [needs kind])
+  (unless (enough? needs kind)
+    (raise-arguments-error 'door-tool "a client must be let in at least for what the request does" "kind" kind "needs" needs))
   (tool name kind (or title (string-titlecase (regexp-replace* #rx"[_-]" name " "))) description inputs
-        (if (record-declaration? inputs) (record-schema inputs) inputs)))
+        (if (record-declaration? inputs) (record-schema inputs) inputs) needs))
 
 (define (door-tool-input t v)
   (define inputs (tool-inputs t))

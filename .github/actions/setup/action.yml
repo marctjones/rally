@@ -40,7 +40,7 @@ runs:
         sudo apt-get update
         sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
           xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
-          libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
+          desktop-file-utils libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
         sudo locale-gen en_US.UTF-8 de_DE.UTF-8
 
     # only what Rally loads, not what cargo keeps for the next build. The image is in the key, since a library is linked to its system's

@@ -33,13 +33,12 @@
       (lambda (input caller)
         (define answered (make-channel))
         (define new (hash-ref input 'text))
-        (define gone? #f)
-        (call-soon
-         (lambda ()
-           (ask-choice #f (format "Use “~a” as the motto?" new) '("Use It" "Leave It") #:default 1
-                       (lambda (n) (when (and (eqv? n 0) (not gone?)) (signal-set! motto new))
-                                   (thread (lambda () (channel-put answered (if (eqv? n 0) "It is used." "The person said no."))))))))
-        (sync answered (wrap-evt (door-caller-gone caller) (lambda (_) (set! gone? #t) "Nobody waits for it."))))))
+        ;; when the caller goes, the question goes
+        (ask-choice #f (format "Use “~a” as the motto?" new) '("Use It" "Leave It") #:default 1 #:until (door-caller-gone caller)
+                    (lambda (n)
+                      (when (eqv? n 0) (signal-set! motto new))
+                      (thread (lambda () (channel-put answered (if (eqv? n 0) "It is used." "It is not used."))))))
+        (sync answered))))
    (define outside (make-door-control "Gallery" (lambda () (unbox gallery-windows)) #:operations (list offer)))
    (column #:gap 10 #:align 'stretch
            (door-sign outside)

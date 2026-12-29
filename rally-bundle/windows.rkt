@@ -2,7 +2,7 @@
 ;; The Windows application, a folder with its .exe, and an installer of it, made by Inno Setup from a script that is left
 ;; beside the folder, so that who signs the .exe can make the installer again. It installs for the person who runs it, with no
 ;; administrator's password, and gives Windows an uninstaller.
-(require racket/contract/base racket/file racket/list racket/string "build.rkt" "description.rkt" "notices.rkt" "exe-manifest.rkt")
+(require racket/contract/base racket/file racket/list racket/string "../rally/private/base/links.rkt" "build.rkt" "description.rkt" "notices.rkt" "exe-manifest.rkt")
 (provide
  (contract-out
   [make-windows-application (-> app? path-string? path?)]
@@ -71,21 +71,31 @@
             (format "UninstallDisplayIcon=~a" exe)
             "OutputDir=."
             (format "OutputBaseFilename=~a" (installer-name a))
-            (and (pair? (app-file-types a)) "ChangesAssociations=yes"))
+            (and (or (pair? (app-file-types a)) (pair? (app-link-schemes a))) "ChangesAssociations=yes"))
    ;; an older version's files, which this one may not have
    (section "InstallDelete" (entry "Type" 'filesandordirs "Name" "{app}\\lib"))
    (section "Files"
             (entry "Source" (string-append (app-name a) "\\*") "DestDir" "{app}" "Flags" '|ignoreversion recursesubdirs createallsubdirs|))
    (section "Icons" (entry "Name" (string-append "{autoprograms}\\" (constant (app-name a))) "Filename" exe))
-   (if (null? (app-file-types a))
-       ""
-       (apply section "Registry" (append-map (lambda (t) (type-entries a t exe)) (app-file-types a))))))
+   (let ([entries (append (append-map (lambda (t) (type-entries a t exe)) (app-file-types a))
+                          (append-map (lambda (s) (link-entries a s exe)) (app-link-schemes a)))])
+     (if (null? entries) "" (apply section "Registry" entries)))))
+;; Under the person's own classes, or everybody's
+(define (class-value key name data flag)
+  (entry "Root" 'HKA "Subkey" (string-append "Software\\Classes\\" key) "ValueType" 'string "ValueName" name "ValueData" data "Flags" flag))
+
+;; Links of the program's own (#641). A link can hold a quotation mark, after which Windows starts new arguments: start.rkt takes the one after
+;; link-argument, and no more.
+(define (link-entries a scheme exe)
+  (list (class-value scheme "" (constant (string-append "URL:" (app-name a))) 'uninsdeletekey)
+        (class-value scheme "URL Protocol" "" 'uninsdeletekey)
+        (class-value (string-append scheme "\\DefaultIcon") "" (string-append exe ",0") 'uninsdeletekey)
+        (class-value (string-append scheme "\\shell\\open\\command") "" (format "\"~a\" ~a \"%1\"" exe link-argument) 'uninsdeletekey)))
 
 ;; Windows offers the application for the type's files, and does not take them from another one.
 (define (type-entries a type exe)
   (define class (format "~a.~a" (app-identifier a) (car (file-type-extensions type))))
-  (define (value key name data flag)
-    (entry "Root" 'HKA "Subkey" (string-append "Software\\Classes\\" key) "ValueType" 'string "ValueName" name "ValueData" data "Flags" flag))
+  (define value class-value)
   (append
    (list (value class "" (constant (file-type-title type)) 'uninsdeletekey)
          (value (string-append class "\\DefaultIcon") "" (string-append exe ",0") 'uninsdeletekey)

@@ -62,9 +62,20 @@
       ((accessibility-session-adapter s)
        (accessibility-update nodes removed focus (accessibility-node-id (kept-top tree)) announcements
                              (lambda (id) (kept-node tree id)))))
-    (set-accessibility-session-stop!! s
-      (kept-watch! tree (lambda (changed removed focus old)
-                          (send! changed removed focus (filter-map (lambda (n) (announcement (old (accessibility-node-id n)) n)) changed)))))
+    ;; What the live nodes behind a modal dialog said last, by id: they leave the tree while it is open, and are no news when it closes.
+    (define behind (make-hasheqv))
+    (define (follow changed removed focus old)
+      (define modal? (root-modal r))
+      (when modal?
+        (for* ([id (in-list removed)] [n (in-value (old id))] #:when (and n (accessibility-node-live n))) (hash-set! behind id (says n))))
+      (define news
+        (for*/list ([n (in-list changed)] #:when (accessibility-node-live n)
+                    [before (in-value (let ([o (old (accessibility-node-id n))]) (if o (says o) (hash-ref behind (accessibility-node-id n) #f))))]
+                    [a (in-value (announcement before n))] #:when a)
+          a))
+      (unless modal? (hash-clear! behind))
+      (send! changed removed focus news))
+    (set-accessibility-session-stop!! s (kept-watch! tree follow))
     ;; the first update is the tree as it stands: nothing in it has just happened
     (send! (kept-flats tree) '() (kept-focus tree) '())))
 
@@ -74,16 +85,15 @@
   ((accessibility-session-stop! s))
   (forget-window-tree! r))
 
+;; What a live node says: its value or its name.
+(define (says n)
+  (define v (accessibility-node-value n))
+  (cond [(assq 'value-text (accessibility-node-extras n)) => cdr]   ; "40 percent", not 40
+        [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
 ;; What a live node's change says: its new value or name, when that differs from the last one sent.
 (define (announcement before n)
-  (define live (accessibility-node-live n))
-  (define (says n)
-    (define v (accessibility-node-value n))
-    (cond [(assq 'value-text (accessibility-node-extras n)) => cdr]   ; "40 percent", not 40
-          [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
-  (define now (and live (says n)))
-  (and now (not (string=? now "")) (not (equal? now (and before (says before))))
-       (cons live now)))
+  (define now (says n))
+  (and now (not (string=? now "")) (not (equal? now before)) (cons (accessibility-node-live n) now)))
 
 (define (accessibility-session-node s id) (let ([t (accessibility-session-tree s)]) (and t (kept-flat t id))))
 

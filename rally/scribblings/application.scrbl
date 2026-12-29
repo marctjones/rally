@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/sign-in rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "application-files" #:style 'toc]{Applications, documents and settings}
 
@@ -26,6 +26,7 @@ What a program does as a whole, whatever its windows show. Documents are in @rac
                           [#:files files (listof path-string?) '()]
                           [#:links links (listof string?) '()]
                           [#:on-link on-link (-> string? any) void]
+                          [#:link-schemes schemes (listof string?) '()]
                           [#:one-copy? one-copy? boolean? #t]
                           [#:stay? stay? boolean? #f]
                           [#:settings settings (or/c #f action?) #f]
@@ -37,6 +38,11 @@ What a program does as a whole, whatever its windows show. Documents are in @rac
 runs: with a double click, on its Dock icon, or by starting it again. It is also called with none when the person asks for the
 program and no window is open. @racket[on-link] gets the links, such as @racket["notes:today"], that the desktop hands the
 program and those in @racket[links].
+
+@racket[schemes] names the links that are the program's own, as @racket["notes"] for @racket["notes:today"], in small letters and without the colon; its description says the
+same when it is packaged (@secref["bundle"]). A string in @racket[files] that starts as such a link is then taken for one, so the command line can be given as it is, and @racket[on-link] gets no other
+links, and none that is longer than 16,000 letters or has a letter that an address can't have. @bold{Such a link comes from a stranger}: any page on the web can send it with one click. Let it show something or
+go somewhere. Before anything is changed, sent or deleted, ask the person. @racket[open] is called at the start before @racket[on-link], also when the program was started by a link.
 
 With @racket[one-copy?], a second start hands its files and links to the copy that runs already, which comes to the front, and
 @racket[run-application] returns @racket[#f] at once.
@@ -191,6 +197,62 @@ with each. Call it when the program has started.}
 made, in seconds; and deleting it.}
 
 @include-section["document-set.scrbl"]
+
+@section[#:tag "sign-in"]{Signing in at a service}
+@defmodule[rally/sign-in]
+@margin-note{Everything here may still change before the first stable release.}
+
+Many services on the web give a program access only after the person has signed in on a page of theirs. This opens that page in the person's own browser, where they can see whose it is and have
+their passwords, and brings the answer back. It is OAuth 2.0 for programs on a computer (RFC 8252) with a proof that the answer goes to the program that asked (PKCE, RFC 7636).
+
+@racketblock[
+(require rally/sign-in rally/platform/credentials net/url json)
+(define (token-for answer)
+  (parameterize ([current-https-protocol 'secure])   (code:comment "or the service's certificate is not checked")
+    (define in (post-pure-port (string->url "https://id.example.org/token")
+                               (string->bytes/utf-8 (sign-in-form answer))
+                               '("Content-Type: application/x-www-form-urlencoded")))
+    (hash-ref (read-json in) 'access_token)))
+(define waiting
+  (start-sign-in "https://id.example.org/authorize" #:client "the-id-of-your-program" #:scope "notes.read"
+                 #:then (lambda (outcome)
+                          (if (sign-in-answer? outcome)
+                              (thread (lambda () (credential-set! "Notes" "token" (token-for outcome))))
+                              (signal-set! message (or (sign-in-failure-message outcome) "You are not signed in."))))))]
+
+The addresses, the id and what can be asked for are the service's; it gives the id when you register the program there, as a @italic{native} or @italic{desktop} program. Such a program has no secret,
+since everybody who has the program could read it. Rally keeps nothing: the token belongs in the system's store (@racketidfont{rally/platform/credentials}), and never in a file or a log.
+
+@defproc[(start-sign-in [page string?]
+                        [#:client client string?]
+                        [#:then then (-> (or/c sign-in-answer? sign-in-failure?) any)]
+                        [#:scope scope (or/c #f string?) #f]
+                        [#:more more (listof (cons/c symbol? string?)) '()]
+                        [#:issuer issuer (or/c #f string?) #f]
+                        [#:by by (or/c 'port string?) 'port]
+                        [#:path path string? "/"]
+                        [#:seconds seconds (>/c 0) 300])
+         sign-in?]{Opens @racket[page] in the person's browser and returns at once. @racket[then] is called once, on the @tech{interface thread}, when the person has come back, gave up or took longer than
+@racket[seconds]. @racket[page] starts with @tt{https:}, or is on this computer. @racket[more] is what else the service wants to be asked. An error is raised when no browser can be opened.
+
+With @racket['port] the browser comes back to an address on this computer, @tt{http://127.0.0.1} with a free port and @racket[path], which is open only for this sign-in; the person is told there that the page can
+be closed. With a link of the program's own, such as @racket["org.example.notes:/signed-in"], the desktop hands it to the program: @racket[run-application] needs its scheme, and the program's own
+@racket[on-link] does not hear of it. Take the link where the service allows no port, and in a Flatpak without @tt{--share=network}. Register the one that you use with the service.
+
+What comes back without the mark that this sign-in sent along is turned away, and the waiting goes on, since any page could send something there. Give @racket[issuer] when the service names itself in its answers
+(RFC 9207): an answer from any other is then a failure.}
+@defproc[(sign-in-cancel! [s sign-in?]) void?]{The person gave up. For a button beside the words that say to go on in the browser.}
+@defproc[(sign-in-address [s sign-in?]) string?]{What the browser was sent to, for a person who wants to open it in another one.}
+@defproc[(sign-in? [v any/c]) boolean?]{Whether @racket[v] came from @racket[start-sign-in].}
+@defproc[(sign-in-form [answer sign-in-answer?]) string?]{What to send to the service's address for tokens, as a form.}
+@deftogether[(@defproc[(sign-in-answer? [v any/c]) boolean?]
+              @defproc[(sign-in-answer-code [answer sign-in-answer?]) string?]
+              @defproc[(sign-in-answer-verifier [answer sign-in-answer?]) string?]
+              @defproc[(sign-in-answer-redirect [answer sign-in-answer?]) string?])]{What the service gave, and the two things that prove whose it is: for a service that wants them in another way than @racket[sign-in-form].
+The code can be used once and for a short time. Printing an answer does not show it.}
+@deftogether[(@defproc[(sign-in-failure? [v any/c]) boolean?]
+              @defproc[(sign-in-failure-why [failure sign-in-failure?]) (or/c 'cancelled 'late 'refused)]
+              @defproc[(sign-in-failure-message [failure sign-in-failure?]) (or/c #f string?)])]{Why there is no answer. The message is what the service said, in one line and at most 300 letters, or @racket[#f].}
 
 @section[#:tag "settings"]{Settings}
 @declare-exporting[rally]
