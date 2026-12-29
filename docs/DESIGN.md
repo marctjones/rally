@@ -145,7 +145,7 @@ The native libraries are packages of their own, which `rally` depends on:
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
-`rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder. They are published with
+`rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder (`rally/platform/private/built-file.rkt`, which a packaged program uses only for a file it carries). They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
 and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
 
