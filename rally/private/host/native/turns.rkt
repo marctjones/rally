@@ -20,7 +20,7 @@
 ;; so only one thread may ever wait on top of some, and it is the pump's: the others' foreign calls,
 ;; made during a turn, are over before the pump goes on, because each callback of theirs is atomic. An OS
 ;; loop that one of those calls starts gets no turns, since turns are shut while one is being given.
-(require racket/contract/base ffi/unsafe/atomic)
+(require "../../../platform/private/system-library.rkt" racket/contract/base ffi/unsafe/atomic)
 (provide (contract-out
           [call-dispatching (-> (-> any) any)]
           [turns-open? (-> boolean?)]
@@ -59,7 +59,7 @@
   ;; qsort stands for an OS call that loops and calls back
   (define _compare (_fun #:atomic? #t _pointer _pointer -> _int))
   (define qsort (get-ffi-obj 'qsort #f (_fun _pointer _size _size _fpointer -> _void)
-                             (lambda () (get-ffi-obj 'qsort (ffi-lib "msvcrt") (_fun _pointer _size _size _fpointer -> _void)))))
+                             (lambda () (get-ffi-obj 'qsort (system-library "msvcrt") (_fun _pointer _size _size _fpointer -> _void)))))
   (define (sorted l each)
     (define n (length l))
     (define p (malloc 'raw (* 4 n)))

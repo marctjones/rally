@@ -18,6 +18,7 @@ Nothing yet.
 - New in `rally/grid`: `record-table`, a table of records that a person sorts and edits. It takes a `define-record` declaration and a list of records, or a signal of one. A press on a heading sorts, a text that is no right value stays in its cell with what is
   wrong, a choice is picked from a menu, and `#:on-change` is told the record before and after (#678).
 - `grid-view` and `data-grid` have `#:sorted` and `#:on-sort`, as `list-view` has them; `#:check-edit`, which says what is wrong with a typed text before it is an edit; and `#:choices`, for a cell that takes one of some texts. Without them nothing changes. `grid-view-commit!` now answers whether the edit is over (#678).
+- Corrected: a grid's scroll thumbs could hardly be seen in the new look. They have the contrast of the other controls now, in every theme.
 - The manual says that a program made with `raco exe` alone is for the computer it was made on, until `raco distribute` has put it in a folder with its libraries (#652).
 
 The native libraries are those of 0.56, set 20.

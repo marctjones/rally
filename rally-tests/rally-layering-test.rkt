@@ -48,10 +48,10 @@
           ;; beside the layers there are the text model and the services, under all of them
           [else (check-regexp-match #rx"^(rally-text|rally/platform)/" r (format "~a requires ~a" m r))])))
 
-(test-case "above the lowest layer the text model and the services are reached through base/, but for where Rally's own libraries are"
+(test-case "above the lowest layer the text model and the services are reached through base/, but for where native libraries are"
   (for* ([m (in-list (in "rally/private/"))] #:unless (equal? (folder-of m) "base")
          [r (in-list (required-by m))] #:when (regexp-match? #rx"^(rally-text|rally/platform)/" r))
-    (check-true (and (member r '("rally/platform/private/native-set.rkt" "rally/platform/private/built-file.rkt")) #t) (format "~a requires ~a" m r))))
+    (check-true (and (member r '("rally/platform/private/native-set.rkt" "rally/platform/private/built-file.rkt" "rally/platform/private/system-library.rkt")) #t) (format "~a requires ~a" m r))))
 
 ;; `raco make` does not see what a module loads when it is wanted, unless that is required for-label too (#506).
 (test-case "what a layer loads later is compiled with it"
@@ -96,7 +96,7 @@
 (define shared-with-start #rx"^rally/(startup|private/(base/own-program|drawing/picture-worker-program))[.]rkt$")
 (test-case "rally-bundle/ requires itself and the services only"
   (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
-         #:unless (or (equal? r "rally/private/base/links.rkt")
+         #:unless (or (member r '("rally/private/base/links.rkt" "rally/platform/private/system-library.rkt"))
                       (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r))
                       (and (equal? (format "~a" m) "rally-bundle/build.rkt") (equal? (format "~a" r) "rally/private/base/own-program.rkt"))))
     (check-regexp-match #rx"^(rally-bundle|rally/platform)/[^/]+$" r (format "~a requires ~a" m r))))

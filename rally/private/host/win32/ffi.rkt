@@ -7,11 +7,11 @@
 ;;
 ;; On another OS the libraries are absent and every binding raises when called, so the module
 ;; still loads (the layering test and `raco make` read it everywhere).
-(require ffi/unsafe ffi/unsafe/define "../native/callback.rkt")
+(require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define "../native/callback.rkt")
 (provide (all-defined-out))
 
 (define windows? (eq? (system-type 'os) 'windows))
-(define (lib name) (and windows? (ffi-lib name)))
+(define (lib name) (and windows? (system-library name)))
 (define user32 (lib "user32"))
 (define gdi32 (lib "gdi32"))
 (define kernel32 (lib "kernel32"))

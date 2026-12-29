@@ -7,7 +7,7 @@
 ;; - watching: ReadDirectoryChangesW over the whole tree (one handle, subtree on), overlapped. Its
 ;;   first read is queued before watch returns, so nothing made after it is missed. An OS thread
 ;;   waits for each result, copies the buffer and queues the next read; a Racket thread decodes.
-(require racket/list
+(require "system-library.rkt" racket/list
          ffi/unsafe ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "utf16.rkt")
 (provide windows-files-backend)
@@ -22,9 +22,9 @@
                       #:watch directory-changes-watch))
 
 (define windows? (eq? (system-type) 'windows))
-(define kernel32 (and windows? (ffi-lib "kernel32.dll")))
-(define shell32 (and windows? (ffi-lib "shell32.dll")))
-(define ole32 (and windows? (ffi-lib "ole32.dll")))
+(define kernel32 (and windows? (system-library "kernel32.dll")))
+(define shell32 (and windows? (system-library "shell32.dll")))
+(define ole32 (and windows? (system-library "ole32.dll")))
 (define-syntax-rule (define-win name lib type)
   (define name (and lib (get-ffi-obj (symbol->string 'name) lib type (lambda () #f)))))
 (define _HANDLE _intptr)

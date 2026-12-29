@@ -4,7 +4,7 @@
 ;;   (ask-the-system! path)   returns once the disk has them. Raises when it does not take a file; a folder is flushed where the system can
 ;;
 ;; It takes milliseconds, so a thread of the system's waits and Racket's other threads go on.
-(require ffi/unsafe ffi/unsafe/os-async-channel ffi/unsafe/os-thread ffi/unsafe/port)
+(require "system-library.rkt" ffi/unsafe ffi/unsafe/os-async-channel ffi/unsafe/os-thread ffi/unsafe/port)
 (provide ask-the-system!)
 
 (define os (system-type 'os))
@@ -16,7 +16,7 @@
 (define F_FULLFSYNC 51)
 (define c-fcntl (and (eq? os 'macosx) (get-ffi-obj 'fcntl #f (_fun #:blocking? #t #:varargs-after 2 _int _int -> _int))))
 (define FlushFileBuffers
-  (and (eq? os 'windows) (get-ffi-obj 'FlushFileBuffers (ffi-lib "kernel32") (_fun #:blocking? #t _intptr -> _bool))))
+  (and (eq? os 'windows) (get-ffi-obj 'FlushFileBuffers (system-library "kernel32") (_fun #:blocking? #t _intptr -> _bool))))
 
 (define (elsewhere thunk)
   (define answer (make-os-async-channel))

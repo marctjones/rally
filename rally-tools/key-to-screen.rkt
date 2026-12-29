@@ -6,7 +6,7 @@
 ;;   xvfb-run -a racket rally-tools/key-to-screen.rkt [--keys n] [--size bytes] [PROGRAM ARGUMENT ...]
 ;;
 ;; Without a program it is the notepad of rally-demo with a text of --size bytes, 390000 at first. Prints milliseconds.
-(require ffi/unsafe racket/cmdline racket/file racket/list racket/port racket/runtime-path racket/system compiler/find-exe)
+(require "../rally/platform/private/system-library.rkt" ffi/unsafe racket/cmdline racket/file racket/list racket/port racket/runtime-path racket/system compiler/find-exe)
 (define-runtime-path notepad "../rally-demo/apps/notepad.rkt")
 (define keys 100) (define size 390000)
 (define program
@@ -14,7 +14,7 @@
                 [("--size") n "bytes of the notepad's text" (set! size (string->number n))]
                 #:args command command))
 
-(define X (ffi-lib "libX11" '("6" #f))) (define XTst (ffi-lib "libXtst" '("6" #f)))
+(define X (system-library "libX11" '("6" #f))) (define XTst (system-library "libXtst" '("6" #f)))
 (define-syntax-rule (define-x (name lib) type) (define name (get-ffi-obj 'name lib type)))
 (define-x (XOpenDisplay X) (_fun _pointer -> _pointer))
 (define-x (XDefaultRootWindow X) (_fun _pointer -> _ulong))
