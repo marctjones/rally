@@ -90,12 +90,16 @@
   (define drawn '())     ; the last page first
   (define laying 2/5)    ; of the whole time, about
   (define (draw-page n)
+    ;; the surface is as large as the page: those of a section may be of another size
+    (define on (text-view-page-setup view n))
+    (define-values (w h) (values (sheet-width on) (exact-ceiling (sheet-height on))))
+    (unless (and (= w (root-width r)) (= h (root-height r))) (root-resize! r w h) (void (root-frame! r)))
     (text-view-scroll-to-page! view n)
     (void (root-frame! r))
     (define g (make-gfx (root-width r) (root-height r) print-scale))
     (root-draw-tree! r g)
     (define ops (recorded g))
-    (print-page (page-setup-width setup) (page-setup-height setup)
+    (print-page (page-setup-width on) (page-setup-height on)
                 (lambda (g)
                   (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
   (define (go! done?)

@@ -21,6 +21,8 @@
 ;; out with moves the rows, and so may bring others into view: it goes round until none does.
 (define (lay-inlines! el)
   (define-values (tx tw) (text-column el))
+  ;; how wide the text is there: a section may have paper of its own
+  (define (width-at s) (if (paper el) (flow-width-at (flow-of el) (flow-shown-from s)) tw))
   (define z (sheet-zoom el))
   (define table (inlines el))
   (let again ([n 0])
@@ -45,7 +47,7 @@
        (define changed?
          (for/fold ([changed? #f]) ([s (in-list now)] [e (in-list kids)])
            (define k (hash-ref table (view-key (flow-shown-content s))))
-           (define s1 (layout-child! e (constraints 0 (max 1 (min tw (size-w (intrinsic-size e)))) 0 +inf.0)))
+           (define s1 (layout-child! e (constraints 0 (max 1 (min (width-at s) (size-w (intrinsic-size e)))) 0 +inf.0)))
            (cond [(equal? s1 (inline-size k)) changed?] [else (set-inline-size! k s1) #t])))
        (cond
          [(and changed? (< n 8))

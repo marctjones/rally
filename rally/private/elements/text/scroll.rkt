@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What scrolls a text view besides its caret: the bar, the wheel, a finger; and a change of the text's size, which keeps what is at the pointer there.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../runtime/behavior.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/page-layout.rkt" paged-page-setup) "../../runtime/behavior.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
          "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "bar.rkt" "change.rkt")
 (provide bar-of pans wheel! zoom settle-zoom!)
 
@@ -47,8 +47,12 @@
     (define l (placement-line-of (placed el) (flow-place-at f p side)))
     (when l
       (define across (- (+ (flow-place-x (placed-line-place l)) (flow-caret-x f (placed-line-line l) p side)) (text-view-state-scroll-x s)))
-      (set-text-state-pinned! (state el) (pinned p side across (/ (- y (placed-line-top l)) (max 1 (placed-line-height l))) (if (paper el) (- x (sheet-left el)) 0) px py))
+      (set-text-state-pinned! (state el) (pinned p side across (/ (- y (placed-line-top l)) (max 1 (placed-line-height l))) (if (paper el) (- x (sheet-left el (setup-of-place el (flow-place-at f p side)))) 0) px py))
       (invalidate! el '(arrange)))))
+;; The page-setup of the page that a place of the flow's is on
+(define (setup-of-place el place)
+  (define-values (page _top) (line-on-desk el place))
+  (paged-page-setup (pages-of el (flow-of el)) page))
 (define (settle-zoom! el)
   (define was (text-state-pinned (state el)))
   (when was
@@ -66,7 +70,7 @@
         [(paper el)
          (define-values (_page top) (line-on-desk el place))
          (define over (sheet-overflow el))
-         (define across (- (sheet-gap el) (- (unzoomed el (pinned-px was)) (pinned-from-sheet was))))
+         (define across (- (sheet-lead el (setup-of-place el place)) (- (unzoomed el (pinned-px was)) (pinned-from-sheet was))))
          (struct-copy text-view-state (state-at-desk el s (+ top part (- y))) [scroll-x (max 0 (min over across))])]
         [else
          (define down (+ pad (flow-place-y place) (flow-row-space-before line) part (- y)))

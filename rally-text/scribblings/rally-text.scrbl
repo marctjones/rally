@@ -1118,6 +1118,8 @@ takes it off when @racket[put?] is @racket[#f].}
                                          shown for it})
        (list @racket['list-start] @elem{the item's number, an integer from 0; or @racket['continue]})
        (list @racket['page-break-before] @elem{@racket[#t]: it starts a new page})
+       (list @racket['section] @elem{a symbol, a string or an integer from 0: a section of the text starts with it, which goes on to the next paragraph that has one. The value
+                                     names it, for a program that shows sections differently, as a @racketmodname[rally/editor] view on pages does})
        (list @racket['keep-with-next] @elem{@racket[#t]: it is on the page on which the next paragraph starts})
        (list @racket['keep-together] @elem{@racket[#t]: it is on one page}))]
 
@@ -1129,7 +1131,7 @@ that is no item ends all lists, and so does the end of a cell, so the next item 
 @racket['continue] goes on from the last item of its level instead, whatever was between. An item ends the counting of the levels inside it, and a
 bullet that of its own level too. A paragraph with the marker @racket['none] ends nothing and is not counted.
 
-Paragraphs next to each other that say the same of their borders, background and indents are in one box. @racket['page-break-before] and
+Paragraphs next to each other that say the same of their borders, background and indents are in one box. @racket['page-break-before], @racket['section] and
 @racket['list-start] are of the paragraph's start: when it is divided its first part keeps them.
 
 @defproc[(text-list-marker [d rich-text?] [pos exact-nonnegative-integer?]) (or/c string? #f)]{What the paragraph that @racket[pos] is in shows before its

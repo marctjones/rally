@@ -4,7 +4,7 @@
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width overview-width overview-shown? overview-room overview-left font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
-         sheet-gap desk-width sheet-overflow sheet-left text-left shown flow-of (struct-out inline) inlines view-key)
+         sheet-gap desk-width sheet-overflow sheet-lead sheet-left sheet-column sections-of text-left shown flow-of (struct-out inline) inlines view-key)
 
 (define pad 4)
 ;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
@@ -58,12 +58,14 @@
 (define (view-height el) (max 1 (- (full-height el) (if (paper el) 0 (* 2 pad)))))
 ;; The scroll bar is down the right side, or under direction 'rtl the left, where the gutter starts after it.
 (define (bar-left? el) (eq? (property el 'direction) 'rtl))
-;; (values x width): where the text's column starts, and how wide it is. On paper the first is where it is now, after any scrolling sideways.
+;; (values x width): where the text's column starts, and how wide it is. On paper the first is where it is now, after any scrolling sideways, and where
+;; sections have other paper the column is as wide as all of theirs together.
 (define (text-column el)
-  (define on (paper el))
   (cond
-    [on (define-values (_top right _bottom left) (apply values (sheet-margins on)))
-        (values (+ (sheet-left el) left) (- (sheet-width on) left right))]
+    [(paper el)
+     (for/fold ([from +inf.0] [to -inf.0] #:result (values from (- to from))) ([s (in-vector (sections el))])
+       (define-values (x w) (sheet-column el (section-setup s)))
+       (if (eqv? from +inf.0) (values x (+ x w)) (values (min from x) (max to (+ x w)))))]
     [else
      (define left (+ (gutter-left el) (gutter-width el)))
      (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 (+ bar-width (overview-room el))))))
@@ -74,29 +76,49 @@
 (define (sheet-gap el) (if (page-setup-sheet? (paper el)) 0 16))
 (define (desk-width el) (- (view-width el) (if (page-setup-sheet? (paper el)) 0 (unzoomed el bar-width))))
 ;; How far the sheets can be scrolled sideways: not at all while a whole one is in view, which is then in the middle.
-(define (sheet-overflow el) (max 0 (- (+ (sheet-width (paper el)) (* 2 (sheet-gap el))) (desk-width el))))
-(define (sheet-left el)
+(define (sheet-overflow el)
+  (if (page-setup-sheet? (paper el)) 0 (max 0 (- (+ (widest-sheet el) (* 2 (sheet-gap el))) (desk-width el)))))
+;; Each sheet is in the middle of the widest. How far a sheet of this page-setup is from the left end of the desk, while that is scrolled sideways
+(define (sheet-lead el setup) (+ (sheet-gap el) (floor (/ (- (widest-sheet el) (sheet-width setup)) 2))))
+(define (sheet-left el setup)
   (define over (sheet-overflow el))
   (+ (if (bar-left? el) (unzoomed el bar-width) 0)
      (if (> over 0)
-         (- (sheet-gap el) (exact-round (min over (text-view-state-scroll-x (view el)))))
-         (floor (/ (- (desk-width el) (sheet-width (paper el))) 2)))))
-;; Where a position 0 across a row is
-(define (text-left el) (let-values ([(tx _w) (text-column el)]) (if (paper el) tx (- tx (text-view-state-scroll-x (view el))))))
+         (- (sheet-lead el setup) (exact-round (min over (text-view-state-scroll-x (view el)))))
+         (floor (/ (- (desk-width el) (sheet-width setup)) 2)))))
+;; -> where the text starts on such a sheet, and how wide it is there
+(define (sheet-column el setup)
+  (define-values (_top right _bottom left) (apply values (sheet-margins setup)))
+  (values (+ (sheet-left el setup) left) (- (sheet-width setup) left right)))
+(define (widest-sheet el) (for/fold ([w 0]) ([s (in-vector (sections el))]) (max w (sheet-width (section-setup s)))))
+
+;; The sections of the text of a flow, or of one that is to be made (page-layout.rkt).
+(define (sections-of el text properties)
+  (define kept (text-state-sections (state el)))
+  (define on (paper el))
+  (if (and kept (eq? (vector-ref kept 0) text) (eq? (vector-ref kept 1) properties) (eq? (vector-ref kept 2) on))
+      (vector-ref kept 3)
+      (let ([found (sections-in text properties on)])
+        (set-text-state-sections! (state el) (vector text properties on found))
+        found)))
+(define (sections el) (let ([f (flow-of el)]) (sections-of el (text-flow-text f) (text-flow-properties f))))
+;; Where a position 0 across a row is, in a view without paper
+(define (text-left el) (let-values ([(tx _w) (text-column el)]) (- tx (text-view-state-scroll-x (view el)))))
 
 ;; ---- the text laid out ------------------------------------------------------------------------------
 
 ;; The document as shown: with an input method's composition in place of the selection. -> flow, state to draw.
 (define (shown el)
   (define d (text-view-document el)) (define s (view el))
-  (define-values (_x room) (text-column el))
-  (define w (real->double-flonum room))   ; the constraints may say 300 and the bounds 300.0, which is one flow
+  (define on (paper el))
+  ;; the constraints may say 300 and the bounds 300.0, which is one flow. On paper of more than one kind the widths follow from the setup and the text
+  (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector (section 0 #f on)))) (let-values ([(_x room) (text-column el)]) (real->double-flonum room))))
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   ;; what is selected, where its ink is another than the text's
   (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
-                    (sources el) w (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
+                    (sources el) (or w on) (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
   (define memo (text-state-flow (state el)))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -118,10 +140,11 @@
                (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (composed-end composition) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
+     (define text (if c (changes-apply c (editor-state-text d)) (editor-state-text d)))
      (define f
-       (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
+       (make-text-flow text
                        #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
-                       #:width (and (wraps? el) w) #:spacing (property el 'line-spacing)
+                       #:width (and (wraps? el) (or w (sections-width (sections-of el text properties)))) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra) #:properties properties #:zoom (zoom-of el)
                        #:larger-space? (eq? (property el 'paragraph-space) 'larger) #:line-after-table? (and (property el 'line-after-table?) #t)
                        #:view-size (lambda (v) (known-size el v))
@@ -129,6 +152,9 @@
      (define drawn (and c (view-composed s c)))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
+(define (sections-width sections)
+  (define w (sections-widths sections))
+  (if (vector? w) (for/vector ([s (in-vector w)]) (cons (car s) (real->double-flonum (cdr s)))) (real->double-flonum w)))
 (define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))
 (define (flow-of el) (let-values ([(f _s) (shown el)]) f))
 
