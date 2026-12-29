@@ -17,7 +17,7 @@
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
-(require (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
+(require (only-in "../../rally/private/tree/keep-awake.rkt" awake? keep-awake! let-sleep!) (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
          (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
@@ -621,6 +621,111 @@
   (define person2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (choose-file w 'folder done))))
   (thread-wait person2))
+
+;; ---- files that another program only promises (#577) ------------------------------------------------------
+
+;; A data object as Outlook's is: a list of names, and the content of each as a stream, a storage or memory.
+(define (promising names contents)
+  (define-values (com-class com-type com-make guid) (values (from "com-object.rkt" 'com-class) (from "com-object.rkt" 'com-type) (from "com-object.rkt" 'com-make) (from "com.rkt" 'guid)))
+  (define ole32 (ffi-lib "ole32")) (define kernel32 (ffi-lib "kernel32")) (define shell32 (ffi-lib "shell32"))
+  (define (format-named s) ((get-ffi-obj "RegisterClipboardFormatW" user32 (_fun _pointer -> _uint32)) (let ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))]) (define p (malloc (bytes-length b) 'raw)) (memcpy p b (bytes-length b)) p)))
+  (define-values (list-format contents-format) (values (format-named "FileGroupDescriptorW") (format-named "FileContents")))
+  (define (global-of bs)
+    (define h ((get-ffi-obj "GlobalAlloc" kernel32 (_fun _uint32 _size -> _pointer)) 0 (bytes-length bs)))      ; fixed: its handle is its address
+    (memcpy h bs (bytes-length bs)) h)
+  (define (stream-of bs) ((get-ffi-obj "SHCreateMemStream" (ffi-lib "shlwapi") (_fun _bytes _uint32 -> _pointer)) bs (bytes-length bs)))
+  (define (storage)
+    (define out (malloc 8 'raw))
+    ((get-ffi-obj "StgCreateDocfile" ole32 (_fun _pointer _uint32 _uint32 _pointer -> _int32)) #f #x4001012 0 out)
+    (begin0 (ptr-ref out _pointer) (free out)))
+  (define group
+    (apply bytes-append (integer->integer-bytes (length names) 4 #f #f)
+           (for/list ([n names])
+             (define d (make-bytes 592 0))
+             (bytes-copy! d 72 (string->bytes/utf-16 n))
+             d)))
+  (define E_NOTIMPL (- #x80004001 #x100000000)) (define DV_E_FORMATETC (- #x80040064 #x100000000))
+  (define (get _self wanted medium)
+    (define format (ptr-ref wanted _uint16))
+    (define (give! kind v) (memset medium 0 24) (ptr-set! medium _uint32 kind) (ptr-set! medium _pointer 1 v) 0)
+    (cond [(= format list-format) (give! 1 (global-of group))]
+          [(= format contents-format)
+           (define c (list-ref contents (ptr-ref wanted _int32 5)))
+           (case (car c) [(memory) (give! 1 (global-of (cadr c)))] [(stream) (give! 4 (stream-of (cadr c)))] [(storage) (give! 8 (storage))])]
+          [else DV_E_FORMATETC]))
+  (define (formats _self _direction out)
+    (define fs (malloc 64 'raw)) (memset fs 0 64)
+    (for ([f (list list-format contents-format)] [media '(1 13)] [i 2])
+      (define at (ptr-add fs (* 32 i)))
+      (ptr-set! at _uint16 f) (ptr-set! at _uint32 4 1) (ptr-set! at _int32 5 -1) (ptr-set! at _uint32 6 media))
+    (begin0 ((get-ffi-obj "SHCreateStdEnumFmtEtc" shell32 (_fun _uint32 _pointer _pointer -> _int32)) 2 fs out) (free fs)))
+  (define (no . _) E_NOTIMPL)
+  (com-make (com-class (guid "0000010E-0000-0000-C000-000000000046")
+                       get (com-type _pointer _pointer) no (com-type _pointer _pointer)
+                       (lambda (_self wanted) (if (memv (ptr-ref wanted _uint16) (list list-format contents-format)) 0 DV_E_FORMATETC)) (com-type _pointer)
+                       no (com-type _pointer _pointer) no (com-type _pointer _pointer _int32)
+                       formats (com-type _uint32 _pointer)
+                       no (com-type _pointer _uint32 _pointer _pointer) no (com-type _uint32) no (com-type _pointer))
+            'promises))
+
+(check-case "files that a drag only promises are written when they are dropped, and none outside the folder (#577)"
+  (define folder (make-temporary-directory))
+  (define forms #f)
+  (define got 'none)
+  (define box
+    (text "attachments" #:height 60
+          #:drop (drop-target #:over (lambda (e) (set! forms (drag-data-forms (drop-event-data e))) (and (memq 'files forms) 'copy))
+                              #:on-drop (lambda (e action)
+                                          (request-drag-data (drop-event-data e) '(files) #:folder folder (lambda (form files) (set! got (cons form files))))))))
+  (define w2 (open-window (column #:align 'stretch box) #:title "Rally promised" #:x 40 #:y 40 #:width 200 #:height 60 #:theme light-theme #:menu-bar? #f))
+  (settle)
+  (define hwnd (hwnd-of (native-window-handle w2)))
+  (define target ((get-ffi-obj "GetPropA" user32 (_fun _pointer _bytes -> _pointer)) hwnd #"OleDropTargetInterface\0"))
+  (check-true (cpointer? target) "the window takes drags")
+  (define big (make-bytes 200000 7))
+  (define object (promising '("note ü.txt" "photos\\one.jpg" "..\\evil.txt" "mail.msg")
+                            `((memory #"hello") (stream ,big) (memory #"evil") (storage))))
+  (define com-call (from "com-object.rkt" 'com-call))
+  (define place (call-with-values (lambda () (on-screen-at hwnd 60 30)) (lambda (x y) (bitwise-ior x (arithmetic-shift y 32)))))
+  (define effect (malloc 4 'raw))
+  (define (tell! index . types) (define call (apply com-call index types)) (lambda arguments (ptr-set! effect _uint32 1) (check-equal? (apply call target (append arguments (list effect))) 0) (ptr-ref effect _uint32)))
+  ((tell! 3 _pointer _uint32 _int64 _pointer) object 1 place)
+  (settle)
+  (check-equal? ((tell! 4 _uint32 _int64 _pointer) 1 place) 1 "a copy")
+  (check-equal? forms '(files))
+  (check-equal? ((tell! 6 _pointer _uint32 _int64 _pointer) object 0 place) 1)
+  (for ([_ 500] #:break (pair? got)) (run-host-step! #:timeout 0.02))
+  (check-equal? (and (pair? got) (car got)) 'files)
+  (check-equal? (sort (for/list ([f (cdr got)]) (let-values ([(_d n _?) (split-path f)]) (path->string n))) string<?) '("mail.msg" "note ü.txt" "photos"))
+  (check-equal? (file->bytes (build-path folder "note ü.txt")) #"hello")
+  (check-equal? (file->bytes (build-path folder "photos" "one.jpg")) big)
+  (check-equal? (subbytes (file->bytes (build-path folder "mail.msg")) 0 4) (bytes #xD0 #xCF #x11 #xE0) "a message is a compound file")
+  (check-false (file-exists? (build-path folder 'up "evil.txt")))
+  (free effect)
+  ((from "com-object.rkt" 'com-give-back!) object)
+  (window-close! w2)
+  (settle)
+  (delete-directory/files folder))
+
+;; ---- staying awake ----------------------------------------------------------------------------------------
+
+(check-case "the display, or the computer alone, is kept awake for a reason that powercfg lists, until it may sleep (#494)"
+  ;; it answers an administrator only
+  (define (requests) (with-output-to-string (lambda () (parameterize ([current-error-port (current-output-port)]) (system* (find-executable-path "powercfg.exe") "/requests")))))
+  (define (held? section reason) (regexp-match? (pregexp (string-append "(?s:" section ":(?:(?!\r?\n\r?\n).)*" reason ")")) (requests)))
+  (define show (keep-awake! #:reason "Rally checks slides"))
+  (define export (keep-awake! #:reason "Rally checks export" #:display? #f))
+  (check-true (awake? show)) (check-true (awake? export))
+  (cond
+    [(not (regexp-match? #rx"DISPLAY:" (requests))) (missing! "staying awake: powercfg lists no requests for this person")]
+    [else
+     (check-true (held? "DISPLAY" "Rally checks slides") (requests))
+     (check-false (held? "DISPLAY" "Rally checks export"))
+     (check-true (held? "SYSTEM" "Rally checks export"))])
+  (let-sleep! show)
+  (check-false (regexp-match? #rx"Rally checks slides" (requests)))
+  (let-sleep! export)
+  (check-false (regexp-match? #rx"Rally checks export" (requests))))
 
 ;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
 
