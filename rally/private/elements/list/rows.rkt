@@ -74,7 +74,7 @@
 
 ;; Whether the list is scrolled to its start.
 (define (at-start? el)
-  (let ([k (kept-of el)]) (and (zero? (kept-top k)) (zero? (kept-shift k)))))
+  (let ([k (kept-of el)]) (and (< (kept-top k) (across el)) (zero? (kept-shift k)))))
 
 ;; The data changed, and the rows with it. The row at the top stays where it is (unless the list is at its start, where what
 ;; is new at the start shows; and a top row that was moved away leaves the view where it is), the selected row
@@ -176,13 +176,21 @@
   (define n (n-rows el))        ; first: changes that the rows have to tell move the place with them
   (define k (kept-of el))
   (define view (- h (rows-top el) (list-pad-of el)))
-  (row-viewport el n (height-of el) (max 0 view) (max (row-h el) view) (kept-top k) (kept-shift k)
-                (lambda (top shift) (keep-place! el top shift))
+  (define usual (line-h el))
+  (row-viewport el (lines-of el n) (if (tiled? el) (lambda (line) usual) (height-of el)) (max 0 view) (max usual view)
+                (quotient (kept-top k) (across el)) (kept-shift k)
+                (lambda (line shift) (keep-line! el line shift))
                 (lambda () (invalidate! el (shown-changed el)))
                 (content-height? el)))
-;; -> top, shift: kept to what there is to scroll now
+;; Keeps the line that is first in view, which for tiles is one of several items. The item that was kept stays while its line does, so that a
+;; window made narrower and wide again shows what it did.
+(define (keep-line! el line shift)
+  (define n (across el))
+  (define top (kept-top (kept-of el)))
+  (keep-place! el (if (and (positive? line) (= line (quotient top n))) top (* line n)) shift))
+;; -> top, shift: kept to what there is to scroll now, in lines
 (define (place el) (viewport-place (viewport-of el)))
 ;; After the rows changed: no further than there is to scroll.
 (define (keep-scroll! el)
-  (unless (or (measured? el) (content-height? el)) (call-with-values (lambda () (place el)) (lambda (t s) (keep-place! el t s)))))
+  (unless (or (measured? el) (content-height? el)) (call-with-values (lambda () (place el)) (lambda (t s) (keep-line! el t s)))))
 (define (key-at el i) (source-row-key (rows-ref (list-view-rows el) i)))

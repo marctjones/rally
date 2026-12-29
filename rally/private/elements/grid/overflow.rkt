@@ -2,7 +2,7 @@
 ;; Text that is wider than its cell and runs over the empty ones beside it (rally #485). Loaded for the first grid that has any.
 ;; A cell's style says whether its text may: #:overflow?. It goes on in the direction it is aligned to, up to the next cell that is not
 ;; empty or the table's edge, and is shortened there. The cells it covers stay cells: only their grid lines go where the text is.
-;; A merged cell takes no part, a cell whose text is still to come and the one being edited count as not empty, and wrapped text stays in its cell.
+;; A cell the program draws in is not empty, and a merged cell takes no part; a cell whose text is still to come and the one being edited count as not empty, and wrapped text stays in its cell.
 ;;
 ;; A row's text may come from a cell that is out of view, so the row is read on from the view's edge to the next cell that is not empty,
 ;; `reach` columns at most. What was found is kept until the data is another.
@@ -23,7 +23,7 @@
   (when (> (hash-count rows) 2000) (hash-clear! rows))
   (hash-ref! rows r (lambda () (beside (row-merges el r) (make-hasheqv) (make-hasheqv)))))
 (define (free? el r c b)
-  (and (string=? (grid-view-text-at el r c) "") (not (merge-of (beside-merges b) r c)) (not (grid-source-loading? (src el) r c))))
+  (and (string=? (grid-view-text-at el r c) "") (not (drawing-at el r c)) (not (merge-of (beside-merges b) r c)) (not (grid-source-loading? (src el) r c))))
 ;; The column of the next cell from c that is not empty, way 1 to the right or -1 to the left; or the one where the search ended,
 ;; which is -1 or the number of columns at the table's edge.
 (define (next-full el r c way b)
@@ -57,7 +57,7 @@
 (define (run-of el r c x b editing)
   (define st (style-at el r c))
   (define text (if (and st (runs-over? st) (not (eqv? c editing)) (not (merge-of (beside-merges b) r c)))
-                   (display-text (grid-view-text-at el r c))
+                   (display-text (shown-text-at el r c))
                    ""))
   (cond
     [(string=? text "") #f]

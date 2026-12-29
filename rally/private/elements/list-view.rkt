@@ -27,6 +27,9 @@
 ;;   procedure is given the items, in the rows' order.
 ;;   (list-view-select! el key)  (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
 ;;
+;; With #:tile-size (cons width height) a list shows its items as tiles, as many beside each other as it is wide for (rally #640): a source's
+;; icon over its label and detail, or #:row's element. The arrows go in both directions; all else is as in a list, and one can be turned into the other.
+;;
 ;; A list or tree is virtualized: only the rows in
 ;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do, whatever height each is
 ;; (#:row-height). It has a scroll bar when not every row is in view, and scrolls by
@@ -85,6 +88,8 @@
                          [drop-row #f #:contract (or/c #f row-drop?)]
                          [show-mnemonics #f paint #:contract boolean?]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
+                         ;; not smaller, as how many tiles are in view goes by it
+                         [tile-size #f measure paint accessibility #:contract (or/c #f (cons/c (>=/c 16) (>=/c 16)))]
                          [columns #f measure paint #:contract (or/c #f (listof column/c))]
                          [empty #f paint #:contract (or/c #f string?)]
                          [empty-while-arriving #f paint #:contract (or/c #f string?)]

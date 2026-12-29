@@ -13,7 +13,7 @@
 (define (seen el) (and (not (measured? el)) (viewport-seen (viewport-of el))))
 ;; a page keeps a row of what was in view
 (define (page v way)
-  (define usual (row-h (row-viewport-el v)))
+  (define usual (line-h (row-viewport-el v)))
   (list 'by (* way (max usual (- (row-viewport-view v) usual)))))
 (define (bar-of el) (viewport-bar el (lambda () (viewport-of el)) page))
 (define (on-bar? el x y)
@@ -31,7 +31,8 @@
   (define key (key-at el i))
   (define (find)
     (define rs (list-view-rows el))
-    (if (and (< i (rows-count rs)) (equal? (source-row-key (rows-ref rs i)) key)) i (rows-index rs key)))
+    (define now (if (and (< i (rows-count rs)) (equal? (source-row-key (rows-ref rs i)) key)) i (rows-index rs key)))
+    (and now (quotient now (across el))))
   (move! el (list 'show find)))
 (define (list-view-scroll-to! el key)
   (define i (rows-index (list-view-rows el) key))

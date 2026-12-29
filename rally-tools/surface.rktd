@@ -453,6 +453,7 @@
    ((rally/grid may-change)
     cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color
     cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?
+    cell-drawing cell-drawing-draw cell-drawing-text? cell-drawing? grid-source-cell-drawing
     cell-mark cell-mark-color cell-mark-text cell-mark? cell-style-indent cell-style-mark cell-style-whole?))
   ("rally/private/mechanisms/input.rkt"
    ((rally/element rally/test settled)
