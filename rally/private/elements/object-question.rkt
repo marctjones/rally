@@ -71,9 +71,10 @@
   (define (go! i) (set-property! el 'on i))
   (define (step by) (when (positive? n) (go! (if on (modulo (+ on by) n) (if (positive? by) 0 (sub1 n))))) #t)
   (cond
-    [(wheel-event? e)          ; the window under it scrolls
+    [(wheel-event? e)          ; the window under it scrolls; were it part of that content, the wheel would come back to it without end
      (define r (element-root-of el))
-     (define under (find-in r (root-element r) (event-x e) (event-y e) claims?))
+     (define under (and (not (eq? (root-element r) (last (cons el (element-ancestors el)))))
+                        (find-in r (root-element r) (event-x e) (event-y e) claims?)))
      (when under (route! r under e))
      #t]
     [(pointer-event? e)

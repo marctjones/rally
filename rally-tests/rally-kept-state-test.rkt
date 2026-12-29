@@ -8,6 +8,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
+(require (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))
@@ -66,6 +67,9 @@
           'icon (lambda (f) (f 'folder))
           'page-break (lambda (f) (f))
           'switch (lambda (f) (f "a"))
+          'ring (lambda (f) (f))
+          'object-question (lambda (f) (f #:marks (list (shown-object 'ada "Ada" (rect 10 60 40 16)) (shown-object 'ben "Ben" (rect 80 90 40 16)))
+                                          ((hash-ref constructors 'ring)) (text "Which one?")))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
           'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
