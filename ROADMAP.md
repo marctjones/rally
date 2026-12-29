@@ -32,6 +32,7 @@ Three additions, chosen by Marc on 2026-12-29, in one release with a new native 
 - The grid, the dock, documents, printing, forms, the clipboard and drags, services of the system, and views from other code get public modules of their own, and leave `rally` (#472).
 - What goes: the overview beside a text, the link and heading entries in the menu of a styled text, eight names that check or show how Rally stores a text, and four controls of `rally-kit` that become examples in the gallery (#635).
 - What changes: a time picker asks for the hour as the person writes it, a page break is a property of the element that starts the page, and the guide for people who come from `racket/gui` is put right (#636, #637, #638).
+- One fault: an element made from `inputs` belongs to the owner that made them, and not to whoever shows it (#645).
 
 ## After 0.42
 
@@ -49,7 +50,7 @@ Two lines of work take turns, one release each. A release gets its number when i
 
 **What programs with documents need,** in this order:
 
-1. **Small gaps:** a text view as high as its text (#582), shortcuts of two keys in a row (#573), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), and hooks that programs now work around (#581, #572, #571, #584, #566, #586, #517, #535, #482).
+1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
 2. **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
 3. **Office work on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), and notifications from inside a Flatpak (#570).
 4. **Pictures and boxes beside or over text** (#537).
@@ -304,9 +305,10 @@ Rackmac asked for it, for its extensions. The issue is on the milestone [Rally 0
 - **Found, not placed:** one changed value of a grid paints every cell in sight (#644).
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
   with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
-- **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388), a listing in Racket's package catalog (#389).
+- **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
 - **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.
-- **Will not be made:** Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
+- **Will not be made:** live reloading as a library for code with no view (#417), a public name for the key of a decoration source (#535), Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
+- **Waits for a program that needs it:** shortcuts of two keys in a row (#573), and a style for each level of heading (#572).
 - **Waits:** several fingers and pens, for which devices are needed (#553, #383); several selections for screen readers on Windows and Linux (#563); colour codes in the console (#564); icons in Linux tray menus (#567); a view of the system, such as a web page, in a window (#550).
 - **Needs a person or a real machine:** real screen readers (#13), and 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **Left as they are for now:** a view lost when its author lets go of a place channel, which nobody has reproduced (#422), and slow work on threads that wait for a correction in Racket (#396).
