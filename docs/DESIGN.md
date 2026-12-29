@@ -2348,7 +2348,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 
 - **The person is asked** (#441). With `#:ask` the program asks about each client, by the name that it gives. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. So the answer is never kept by the name: a client that was let in gets
-  a pass in the reply to its hello, 256 random bits, and comes in again with it as what it was, until the door closes. `door-connect` keeps it in the process, for that door's token and that name, so all connections of one process are one client. Only a refusal is kept by the name, which spares the person a question. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
+  a pass in the reply to its hello, 256 random bits, and comes in again with it as what it was, until the door closes. `door-connect` keeps it in the process, for that door's token and that name, so all connections of one process are one client. The door asks no more after three refusals, or after ten clients in a row that went before the answer, and pauses half a second between two questions. Only a refusal is kept by the name, which spares the person a question. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
   is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay counts as in the element it was opened for, and an editing command that a client runs, from whatever menu or button, is held back at `root-perform!` when it would act on a marked part (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
@@ -2359,8 +2359,9 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure. The rules it keeps:
   - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
-    that asks nobody who comes in has one for all. Such a request runs under the custodian that opened the door, so that it outlives the door by the moment that it needs to take its question away.
-  - *The input is checked at the door* against the declaration, which takes only the words that the door checks.
+    that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
+    it needs to take its question away or to come to an end.
+  - *The input is checked at the door* against the declaration, which takes only the words that the door checks. For a record it takes what a person could type in the form.
   - *Tools are what is installed.* `serve-door` gets them from its caller, and never from a running program. What they give is marked as data.
   - A program's own requests go round what Rally keeps from a client (passwords, `door-read-only`). The manual says so, since Rally cannot know what they give.
 - **A Flatpak's door** cannot be reached from outside: its files and its network are its own. Left out, and the manual says so.
