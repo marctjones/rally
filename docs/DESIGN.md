@@ -491,6 +491,11 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   bottom of a button is the same at every size.
 - `shadow`, `shadow-radius` and `opacity` are properties of every element, so an element style can set them by state, and an
   application can on anything. A shadow follows the type's `#:outline`, which is a button's box where the button is taller than it.
+- A gradient may also go from any point to any other, or be an oval, turned, whose colours start at a focus, and go on past its last stop (#658). Its
+  places are fractions of the shape, or of the surface (`#:units`), which is what a drawing with one gradient over many shapes needs. The rule that says
+  what is inside a path is the path's own, so a fill and a clip cannot differ.
+- `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
+  a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.

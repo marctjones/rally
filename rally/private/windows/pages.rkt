@@ -171,6 +171,7 @@
        [(vector 'clip-path path dx dy inner) (list (vector 'clip-path path dx dy (by-line inner)))]
        [(vector 'transform x y degrees sx sy inner) (list (vector 'transform x y degrees sx sy (by-line inner)))]
        [(vector 'opacity alpha x y w h inner) (list (vector 'opacity alpha x y w h (by-line inner)))]
+       [(vector 'mask by x y w h mask inner) (list (vector 'mask by x y w h mask (by-line inner)))]
        [_ (list op)]))
    ops))
 
@@ -199,6 +200,7 @@
     [(vector 'glass _ y _ h _ ...) (cons y (+ y h))]
     [(vector 'clip _ y _ h _) (cons y (+ y h))]
     [(vector 'opacity _ _ y _ h _) (cons y (+ y h))]
+    [(vector 'mask _ _ y _ h _ _) (cons y (+ y h))]
     [(vector 'layer _ _ _ _ _ y _ h _) (cons y (+ y h))]
     [(vector 'smoothing _) #f]))
 (define (every-other l) (if (null? l) '() (cons (car l) (if (null? (cdr l)) '() (every-other (cddr l))))))
@@ -214,7 +216,7 @@
          [_ '()]))
      (match op
        [(vector 'translate _ by inner) (unbroken inner (+ dy by) page)]
-       [(vector 'opacity _ _ _ _ _ inner) (unbroken inner dy page)]
+       [(vector (or 'opacity 'mask) _ ... inner) (unbroken inner dy page)]
        [(vector 'clip-path _ _ dy0 inner) (unbroken inner (+ dy dy0) page)]
        [(vector 'transform _ _ _ _ _ inner) (unbroken inner dy page)]
        [(vector 'clip _ y _ h inner)
@@ -265,6 +267,7 @@
          [_ #:when (not (shows? (span op))) #f]
          [(vector 'clip x y w h inner) (group inner from to (lambda (l) (vector 'clip x y w h l)))]
          [(vector 'opacity alpha x y w h inner) (group inner from to (lambda (l) (vector 'opacity alpha x y w h l)))]
+         [(vector 'mask by x y w h mask inner) (group inner from to (lambda (l) (vector 'mask by x y w h mask l)))]
          [(vector 'line _ _ text) text]
          [_ op]))
      ops))

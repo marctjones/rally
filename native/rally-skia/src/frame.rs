@@ -4,6 +4,7 @@
 //!   3 line       paint width x0 y0 x1 y1   4 outline        paint width x y w h
 //!   5 rounded outline  paint width x y w h radius
 //!   6 path       paint dx dy, the count of words that follow, then 0 x y | 1 x y | 2 x1 y1 x2 y2 x y | 3
+//!                and 4 before all others in a path that is filled by the evenodd rule, and not by the winding one
 //!  18 stroke     paint width dx dy, then the count and the same steps as 6
 //!  21 line       as 3, and then a pen      22 stroke    as 18, but for a pen between the width and dx dy
 //!  19 clip path  dx dy, the count and the steps; what follows until 12 is cut at the path
@@ -19,16 +20,20 @@
 //!                those: drawn as one picture, all of it in the box, filtered, and moved by the matrix (x goes to ax + cy + e, y to
 //!                bx + dy + f). With an id (rs_layer) the picture is kept, and its content drawn again only for another version
 //!                or size; with 0 it is not. A filter is 1 blur sigma | 2 saturation | 3 tint, a colour | 4 opacity
+//!  23 mask       1 by lightness or 0 by alpha, x y w h, how many words the mask takes, and those: what follows until 12, all of it in the
+//!                box, is one picture that shows as much at each place as the mask is opaque there, or light and opaque
 //!
 //! A pen is how a line's ends and corners are and what it is broken into: cap (0 butt, 1 round, 2 square), join (0 miter, 1 round,
 //! 2 bevel), the miter's limit, how far into the dashes it starts, and how many lengths, on and off in turn, follow: an even number, 0
 //! for an unbroken line. Lengths are in units, as the width is.
 //!
 //! A paint is 0 colour | 1 x0 y0 x1 y1 stops | 2 x y radius stops; stops are how many, then a place (0 to 1) and a colour
-//! for each. A colour is 0xAARRGGBB.
+//! for each. And 3 x0 y0 x1 y1 spread stops | 4 x y rx ry degrees fx fy spread stops: an oval, turned about its middle x y, whose colours
+//! start at fx fy, a place in it as if it were a circle of radius 1 round 0 0 that is not turned. What is past the last stop is, by the
+//! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. A colour is 0xAARRGGBB.
 use crate::{text::Mark, State};
 use skia_safe::{
-    canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
+    canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
     Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
 };
@@ -36,6 +41,8 @@ use skia_safe::{
 /// What a list is drawn on. Blur differs: pixels in memory are blurred at a reduced size, and paper gets the tint alone.
 #[derive(Clone, Copy, PartialEq)]
 pub enum On { Pixels, #[cfg_attr(not(target_os = "macos"), allow(dead_code))] Gpu, Paper }
+
+impl On { fn edges(self) -> Edges { if self == On::Paper { Edges::Smooth } else { Edges::Whole } } }
 
 /// Whether the canvas draws on the GPU, which only macOS does
 #[cfg(target_os = "macos")]
@@ -52,7 +59,7 @@ pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], 
                      else { if let Some(d) = clip { c.clip_rect(rect(d), ClipOp::Intersect, false); } None };
         let mut r = Reader { ops, at: 0 };
         let mut start = 0;
-        let whole = play(c, s, &mut r, on, within, &mut start).is_some();
+        let whole = play(c, s, &mut r, on, within, on.edges(), &mut start).is_some();
         c.restore_to_count(base);
         if whole { 0 } else { start + 1 }
     };
@@ -72,6 +79,7 @@ pub fn read_path(r: &mut Reader) -> Option<Path> {
             1 => { let o = w.take(2)?; b.line_to(point(o[0] + dx, o[1] + dy)); }
             2 => { let o = w.take(6)?; b.cubic_to(point(o[0] + dx, o[1] + dy), point(o[2] + dx, o[3] + dy), point(o[4] + dx, o[5] + dy)); }
             3 => { b.close(); }
+            4 => { b.set_fill_type(PathFillType::EvenOdd); }
             _ => return None,
         }
     }
@@ -100,21 +108,40 @@ impl<'a> Reader<'a> {
     pub fn n(&mut self) -> Option<f64> { let v = *self.ops.get(self.at)?; self.at += 1; Some(v) }
     pub fn f(&mut self) -> Option<f32> { self.n().map(|v| v as f32) }
     pub fn take(&mut self, n: usize) -> Option<&'a [f64]> { let r = self.ops.get(self.at..self.at.checked_add(n)?)?; self.at += n; Some(r) }
-    fn paint(&mut self) -> Option<Paint> {
+    /// The paint for what is drawn on c next
+    fn paint(&mut self, c: &Canvas, on: On) -> Option<Paint> {
         let kind = self.n()? as i32;
-        let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, _ => return None };
+        let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, 3 => self.take(5)?, 4 => self.take(8)?, _ => return None };
         let mut p = Paint::default();
         p.set_anti_alias(true);
         let n = self.n()? as usize;
         let stops = self.take(n.checked_mul(2)?)?;
-        let (ps, cs): (Vec<f32>, Vec<Color>) = stops.chunks_exact(2).map(|s| (s[0] as f32, color(s[1]))).unzip();
+        let (mut ps, mut cs): (Vec<f32>, Vec<Color>) = stops.chunks_exact(2).map(|s| (s[0] as f32, color(s[1]))).unzip();
         #[allow(deprecated)]
-        let sh = if kind == 1 { Shader::linear_gradient((point(at[0], at[1]), point(at[2], at[3])), cs.as_slice(), ps.as_slice(), TileMode::Clamp, None, None) }
-                 else { Shader::radial_gradient(point(at[0], at[1]), at[2] as f32, cs.as_slice(), ps.as_slice(), TileMode::Clamp, None, None) };
+        let sh = match kind {
+            1 => Shader::linear_gradient((point(at[0], at[1]), point(at[2], at[3])), &*cs, &*ps, TileMode::Clamp, None, None),
+            2 => Shader::radial_gradient(point(at[0], at[1]), at[2] as f32, &*cs, &*ps, TileMode::Clamp, None, None),
+            3 if at[..2] == at[2..4] => None,
+            3 => Shader::linear_gradient((point(at[0], at[1]), point(at[2], at[3])), &*cs, &*ps, spread(at[4])?, None, None),
+            _ => {
+                let mut m = Matrix::translate(point(at[0], at[1]));
+                m.pre_rotate(at[4] as f32, None).pre_scale((at[2] as f32, at[3] as f32), None);
+                let (focus, mut tile, mut rings) = (point(at[5], at[6]), spread(at[7])?, 1.0);
+                // Not every reader of PDFs can do what Skia writes there for rings. So they are told one by one, as far as the page goes
+                if let (On::Paper, true, Some(back)) = (on, tile != TileMode::Clamp && !cs.is_empty(), m.invert()) {
+                    rings = rings_over(focus, c.local_clip_bounds().unwrap_or_default(), &back);
+                    (ps, cs) = ringed(&ps, &cs, rings as usize, tile == TileMode::Mirror);
+                    tile = TileMode::Clamp;
+                }
+                let last = focus * (1.0 - rings);
+                if focus == Point::default() { Shader::radial_gradient(focus, rings, &*cs, &*ps, tile, None, &m) }
+                else { Shader::two_point_conical_gradient(focus, 0.0, last, rings, &*cs, &*ps, tile, None, &m) }
+            }
+        };
         match sh { Some(sh) => { p.set_shader(sh); } None => { p = solid(*cs.last()?); } }   // a gradient of no length
         Some(p)
     }
-    fn stroke(&mut self) -> Option<Paint> { let mut p = self.paint()?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
+    fn stroke(&mut self, c: &Canvas, on: On) -> Option<Paint> { let mut p = self.paint(c, on)?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
     /// Puts a pen's cap and join on p. -> its dashes, if it has any
     pub fn pen(&mut self, p: &mut Paint) -> Option<Option<PathEffect>> {
         let o = self.take(4)?;
@@ -128,8 +155,28 @@ impl<'a> Reader<'a> {
     }
 }
 
+fn spread(v: f64) -> Option<TileMode> { Some(match v as i32 { 0 => TileMode::Clamp, 1 => TileMode::Repeat, 2 => TileMode::Mirror, _ => return None }) }
+
+/// At which ring p lies, where the first is the circle of radius 1 round 0 0, and each next as much larger and farther from the focus: the t
+/// for which p is t away from (1 - t) times the focus.
+fn rings_to(focus: Point, p: Point) -> f32 {
+    let q = p - focus;
+    let (along, open) = (q.dot(focus), 1.0 - focus.dot(focus));
+    (along + (along * along + open * q.dot(q)).sqrt()) / open
+}
+/// How many rings go over all of a box; back: from the box's places to where the first is that circle. No more than anyone could tell apart
+pub fn rings_over(focus: Point, all: Rect, back: &Matrix) -> f32 { all.to_quad(None).iter().map(|p| rings_to(focus, back.map_point(*p))).fold(1.0, f32::max).ceil().min(500.0) }
+/// The stops of so many rings as those of one, each second one the other way round if they go there and back.
+pub fn ringed(ps: &[f32], cs: &[Color], rings: usize, back: bool) -> (Vec<f32>, Vec<Color>) {
+    let mut one: Vec<(f32, Color)> = ps.iter().copied().zip(cs.iter().copied()).collect();
+    if ps[0] > 0.0 { one.insert(0, (0.0, cs[0])); }
+    if ps[ps.len() - 1] < 1.0 { one.push((1.0, cs[cs.len() - 1])); }
+    let other: Vec<(f32, Color)> = if back { one.iter().rev().map(|(p, c)| (1.0 - p, *c)).collect() } else { one.clone() };
+    (0..rings).flat_map(|n| (if n % 2 == 0 { &one } else { &other }).iter().map(move |(p, c)| ((n as f32 + p) / rings as f32, *c))).unzip()
+}
+
 /// How far from its path a stroke can reach: a miter goes past half the width, and so does a square end's corner.
-fn spread(p: &Paint) -> f32 {
+fn stroke_reach(p: &Paint) -> f32 {
     let half = p.stroke_width() / 2.0;
     (half * if p.stroke_join() == PaintJoin::Miter { p.stroke_miter().max(2.0) } else { 2.0 }).max(1.0)
 }
@@ -228,28 +275,81 @@ impl Snap {
     }
 }
 
-/// What a group goes back to at its end. picture: whether it is a picture of its own.
-struct Open { edges: Edges, clip: Option<IRect>, cut: Cut, picture: bool }
+/// What a group goes back to at its end. picture: whether it is a picture of its own. mask: what is laid on that then
+struct Open<'a> { edges: Edges, clip: Option<IRect>, cut: Cut, picture: bool, mask: Option<Mask<'a>> }
+/// light: by its lightness, and not by its alpha alone
+#[derive(Clone, Copy)]
+pub struct Mask<'a> { pub light: bool, pub b: Rect, ops: &'a [f64] }
+impl<'a> Mask<'a> {
+    /// Operation 23, after its number
+    pub fn read(r: &mut Reader<'a>) -> Option<Mask<'a>> {
+        let light = r.n()? != 0.0;
+        let b = rect(r.take(4)?);
+        let n = r.n()? as usize;
+        Some(Mask { light, b, ops: r.take(n)? })
+    }
+    /// The box of the layers: on a page a little more, or some readers of PDFs show a line of what is masked along its edge. What is drawn
+    /// is cut at the box itself, for what is past the mask is not masked in a PDF
+    fn layer(&self, on: On) -> Rect { if on == On::Paper { self.b.with_outset((2.0, 2.0)) } else { self.b } }
+    /// Draws it on what is there, by p, with its lightness as alpha. A page is given it as a picture where that is asked for
+    fn draw(&self, c: &Canvas, s: &mut State, mut p: Paint, on: On, clip: Option<IRect>, edges: Edges) -> Option<()> {
+        if self.light { p.set_color_filter(luma_color_filter::new()); }
+        c.save_layer(&SaveLayerRec::default().bounds(&self.layer(on)).paint(&p));
+        if on == On::Paper { c.clip_rect(self.b, ClipOp::Intersect, true); }
+        let read = play(c, s, &mut Reader { ops: self.ops, at: 0 }, on, clip, edges, &mut 0);
+        c.restore();
+        read
+    }
+    /// A picture of it, k pixels to a unit from the box's top left on, whose alpha is how much shows. None: it could not be read or made
+    pub fn picture(&self, s: &mut State, k: f32) -> Option<Image> {
+        let side = |v: f32| ((v * k).ceil() as i32).max(1);
+        let mut own = surfaces::raster_n32_premul((side(self.b.width()), side(self.b.height())))?;
+        let c = own.canvas();
+        c.clear(Color::TRANSPARENT).scale((k, k)).translate((-self.b.left, -self.b.top));
+        self.draw(c, s, Paint::default(), On::Paper, None, Edges::Smooth)?;
+        Some(own.image_snapshot())
+    }
+    /// Leaves of the layer it is drawn on what it shows.
+    fn lay(&self, c: &Canvas, s: &mut State, on: On, clip: Option<IRect>, edges: Edges) -> Option<()> {
+        let mut p = Paint::default();
+        p.set_blend_mode(BlendMode::DstIn);
+        // a PDF of Skia's masks by alpha alone; it would make a picture itself, of 72 dots to the inch
+        if on == On::Paper && self.light {
+            let k = dots(size_of(&c.local_to_device_as_3x3()), self.b);
+            let im = self.picture(s, k)?;
+            let to = Rect::from_xywh(self.b.left, self.b.top, im.width() as f32 / k, im.height() as f32 / k);
+            c.draw_image_rect_with_sampling_options(&im, None, to, linear(), &p);
+            return Some(())
+        }
+        self.draw(c, s, p, if on == On::Pixels { On::Gpu } else { on }, clip, edges)
+    }
+}
+/// Dots to the inch of what a page has as a picture, and the most a side of one has.
+const DOTS: f32 = 300.0;
+const MOST: f32 = 6000.0;
+/// How many of a page's picture's pixels go to a unit in b, that the page shows so many times as large.
+pub fn dots(larger: f32, b: Rect) -> f32 { (DOTS / 72.0 * larger).min(MOST / b.width().max(b.height()).max(1e-3)) }
+/// How much larger the page shows what lies there.
+pub fn size_of(m: &Matrix) -> f32 { m.scale_x().hypot(m.skew_y()).max(m.skew_x().hypot(m.scale_y())).clamp(0.05, 50.0) }
 
 /// None when the list cannot be read; `start` is then the operation that was wrong.
-fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRect>, start: &mut usize) -> Option<()> {
-    let mut edges = if on == On::Paper { Edges::Smooth } else { Edges::Whole };
+fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRect>, mut edges: Edges, start: &mut usize) -> Option<()> {
     let mut open: Vec<Open> = Vec::new();
     // draws in a box, inside the clip
     let within = |clip: Option<IRect>, b: Rect, smooth: bool, draw: &dyn Fn()| if let Some(held) = cut(c, clip, b, smooth) { draw(); mend(c, held); };
     while r.at < r.ops.len() {
         *start = r.at;
         match r.n()? as i32 {
-            1 => { let mut p = r.paint()?; let b = rect(r.take(4)?); p.set_anti_alias(edges == Edges::Smooth); within(clip, b, edges == Edges::Smooth, &|| { c.draw_rect(b, &p); }); }
-            2 => { let mut p = r.paint()?; let b = rect(r.take(4)?); let q = r.f()?; p.set_anti_alias(edges != Edges::Hard); within(clip, b, true, &|| { c.draw_round_rect(b, q, q, &p); }); }
+            1 => { let mut p = r.paint(c, on)?; let b = rect(r.take(4)?); p.set_anti_alias(edges == Edges::Smooth); within(clip, b, edges == Edges::Smooth, &|| { c.draw_rect(b, &p); }); }
+            2 => { let mut p = r.paint(c, on)?; let b = rect(r.take(4)?); let q = r.f()?; p.set_anti_alias(edges != Edges::Hard); within(clip, b, true, &|| { c.draw_round_rect(b, q, q, &p); }); }
             op @ (3 | 21) => {
-                let mut p = r.stroke()?; let o = r.take(4)?;
+                let mut p = r.stroke(c, on)?; let o = r.take(4)?;
                 let dashes = if op == 21 { r.pen(&mut p)? } else { None };
                 p.set_anti_alias(edges != Edges::Hard);
                 let (from, to) = if edges == Edges::Smooth { (point(o[0], o[1]), point(o[2], o[3])) }
                                  else { let n = Snap::new(c, &mut p); (point(n.x(o[0]), n.y(o[1])), point(n.x(o[2]), n.y(o[3]))) };
                 let b = Rect::new(from.x.min(to.x), from.y.min(to.y), from.x.max(to.x), from.y.max(to.y));
-                let far = spread(&p);
+                let far = stroke_reach(&p);
                 if op == 3 { within(clip, b.with_outset((far, far)), true, &|| { c.draw_line(from, to, &p); }); continue }
                 let mut line = PathBuilder::new();
                 line.move_to(from).line_to(to);
@@ -257,36 +357,36 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 within(clip, b.with_outset((far, far)), true, &|| { c.draw_path(&line, &p); });
             }
             op @ (4 | 5) => {
-                let mut p = r.stroke()?; let o = r.take(4)?; let q = if op == 5 { r.f()? } else { 0.0 };
+                let mut p = r.stroke(c, on)?; let o = r.take(4)?; let q = if op == 5 { r.f()? } else { 0.0 };
                 p.set_anti_alias(edges != Edges::Hard);
                 let b = if edges == Edges::Smooth { rect(o) } else { Snap::new(c, &mut p).rect(o) };
                 within(clip, b.with_outset((p.stroke_width(), p.stroke_width())), true, &|| { if q > 0.0 { c.draw_round_rect(b, q, q, &p); } else { c.draw_rect(b, &p); } });
             }
             6 => {
-                let mut p = r.paint()?;
+                let mut p = r.paint(c, on)?;
                 p.set_anti_alias(edges != Edges::Hard);
                 let path = read_path(r)?;
                 within(clip, *path.bounds(), true, &|| { c.draw_path(&path, &p); });
             }
             op @ (18 | 22) => {
-                let mut p = r.stroke()?;
+                let mut p = r.stroke(c, on)?;
                 let dashes = if op == 22 { r.pen(&mut p)? } else { None };
                 p.set_anti_alias(edges != Edges::Hard);
                 let path = read_path(r)?;
-                let far = spread(&p);
+                let far = stroke_reach(&p);
                 let b = path.bounds().with_outset((far, far));
                 let (path, p) = dashed(path, &p, dashes);
                 within(clip, b, true, &|| { c.draw_path(&path, &p); });
             }
             19 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
                 c.save();
                 let path = read_path(r)?;
                 c.clip_path(&path, ClipOp::Intersect, true);
                 if let Some(all) = clip { clip = Some(narrowed(c, all, Some(*path.bounds()))); }
             }
             20 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
                 c.save();
                 let o = r.take(5)?;
                 c.translate(point(o[0], o[1]));
@@ -327,7 +427,7 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 within(clip, b.with_outset((far, far)), true, &|| { c.draw_round_rect(b, q, q, &p); });
             }
             op @ (9 | 10) => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
                 c.save();
                 if op == 10 { let o = r.take(2)?; c.translate(point(o[0], o[1])); }
                 else {
@@ -343,11 +443,28 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 // where none of it shows, what is in it is read and passed over
                 let held = cut(c, clip, b, true);
                 let shows = held.is_some();
-                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), corners: Vec::new() }), picture: true });
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), corners: Vec::new() }), picture: true, mask: None });
                 if shows { c.save_layer_alpha_f(b, a.clamp(0.0, 1.0)); }
                 clip = clip.map(|all| if shows { narrowed(c, all, Some(b)) } else { IRect::new_empty() });
             }
-            12 => { let g = open.pop()?; (edges, clip) = (g.edges, g.clip); mend(c, g.cut); }
+            23 => {
+                let m = Mask::read(r)?;
+                let held = cut(c, clip, m.b, true);
+                let shows = held.is_some();
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), corners: Vec::new() }), picture: true, mask: shows.then_some(m) });
+                if shows { c.save_layer(&SaveLayerRec::default().bounds(&m.layer(on))); }
+                if shows && on == On::Paper { c.save(); c.clip_rect(m.b, ClipOp::Intersect, true); }
+                clip = clip.map(|all| if shows { narrowed(c, all, Some(m.b)) } else { IRect::new_empty() });
+            }
+            12 => {
+                let g = open.pop()?;
+                if let Some(m) = g.mask {
+                    if on == On::Paper { c.restore(); }
+                    m.lay(c, s, on, clip, g.edges)?;
+                }
+                (edges, clip) = (g.edges, g.clip);
+                mend(c, g.cut);
+            }
             13 => {
                 let o = r.take(9)?;
                 let im = s.images.get(&(o[0] as u32))?;
@@ -411,7 +528,7 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
         c.save();
         c.concat(&matrix);
         c.save_layer(&SaveLayerRec::default().bounds(&b).paint(&p));
-        let read = play(c, s, &mut inner, if on == On::Pixels { On::Gpu } else { on }, clip.map(|_| whole(c)), &mut at);
+        let read = play(c, s, &mut inner, if on == On::Pixels { On::Gpu } else { on }, clip.map(|_| whole(c)), on.edges(), &mut at);
         c.restore();
         c.restore();
         mend(c, held);
@@ -442,7 +559,7 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
             canvas.clear(Color::TRANSPARENT);
             canvas.scale((kx as f32, ky as f32));
             canvas.translate(point(-left, -top));
-            play(canvas, s, &mut inner, on, clip.map(|_| whole(canvas)), &mut at)?;
+            play(canvas, s, &mut inner, on, clip.map(|_| whole(canvas)), on.edges(), &mut at)?;
             let image = own.image_snapshot();
             if id != 0 { s.layers.insert(id, Layer { made, image: image.clone() }); }
             image

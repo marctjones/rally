@@ -6,6 +6,10 @@
 ;;                                    or over `length` pixels, whatever the shape's size: a line darker near its bottom
 ;;   (radial-gradient stops #:center (cons 1/2 1/2) #:radius 1/2)   in fractions of the shape; the radius is one of its
 ;;                                    longer side
+;;       a linear one can go from any point to any other instead, #:from and #:to; a radial one can be an oval, by a pair of radii, turned
+;;       by #:rotate degrees, whose colours start at a #:focus. #:units: whether points and radii are fractions of the shape ('shape) or
+;;       places of the surface it is drawn on ('surface). #:spread: past the last stop, its colour ('pad), or the stops again ('repeat),
+;;       or there and back ('reflect)
 ;;       stops: a list of (cons place colour), the places from 0 to 1 and rising. A colour is color.rkt's color/c or a
 ;;       symbol, a theme's role, which theme.rkt's theme-value turns into its colour
 ;;   (shadow #:x 0 #:y 0 #:blur 0 #:spread 0 #:color 'shadow)   as in CSS: the blur's standard deviation is half of blur.
@@ -22,6 +26,11 @@
 (define ink/c (or/c symbol? color/c))
 (define stops/c (and/c (listof (cons/c unit/c ink/c)) pair?
                        (flat-named-contract 'rising-places (lambda (ss) (apply <= 0 (map car ss))))))
+(define point/c (cons/c rational? rational?))
+(define units/c (or/c 'shape 'surface))
+(define spread/c (or/c 'pad 'repeat 'reflect))
+(define size/c (and/c rational? (>/c 0)))
+(define radius/c (or/c size/c (cons/c size/c size/c)))
 (define dim/c (and/c rational? (not/c negative?)))
 (define cap/c (or/c 'butt 'round 'square))
 (define join/c (or/c 'miter 'round 'bevel))
@@ -32,16 +41,21 @@
  (contract-out
   [side/c flat-contract?]
   [stops/c flat-contract?]
-  [rename make-linear linear-gradient (->* (stops/c) (#:from side/c #:length (or/c #f (>/c 0))) linear-gradient?)]
+  [rename make-linear linear-gradient (->* (stops/c) (#:from (or/c side/c point/c) #:to (or/c #f point/c) #:length (or/c #f (>/c 0)) #:units units/c #:spread spread/c) linear-gradient?)]
   [linear-gradient? (-> any/c boolean?)]
-  [linear-gradient-from (-> linear-gradient? side/c)]
+  [linear-gradient-from (-> linear-gradient? (or/c side/c point/c))]
+  [linear-gradient-to (-> linear-gradient? (or/c #f point/c))]
   [linear-gradient-length (-> linear-gradient? (or/c #f (>/c 0)))]
-  [rename make-radial radial-gradient (->* (stops/c) (#:center (cons/c real? real?) #:radius (>/c 0)) radial-gradient?)]
+  [rename make-radial radial-gradient (->* (stops/c) (#:center point/c #:radius radius/c #:focus (or/c #f point/c) #:rotate rational? #:units units/c #:spread spread/c) radial-gradient?)]
   [radial-gradient? (-> any/c boolean?)]
-  [radial-gradient-center (-> radial-gradient? (cons/c real? real?))]
-  [radial-gradient-radius (-> radial-gradient? (>/c 0))]
+  [radial-gradient-center (-> radial-gradient? point/c)]
+  [radial-gradient-radius (-> radial-gradient? radius/c)]
+  [radial-gradient-focus (-> radial-gradient? (or/c #f point/c))]
+  [radial-gradient-rotation (-> radial-gradient? rational?)]
   [gradient? (-> any/c boolean?)]
   [gradient-stops (-> gradient? stops/c)]
+  [gradient-units (-> gradient? units/c)]
+  [gradient-spread (-> gradient? spread/c)]
   [rename make-shadow shadow (->* () (#:x rational? #:y rational? #:blur dim/c #:spread rational? #:color ink/c) shadow?)]
   [shadow? (-> any/c boolean?)]
   [shadow-x (-> shadow? rational?)]
@@ -64,18 +78,23 @@
 ;; A colour that is not a role is an rgba from the start, so two values that say the same are equal.
 (define (settled c) (if (symbol? c) c (parse-color c)))
 
-(struct gradient (stops) #:transparent)
-(struct linear-gradient gradient (from length) #:transparent)
-(struct radial-gradient gradient (center radius) #:transparent)
+(struct gradient (stops units spread) #:transparent)
+;; from: a side, and then length may say how far, or a point, and then to is the other
+(struct linear-gradient gradient (from to length) #:transparent)
+;; radius: one, or a pair, across and down before it is turned. focus: #f for the center
+(struct radial-gradient gradient (center radius focus rotation) #:transparent)
 (define (settle-stops stops) (for/list ([s (in-list stops)]) (cons (car s) (settled (cdr s)))))
-(define (make-linear stops #:from [from 'top] #:length [length #f]) (linear-gradient (settle-stops stops) from length))
-(define (make-radial stops #:center [center (cons 1/2 1/2)] #:radius [radius 1/2])
-  (radial-gradient (settle-stops stops) center radius))
+(define (make-linear stops #:from [from 'top] #:to [to #f] #:length [length #f] #:units [units 'shape] #:spread [spread 'pad])
+  (define (refuse message) (raise-arguments-error 'linear-gradient message "from" from "to" to "length" length "units" units))
+  (cond [(symbol? from) (when (or to (eq? units 'surface)) (refuse "a gradient from a side goes over its shape: #:to and #:units are for one from a point"))]
+        [(not to) (refuse "a gradient from a point needs a #:to")]
+        [length (refuse "a gradient from a point ends at #:to: #:length is for one from a side")])
+  (linear-gradient (settle-stops stops) units spread from to length))
+(define (make-radial stops #:center [center (cons 1/2 1/2)] #:radius [radius 1/2] #:focus [focus #f] #:rotate [degrees 0] #:units [units 'shape] #:spread [spread 'pad])
+  (radial-gradient (settle-stops stops) units spread center radius focus degrees))
 ;; g with other stops
 (define (with-stops g stops)
-  (if (linear-gradient? g)
-      (linear-gradient stops (linear-gradient-from g) (linear-gradient-length g))
-      (radial-gradient stops (radial-gradient-center g) (radial-gradient-radius g))))
+  (if (linear-gradient? g) (struct-copy linear-gradient g [stops #:parent gradient stops]) (struct-copy radial-gradient g [stops #:parent gradient stops])))
 
 (struct shadow (x y blur spread color) #:transparent)
 (define (make-shadow #:x [x 0] #:y [y 0] #:blur [blur 0] #:spread [spread 0] #:color [color 'shadow])

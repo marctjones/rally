@@ -8,7 +8,7 @@
 ;;                              A colour is a string "#rrggbb" (with a fourth pair for an alpha below
 ;;                              1), a gradient, a shadow or a pen a list of its fields, a font is (font face size weight), an image is the symbol image,
 ;;                              a path the symbol path, a shaped text a list of what it was made from, each run as (text font ink),
-;;                              with underline, wavy, that line's own colour, strike and a baseline that is not normal, or a box's width, ascent and descent, after it; clip, translate and opacity end with a list.
+;;                              with underline, wavy, that line's own colour, strike and a baseline that is not normal, or a box's width, ascent and descent, after it; clip, translate and opacity end with a list, and a mask with two.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
 ;;   (element-kept-display-list el)  the list kept for el from its last paint, or #f: what a replay draws
 ;;   (call-with-replay-check thunk)  runs thunk, and after each paint in it compares every kept list on
@@ -44,7 +44,7 @@
   (values (reverse stale) compared))
 ;; As readable, with a path as what it holds and each number inexact (14 and 14.0 draw the same).
 (define (comparable op)
-  (let inexact ([v (readable op path-steps)])
+  (let inexact ([v (readable op (lambda (p) (if (eq? (path-rule p) 'nonzero) (path-steps p) (cons (path-rule p) (path-steps p)))))])
     (cond [(pair? v) (cons (inexact (car v)) (inexact (cdr v)))]
           [(real? v) (exact->inexact v)]
           [else v])))

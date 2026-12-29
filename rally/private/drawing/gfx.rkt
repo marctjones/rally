@@ -11,7 +11,7 @@
 ;;   pictures   draw-image!  draw-image-scaled!
 ;;   shadows    draw-shadow!
 ;;   clipping   call-with-clip  call-with-clip-path  call-with-translation  call-with-transform
-;;   groups     call-with-opacity
+;;   groups     call-with-opacity  call-with-mask
 ;;   text       text-layout.rkt draws it
 ;;   results    render-picture  read-picture  write-picture  write-pdf
 ;;   limit      current-picture-limit
@@ -30,7 +30,7 @@
 ;;   #(fill-rect paint x y w h)              #(fill-rounded-rect paint x y w h radius)
 ;;   #(stroke-line color width x0 y0 x1 y1)  #(stroke-rect paint width x y w h)
 ;;   #(stroke-rounded-rect paint width x y w h radius)
-;;   #(fill-path paint path dx dy)           with the nonzero winding rule
+;;   #(fill-path paint path dx dy)           by the path's own rule
 ;;   #(stroke-path paint width path dx dy)   the same outline, stroked
 ;;       each of these two has a pen (paint.rkt) after it where it has line ends, corners or dashes of its own
 ;;   #(clip-path path dx dy list)            what list draws, cut at the path
@@ -42,6 +42,7 @@
 ;;   #(clear x y w h)                       see draw-clear!
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
+;;   #(mask by x y w h mask list)            what list draws, as one picture, as far as what mask draws lets it show
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
 (require "../base/contract.rkt" racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
          (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
@@ -73,6 +74,7 @@
   [write-pdf (->* (size/c size/c) (#:title string?) #:rest (listof (-> gfx? any)) bytes?)]
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
   [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
+  [call-with-mask (->* (gfx? (-> any) real? real? real? real? (-> any)) (#:by (or/c 'alpha 'lightness)) any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
   [call-with-clip-path (-> gfx? drawing-path? real? real? (-> any) any)]
   [call-with-translation (-> gfx? real? real? (-> any) any)]
@@ -96,7 +98,7 @@
 (define (fill-rect! g paint x y w h) (record! g (vector 'fill-rect paint x y w h)))
 ;; A filled rectangle with corners of `radius` (as a button's or a checkbox's ground is drawn).
 (define (fill-rounded-rect! g paint x y w h radius) (record! g (vector 'fill-rounded-rect paint x y w h radius)))
-;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
+;; Fills `path` offset by (dx, dy).
 (define (fill-path! g paint path dx dy) (record! g (vector 'fill-path paint path dx dy)))
 ;; Strokes `path` offset by (dx, dy), `width` wide, centered on the outline. cap: how its ends are, and those of its dashes; join and
 ;; miter-limit: how its corners are. dash: the lengths of dashes and of the gaps between them, in turn, in units; dash-offset: how far
@@ -142,6 +144,13 @@
 ;; What thunk draws, as one picture laid on the surface at `alpha` (0 to 1). The rectangle x y w h must hold all of it.
 (define (call-with-opacity g alpha x y w h thunk)
   (record-group! g (lambda (inner) (vector 'opacity alpha x y w h inner)) thunk))
+;; What thunk draws, as one picture that shows at each place as much as what draw-mask draws there is opaque, or, by its lightness, light
+;; and opaque. The rectangle x y w h must hold all of it: outside it nothing shows. A smoothing mode set before holds in both.
+(define (call-with-mask g draw-mask x y w h thunk #:by [by 'alpha])
+  (define outer (gfx-ops g))
+  (set-gfx-ops! g '())
+  (define mask (dynamic-wind void (lambda () (draw-mask) (reverse (gfx-ops g))) (lambda () (set-gfx-ops! g outer))))
+  (record-group! g (lambda (inner) (vector 'mask by x y w h mask inner)) thunk))
 
 ;; ---- pictures and pages -----------------------------------------------------------------------
 
