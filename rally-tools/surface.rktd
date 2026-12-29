@@ -82,7 +82,7 @@
     cursor/c))
   ("rally/private/base/door-own.rkt"
    ((rally/door-tools may-change)
-    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-schema door-tool-title door-tool?))
+    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-needs door-tool-schema door-tool-title door-tool?))
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?

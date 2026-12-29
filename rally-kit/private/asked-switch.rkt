@@ -4,17 +4,17 @@
 ;;
 ;;   (asked-switch label on? #:windows ws #:message m #:detail d #:yes "Turn On" #:turn proc)   on?: the signal it shows; (turn #t) when the person
 ;;                                                                                said yes, (turn #f) at once
-;;   (ask windows message detail buttons default answered)   over the window of these in use; answered gets the button's index, or #f
+;;   (ask windows message detail buttons default answered #:until)   over the window of these in use; answered gets the button's index, or #f
 (require racket/contract/base "../../rally/main.rkt" "../../rally/element.rkt" "../words.rkt")
 (provide
  (contract-out
   [asked-switch (-> string? signal? #:windows (-> (listof window?)) #:message string? #:detail string? #:yes string? #:turn (-> boolean? any) element?)]
-  [ask (-> (listof window?) string? string? (listof string?) exact-nonnegative-integer? (-> (or/c #f exact-nonnegative-integer?) any) any)]))
+  [ask (->* ((listof window?) string? string? (listof string?) exact-nonnegative-integer? (-> (or/c #f exact-nonnegative-integer?) any)) (#:until (or/c #f signal? evt?)) any)]))
 
-(define (ask windows message detail buttons default answered)
+(define (ask windows message detail buttons default answered #:until [until #f])
   (define open (filter (lambda (w) (not (window-closed? w))) windows))
   (define over (or (for/first ([w (in-list open)] #:when (window-active? w)) w) (and (pair? open) (car open))))
-  (ask-choice over message buttons answered #:detail detail #:default default))
+  (ask-choice over message buttons answered #:detail detail #:default default #:until until))
 
 (define (asked-switch label on? #:windows windows #:message message #:detail detail #:yes yes #:turn turn)
   (define asking? #f)

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What assistive technology is told of the rows.
-(require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
+(require racket/list (only-in racket/string string-join) "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
          (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt"
          "row-views.rkt")
 (provide a11y-rows)
@@ -17,6 +17,11 @@
                                    (values (cons next acc) next))))
   (define v (list-state-ordinals st))
   (lambda (i) (vector-ref v i)))
+
+;; What the columns after the first show, which a row's name does not say; #f without columns.
+(define (further-cells el s it)
+  (define said (if (columns el) (filter (lambda (c) (and (string? c) (not (string=? c "")))) (source-cells s it)) '()))
+  (and (pair? said) (string-join said ", ")))
 
 (define (a11y-rows el)
   (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
@@ -66,6 +71,7 @@
                           ;; to open its menu is to activate it
                           [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
            #:element (row-view-of el (source-row-key r))
+           #:description (further-cells el s it)
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size

@@ -77,6 +77,21 @@
   (headless-frame! hl)
   (check-equal? (length updates) 2))
 
+(test-case "what a live element said before a dialog opened is no news when it closes; what changed meanwhile is (#13)"
+  (define status (signal "Editing")) (define asking? (signal #f))
+  (define hl (show (column (row #:live 'polite (text status)) (button "Ask") (popup #:kind 'modal #:open? asking? (column (button "OK"))))))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+  (define (now! s v) (signal-set! s v) (headless-frame! hl))
+  (now! status "Saved")
+  (now! asking? #t)
+  (now! asking? #f)
+  (check-equal? said '("Saved"))
+  (now! asking? #t)
+  (now! status "Created")
+  (now! asking? #f)
+  (check-equal? said '("Saved" "Created")))
+
 (test-case "a field's text runs, caret and selection, and setting them"
   (define field (text-field "Ada Lovelace" #:name "Name"))
   (define hl (show (column field)))

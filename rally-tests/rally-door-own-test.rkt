@@ -86,6 +86,24 @@
       (check-equal? (with-handlers ([exn:fail:door? exn:fail:door-code]) (offered) 'done) offers)
       (check-equal? (can d) says))))
 
+(test-case "a request that only reads can be kept for clients that were let in for more, and is no question (#670)"
+  (check-equal? (map door-tool-needs declared) '(read ask act))
+  (check-exn #rx"at least for what the request does" (lambda () (door-tool "x" 'act #:description "" #:needs 'ask)))
+  (define ops (for/list ([needs '(ask act)] [name '("for_askers" "for_actors")])
+                (door-operation (door-tool name 'read #:description "" #:needs needs) (lambda (_i _c) "here"))))
+  (for ([may '(read ask act)] [told '(() ("for_askers") ("for_actors" "for_askers"))] [says '(("not-allowed" "not-allowed") (done "not-allowed") (done done))])
+    (define d (open-door (list window) #:name "Letters" #:directory dir #:ask (lambda (_name answer) (answer may)) #:operations (append operations ops)))
+    (define c (outside (door-connect "Letters" #:directory dir #:as "Tester")))
+    (check-equal? (list (code-of (call c "for_askers")) (code-of (call c "for_actors"))) says)
+    (unless (eq? may 'read)
+      (define c2 (outside (door-connect "Letters" #:directory dir #:as "Tester")))
+      (define-values (offered _t) (start-outside (lambda () (call c "offer" 'text "a"))))
+      (until (lambda () (pair? questions)))
+      (check-equal? (code-of (call c2 "for_askers")) 'done "while a question of its is open")
+      (channel-put (cdr (car questions)) "yes") (set! questions '())
+      (offered))
+    (door-close! d)))
+
 (test-case "a door that only lets clients read still takes what the program lets them ask"
   (with-door (d c) (#:act? #f 'act)
     (check-equal? (code-of (call c "file_away")) "not-allowed")
@@ -264,6 +282,22 @@
   (door-close! d))
 
 ;; ---- the person's side ----------------------------------------------------------------------------
+
+(test-case "a person is offered more than reading only where a request needs it, and the choice is what lets a client use it (#670)"
+  (define (tried needs answer)
+    (define kept (door-operation (door-tool "kept" 'read #:description "" #:needs needs) (lambda (_i _c) "here")))
+    (define control (make-door-control "Letters" (lambda () (list window)) #:directory dir #:operations (list kept) #:without '("act")))
+    (define panel (open-window (door-switch control) #:title "Settings"))
+    (define asked #f)
+    (parameterize ([current-choice-answer (lambda (_message buttons) (set! asked buttons) (if (equal? (car buttons) "Turn On") 0 answer))])
+      (click! (find panel #:name "Let other programs use Letters"))
+      (until (lambda () (signal-peek (door-control-open? control))))
+      (define c (outside (door-connect "Letters" #:directory dir #:as "Tester")))
+      (begin0 (list asked (code-of (call c "kept"))) (door-control-close! control) (window-close! panel))))
+  (check-equal? (tried 'read 0) '(("Read Only" "Refuse") done))
+  (for ([needs '(ask act)])
+    (check-equal? (tried needs 0) '(("Allow" "Read Only" "Refuse") done))
+    (check-equal? (tried needs 1) '(("Allow" "Read Only" "Refuse") "not-allowed"))))
 
 (test-case "the question about a program says what it may be let in for"
   (define asked #f)

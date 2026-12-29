@@ -15,7 +15,7 @@
 ;; cannot answer them. It cannot use the switch or the sign either.
 ;;
 ;; A module of its own, not in rally-kit: an application that has no use for it does not carry a door.
-(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" (only-in "../rally/door-client.rkt" door-directory) "words.rkt" "private/parts.rkt" "private/asked-switch.rkt" "private/door-powers.rkt")
+(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" (only-in "../rally/door-client.rkt" door-directory) "words.rkt" "private/parts.rkt" "private/asked-switch.rkt" "private/door-powers.rkt")
 (provide
  (contract-out
   [make-door-control (->* (string? (-> (listof window?))) (#:directory (or/c #f path-string?) #:operations (listof door-operation?) #:without (listof string?)) door-control?)]
@@ -36,21 +36,26 @@
 
 (define (open! c)
   (define name (door-control-name c))
-  (define-values (presses? acts? asks? _gives?) (powers c))
-  (define (ask-person who answer)
+  (define-values (presses? _acts? asks? _gives?) (powers c))
+  (define more? (or presses? (door-needs-more? (door-control-operations c))))      ; whether there is more to let a client in for than to read
+  ;; what the first button lets it in for: the most that anything here needs
+  (define all (if (or presses? (memq 'act (map (lambda (o) (door-tool-needs (door-operation-tool o))) (door-control-operations c)))) 'act 'ask))
+  (define middle? (and asks? (eq? all 'act)))      ; whether to let it ask, and do no more, is a choice of its own
+  (define (ask-person who answer gone?)
     ;; an alert has three buttons at the most: where a client can ask, that takes the place of reading only, since each question is answered anyway
     (define choices
-      (cond [(not (or presses? acts? asks?)) (list (cons (kit-word 'read-only) 'read) (cons (kit-word 'refuse) 'refuse))]
-            [else (list (cons (kit-word 'allow) (if (or presses? acts?) 'act 'ask))
-                        (if (and asks? (or presses? acts?)) (cons (kit-word 'read-and-ask) 'ask) (cons (kit-word 'read-only) 'read))
+      (cond [(not more?) (list (cons (kit-word 'read-only) 'read) (cons (kit-word 'refuse) 'refuse))]
+            [else (list (cons (kit-word 'allow) all)
+                        (if middle? (cons (kit-word 'read-and-ask) 'ask) (cons (kit-word 'read-only) 'read))
                         (cons (kit-word 'refuse) 'refuse))]))
     (define detail
-      (cond [(not (or presses? acts? asks?)) (kit-word 'let-in-detail-read name (power-words c))]
+      (cond [(not more?) (kit-word 'let-in-detail-read name (power-words c))]
             [(and presses? (null? (door-control-operations c))) (kit-word 'let-in-detail name)]
-            [else (kit-word 'let-in-detail-with name (power-words c) (if (and asks? (or presses? acts?)) (kit-word 'ask-lets) (kit-word 'read-lets)))]))
+            [else (kit-word 'let-in-detail-with name (power-words c) (if middle? (kit-word 'ask-lets) (kit-word 'read-lets)))]))
     (ask ((door-control-windows c)) (kit-word 'let-in who name) detail
          (map car choices) (sub1 (length choices))
-         (lambda (n) (answer (if (and n (< n (length choices))) (cdr (list-ref choices n)) 'refuse)))))
+         (lambda (n) (answer (if (and n (< n (length choices))) (cdr (list-ref choices n)) 'refuse)))
+         #:until gone?))
   (unless (signal-peek (door-control-door c))
     (signal-set! (door-control-door c)
                  (open-door (door-control-windows c) #:name name #:ask ask-person #:directory (or (door-control-directory c) (door-directory))

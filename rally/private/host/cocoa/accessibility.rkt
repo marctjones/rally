@@ -37,6 +37,9 @@
 (define-appkit NSAccessibilitySelectedTextChangedNotification _id)
 (define-appkit NSAccessibilityLayoutChangedNotification _id)
 (define-appkit NSAccessibilityTitleChangedNotification _id)
+(define-appkit NSAccessibilityRowExpandedNotification _id)
+(define-appkit NSAccessibilitySelectedRowsChangedNotification _id)
+(define-appkit NSAccessibilityRowCollapsedNotification _id)
 (define-appkit NSAccessibilityPostNotificationWithUserInfo (_fun _id _id _id -> _void))
 (define-appkit NSAccessibilityAnnouncementRequestedNotification _id)
 (define-appkit NSAccessibilityAnnouncementKey _id)
@@ -104,6 +107,17 @@
       (and o (cons (accessibility-node-id n)
                    (not (and (equal? (accessibility-node-value o) (accessibility-node-value n))
                              (equal? (accessibility-node-states o) (accessibility-node-states n))))))))
+  ;; the branches that opened or closed: (cons id open?)
+  (define turned
+    (for*/list ([n (in-list (accessibility-update-nodes u))] #:when (eq? (accessibility-node-role n) 'tree-item)
+                [o (in-value (hash-ref nodes (accessibility-node-id n) #f))]
+                [open? (in-value (has? n 'expanded))] #:when (and o (if open? (has? o 'collapsed) (and (has? n 'collapsed) (has? o 'expanded)))))
+      (cons (accessibility-node-id n) open?)))
+  ;; the rows that were chosen or are no more, and the ones that came into view so
+  (define rechosen
+    (for*/list ([n (in-list (accessibility-update-nodes u))] #:when (memq (accessibility-node-role n) '(list-item tree-item list-box-option))
+                [o (in-value (hash-ref nodes (accessibility-node-id n) #f))] #:unless (eq? (has? o 'selected) (has? n 'selected)))
+      (accessibility-node-id n)))
   ;; what happened to the texts: (list id changed? moved?)
   (define texts
     (for*/list ([n (in-list (accessibility-update-nodes u))]
@@ -130,19 +144,27 @@
     (when p (set-ivar! p bridge #f) (hash-remove! (bridge-proxies b) id) (release p)))
   (set-bridge-root-id! b (accessibility-update-root u))
   (define focus-changed? (not (equal? (accessibility-update-focus u) (bridge-focus-id b))))
+  (define entered (and focus-changed? (dialog-entered nodes (bridge-parents b) (bridge-focus-id b) (accessibility-update-focus u))))
   (set-bridge-focus-id! b (accessibility-update-focus u))
   (unless first?
     (with-autorelease
       (for ([c (in-list old-values)] #:when (and c (cdr c)))
         (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
+      (for ([t (in-list turned)])
+        (NSAccessibilityPostNotification (ax-proxy b (car t)) (if (cdr t) NSAccessibilityRowExpandedNotification NSAccessibilityRowCollapsedNotification)))
       (for ([t (in-list texts)])
         (define p (ax-proxy b (first t)))
         (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
           (NSAccessibilityPostNotification p NSAccessibilityValueChangedNotification))
         (when (or (second t) (third t)) (NSAccessibilityPostNotification p NSAccessibilitySelectedTextChangedNotification)))
+      ;; without it VoiceOver takes the choice in a table back to the row that it last knew of (#13)
+      (for ([id (in-list (remove-duplicates (filter values (map (lambda (id) (hash-ref (bridge-parents b) id #f)) rechosen))))])
+        (NSAccessibilityPostNotification (ax-proxy b id) NSAccessibilitySelectedRowsChangedNotification))
       (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
       (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
+      (when entered   ; VoiceOver drops what is announced while it goes to the new focus
+        (tellv (ax-proxy b entered) performSelector: #:type _SEL (selector sayTitle:) withObject: #f afterDelay: #:type _double 0.6))
       (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a))))))
 
 ;; The proxy for a node id, made the first time it is asked for.
@@ -284,6 +306,8 @@
   (and n (memq action (accessibility-node-actions n))
        (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) action) #t)))
 (define row-roles '(list-item tree-item row list-box-option))
+;; What a list's row shows in its further columns. VoiceOver says a help text late or never, so it is a part of the row's label.
+(define (row-description n) (and n (memq (accessibility-node-role n) '(list-item tree-item)) (extra-of n 'description)))
 (define column-roles '(column-header))
 (define cell-roles '(cell column-header row-header))
 (define (child-nodes b n)
@@ -316,16 +340,31 @@
   (when (and b n)
     (define rows (rows-under b n))
     (define want (for/list ([p (in-list wanted)]) (get-ivar p node-id)))
+    ;; 'select chooses a row alone where only one can be chosen, so there nothing is to be taken back
+    (define back? (has? n 'multiselectable))
     (for ([r (in-list rows)])
-      (choose-id! b (accessibility-node-id r) (and (member (accessibility-node-id r) want) #t)))))
+      (define on? (and (member (accessibility-node-id r) want) #t))
+      (when (or on? back?) (choose-id! b (accessibility-node-id r) on?)))))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
+  ;; of a dialog, a moment after the focus came into it: its title, when the focus is still there
+  [-a _void (sayTitle: [_id nothing])
+      (guarded (void)
+        (define b (get-ivar self bridge)) (define n (node-of self))
+        (when (and n (eqv? (accessibility-node-id n) (dialog-entered (bridge-nodes b) (bridge-parents b) #f (bridge-focus-id b))))
+          (announce! (bridge-view b) 'polite (accessibility-node-name n))))]
   [-a _NSString (accessibilityRole)
-      (guarded "AXGroup" (let ([n (node-of self)]) (if n (role-of n) "AXGroup")))]
+      ;; a list with headings over its columns is a table: in a list VoiceOver counts the headings as rows
+      (guarded "AXGroup" (let ([n (node-of self)] [b (get-ivar self bridge)])
+                           (cond [(not n) "AXGroup"]
+                                 [(and (eq? (accessibility-node-role n) 'list) (pair? (of-roles (child-nodes b n) column-roles))) "AXTable"]
+                                 [else (role-of n)])))]
   [-a _NSString (accessibilityLabel)
-      (guarded "" (let ([n (node-of self)]) (or (and n (accessibility-node-name n)) "")))]
+      (guarded "" (let* ([n (node-of self)] [name (or (and n (accessibility-node-name n)) "")])
+                    (define more (row-description n))
+                    (if more (string-append name ", " more) name)))]
   [-a _NSString (accessibilityHelp)   ; what is wrong with a field
-      (guarded "" (let* ([n (node-of self)] [d (and n (assq 'description (accessibility-node-extras n)))]) (if d (cdr d) "")))]
+      (guarded "" (let ([n (node-of self)]) (or (and (not (row-description n)) (extra-of n 'description)) "")))]
   [-a _id (accessibilityValue)
       (guarded #f
         (define n (node-of self))
@@ -413,6 +452,16 @@
       (guarded 0 (let ([n (node-of self)]) (or (extra-of n 'row-index) (sub1 (or (extra-of n 'position) 1)))))]
   ;; a tree's row, and what opens a menu: whether it is open
   [-a _BOOL (isAccessibilityExpanded) (guarded #f (has? (node-of self) 'expanded))]
+  [-a _BOOL (isAccessibilityDisclosed) (guarded #f (has? (node-of self) 'expanded))]
+  [-a _NSInteger (accessibilityDisclosureLevel) (guarded 0 (max 0 (sub1 (or (extra-of (node-of self) 'level) 1))))]
+  ;; only what can be opened has that attribute: VoiceOver calls all that has it and is not open "collapsed", a plain button too (#13)
+  [-a _BOOL (isAccessibilitySelectorAllowed: [_SEL sel])
+      (guarded #t
+        (define n (node-of self))
+        (cond [(ptr-equal? sel (selector isAccessibilityExpanded)) (or (has? n 'expanded) (has? n 'collapsed) (has? n 'has-popup))]
+              [(ptr-equal? sel (selector isAccessibilityDisclosed)) (and (eq? (accessibility-node-role n) 'tree-item) (or (has? n 'expanded) (has? n 'collapsed)))]
+              [(ptr-equal? sel (selector accessibilityDisclosureLevel)) (eq? (accessibility-node-role n) 'tree-item)]
+              [else (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)]))]
   [-a _NSRect (accessibilityFrame)
       (guarded (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0))
         (define n (node-of self))

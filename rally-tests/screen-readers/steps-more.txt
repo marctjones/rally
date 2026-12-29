@@ -1,0 +1,27 @@
+# the second window
+To the switch	Tab
+Turned on	space
+To the radio buttons	Tab
+The next one	Down
+To the number	Tab
+One more	Up
+To the address	Tab
+A mistake	a
+To the combo box	Tab
+Its list	Down
+The first in it	Down
+Chosen	Return
+To the tabs	Tab
+The other tab	Right
+To the button on it	Tab
+To the people	Tab
+Next row	Down
+To the menu button	Tab
+Its menu	space
+The next in it	Down
+Closed	Escape
+To the last button	Tab
+Further	space
+To the hours	Tab
+Down	Down
+Right	Right
