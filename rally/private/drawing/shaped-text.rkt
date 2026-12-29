@@ -61,7 +61,7 @@
 ;; x: where the line's text starts. clusters: a vector in the order they are drawn, left to right, or a promise of one:
 ;; a label is measured and drawn without them, and reading them costs as much again as the shaping (#173).
 (struct layout-line (from to x top width height baseline clusters*) #:constructor-name make-layout-line #:omit-define-syntaxes)
-(define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
+(define (layout-line-clusters ln) (let ([c (layout-line-clusters* ln)]) (if (procedure? c) (c) (force c))))
 
 ;; Text a backend has shaped. runs, width, direction, indent, justify?: what it was made from. engine: the backend's name; only it
 ;; can draw the handle. Two are equal when one backend made them from equal things, so display lists are compared without a

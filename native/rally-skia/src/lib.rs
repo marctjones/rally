@@ -85,7 +85,7 @@ pub unsafe extern "C" fn rs_lines(id: u32, out: *mut f64, room: usize) -> usize 
 #[no_mangle]
 pub unsafe extern "C" fn rs_clusters(id: u32, out: *mut f64, room: usize) -> usize {
     let out = many_mut(out, room);
-    with(0, |s| Ok(s.texts.get_mut(&id).ok_or("no such text")?.tell_clusters(out)))
+    with(0, |s| { let State { fonts, texts, .. } = s; Ok(texts.get_mut(&id).ok_or("no such text")?.tell_clusters(fonts, out)) })
 }
 /// Lets go of a shaped paragraph or a picture. An id that is not one is passed over.
 #[no_mangle]

@@ -36,7 +36,7 @@
 ;; pointer names in that system's own way, and stride is #f: for 'metal, on macOS, a MTLTexture of the device in
 ;; drawing/metal.rkt, drawn on through the queue there. The backend made it, and lets go of it when nothing holds
 ;; the frame any more. own: the backend's, for nobody else to read.
-(require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt")
+(require "../base/contract.rkt" (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt")
 (define count/c exact-positive-integer?)
 (define scale/c (and/c rational? (>/c 0)))
 (provide
