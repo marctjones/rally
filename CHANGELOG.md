@@ -31,7 +31,7 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
 - **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed.
-  On macOS one test failed that chose a completion in a list for the first of two typed letters, when the second one's list was slow to come. It now waits for the right one, and macOS ran again in full.
+  Two tests failed, one on macOS and one on Linux, that chose a completion in a list for the first of two typed letters, when the second one's list was slow to come. They now wait for the right one, and both systems ran again in full.
 - **Real windows on Linux**, under X11, Weston and Sway: before 0.53 and the faster start were taken in, not after.
 - **The install trial** on macOS and Linux: installed as the README says, and updated from 0.53.
 - **Speed and memory** beside 0.53 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.2 MB more at rest.
