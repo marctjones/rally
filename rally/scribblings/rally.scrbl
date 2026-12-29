@@ -5092,10 +5092,14 @@ without room for the ring, so that boxes, labels and headings in a column share 
 @subsection{The pointer's shape}
 @declare-exporting[rally/element]
 
-@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed)]{
+@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed 'none)]{
 The shapes, by their CSS names: the arrow, the I-beam, the hand over a link, the two for dragging an edge sideways or up
 and down, a cross, an open and a closed hand, and one for what cannot be done. Each system shows its own picture for
-it. An element's @racket[#:cursor] takes one.}
+it. An element's @racket[#:cursor] takes one.
+
+@racket['none] shows no pointer, as over a film or a full-screen show. The pointer is back as soon as it leaves the element or
+the window, and while a menu or a modal window is open above the element. A program that hides a pointer at rest
+changes the element's @racket[#:cursor] once nothing has moved for a while.}
 
 @subsection{Events}
 @declare-exporting[rally/test rally/element]

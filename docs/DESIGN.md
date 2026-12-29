@@ -584,8 +584,8 @@ skipped when clean: style, layout, damage (at most six rectangles), then the acc
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
 code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
-`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
-each change to the backend. The root also owns focus (Tab order, roving groups,
+`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; `'none` hides it, but not
+under an open menu, which the pointer is needed for (#493); the driver hands each change to the backend. The root also owns focus (Tab order, roving groups,
 focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout

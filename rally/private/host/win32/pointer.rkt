@@ -195,8 +195,9 @@
   (set-pointer-shape! p shape)
   (when (pointer-over p) (call-as-atomic (lambda () (SetCursor (win-cursor shape)))))
   (void))
-;; Windows has no open or closed hand of its own: grab is the link's hand, grabbing the four arrows.
+;; Windows has no open or closed hand of its own: grab is the link's hand, grabbing the four arrows. #f, for none, shows no pointer.
 (define (win-cursor shape)
-  (LoadCursorW #f (case shape
+  (and (not (eq? shape 'none))
+       (LoadCursorW #f (case shape
                     [(text) IDC_IBEAM] [(pointer grab) IDC_HAND] [(col-resize) IDC_SIZEWE] [(row-resize) IDC_SIZENS]
-                    [(crosshair) IDC_CROSS] [(grabbing) IDC_SIZEALL] [(not-allowed) IDC_NO] [else IDC_ARROW])))
+                    [(crosshair) IDC_CROSS] [(grabbing) IDC_SIZEALL] [(not-allowed) IDC_NO] [else IDC_ARROW]))))
