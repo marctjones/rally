@@ -5,7 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-## 0.41, beta (not released yet)
+## 0.41, beta (29 December 2026)
 
 Three additions: pages of one document that differ, tables closer to those of a word processor and a workbook, and more in lines and lettering. The native libraries are new: set 15.
 No public name went. The style `error` looks different; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
@@ -36,7 +36,16 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 15 (release `rally-native-0.41`).
 
-What was run will stand here once it was.
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.40, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Page breaks**: four documents of 1,158 pages in all, with one kind of page, break where they did in 0.40, before and after typing.
+- **Speed and memory** beside 0.40 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.7 MB more at rest, and a key in a long document on pages takes 1 to 4% longer.
+
+Not tried: a page on its side out of a real printer, on any system; pasting a grid's cells or a table into a word processor or a spreadsheet by a person; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
 
 ## 0.40, beta (29 December 2026)
 
