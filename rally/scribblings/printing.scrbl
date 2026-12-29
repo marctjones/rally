@@ -87,7 +87,8 @@ width and height in points, as it lies, and gives the pages to print, as with @r
 
 The program goes on while pages are sent to the printer. When it ends before all are, it sends the rest first. On
 Windows the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of
-documents goes as outlines, and blurred shadows and letters in colours go as pictures. Should Windows take no such document, each page goes as a picture.}
+documents goes as outlines, and blurred shadows, letters in colours and
+shapes that are see-through together go as pictures. Should Windows take no such document, each page goes as a picture.}
 
 @defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
 pages, whose text can be searched and copied.}
