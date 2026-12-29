@@ -17,13 +17,6 @@ Errors that say whose code was at fault, and where it is (#667):
   answer to a program, and the bar and `look-inside` of `rally-kit` show it.
 - `value-for-owner` and `value-from-owner` of `rally/owners` put a value between the program and an extension under a contract, and an error names the side that broke it.
 
-The door, corrected in 0.47 and only now described:
-
-- A client that leaves before the person has answered, ten times in a row, brings up no more questions, and there is a short pause between two questions. The question also says when a program gives out more than its windows show.
-- What a client sends ahead of a reply has a limit. A request that fails in an unusual way is answered, and its client leaves the list.
-- A request's input is checked more closely: an object schema has the fields that `properties` names and no others, and a record's text of one line has no line break. A client's name loses invisible letters.
-- A request on a thread of its own hears when the door closes, and is no longer ended with it.
-
 ## 0.47, beta (29 December 2026)
 
 **Pictures that a text goes round, forms from one declaration, diagrams, and a running program that its developer can look into.** Three steps of the roadmap, 0.45 to 0.47, came out as one. It adds names and breaks

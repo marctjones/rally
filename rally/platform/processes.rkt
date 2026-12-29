@@ -8,9 +8,10 @@
 ;;
 ;; Memory limits, by OS:
 ;; - Linux with systemd: a scope, whose control group has the limit. The kernel stops the worker, and systemd tells why.
-;; - Linux without it, and other Unix: RLIMIT_AS, set by /bin/sh's `ulimit -v` just before it execs the
-;;   command, so the limit holds from the command's first instruction. An allocation past it fails
-;;   in the worker; the OS does not say that this is why the worker stopped.
+;; - Linux without it: a watchdog thread reads what the worker has in use and kills it past the limit. RLIMIT_DATA, set much higher
+;;   by /bin/sh's `ulimit -d` just before it execs the command, holds a burst between two looks.
+;; - other Unix: RLIMIT_AS, set in the same way with `ulimit -v`. An allocation past it fails in the worker; the OS does not say
+;;   that this is why the worker stopped.
 ;; - Windows: a Job Object with JOB_OBJECT_LIMIT_PROCESS_MEMORY and KILL_ON_JOB_CLOSE; the job's
 ;;   completion port tells when the limit was hit.
 ;; - macOS enforces no per-process memory limit that a program may set on its child (RLIMIT_AS

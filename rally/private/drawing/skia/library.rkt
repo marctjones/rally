@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-xps rs-xps-page rs-xps-end
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-runtime-path-list built #:runtime?-id running?
@@ -91,10 +91,15 @@
 (define (check-list-read bad)
   (unless (zero? bad) (error 'skia "paint: the display list could not be read at word ~a" (sub1 bad))))
 
-(define pdf (find "rs_pdf" (_fun (ps : _f64vector) (_size = (quotient (f64vector-length ps) 3)) _f64vector _size (t : _bytes) (_size = (bytes-length t))
-                                 (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
-(define-keeping (rs-pdf* pages words n title) pdf)
-(define (rs-pdf pages words n title) (some-or-fail "write a PDF" (rs-pdf* pages words n title)))
+;; A PDF, a page at a time: its id, and the bytes of its file that come with each page, which may be none, and with its end
+(define pdf (find "rs_pdf" (_fun (t : _bytes) (_size = (bytes-length t)) f:-> _uint32)))
+(define (rs-pdf title) (or-fail "start a PDF" (pdf title)))
+(define pdf-page (find "rs_pdf_page" (_fun _uint32 _double _double _f64vector _size (p : (_ptr o _pointer)) (n : (_ptr o _size)) f:-> (ok : _int) f:-> (and (= ok 1) (copied p n)))))
+(define-keeping (rs-pdf-page* id width height words n) pdf-page)
+(define (rs-pdf-page id width height words n) (or (rs-pdf-page* id width height words n) (fail "write a page of a PDF")))
+(define pdf-end (find "rs_pdf_end" (_fun _uint32 (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
+(define-keeping (rs-pdf-end* id) pdf-end)
+(define (rs-pdf-end id) (some-or-fail "end a PDF" (rs-pdf-end* id)))
 ;; An XPS document, a page at a time: its id, and the bytes of its file that come with each page and with its end
 (define xps (find "rs_xps" (_fun f:-> _uint32)))
 (define (rs-xps) (or-fail "start an XPS document" (xps)))

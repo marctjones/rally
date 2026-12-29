@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A tree as pages (pages.rkt), as a PDF (print-page.rkt), and the print dialog on the headless host (windows/print.rkt); #283.
 (void (putenv "RALLY_HOST" "headless"))
-(require (only-in "../rally/private/tree/print-service.rkt" pages-on page-turned) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
+(require (only-in "../rally/private/tree/print-service.rkt" pages-on page-turned pdf-file-soon) "temp.rkt" racket/file rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
          "../rally/private/drawing/picture.rkt" (only-in "../rally/private/base/text-lib.rkt" make-editor-state) "../rally/private/mechanisms/page-layout.rkt" racket/string (only-in "../rally/private/theme/default.rkt" light-theme))
@@ -94,6 +94,72 @@
   (check-true (apply > told))
   (check-equal? (map texts-of pages) (map texts-of (paginate-text (long-document) numbered))))
 
+;; ---- a PDF a page at a time (#661) ---------------------------------------------------------------------
+
+(define (noise seed) (define r (make-pseudo-random-generator)) (parameterize ([current-pseudo-random-generator r]) (random-seed seed) (pixels->picture 200 200 (apply bytes (for/list ([i 160000]) (if (= 3 (modulo i 4)) 255 (random 256)))))))
+;; pages that say when they are drawn, each with a picture of its own
+(define (noisy-pages count on-draw)
+  (for/list ([i count]) (print-page 200 200 (lambda (g) (on-draw i) (draw-image! g (noise i) 0 0)))))
+
+(test-case "a PDF made a page at a turn is the one made at once, and each page is drawn and written before the next"
+  (define out (open-output-bytes))
+  (define-values (sizes told turns done?) (values '() '() 0 #f))
+  (define pages (noisy-pages 5 (lambda (_) (set! sizes (cons (file-position out) sizes)))))
+  (define (turn!) (unless done? (set! turns (add1 turns)) (call-soon turn!)))
+  (turn!)
+  (pages->pdf-soon pages out #:title "Noise" #:on-progress (lambda (d) (set! told (cons d told))) (lambda () (set! done? #t)))
+  (check-equal? sizes '() "it returns at once")
+  (turn-until (lambda () done?))
+  (define (undated b) (regexp-replace* #rx#"(D:[0-9]+|/ID [^\n]*|uuid:[-0-9a-f]+)" b #""))
+  (check-equal? (undated (get-output-bytes out)) (undated (pages->pdf (noisy-pages 5 void) #:title "Noise")))
+  (define in-order (reverse sizes))
+  (check-equal? (length in-order) 5)
+  (for ([a in-order] [b (cdr in-order)]) (check-true (> (- b a) 100000) "the last page's picture was written"))
+  (check-equal? (reverse told) '(1/6 1/3 1/2 2/3 5/6))
+  (check-true (>= turns 5) (format "~a turns" turns)))
+
+;; what the loop says of a callback that failed
+(define (reported thunk)
+  (define heard (make-log-receiver (current-logger) 'error 'rally))
+  (thunk)
+  (let loop ([said ""]) (define v (sync/timeout 0 heard)) (if v (loop (string-append said (vector-ref v 1))) said)))
+
+(test-case "a PDF that is stopped, or whose page fails, ends there"
+  (define-values (drawn done?) (values 0 #f))
+  (define (start pages) (pages->pdf-soon pages (open-output-bytes) (lambda () (set! done? #t))))
+  (define stop! (start (noisy-pages 5 (lambda (i) (set! drawn (add1 drawn)) (when (= i 1) (call-soon (lambda () (stop!))))))))
+  (turn-until (lambda () (= drawn 2)))
+  (for ([_ 20]) (run-host-step!))
+  (stop!)
+  (check-true (<= drawn 3) (format "~a drawn" drawn))
+  (check-regexp-match #rx"no such scan" (reported (lambda ()
+                                                    (start (noisy-pages 3 (lambda (i) (when (= i 1) (error "no such scan")))))
+                                                    (for ([_ 20]) (run-host-step!)))))
+  (check-false done?))
+
+(test-case "the file for the system's dialog is whole when it is given, and none is left of one that fails"
+  (define (left-over) (filter (lambda (f) (regexp-match? #rx"^rally-print-" f)) (map path->string (directory-list test-temp-dir))))
+  (define told '())
+  (define (made pages)
+    (define got 'none)
+    (set! told '())
+    (define raised (reported (lambda ()
+                               (pdf-file-soon pages "T" call-soon (lambda (d) (set! told (cons d told))) (lambda (f) (set! got f)))
+                               (turn-until (lambda () (not (eq? got 'none)))) (for ([_ 5]) (run-host-step!)))))
+    (values got raised))
+  (define-values (file wrong) (made (noisy-pages 2 void)))
+  (check-equal? wrong "")
+  (check-regexp-match #rx#"^%PDF.*%%EOF\n?$" (file->bytes file))
+  (unless (eq? (system-type) 'windows) (check-equal? (file-or-directory-permissions file 'bits) #o600))
+  (check-equal? (length (left-over)) 1)
+  (check-equal? (reverse told) '(1/3 2/3 1) "1 once the file is whole")
+  (delete-file file)
+  (define-values (none raised) (made (noisy-pages 2 (lambda (i) (when (= i 1) (error "no such scan"))))))
+  (check-false none)
+  (check-equal? told '(1/3) "never 1")
+  (check-regexp-match #rx"no such scan" raised)
+  (check-equal? (left-over) '()))
+
 (test-case "pages that nobody wants any more are not made"
   (define given? #f)
   (define told 0)
@@ -109,8 +175,8 @@
 (test-case "the dialog's answer comes back"
   (define w (open-window (text "a window")))
   (define pages (paginate (paper 1)))
-  (define said '())
-  (define (ask) (check-true (print-pages! w pages #:title "Report" #:then (lambda (printed?) (set! said (cons printed? said))))))
+  (define-values (said told) (values '() '()))
+  (define (ask) (check-true (print-pages! w pages #:title "Report" #:on-progress (lambda (d) (set! told (cons d told))) #:then (lambda (printed?) (set! said (cons printed? said))))))
   (define (turns) (for ([_ 4]) (run-host-step!)))
   (turns)
   (ask) (turns)
@@ -118,6 +184,7 @@
   (parameterize ([current-print-answer (lambda (title pages) (set! asked (list title (length pages))) #t)]) (ask) (turns))
   (check-equal? said '(#t #f))
   (check-equal? asked '("Report" 1))
+  (check-equal? told '(1) "nothing is drawn for a person who cancels")
   (window-close! w)
   (check-exn exn:fail:contract? (lambda () (print-pages! w pages))))
 

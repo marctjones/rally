@@ -7,14 +7,15 @@ use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{
 mod frame;
 #[cfg(target_os = "macos")]
 mod gpu;
+mod pdf;
 #[cfg(test)]
 mod tests;
 mod text;
 mod xps;
 
-struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, next: u32 }
+struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, pdfs: HashMap<u32, pdf::Pdf>, next: u32 }
 impl State {
-    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), next: 1 } }
+    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), pdfs: HashMap::new(), next: 1 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
 }
 /// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
@@ -60,7 +61,7 @@ pub unsafe extern "C" fn rs_font(bytes: *const u8, len: usize, family: *const u8
         s.fonts.add(bytes, &String::from_utf8_lossy(family)).map(|_| 1)
     })
 }
-/// The families text can be drawn in, a line each. The bytes are kept as rs_pdf's are. -> their count
+/// The families text can be drawn in, a line each. The bytes are kept as rs_pdf_page's are. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_families(out: *mut *const u8) -> usize { with(0, |s| Ok(keep(s.fonts.names().join("\n").into_bytes(), out))) }
 /// Shapes a paragraph (text.rs says what the words are), wrapped at a width, or not with one below 0. indent: how far its first
@@ -108,7 +109,7 @@ pub unsafe extern "C" fn rs_image(px: *const u8, w: c_int, h: c_int, stride: usi
     })
 }
 /// A picture in a file's bytes. most: how many pixels it may have, looked at before there is room made for any. size: gets its
-/// width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and none between rows, kept as rs_pdf's are.
+/// width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and none between rows, kept as rs_pdf_page's are.
 /// -> the count of those bytes, or 0. Then size is that of a picture with more pixels than `most`, or 0 and 0 for one that cannot be read
 #[no_mangle]
 pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size: *mut c_int, out: *mut *const u8) -> usize {
@@ -135,7 +136,7 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size
 #[no_mangle]
 pub extern "C" fn rs_layer() -> u32 { with(0, |s| Ok(s.id())) }
 /// Pixels as rs_image takes them, as the bytes of a PNG file, or with jpeg 1 of a JPEG one, on white where they let the ground
-/// through. The bytes are kept as rs_pdf's are. -> their count, or 0
+/// through. The bytes are kept as rs_pdf_page's are. -> their count, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_encode(px: *const u8, w: c_int, h: c_int, stride: usize, jpeg: c_int, out: *mut *const u8) -> usize {
     with(0, |_| {
@@ -164,33 +165,32 @@ pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize
         Ok(frame::paint(surface.canvas(), s, scale, ops, rects, frame::On::Pixels))
     })
 }
-/// A PDF. pages: for each, 3 words: width, height, and how many words of ops are its display list. title: may be empty.
-/// The bytes are kept until this thread's next PDF, picture or list of families. -> their count, or 0
+/// A PDF, written a page at a time (pdf.rs). title: may be empty. -> its id, which rs_pdf_end ends
 #[no_mangle]
-pub unsafe extern "C" fn rs_pdf(pages: *const f64, npages: usize, ops: *const f64, len: usize, title: *const u8, title_len: usize, out: *mut *const u8) -> usize {
-    let (pages, ops) = (many(pages, npages.saturating_mul(3)), many(ops, len));
+pub unsafe extern "C" fn rs_pdf(title: *const u8, title_len: usize) -> u32 {
     let title = String::from_utf8_lossy(many(title, title_len)).into_owned();
+    with(0, |s| { let id = s.id(); s.pdfs.insert(id, pdf::Pdf::new(title)); Ok(id) })
+}
+/// A page of it, of a size in points. out: gets the bytes that come next in its file, kept until this thread's next bytes of a document,
+/// a picture or a list of families; n: their count, which may be 0. -> 1, or 0 when the page could not be written
+#[no_mangle]
+pub unsafe extern "C" fn rs_pdf_page(id: u32, width: f64, height: f64, ops: *const f64, len: usize, out: *mut *const u8, n: *mut usize) -> c_int {
+    let ops = many(ops, len);
     with(0, |s| {
-        let mut bytes = Vec::new();
-        let meta = skia_safe::pdf::Metadata { title, producer: "Rally".into(), ..Default::default() };
-        let mut doc = skia_safe::pdf::new_document(&mut bytes, Some(&meta));
-        let mut at = 0usize;
-        for p in pages.chunks_exact(3) {
-            let list = ops.get(at..at.saturating_add(p[2] as usize)).ok_or("a page's list runs past the end")?;
-            let mut page = doc.begin_page((p[0] as f32, p[1] as f32), None);
-            let bad = frame::paint(page.canvas(), s, 1.0, list, &[], frame::On::Paper);
-            doc = page.end_page();
-            if bad > 0 { return Err(format!("a page's list could not be read at word {}", at + bad - 1)) }
-            at += list.len();
-        }
-        doc.close();
-        Ok(keep(bytes, out))
+        let mut d = s.pdfs.remove(&id).ok_or("no such document")?;
+        let next = d.page(s, width, height, ops);
+        s.pdfs.insert(id, d);
+        *n = keep(next?, out);
+        Ok(1)
     })
 }
+/// Its end, also of one that is given up. -> the count of the file's last bytes, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_pdf_end(id: u32, out: *mut *const u8) -> usize { with(0, |s| { let d = s.pdfs.remove(&id).ok_or("no such document")?; Ok(keep(d.end(), out)) }) }
 /// An XPS document, which is what Windows prints, written a page at a time (xps.rs). -> its id, which rs_xps_end ends
 #[no_mangle]
 pub extern "C" fn rs_xps() -> u32 { with(0, |s| { let id = s.id(); s.documents.insert(id, xps::Document::default()); Ok(id) }) }
-/// A page of it, of a size in points. -> the count of the bytes that come next in its file, which are kept as rs_pdf's are, or 0
+/// A page of it, of a size in points. -> the count of the bytes that come next in its file, which are kept as rs_pdf_page's are, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_xps_page(id: u32, width: f64, height: f64, ops: *const f64, len: usize, out: *mut *const u8) -> usize {
     let ops = many(ops, len);

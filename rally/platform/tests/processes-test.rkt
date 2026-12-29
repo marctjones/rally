@@ -6,6 +6,7 @@
 (define racket-exe
   (let ([p (find-system-path 'exec-file)])
     (if (complete-path? p) p (or (find-executable-path p) (path->complete-path p)))))
+(define (close-ports! w) (close-output-port (worker-stdin w)) (close-input-port (worker-stdout w)) (close-input-port (worker-stderr w)))
 (define (racket-args expr) (list "-n" "-l" "racket/base" "-e" expr))
 
 (test-case "this process is alive and holds memory"
@@ -71,8 +72,32 @@
   (unless stopped (worker-kill! w))
   (check-not-equal? (worker-wait w) 0)
   (check-equal? (port->string (worker-stdout w)) "")
-  ;; Windows and macOS say why; Linux does where systemd runs the session
+  ;; every system says why, but systemd does so only from version 253 on
   (check-not-false (memq (worker-memory-limited? w) (if (eq? (system-type) 'unix) '(#t unknown) '(#t)))))
+
+;; A program with a garbage collector or a compiler of its own reserves far more than it uses (#660). Windows counts what is committed
+(unless (eq? (system-type) 'windows)
+  (define (reserving megabytes then)
+    (define PROT_READ+WRITE 3)
+    (define MAP_PRIVATE+ANONYMOUS (if (eq? (system-type) 'macosx) #x1002 #x22))
+    (define expression
+      `(let ()
+         (define mmap (get-ffi-obj "mmap" #f (_fun _intptr _size _int _int _int _int64 -> _intptr)))
+         (define at (mmap 0 ,(* megabytes 1024 1024) ,PROT_READ+WRITE ,MAP_PRIVATE+ANONYMOUS -1 0))
+         (when (= at -1) (exit 3))
+         ,then))
+    (define w (launch-worker racket-exe (list "-n" "-l" "racket/base" "-l" "ffi/unsafe" "-e" (format "~s" expression)) #:memory-limit limit-mb))
+    (define code (worker-wait w))
+    (begin0 (list code (port->string (worker-stdout w)) (worker-memory-limited? w)) (close-ports! w)))
+
+  (test-case "a worker that reserves more than its limit and uses less goes on"
+    (check-equal? (reserving 2000 '(begin (sleep 0.5) (display "done"))) '(0 "done" #f)))
+
+  (test-case "a worker that uses what it reserved, past its limit, is ended, and that is told"
+    (define ended (reserving 2000 `(begin (memset (cast at _intptr _pointer) 1 ,(* 900 1024 1024)) (sleep 30) (display "done"))))
+    (check-not-equal? (car ended) 0)
+    (check-equal? (cadr ended) "")
+    (check-not-false (memq (caddr ended) (if (eq? (system-type) 'unix) '(#t unknown) '(#t))))))
 
 ;; The limit is the worker's for as long as it runs, also when the custodian that was current at its start is gone
 (test-case "a worker keeps its memory limit after its custodian"
@@ -89,7 +114,6 @@
   (racket-args (format "(define-values (p o i e) (subprocess #f #f #f ~s \"-n\" \"-l\" \"racket/base\" \"-e\" \"(sleep 60)\")) (writeln (subprocess-pid p)) (flush-output) ~a"
                        (path->string racket-exe) more)))
 (define (gone? pid) (for/or ([_ (in-range 100)]) (or (not (process-alive? pid)) (begin (sleep 0.1) #f))))
-(define (close-ports! w) (close-output-port (worker-stdin w)) (close-input-port (worker-stdout w)) (close-input-port (worker-stderr w)))
 
 ;; On other systems a program asks for this with subprocess-group-enabled, which ends nothing but the worker on Windows (#626)
 (test-case "with a worker ends what it started, however the worker is ended"

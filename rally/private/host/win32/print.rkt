@@ -6,7 +6,8 @@
 ;;   (win32-print-service show-dialog! owner)     backend.rkt's: (show-dialog! dialog answer->event); owner: window -> its HWND or #f
 ;;   (printer dc name output mode title)          what the person chose, for the host's checks: the device context, the printer's name, the
 ;;                                                file it prints to or #f, its DEVMODEW as bytes or #f, and the document's name
-;;   (print-to! printer pages show-dialog! done #:pictures? #f)   prints, and lets go of the device context; for the checks too
+;;   (print-to! printer pages show-dialog! done #:pictures? #f #:on-progress void)   prints, and lets go of the device context; for the checks
+;;                                                too. on-progress: how much of the pages is drawn, after each
 (require ffi/unsafe ffi/unsafe/define "ffi.rkt" "dialogs.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt" "xps-print.rkt"
          (only-in "../../drawing/gfx.rkt" render-picture fill-rect! call-with-transform call-with-translation) (only-in "../../drawing/color.rkt" rgba) (submod "../../drawing/picture.rkt" stored)
          (only-in "../native/backend.rkt" host-call))
@@ -45,7 +46,7 @@
 (define HORZ-DPI 88) (define VERT-DPI 90) (define PHYSICALWIDTH 110) (define PHYSICALHEIGHT 111) (define PHYSICALOFFSETX 112) (define PHYSICALOFFSETY 113)
 (define HALFTONE 4)
 
-(define ((print-pages! show-dialog! owner) window title pages for-paper done)
+(define ((print-pages! show-dialog! owner) window title pages for-paper on-progress done)
   (define hwnd (owner window))
   (and hwnd
        (let-values ([(name landscape?) (page-paper (car pages))])
@@ -56,7 +57,7 @@
                           (lambda ()
                             (cond [answer
                                    (define-values (w h) (paper-points (printer-dc (car answer))))
-                                   (print-to! (car answer) (pages-asked (pages-on pages for-paper w h) answer) show-dialog! done)]
+                                   (print-to! (car answer) (pages-asked (pages-on pages for-paper w h) answer) show-dialog! done #:on-progress on-progress)]
                                   [else (done #f)])))))
          #t)))
 (define (paper-points dc)
@@ -142,7 +143,15 @@
 ;; thread, in a turn of its own, and what goes to the printer goes on an OS thread while the windows go on (#559). A program that ends
 ;; meanwhile sends the rest first. next-step is what comes after a step with this result: foreign calls to make and memory to free after
 ;; them, or whether all is printed.
-(define (print-to! p pages show-dialog! done #:pictures? [pictures? #f])
+(define (print-to! p asked show-dialog! done #:pictures? [pictures? #f] #:on-progress [on-progress void])
+  (define-values (drawn told) (values 0 0))
+  (define pages
+    (for/list ([page (in-list asked)])
+      (print-page (print-page-width page) (print-page-height page) (lambda (g) ((print-page-draw page) g) (set! drawn (add1 drawn))))))
+  (define (tell-progress!)
+    (when (> drawn told)
+      (set! told drawn)
+      (on-progress (/ drawn (length pages)))))
   (define dc (printer-dc p))
   (define next-step (if (or pictures? (not (xps-prints?))) (picture-steps p pages) (xps-steps p pages)))
   (define over? #f)
@@ -155,6 +164,7 @@
   (define (step! result)
     ;; the program's own drawing may fail
     (define-values (calls memory) (with-handlers ([exn:fail? (lambda (e) (finish! #f) (done #f) (raise e))]) (next-step result)))
+    (tell-progress!)
     (cond
       [(procedure? calls)
        (set! sent 'none)
