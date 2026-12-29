@@ -31,7 +31,7 @@ What is wrong with the text from @racket[start] up to @racket[end]. A @racket['m
 suggestions, replacements with the best first, and may have none. A @racket['repeated] word is the
 word before it once more, as in ``the the'': it is to be taken out, and has no suggestions.}
 
-@defproc[(check-spelling [text string?] [#:language language (or/c #f string?) #f])
+@defproc[(check-spelling [text string?] [#:language language (or/c #f string?) #f] [#:suggestions? suggestions? any/c #t])
          (listof misspelling?)]{
 The misspelled and the repeated words of @racket[text], in order. A word counts as repeated when
 only spaces are between it and the same word, in upper or lower case.
@@ -41,6 +41,9 @@ apostrophe inside a word, @litchar{'} or @litchar{’}, belongs to it, and a hyp
 A word with a digit, a full stop or an underscore in it, such as @litchar{example.com}, is not
 checked, and neither are scripts that put no spaces between words, such as Chinese and Thai. Raises @racket[exn:fail:unsupported] when the system has no dictionary for
 @racket[language]. With @racket[#f], macOS finds out the language of each text, and uses the user's first preferred language where it cannot tell.
+
+With @racket[#f] for @racket[suggestions?] no word has any, and on macOS, where they take nearly all of the time of a check, it is many times as fast. Mark the words of
+a text that way, and ask again with the suggestions for the one word that a person opens a menu on (rally #518).
 @examples[#:eval ev
   (parameterize ([current-spelling-backend
                   (make-test-spelling-backend '("I" "saw" "the" "cat"))])
@@ -66,13 +69,15 @@ Takes @racket[word] out of the user's own dictionary. Windows 10 or later.
 @defproc[(spelling-backend? [v any/c]) boolean?]{Recognizes a backend.}
 
 @defproc[(make-spelling-backend [#:name name symbol?]
-                                [#:check check (-> string? (or/c #f string?) (listof misspelling?))]
+                                [#:check check (or/c (-> string? (or/c #f string?) boolean? (listof misspelling?))
+                                                     (-> string? (or/c #f string?) (listof misspelling?)))]
                                 [#:languages languages (-> (listof string?))]
                                 [#:learn! learn (-> string? (or/c #f string?) any)]
                                 [#:forget! forget (-> string? (or/c #f string?) any)])
          spelling-backend?]{
 A backend from its procedures. @racket[check] receives the text and the language, @racket[#f]
-for the user's own, and returns misspellings in string positions.}
+for the user's own, and returns misspellings in string positions. One that takes a third argument is told whether suggestions are
+wanted, and may leave them out and be quicker when they are not; those of any other are dropped then.}
 
 @defproc[(spelling-backend-name [b spelling-backend?]) symbol?]{
 The backend's name: @racket['macos], @racket['windows], @racket['unix] or @racket['test].}
