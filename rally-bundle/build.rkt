@@ -127,13 +127,15 @@
            (if (app-extensions? a) (cons (of-rally "rally/private/description/extension-start.rkt") (append (map of-rally rally-for-extensions) racket-for-extensions)) '())))
   (define here (relative-home built))
   (define home (apply build-path folder (if (path-has-extension? built #".app") (list* (file-name-from-path built) "Contents" here) here)))
-  (make-directory* home)
+  (make-directory* folder)
+  ;; beside the application until that is there: assemble-distribution replaces a whole bundle of macOS
+  (define modules (make-temporary-directory "modules~a" #:base-dir (path->complete-path folder)))
   (define prompts (make-hash))
-  (define-values (files named complete) (copy-module-files! home starts))
+  (define-values (files named complete) (copy-module-files! modules starts))
   (for ([file (in-list files)])
     (define kind (prompt-of file))
     (when kind (hash-set! prompts kind file)))
-  (check-prompts! a prompts)
+  (with-handlers ([exn:fail:user? (lambda (e) (delete-directory/files modules) (raise e))]) (check-prompts! a prompts))
   (create-embedding-executable
    built
    #:mred? gui?
@@ -142,7 +144,10 @@
    (code `((dynamic-require ''#%rally-bundle:start-files 'start-from-files) ,(app-name a) ',(first named) ',(second named) ',complete))
    #:cmdline '("-U" "--")
    #:aux (append icons `((config-dir . ,(path->string (apply build-path (if (path-has-extension? built #".app") 'up 'up) (append here '("etc"))))))))
-  (assemble-distribution folder (list built)))
+  (assemble-distribution folder (list built))
+  (make-directory* home)
+  (for ([part (in-list (directory-list modules))]) (rename-file-or-directory (build-path modules part) (build-path home part)))
+  (delete-directory modules))
 ;; the parts of the folder that has collects/, where assemble-distribution puts it
 (define (relative-home built)
   (if (path-has-extension? built #".app") '("Resources") (list "lib" "plt" (path->string (path-replace-extension (file-name-from-path built) #"")))))
