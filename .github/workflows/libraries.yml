@@ -7,7 +7,7 @@
 #   from a tag rally-native-VERSION: takes the packages that the newest green run made, if everything they are made from is the same in
 #       the tagged commit, or else builds them; tests them, unless that run was of this very commit; and attaches them to the release of
 #       that name, making it if need be. VERSION is that of the first Rally they come with; a later Rally whose libraries are the same
-#       names the older ones
+#       names the older ones. For a tag that tag.yml made, which starts nothing, it is started by hand with that tag as the ref.
 #
 # Only a tag publishes. What is published was built here without any cache, and is compared with what was tested.
 name: libraries
@@ -23,7 +23,7 @@ permissions:
 # a trial of a branch stops when a newer one starts; a tag's run is stopped by none
 concurrency:
   group: libraries-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
   RACKET_VERSION: '9.3'
@@ -37,7 +37,7 @@ jobs:
   # The run whose packages are the ones to publish: green, of this workflow in this repository, not older than its artifacts are kept,
   # and with nothing different in what makes the packages, this file included
   tested:
-    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') }}
+    if: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'rally-native-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -228,7 +228,7 @@ jobs:
   publish:
     needs: [tested, build, skia, load]
     if: >-
-      ${{ !cancelled() && !failure() && github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-')
+      ${{ !cancelled() && !failure() && github.ref_type == 'tag' && startsWith(github.ref_name, 'rally-native-')
       && (needs.load.result == 'success' || needs.tested.outputs.run && needs.tested.outputs.commit == github.sha) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -1,5 +1,7 @@
 # Rally's manuals on the web, at https://marctjones.github.io/rally/ (rally #387), replaced as a whole each time.
-# Starts only from a tag: a release's, from 0.9 on, or manual-VERSION, for the manual of a version that is already released.
+# Starts from a tag: a release's, from 0.9 on, or manual-VERSION, for the manual of a version that is already released. For a tag that tag.yml
+# made, it is started by hand, since such a tag starts nothing. By hand for a branch it builds and publishes nothing.
+#   gh api -X POST repos/marctjones/rally/actions/workflows/manual.yml/dispatches -f ref=v0.50
 # A tag try-manual-N builds it and publishes nothing: for before a release's tag (#460). The site is in the artifact github-pages.
 #
 # In the repository's settings Pages is on with GitHub Actions as its source, and the environment github-pages lets the tags
@@ -7,6 +9,7 @@
 name: manual
 
 on:
+  workflow_dispatch:
   push:
     tags: ['manual-*', 'try-manual-*', 'v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
 
@@ -55,7 +58,7 @@ jobs:
   # a job of its own: in the same one it did not find the files just uploaded, and this can be run again without building
   publish:
     needs: manual
-    if: ${{ !startsWith(github.ref_name, 'try-') }}
+    if: ${{ github.ref_type == 'tag' && !startsWith(github.ref_name, 'try-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

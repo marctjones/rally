@@ -21,6 +21,7 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
  (scripting  #t)                    ; only for a program with a scripting prompt: see below
  (door       #t)                    ; only for a program that can open a door: see below
+ (extensions #t)                    ; only for a program that starts extensions: see below
  (flatpak    "--share=network"))     ; optional: what more the Flatpak may do
  (deb        "Depends: libsecret-1-0"))  ; optional: fields for the .deb}|
 
@@ -35,7 +36,9 @@ pixels. One that is not there leaves the application with Racket's icon, or on L
 @item{@bold{Scripting.} A program that has a scripting prompt for its users (@racketidfont{rally-kit/scripting}) is made only when its description says @tt{(scripting #t)}, so that no
 application has one unnoticed. The prompt of @exec{rally/live} and the door for developing are never packed: a program that requires them is refused.}
 @item{@bold{Doors.} A program that can open a door (@secref["door"]), itself or by a library that it requires, is made only when its description says @tt{(door #t)}. A door that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not
-reach.}]
+reach.}
+@item{@bold{Extensions.} A program that can start extensions written by others (@racketmodname[rally/extensions]) is made only when its description says @tt{(extensions #t)}. The application then carries a small
+Racket that they run in, with the modules that they may require (@secref["extension-modules"]): about 75 MB more on disk, and 25 MB in a download. It takes no memory until an extension starts.}]
 
 @section{Making it}
 

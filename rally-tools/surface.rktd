@@ -35,6 +35,8 @@
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
   (rally/door-tools "rally/door-tools.rkt" "what a program says of its own requests at its door, for the program and for a model's tools; it loads no window")
+  (rally/extensions "rally/extensions.rkt" "a program that runs extensions that nobody vouches for: each in the system's sandbox, with views as data and the requests that it is given")
+  (rally/extension-program "rally/extension-program.rkt" "such an extension: it shows views, hears events and asks the application; it loads nothing that draws")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (names
@@ -85,6 +87,14 @@
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
     door-directory door-disconnect! door-find door-find-all door-request door-text door-tree door-wait door-watch! door-windows exn:fail:door exn:fail:door-code
     exn:fail:door?))
+  ("rally/private/windows/extension.rkt"
+   ((rally/extensions may-change)
+    extension-commands extension-digest extension-ending extension-name extension-problem extension-state extension-stop! extension-title? extension-view extension?
+    shared-kind shared-kind? start-extension))
+  ("rally/private/description/extension-program.rkt"
+   ((rally/extension-program may-change)
+    ask-application exn:fail:refused exn:fail:refused-code exn:fail:refused? extension-command extension-command? extension-requests extension-views run-extension
+    set-commands! show-view!))
   ("rally/private/base/geom.rkt"
    ((rally/draw rally/element settled)
     constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w
@@ -711,7 +721,7 @@
     document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"
-   ((rally/door may-change)
+   ((rally/door rally/extensions may-change)
     door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)

@@ -73,6 +73,7 @@
           'diagram "what it takes goes by its parts, and docs/BENCHMARKS.md has that for 200 to 3,000"
           'task-view "it is a signal-view, and what it takes besides is the work it is given"
           'hint-line "it is one text, and what it takes besides is finding the thing it speaks of, which docs/BENCHMARKS.md has"
+          'extension-view "what it shows comes from another program, and what that takes is in docs/BENCHMARKS.md"
           'owned-view "what it shows is made by other code, and what it adds is one element that clips"
           'place-view "what it shows comes from another place, whose time is not the control's"))
 

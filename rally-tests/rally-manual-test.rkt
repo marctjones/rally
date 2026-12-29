@@ -41,6 +41,8 @@
            (for/list ([included (in-list (regexp-match* #rx"@include-(?:sub)?section[[]\"([^\"]+)\"[]]" text #:match-select cadr))])
              (source (build-path folder included))))))
 (define src (string-append rally-source (file->string rally-text-manual)))
+;; What is searched once for each name is searched as bytes: a string is made into bytes again at each search, which took this file 4.5 minutes.
+(define src-bytes (string->bytes/utf-8 src))
 (define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^] ]+)[] ]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
 (define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
@@ -50,10 +52,10 @@
               [suffix (in-list (list* "" "?" (for/list ([f (in-list (cadr entry))]) (format "-~a" (car f)))))])
     (values (format "~a~a" name suffix) #t)))
 (define (entry? name)
-  (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src)
+  (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src-bytes)
       (made-entry? name)
       (hash-has-key? structure-names name)))
-(define (made-entry? name) (regexp-match? (regexp (string-append "@constructor-entry[[][(][^ ]+ " (regexp-quote name) "[)]")) src))
+(define (made-entry? name) (regexp-match? (regexp (string-append "@constructor-entry[[][(][^ ]+ " (regexp-quote name) "[)]")) src-bytes))
 (define (undocumented module)
   (define path (build-path rally-root "rally" (string-append module ".rkt")))
   (dynamic-require path (void))
@@ -77,7 +79,7 @@
   (define-values (publics problems) (surface (read-table)))
   (define parts ; (cons modules text)
     (for/list ([part (in-list (cdr (regexp-split #rx"(?m:^@(?:defmodule|declare-exporting)[[])" rally-source)))])
-      (cons (map string->symbol (regexp-split #rx" +" (car (regexp-match #rx"^[^]]*" part)))) part)))
+      (cons (map string->symbol (regexp-split #rx" +" (car (regexp-match #rx"^[^]]*" part)))) (string->bytes/utf-8 part))))
   (define (entry-in? name text)
     (regexp-match? (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote name) "[]) \n]")) text))
   (define elsewhere
@@ -95,7 +97,7 @@
 ;; everything there may change.
 (test-case "a name that may still change is marked in the manual"
   (define-values (publics problems) (surface (read-table)))
-  (define parts (regexp-split #rx"(?m:^@(?:sub)*section)" rally-source))
+  (define parts (map string->bytes/utf-8 (regexp-split #rx"(?m:^@(?:sub)*section)" rally-source)))
   (define (entry-in? name text)
     (regexp-match? (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote name) "[]) \n]")) text))
   (define unmarked

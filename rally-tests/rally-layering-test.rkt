@@ -65,13 +65,14 @@
 (test-case "what a layer loads later is loaded with the lock held"
   (for ([m (in-list (append (in "rally/private/") (in "rally/platform/") (in "rally-text/") (in "rally-kit/")))]
         ;; the first is the lock; the others hold it around their own
-        #:unless (member m '("rally/private/base/late.rkt" "rally/private/tree/live-loader.rkt" "rally/private/entry/prompt.rkt")))
+        #:unless (member m '("rally/private/base/late.rkt" "rally/private/tree/live-loader.rkt" "rally/private/entry/prompt.rkt"
+                          "rally/private/description/extension-start.rkt")))       ; a program of its own, whose extension stays in what is loaded
     (check-false (regexp-match? #rx"[(]dynamic-require " (code-of (build-path root m))) (format "~a loads without load-late" m))))
 
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)
-                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "forms" "grid" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "system" "test" "text" "transfer")]) (format "rally/~a.rkt" m)))
+                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "extension-program" "extensions" "forms" "grid" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "system" "test" "text" "transfer")]) (format "rally/~a.rkt" m)))
   (check-equal? (filter (lambda (m) (not (regexp-match? #rx"^rally/(private|platform)/" m))) (remove* public (in "rally/"))) '()))
 
 (test-case "rally-text/ requires itself only, and no library that draws"
@@ -88,11 +89,13 @@
   (for* ([folder '("rally-kit/" "rally-racket-draw/")] [m (in-list (in folder))] [r (in-list (required-by m))])
     (check-true (or (string-prefix? r folder) (and (member r public) (not (equal? r "rally/test.rkt")))) (format "~a requires ~a" m r))))
 
-;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445)
+;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445), and extension-modules.rkt with it
+;; where the Racket for extensions is in it, and the program that starts one there (#668)
 (define shared-with-start #rx"^rally/private/(base/own-program|drawing/picture-worker-program)[.]rkt$")
 (test-case "rally-bundle/ requires itself and the services only"
   (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
-         #:unless (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r)))
+         #:unless (or (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r))
+                      (and (equal? (format "~a" m) "rally-bundle/extension-modules.rkt") (member (format "~a" r) '("rally/private/base/own-program.rkt" "rally/private/description/extension-start.rkt")))))
     (check-regexp-match #rx"^(rally-bundle|rally/platform)/[^/]+$" r (format "~a requires ~a" m r))))
 
 ;; Controls are functions over the primitives (elements/): none defines an element class.
