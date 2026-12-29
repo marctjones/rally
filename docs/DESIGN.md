@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.50 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.51 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -128,7 +128,7 @@ Rally is one package with one install address (#455). It holds several collectio
 | `rally-text` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
-| `rally-bundle` | `raco rally-bundle`, which makes an application people can install | `rally/platform` |
+| `rally-bundle` | `raco rally-bundle`, which makes an application people can install, and `raco rally-new`, which makes the folder of a new program | `rally/platform` |
 | `rally-tests`, `rally-demo`, `rally-tools` | for work on Rally. An install does not compile them, nor the tests inside the others | anything here |
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
@@ -2391,6 +2391,7 @@ Change first what is expensive to change later.
 | 0.48 | Stepping back through what a program did, and a live code change undone (#643); a worker's memory limit without systemd (#660), PDFs written a page at a time (#661), the caret between overlapping runs (#662), tables that start before the text (#663), with a native set | Additions; an error in a page's drawing no longer comes out of `print-pages!` |
 | 0.49 | Errors that say where in the program their cause is and whose code was at fault (#667) | Longer texts of errors |
 | 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
+| 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

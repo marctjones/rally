@@ -19,7 +19,7 @@
                      (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-set-dark! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
-                     (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend-control)
+                     (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
                      (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
                      (only-in rally/private/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
                      (only-in rally/private/host/native/callback callback-type callback-type? callback-type-ctype callback-type-default foreign-callback guarded)
@@ -372,12 +372,22 @@ all, so either comes out of nothing. Two gradients mix when they run the same wa
 
 @include-subsection["motion.scrbl"]
 
-@subsection{Themes}
+@subsection[#:tag "themes"]{Themes}
 @declare-exporting[rally/element rally]
 @margin-note{May still change before the first stable release: @racket[theme-effects].}
 
 A @deftech{theme} is an immutable value with the colours, fonts and measures everything is drawn with. Colours have names
-that say what they are for, their @italic{roles}: @racket['surface], @racket['text], @racket['accent].
+that say what they are for, their @italic{roles}. Rally's own themes, light, dark and of high contrast, all have these and more, and
+@racket[semantic-roles] lists them:
+@tabular[#:sep @hspace[2] #:style 'boxed
+(list (list @elem{@racket['text], @racket['text-2], @racket['text-disabled]} "text, text that matters less, and that of what can't be used")
+      (list @elem{@racket['window], @racket['surface]} "what a window and what lies on it are filled with")
+      (list @elem{@racket['stroke], @racket['divider]} "lines around a thing, and between two")
+      (list @elem{@racket['accent], @racket['on-accent], @racket['accent-text]} "the accent colour, text on it, and text in it")
+      (list @elem{@racket['success], @racket['caution], @racket['error]} "what went well, what to look at, and what is wrong")
+      (list @elem{@racket['selection], @racket['on-selection], @racket['match]} "what is selected, text on it, and what a search found"))]
+An element whose @racket[#:foreground], @racket[#:background] or @racket[#:border] names a colour that its theme lacks raises an error
+at the window's first frame, and the error lists the colours there are.
 @defproc[(theme? [v any/c]) boolean?]{}
 @defthing[theme/c contract? #:value (or/c theme? (-> theme?))]{What a window and a @tech{root} take: a theme, or a procedure
 that gives one. When what the procedure gives has changed, call @racket[root-set-theme!] again.}
@@ -500,7 +510,8 @@ its movements take, in milliseconds.}
             #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
 gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
-@racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
+@racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme]. Its constructor is not public, so
+@racket[struct-copy] can't change a part of it: make another with @racket[make-system-look], or give @racket[fluent-theme] what it is to have.
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
 all of them. Under one of Windows' contrast themes the accent is the theme's colour for what is selected.}
@@ -517,7 +528,7 @@ all of them. Under one of Windows' contrast themes the accent is the theme's col
 @constructor-entry[(rally/private/mechanisms/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
-every common property.
+@seclink["common-properties"]{every common property}.
 
 Among the children of any element, @racket[#f] is no child, and a list is the children in it, to any depth:}
 @examples[#:eval ev
@@ -564,13 +575,16 @@ that compose them.
 
 @constructor-entry[(rally/private/elements/text text) #:content (text) ([content (or/c text-content/c signal?)])
                    element?]{A line or paragraph of text, in the
-element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
+element style's font and colour. Accepts @seclink["common-properties"]{every common property}. Given more width than its text needs, it draws at the
 start edge: the left, or the right where its @racket[#:direction] is @racket['rtl]. With @racket[#:align] it draws in the
 middle, or at the other edge, as a column of amounts does.
 
 A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
 width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
-height it was given are not drawn. @racket[#:align] places each line on its own.}
+height it was given are not drawn. @racket[#:align] places each line on its own.
+
+Give a text no @racket[#:name] unless it is to be read as something else: a name takes the place of the text for a screen reader, and in a
+test's @racket[find].}
 @examples[#:eval ev #:label "A paragraph that follows the window's width:"
 (define note (text "A paragraph in a dialog goes onto as many lines as its width needs." #:wrap? #t))
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
@@ -680,6 +694,9 @@ A field can hold a value that is not text. @racket[#:format] gives a value's tex
 an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
 @racket[value], @racket[#:on-change] and @racket[#:on-enter] are about values, and only right ones are reported. What is typed
 stays as typed while the value is the one it stands for, and becomes the value's own text when the field is left.
+
+A field that is left as it was, with nothing typed, is not checked, so an empty field that has to be filled shows nothing yet: call
+@racket[text-field-check!], or @racket[record-form-check!] for a form, when the person presses Save.
 
 A wrong text is not called wrong while it is being typed. The problem shows when the field is left or Return is pressed: the
 field is in the state @racket['invalid], which the theme draws, assistive technology hears why, and @racket[#:on-problem] gets
@@ -1505,7 +1522,11 @@ place in it, or out of it, and text dropped on the editor goes in there; a cell 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
 updates the application's model and changes the source's @racket[#:revision] signal, which the grid
 follows while it is in a window. An edit whose cell went from under it, because the rows changed, ends
-without writing anything. With no
+without writing anything. The grid takes no notice of what @racket[on-edit] answers, so an application that refuses a text says so itself,
+and may begin the edit again with @racket[call-soon], @racket[grid-view-select!] and @racket[grid-view-begin-edit!]. When an edit ends,
+@racket[on-edit] is called first, and then @racket[on-draft] with @racket[#f]. A heading that is pressed selects its column; to sort by
+one, offer it in @racket[column-menu]. The selection is a place and not a row: after a sort it is on whatever is there now, so select the
+row again that the person had. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
 
@@ -1875,7 +1896,7 @@ every cell of @racket[range], but for those that a merged cell covers: @racket[g
 The element that @racket[make] returns for the signal's value, made again when the value changes.
 With @racket[keep?], each element made is kept by its value, so switching back shows the same one,
 with its scrolling and selection. When @racket[make] returns @tech{inputs} and @racket[keep?] is
-@racket[#f], the child stays and changes only where they differ. Accepts every common property.}
+@racket[#f], the child stays and changes only where they differ. Accepts @seclink["common-properties"]{every common property}.}
 @defproc[(keyed-view [items signal?] [make (-> any/c (or/c element? inputs?))] [#:key key (-> any/c any/c)]
                      [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical]) element?]{
 One element for each item of a list a signal holds, in a @racket[column] or a @racket[row], whose
@@ -1897,7 +1918,7 @@ under its key updates its element.}
 @declare-exporting[rally]
 
 Controls are functions over the primitives. Each accepts every keyword of the primitive it is
-built on.
+built on: a @racket[text-area] those of a @racket[text-view], such as @racket[#:decorations].
 
 @subsection[#:tag "simple-controls"]{Checkboxes, switches and radio buttons}
 @declare-exporting[rally]
@@ -2129,7 +2150,8 @@ no other, use @racket[choice].}
 string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
 unless one is given, or with @racket['all] that of the text. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
 what it is given changes nothing in the field, which keeps its caret and its undo; another string starts a new text, with
-nothing to undo.}
+nothing to undo. It takes the keywords of a @racket[text-view] too: with a @racket[search-source] as its @racket[#:decorations] it marks
+what a search finds (@secref["find-in-text"]).}
 @defproc[(text-area-text [area text-view?]) string?]{What is typed in it now.}
 
 @examples[#:eval ev
@@ -2152,7 +2174,8 @@ A record declared with @racket[define-record] has its fields already.
 @constructor-entry[(rally/private/controls/record-form record-form) ([fields (or/c record-declaration? (listof form-field?))] [record any/c])
                    element?]{Two columns, labels and controls. It shows @racket[record], or a signal of one, and gives
 @racket[#:on-change] the whole new record that a change makes. Given a signal, the caller stores it. What is wrong with a field
-shows below it, when @racket[text-field] says so. Until then a declared field's help stands there, which a screen reader says of the control.}
+shows below it, when @racket[text-field] says so, on one line: a message that is longer than the form is wide is cut. Until then a declared field's help stands there, which a screen reader says of the control.
+A label and its control have the same name, so a test that looks for one says its role too: @racket[(find window #:role 'text-input #:name "Port")].}
 @defform[(record-field struct-id field-id label-expr maybe-entry) #:grammar ([maybe-entry (code:line) entry-expr])]{A
 @racket[form-field] for a field of a struct, changed with @racket[struct-copy]. Its key is @racket['field-id].}
 @defproc[(form-field [label string?] [get (-> any/c any/c)] [set (-> any/c any/c any/c)] [entry form-entry? (text-entry)]
@@ -2172,7 +2195,14 @@ shows below it, when @racket[text-field] says so. Until then a declared field's 
 @defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [label (or/c 'beside 'top 'itself)])]{An
 entry of an application's own. @racket[make] gets a signal of the field's value, the label, a procedure to report a new value
 with, and one to say what is wrong. @racket[label] is where the form shows the label: beside the middle of the control, beside
-its first line (@racket['top]), or nowhere, when the control shows it itself, as a checkbox does.}
+its first line (@racket['top]), or nowhere, when the control shows it itself, as a checkbox does. One for a password:
+@racketblock[
+(define (password-entry)
+  (form-entry (lambda (value label report problem)
+                (text-field value #:name label #:obscured? #t #:on-change report #:on-problem problem))
+              'beside))]
+Rally has no field for a date: use a @racket[text-entry] with a @racket[#:parse] that reads one, and show how it is written in
+@racket[#:placeholder].}
 @defproc[(record-form? [v any/c]) boolean?]{}
 @defproc[(record-form-control [form record-form?] [key any/c]) (or/c #f element?)]{The control of the field with that key.}
 @defproc[(record-form-check! [form record-form?]) (listof (cons/c string? string?))]{Shows what is wrong with each field and
@@ -2303,7 +2333,7 @@ are the data grid's own; the rest are its @racket[grid-view]'s.
 Runs @racket[(work (signal-ref input))] on a thread of its own, which takes turns with the interface thread, and shows
 what @racket[done] makes of its result. Until then it shows what @racket[pending] gives, and if @racket[work] raises,
 what @racket[failed] makes of the raised value. These three run on the interface thread; @racket[work] does not, so it
-must not touch elements or signals. Accepts every common property.
+must not touch elements or signals. Accepts @seclink["common-properties"]{every common property}.
 
 When @racket[input] changes, or the view leaves its @tech{root}, the run is cancelled: its thread ends, the ports and
 processes it opened are closed, and its result is never shown. A view that comes back starts again only if it had no
@@ -2382,9 +2412,9 @@ later, as in @racket[(current-output-port log)], changes nothing for a window th
 callbacks of that window.
 
 @racketblock[
-(require rally/private/windows/window rally/private/elements/text rally/private/theme/default)
+(require rally)
 (set-app-name! "Hello")
-(open-window (text "Hello") #:title "Hello" #:theme light-theme)
+(open-window (text "Hello") #:title "Hello")
 (wait-for-windows)]
 
 @defproc[(open-window [tree element?]
@@ -2868,7 +2898,7 @@ is. Code that is not to be trusted belongs in another place, or in another proce
 
 @constructor-entry[(rally/private/elements/owned-view owned-view) ([owner owner?] [make-view (-> (or/c element? inputs?))]) owned-view?]{
 Shows the element that @racket[make-view] returns, called at once as @racket[owner]'s code. What the view paints ends at its bounds. When
-@racket[make-view] raises, the @tech{invoker} is told, and the view is empty and takes no room. Accepts every common property.}
+@racket[make-view] raises, the @tech{invoker} is told, and the view is empty and takes no room. Accepts @seclink["common-properties"]{every common property}.}
 @defproc[(owned-view? [v any/c]) boolean?]{}
 @defproc[(owned-view-made? [v owned-view?]) boolean?]{Whether there is a view, for a program that shows something else where there is none.}
 
@@ -3129,7 +3159,7 @@ call of its constructor, or of the control that it is a part of. Errors say that
 (define (save! greeting)
   (call-with-output-file file #:exists 'truncate
     (lambda (out)
-      (fprintf out "#lang racket/base\n(require rally/private/runtime/reload rally/private/elements/text)\n")
+      (fprintf out "#lang racket/base\n(require rally rally/dev)\n")
       (fprintf out "(provide app)\n(define (view) (text ~s))\n" greeting)
       (fprintf out "(define (app) (reloadable 'hello (view)))\n"))))
 (save! "Hello")
@@ -4500,7 +4530,7 @@ An invoker that keeps what failed, so that it can be shown and run again (rally 
 @defproc[(failure-retry! [log failure-log?] [failure failure?]) void?]{Runs it again. If it fails again, that is a new failure.}
 @defproc[(failure-skip! [log failure-log?] [failure failure?]) void?]{Leaves it. An element's hook that was skipped is not offered again.}
 
-@subsection{Elements and their properties}
+@subsection[#:tag "common-properties"]{Elements and their properties}
 @declare-exporting[rally/element rally]
 
 Every element is made by a constructor that takes its @deftech{properties} as keyword arguments,
@@ -5237,7 +5267,8 @@ nothing may move, and the painter draws a picture that stands still.}
 @subsection{Laying out an element's children}
 @declare-exporting[rally/element]
 
-An element type that places its children itself does it in its @racket[#:layout] hook. The hook is given the element and the
+An element type that has children must place them, in its @racket[#:layout] hook. Without one they get no room: nothing of them is drawn, and there is
+no error, though a test still finds them. For an element that only holds others, use a @racket[column] or a @racket[stack]. The hook is given the element and the
 constraints its parent sets, gives each child constraints of its own, places it, and returns its own size. An element's size
 goes up and constraints come down, in one pass.
 
@@ -5523,7 +5554,7 @@ A canvas's actions and an element's @racket[#:on-event] receive events as struct
 later release, so match one by field, with @racket[struct*], and make one with the function of its kind, which takes
 keywords. A pattern or a call that goes by position does not compile, and the error names the fields.
 @examples[#:eval ev
-(require rally/private/mechanisms/input racket/match)
+(require rally/element racket/match)
 (define (where e)
   (match e
     [(struct* pointer-event ([type 'click] [x x] [y y])) (list x y)]
@@ -5572,7 +5603,7 @@ one an event is, with @racket['ended] also for one that was given up, and @racke
 notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
 trackpad's pixels over @racket[wheel-step].
 @examples[#:eval ev
-(require rally/private/mechanisms/input)
+(require rally/element)
 (* wheel-notch wheel-step)]}
 @defstruct*[key-event ([type symbol?] [key key/c] [mods (listof symbol?)]
                        [time real?]) #:transparent #:omit-constructor]{A key went down (@racket['key-down]) or up
@@ -5580,7 +5611,8 @@ trackpad's pixels over @racket[wheel-step].
 @defstruct*[edit-event ([type edit/c] [time real?]) #:transparent #:omit-constructor]{An editing command chosen from a menu (@racket[action]'s
 @racket[#:edit]), for the element with the focus and up from it. An element that edits text does it and answers
 @racket[#t].}
-@defstruct*[focus-event ([type (or/c 'focus 'blur)]) #:transparent #:omit-constructor]{The element got the focus, or lost it.}
+@defstruct*[focus-event ([type (or/c 'focus 'blur)]) #:transparent #:omit-constructor]{The element got the focus, or lost it. The event goes to
+that element and then up through what holds it, so an element around a field hears with its @racket[#:on-event] when the field is left.}
 @defstruct*[text-event ([type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?] [time real?])
             #:transparent #:omit-constructor]{Text from an
 input method. @racket['compose] is what is being written now, to show at the caret and not yet to insert, with the part from
@@ -6001,7 +6033,7 @@ has changed, and runs the frames its own act asks for before it returns.
                                  [#:without without (listof symbol?) '()]) (listof handle?)])]{The node that has all that is asked
 for, and every such node, in the whole target or inside a handle. A string must be the whole name; a regular expression may match a
 part of it. All of @racket[states] must hold, and none of @racket[without]. When no node matches, or several do, @racket[find]
-raises an error that shows what there is.}
+raises an error that shows what there is. The roles are those of @racket[role/c]; @racket[semantics-snapshot] shows which one a control has.}
 @deftogether[(@defproc[(handle-node [h handle?]) accessibility-node?]
               @defproc[(handle-element [h handle?]) element?])]{What a handle stands for now, and its element, which for a row is the
 one that shows it. When the node is gone, these and all that take a handle raise an error.}
@@ -6065,7 +6097,8 @@ Runs a tree with no window, for tests.
 sets, and run a frame at each time to look at.}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
-@defproc[(headless-picture [h headless?]) picture?]{What the window would show now.}
+@defproc[(headless-picture [h (or/c headless? window?)]) picture?]{What the window would show now. It takes an open window too, of a program
+that runs with @envvar{RALLY_HOST} set to @tt{headless}; @racket[write-picture] gives what a file of it holds.}
 @defproc[(headless-frame! [h headless?]) (listof rect?)]{One frame, after a change that no input made: styles and lays
 out what changed and paints it. Returns what was painted, so an empty list says that nothing needed it.}
 @defproc[(headless-frames [h headless?]) exact-nonnegative-integer?]{How many frames have run.}
@@ -6289,7 +6322,7 @@ Copy takes the selected cells when all of them have come. Otherwise it leaves th
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
          cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
 keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['underline-color], @racket['strike], @racket['family], @racket['size],
-@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?], @racket['border], @racket['indent], @racket['whole?] and @racket['mark]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
+@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?], @racket['border], @racket['indent], @racket['whole?] and @racket['mark]. A place that writes the hash itself loads no more than @racketmodname[rally/describe].}
 @deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
               @defproc[(cell-data-text [c cell-data?]) any/c]
               @defproc[(cell-data-kind [c cell-data?]) any/c]
@@ -6462,7 +6495,7 @@ A description that is not well formed is reported to the @tech{invoker} and chan
 
 What a person changes shows at once. It stays until a description asks for a value that is new: one
 that only gives back what was reported earlier, late, does not undo what was typed since. Accepts
-every common property.
+@seclink["common-properties"]{every common property}.
 
 @racket[#:kept-keys] is a list of keys, as in @racket[#:keys], that the program keeps for itself: nothing in the view gets one, whatever the
 description binds, and its author is not told. Such a key goes to the view, with the view's own @racket[#:keys], and on to what it is in.
@@ -6517,7 +6550,7 @@ descriptions arrive faster than they are drawn, only the last is drawn. Each one
 reported through @racket[current-invoker] and changes nothing, whatever arrives with it.
 The channel is read while the view is in a @tech{root}; out of one, what arrives waits on the channel.
 The author keeps its end of the channel for as long as the view is shown: Racket may drop what is unread when the other end is gone.
-Accepts @racket[#:kept-keys], as @racket[description-view] does, and every common property.
+Accepts @racket[#:kept-keys], as @racket[description-view] does, and @seclink["common-properties"]{every common property}.
 
 Show one view of a channel at a time. A new view on the same channel begins with the text that the author last sent.}
 
@@ -7330,6 +7363,7 @@ its own: then its modules check each other too. What is compiled does not say wh
 A backend whose windows are only records. It shows that the driver needs nothing more than the interface, and lets a test play
 the part of the system. This module also provides @racket[current-file-choice] and @racket[current-choice-answer], which
 @racketmodname[rally] describes.
+@defproc[(test-backend? [v any/c]) boolean?]{Whether @racket[v] is a backend that @racket[make-test-backend] made.}
 @defproc[(test-backend-control [b backend?]) procedure?]{The @racket[_control] that @racket[make-test-backend] gave with @racket[b].}
 @defproc[(new-test-backend) (values backend? procedure?)]{As @racket[make-test-backend] without arguments. It has no keywords, so a program that
 gets it by @racket[dynamic-require] does not load what expands them.}

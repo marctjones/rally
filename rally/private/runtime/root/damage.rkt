@@ -11,7 +11,8 @@
     (effect-due! r el)
     (damage-reshaped! r el)
     (define drawn (drawn-ink r el))
-    (if (and (element-type-damage-differences? (element-type el)) (element-painted el))
+    ;; a root that has drawn nothing yet has nothing to compare with: what el drew was on another one's screen
+    (if (and (root-surface r) (element-type-damage-differences? (element-type el)) (element-painted el))
         (set-root-differing! r (cons (cons el drawn) (root-differing r)))
         (add-damage! r drawn)))
   ((root-request r)))

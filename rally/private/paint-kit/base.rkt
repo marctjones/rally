@@ -13,7 +13,7 @@
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require (for-syntax racket/base) racket/list (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
+(require (for-syntax racket/base) racket/list racket/string (only-in "../base/site.rkt" placed) "../base/nearest-name.rkt" "../base/contract.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -73,12 +73,23 @@
      (moving el part (kept-look el part t s th make) reader)]
     [else
      (define (make)
-       (define look (for/hasheq ([n (in-list look-names)]) (values n (resolve-font t n (theme-value t (property el n))))))
+       (define look (for/hasheq ([n (in-list look-names)]) (values n (resolve-font t n (known-colour el t n (theme-value t (property el n)))))))
        (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
        (if spec (hash-set look 'transition spec) look))
      (define shown (moving el #f (kept-look el #f t #f #f make) reader))
      ;; the root lays glass in place of the background (root.rkt)
      (if (element-datum el 'glass #f) (hash-set shown 'background #f) shown)]))
+;; A name that no table of the theme has is still a name here. The theme's own rules were checked when it was made, so it is the program's.
+(define (known-colour el t name v)
+  (when (and (symbol? v) (memq name '(background border foreground)))
+    (define colours (sort (hash-keys (theme-colors t)) symbol<?))
+    ;; the fine shades that only the theme's own rules use are left out: control-fill-color-secondary
+    (define short (filter (lambda (c) (not (regexp-match? #rx"-color-" (symbol->string c)))) colours))
+    (raise-arguments-error (element-type-name (element-type el))
+                           (string-append "the theme has no colour of this name" (did-you-mean v colours))
+                           "name" (unquoted-printing-string (format "'~a" v)) "option" (unquoted-printing-string (format "#:~a" name)) "element" el
+                           "colours it has" (unquoted-printing-string (string-join (map symbol->string short) " "))))
+  v)
 (define (moving el part look reader)
   (if (hash-ref look 'transition #f) (moving-look el part look #:draws reader) look))
 

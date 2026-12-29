@@ -19,7 +19,9 @@
     (define path (simplify-path (build-path programs name)))
     (register-external-file path)
     (shown-path (regexp-replace* "\r\n" (file->string path) "\n")))   ; a checkout on Windows may have both
-  (define (shown-path text) (regexp-replace* #rx"\"(?:[.][.]/)+([^\"]+)[.]rkt\"" text "rally/\\1"))
+  (define (shown-path text)
+    (define (public-name _whole path) (if (equal? path "rally/main") "rally" path))   ; each folder of the repository is a collection
+    (regexp-replace* #rx"\"(?:[.][.]/)+([^\"]+)[.]rkt\"" text public-name))
   (define (without-comment text) (regexp-replace #rx"^(#lang [^\n]*\n)(?:;;[^\n]*\n)+" text "\\1"))
 
   ;; The forms of the program in the order they are written, each before those in it.
