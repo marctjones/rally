@@ -14,7 +14,7 @@
 ;;
 ;; Text that a family's colours would make hard to read is moved until it can be read (colors.rkt, settled), and
 ;; rally-tests/rally-theme-test.rkt holds every family that comes with Rally to the contrast matrix.
-(require "../base/contract.rkt" "../mechanisms/style.rkt" "../drawing/color.rkt" "../drawing/paint.rkt" "../drawing/style-rule.rkt"
+(require "../base/contract.rkt" "../mechanisms/style.rkt" "../drawing/color.rkt" "../drawing/paint.rkt"
          (only-in "../elements/grid-view.rkt" grid-view-style-names))
 (define seeds/c (and/c (hash/c symbol? color/c #:immutable #t #:flat? #t)
                        (lambda (h) (for/and ([role (in-list '(window surface text))]) (hash-has-key? h role)))))
