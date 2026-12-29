@@ -153,8 +153,9 @@ fn main() {
         // only Windows makes up a data: address, and asks about it before the page is there to ask for one itself
         if is_text && own.borrow().is_none() && (if cfg!(windows) { page.starts_with("data:text/html") } else { page == "about:blank" }) { *own.borrow_mut() = Some(page.into()) }
         if own.borrow().as_deref() == Some(page) { return true }
-        // what a frame without an address shows, which this is asked about too on some systems
-        page == "about:blank" || page == "about:srcdoc" || sites::origin(to).is_some_and(|o| sites.contains(&o))
+        // what a frame without an address shows, which this is asked about too, but for Windows (asked.rs): there an address that the engine refuses
+        // itself becomes about:blank, and the page would be gone
+        !cfg!(windows) && (page == "about:blank" || page == "about:srcdoc") || sites::origin(to).is_some_and(|o| sites.contains(&o))
     });
     #[cfg(windows)]
     let asked_of = may_go.clone();
