@@ -1477,7 +1477,7 @@ their folders' format and where answers are kept are the application's. Things o
 - Racket's collector works differently in a program with windows (`base/start-collector.rkt`, `base/memory.rkt`, #431, #450, #681; Chez Scheme's own parameters). While a
   program starts nearly all it allocates stays in use, and Racket's collector copies it again and again: a third of the time until the first window of a small program, and nearly half
   in Rackmac, with 1,300 modules. So until then only what is new is collected, every 32 MB, and nothing is copied twice. `rally/startup` has that begin before a program's modules
-  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
+  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. A process has one start, however many places and namespaces load Rally: the first instance's handler serves all (#685). To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
   grows by one step at each collection, and a start of 4 s took 21. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
