@@ -1,0 +1,83 @@
+# Creates the tag of a release or of a set of native libraries, so that none waits for a machine that may push tags. Only by hand:
+#   gh api -X POST repos/marctjones/rally/actions/workflows/tag.yml/dispatches -f ref=main \
+#     -f 'inputs[tag]=v0.50' -f 'inputs[commit]=FULL COMMIT ID'
+#
+# It takes vX.Y and vX.Y.Z, on a commit that main or develop has, and rally-native-X.Y, on a commit that any branch has. It never moves or
+# deletes a tag; one that is there already, on the same commit, is a success. Whether the checks of that commit passed is for the one who
+# starts it to know (docs/RELEASING.md).
+#
+# A tag made here starts no other workflow, since GitHub does not let a workflow's own token do that. The manual and the libraries are
+# started for the tag after it.
+name: tag
+run-name: "tag ${{ inputs.tag }} on ${{ inputs.commit }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: vX.Y, vX.Y.Z or rally-native-X.Y
+        required: true
+      commit:
+        description: The commit, all 40 characters
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: tag
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tag:
+    # the file as it is on main, and no branch's
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: The name and the commit are ones it takes
+        run: |
+          refuse() { echo "::error::$1"; exit 1; }
+          version='^v[0-9]{1,4}\.[0-9]{1,4}(\.[0-9]{1,4})?$'
+          libraries='^rally-native-[0-9]{1,4}\.[0-9]{1,4}$'
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || refuse "The commit is not a full commit id"
+          if [[ "$TAG" =~ $version ]]; then
+            branches=(refs/remotes/origin/main refs/remotes/origin/develop)
+            message="Rally ${TAG#v}, beta"
+          elif [[ "$TAG" =~ $libraries ]]; then
+            branches=(refs/remotes/origin)
+            message="Rally's native libraries ${TAG#rally-native-}"
+          else
+            refuse "The tag is not of the form vX.Y, vX.Y.Z or rally-native-X.Y"
+          fi
+          # the history alone, read as anybody can: no files, and no token
+          git init -q --bare history.git
+          cd history.git
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --filter=tree:0 origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+          [ "$(git cat-file -t "$COMMIT" 2>/dev/null)" = commit ] || refuse "No branch or tag of this repository has the commit"
+          [ -n "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' "${branches[@]}")" ] ||
+            refuse "The commit is not on a branch that $TAG may be made from"
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            there=$(git rev-parse "refs/tags/$TAG^{commit}")
+            [ "$there" = "$COMMIT" ] || refuse "$TAG is there already, on $there, and stays there"
+            echo "$TAG is there already, on this commit" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          { echo "MESSAGE=$message"; echo "MAKE=yes"; } >> "$GITHUB_ENV"
+      # Creating a reference fails if there is one of that name, so a tag made meanwhile is not moved either.
+      - name: Create it
+        if: ${{ env.MAKE == 'yes' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          object=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="$MESSAGE" -f object="$COMMIT" -f type=commit --jq .sha)
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" --jq .ref
+          echo "$TAG is made, on $COMMIT" >> "$GITHUB_STEP_SUMMARY"

@@ -47,7 +47,7 @@ When something fails:
 
 ## Publishing
 
-1. New native libraries: push the tag `rally-native-VERSION` on the release's commit. It publishes the packages that the trial built and
+1. New native libraries: make the tag `rally-native-VERSION` on the release's commit (below), and start `libraries.yml` for it. It publishes the packages that the trial built and
    tested, if nothing they are made from has changed since, and builds them only if there is no such trial. This cannot be undone.
 2. Install the release's commit into an empty folder, and update from the last release, on macOS and Linux. Only this shows an
    install that is broken.
@@ -55,12 +55,32 @@ When something fails:
    gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[install]=vLAST'
    ```
    It can run before step 1 too, with `-f 'inputs[libraries]=RUN'`: the run of `libraries.yml` that built the packages.
-3. Push the tag `vVERSION` (annotated) on the commit that passed. It publishes the manual. Then `develop` and `main` go to that commit.
+3. `develop` and `main` go to the commit that passed. Then make the tag `vVERSION` on it, and start `manual.yml` for it, which replaces the
+   manual on the web: only ever for the newest version.
 4. Fill the caches that every new branch starts from, by a quick run on `main`:
    ```
    gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=main \
      -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-keys-test.rkt'
    ```
+
+### Making a tag
+
+The workflow `tag` makes one, from any machine that may start workflows (Marc, 2026-12-29). It never moves or deletes a tag. A version's commit has to be on `main` or
+`develop`, and that of the libraries on any branch. It does not ask whether the checks passed: that is known before it is started.
+
+```
+gh api -X POST repos/marctjones/rally/actions/workflows/tag.yml/dispatches -f ref=main \
+  -f 'inputs[tag]=vVERSION' -f 'inputs[commit]=THE FULL COMMIT ID'
+```
+
+A tag made so starts nothing. When it is there, start what belongs to it, with the tag as the ref:
+
+```
+gh api -X POST repos/marctjones/rally/actions/workflows/manual.yml/dispatches -f ref=vVERSION
+gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=rally-native-VERSION
+```
+
+A tag pushed by a person starts them by itself.
 
 ## Tests that do not depend on the machine's speed
 
