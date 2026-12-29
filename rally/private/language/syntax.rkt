@@ -373,6 +373,10 @@
      (define mains (filter main-window? forms))
      (when (> (length mains) 1)
        (raise-syntax-error 'window "the module has a window that opens by itself already; give this one a name: (window (name) \"Title\" ...)" (cadr mains)))
+     (define (configures? f) (syntax-case f () [(h name . _) (and (identifier? #'h) (memq (syntax-e #'h) '(module module*)) (eq? (syntax-e #'name) 'configure-runtime)) #t] [_ #f]))
      #`(#%module-begin
+        ;; Racket runs this one before it reads the rest of the program that it is started with, so the window comes sooner (rally/startup.rkt). racket/base's own
+        ;; is the same without rally/startup; a program that writes one keeps it
+        #,@(if (ormap configures? forms) '() (list (quote-syntax (module configure-runtime '#%kernel (#%require rally/startup racket/runtime-config) (configure #f)))))
         #,@(checked-body forms)
         #,@(if (null? mains) '() (with-syntax ([open (datum->syntax (car mains) 'open-main-window)]) (list #'(module+ main (void (open)) (wait-for-windows))))))]))

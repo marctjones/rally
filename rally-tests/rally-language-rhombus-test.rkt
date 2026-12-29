@@ -2,7 +2,7 @@
 ;; The language in Rhombus's notation (rally/rhombus, rally #597): the programs in rally-demo/rhombus, and where a mistake is shown. Rhombus is a
 ;; package of its own, which Rally doesn't need, so where it is not installed there is nothing to test
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" "rhombus.rkt" "language-notes.rkt" (only-in "language-tasks.rkt" test-tasks) rackunit racket/file racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
+(require "temp.rkt" "rhombus.rkt" "language-start.rkt" "language-notes.rkt" (only-in "language-tasks.rkt" test-tasks) rackunit racket/file racket/port racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
 (define-runtime-path programs "../rally-demo/rhombus")
 (define (from program name) (dynamic-require (build-path programs program) name))
 (define (labels w) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all w #:role 'label)))
@@ -27,6 +27,12 @@
      (check-equal? (cadr (labels w)) "Type a number")
      (type! (find w #:name "Amount") "2000")
      (check-equal? (cadr (labels w)) "37.0 a month"))
+   (test-case "a program has rally/startup before the rest is read, unless it says itself what comes first"
+     (check-true (starts-with-startup? (build-path programs "loan.rhm")))
+     (define own (make-temporary-file "own-~a.rhm"))
+     (display-lines-to-file '("#lang rally/rhombus" "module configure_runtime ~lang rhombus:" "  println(\"mine\")" "window \"Own\":" "  text(\"Hello\")") own #:exists 'truncate)
+     (check-equal? (with-output-to-string (lambda () (dynamic-require `(submod ,own configure-runtime) #f))) "mine\n")
+     (delete-file own))
    (test-case "both notations in one program: state, parts and lists go both ways"
      (define w ((from "mixed.rkt" 'open-main-window)))
      (check-equal? (labels w) '("Your stars" "Food" "3 of 5" "Service" "4 of 5" "Votes" "Vote 3" "Vote 5" "Vote 4" "On average 4"))

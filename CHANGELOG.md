@@ -26,6 +26,11 @@ What screen readers and live reloading still missed:
 - VoiceOver hears a progress bar move: every tenth at most, five seconds apart, and its end (#679).
 - What a person typed in a `text-view` whose `text-document` is made in the code stays when the code is loaded again, with its undo. It was lost (#659). `editor-state-extensions`, new in rally-text, gives the extensions that a state has.
 
+Programs start:
+
+- A program in `#lang rally` or `#lang rally/rhombus` has `rally/startup` before the rest of it is read, without a line of its own, and opens its window about a tenth of a second sooner. One that has a `configure-runtime`, in Rhombus
+  `module configure_runtime ~lang ...`, keeps that instead (#681, #597).
+
 The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.55"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.55"`. From 0.13 or earlier with

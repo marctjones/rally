@@ -9,11 +9,12 @@ import:
   "names.rkt" as names
 
 export:
-  all_from(rhombus)      // but def, := and #%call, which are this module's own
+  all_from(rhombus)      // but def, :=, #%call and #%module_block, which are this module's own
   all_from(.names)
   def
   :=
   #%call
+  #%module_block
   state derived window part each snapshot signal_of
   text button checkbox switch radio_group choice combo_box text_field text_area number_field slider stepper
   column row wrap_row grid stack scroll_area split_pane reveal tabs toolbar popup dialog
@@ -54,3 +55,7 @@ expr.macro
     if translate.#{is-maker}(left)
     | translate.#{maker-call}(left, '$tail ...')
     | '$left rhombus.#%call $tail ...'
+// What a module holds is as in Rhombus, with what makes the window come sooner
+decl.macro '#%module_block $tail ...':
+  let body = translate.#{module-body}('$tail ...')
+  'module_block $body'
