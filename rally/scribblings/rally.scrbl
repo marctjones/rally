@@ -4647,6 +4647,11 @@ the rows.}
 @defproc[(set-element-text-range! [el element?] [range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])
          any]{The same for an element shown in a text, said by the element that lays it out there. The node has it as its
 extra property @racket[text-range].}
+@defproc[(element-text-range [el element?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{Where an
+@racket[inline-view] stands in the text that shows it, for the element itself and for all that is in it, such as a button that changes the text
+there: the range it is shown in place of, or a place twice for one that is beside the text. @racket[#f] for an element that is in no text, or is out of
+view. The view says it when it is laid out, so after an edit it is right from the next layout on.}
+@margin-note{May still change before the first stable release: @racket[element-text-range].}
 @defproc[(vnode? [v any/c]) boolean?]{}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]

@@ -404,7 +404,7 @@
     accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content
     accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
-    accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+    accessibility-tree* element-semantics element-text-range set-element-text-range! vnode vnode?)
    ((rally/element rally/test may-change)     ; which control a node is (#462): new
     accessibility-node-control)
    ((rally/door rally/element may-change)     ; in both, so that a program can mark a part and have no door (#527)
