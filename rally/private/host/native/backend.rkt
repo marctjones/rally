@@ -92,7 +92,8 @@
 ;;       the OS's alert, attached to window h where the OS can, that does not block: buttons 1 to 3
 ;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
-;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
+;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed. -> a thunk that takes the
+;;       alert away if it is still open, called on the interface thread; the event that this may bring is not waited for
 ;;   (appearance) -> system-look.rkt's value, all the desktop says of looks; changes come as host-appearance events
 ;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first: x y, where it is
 ;;                                       in the desktop; w h, its size in its own points; its scale; and
@@ -340,7 +341,7 @@
          #:choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                             (listof (list/c string? (listof string?))) boolean? boolean? any/c any)
          #:ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
-                           (or/c #f string?) any/c any)
+                           (or/c #f string?) any/c (-> any))
          #:screens (-> (listof host-screen?))
          #:window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)
          #:window-set-cursor! (-> any/c cursor/c any)

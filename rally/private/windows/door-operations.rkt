@@ -91,9 +91,7 @@
 (define (failure id code message)
   (hasheq 'id id 'ok #f 'error (hasheq 'code code 'message message)))
 
-(define (allowed? may o)
-  (define (rank m) (case m [(read) 0] [(ask) 1] [else 2]))
-  (<= (rank (operation-capability o)) (rank may)))
+(define (allowed? may o) (enough? may (operation-capability o)))
 (define (allowed-operations s [table door-operations])
   (define may (cond [(visitor? s) (visitor-may s)] [(served-act? s) 'act] [else 'ask]))
   (sort (for/list ([(name o) (in-hash table)] #:when (allowed? may o)) name) string<?))
@@ -135,7 +133,7 @@
     (define question (visitor-question v))
     (unless (semaphore-try-wait? question) (refuse "busy" "the person has not answered what you asked before"))
     (dynamic-wind void (lambda () (called-apart v m input)) (lambda () (semaphore-post question))))
-  (own tool (operation (door-tool-kind tool) thread (cond [(eq? (door-tool-kind tool) 'ask) asked] [(eq? thread 'session) called-apart] [else called]))))
+  (own tool (operation (door-tool-needs tool) thread (cond [(eq? (door-tool-kind tool) 'ask) asked] [(eq? thread 'session) called-apart] [else called]))))
 
 ;; What thunk gives, on a thread that the door's end does not stop
 (define (outlasting custodian thunk)

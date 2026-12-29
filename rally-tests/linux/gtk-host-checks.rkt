@@ -504,6 +504,22 @@
         (check-equal? (ask) 1 "Return chose the default button")
         (alert-key "Escape")
         (check-false (ask) "Escape dismissed the alert"))
+      (test-case "an alert goes when it is taken away, and nothing of it stays (#669)"
+        (define (shown) (length (string-split (sh "xdotool search --onlyvisible --name '.*'"))))
+        (define before (shown))
+        (define got 'none)
+        (define withdraw! (native-window-ask-choice! nw "Let it in?" '("Yes" "No") (lambda (i) (set! got i))))
+        (run 800)
+        (check-true (> (shown) before))
+        (check-eq? got 'none)
+        (withdraw!)
+        (check-false got)
+        (run 800)
+        (check-equal? (shown) before)
+        (withdraw!)
+        (check-false (native-host-wait gtk-backend
+                                       (lambda (done) ((native-window-ask-choice! nw "And this one?" '("Yes") done))))
+                     "one that is taken away before it shows"))
       (test-case "context menus opened and closed 300 times leave nothing behind"
         (define-values (mx my) (centre target))
         (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)

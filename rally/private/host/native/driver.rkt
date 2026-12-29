@@ -133,7 +133,7 @@
   [native-window-ask-choice! (->* ((or/c native-window? backend?) string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
                                   (#:title (or/c #f string?) #:detail (or/c #f string?)
                                    #:default (or/c #f exact-nonnegative-integer?))
-                                  void?)]
+                                  (-> any))]
   [native-host-wait (-> backend? (-> (-> any/c void?) any) any/c)]
   [native-window-choose-file! (->* ((or/c native-window? backend?) (or/c 'open 'save 'folder)
                                     (-> (or/c #f (listof string?)) any))
