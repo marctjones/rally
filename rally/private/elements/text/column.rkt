@@ -112,7 +112,7 @@
   (define d (text-view-document el)) (define s (view el))
   (define on (paper el))
   ;; the constraints may say 300 and the bounds 300.0, which is one flow. On paper of more than one kind the widths follow from the setup and the text
-  (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector (section 0 #f on)))) (let-values ([(_x room) (text-column el)]) (real->double-flonum room))))
+  (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector-immutable (section 0 #f on)))) (let-values ([(_x room) (text-column el)]) (real->double-flonum room))))
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   ;; what is selected, where its ink is another than the text's

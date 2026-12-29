@@ -98,9 +98,9 @@
   [page-info-setup (-> page-info? page-setup?)]
   [page-says (-> edge/c number/c count/c page-info? (or/c said/c page-line?))]
   [struct section ([start place/c] [name any/c] [setup page-setup?])]
-  [sections-in (-> rope? property-set? page-setup? (vectorof section?))]
-  [sections-widths (-> (vectorof section?) (or/c points/c (vectorof (cons/c place/c points/c))))]
-  [struct page-plan ([sections (vectorof section?)] [high (or/c #f (-> (or/c 'header 'footer) page-setup? number/c count/c page-info? (>=/c 0)))] [key any/c])]
+  [sections-in (-> rope? property-set? page-setup? sections-found/c)]
+  [sections-widths (-> sections-found/c (or/c points/c (vectorof (cons/c place/c points/c))))]
+  [struct page-plan ([sections sections-found/c] [high (or/c #f (-> (or/c 'header 'footer) page-setup? number/c count/c page-info? (>=/c 0)))] [key any/c])]
   [page-setup-sheet? (-> page-setup? boolean?)]
   [page-setup-as-sheet (-> page-setup? page-setup?)]
   [paged? (-> any/c boolean?)]
@@ -152,6 +152,8 @@
 
 ;; From start on, to where the next one starts.
 (struct section (start name setup))
+;; Checked without a wrapper round the vector: a plan holds for as long as its sections are the same vector (elements/text/sheets.rkt)
+(define sections-found/c (vectorof section? #:immutable #t #:flat? #t))
 (define (sections-in t properties setup)
   (define setups (page-setup-sections setup))
   (define found
@@ -165,7 +167,7 @@
                     [at (in-value (paragraph-break t start))]
                     #:when (and at (<= (first r) at) (< at (second r)) (starts-section? t properties start at)))
           (section start (third r) own))))
-  (list->vector (if (and (pair? found) (= 0 (section-start (car found)))) found (cons (section 0 #f setup) found))))
+  (vector->immutable-vector (list->vector (if (and (pair? found) (= 0 (section-start (car found)))) found (cons (section 0 #f setup) found)))))
 ;; Whether a section can start with the paragraph from start to its break at: in a table only with the first of the table, all of which is then in it.
 (define (starts-section? t properties start at)
   (define (ends at) (hash-ref (property-set-at properties at) 'ends #f))
@@ -182,7 +184,7 @@
 (struct page-plan (sections high key))
 ;; Pages with so much room, for what has no paper.
 (define (plan-of room)
-  (if (page-plan? room) room (page-plan (vector (section 0 #f (page-setup 1 room '(0 0 0 0) 1 #f #f #f #f #f (hash) #f))) #f #f)))
+  (if (page-plan? room) room (page-plan (vector-immutable (section 0 #f (page-setup 1 room '(0 0 0 0) 1 #f #f #f #f #f (hash) #f))) #f #f)))
 ;; How far down its sheet the text of a page starts, and how much room it has: what the margins leave, or less for a header and a footer that have a distance from
 ;; the edge and need more than their margins. They take three quarters of it at the most, or no text would get on.
 (define (frame-for plan setup number info)
