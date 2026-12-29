@@ -3,7 +3,7 @@
 ;; that the desktop hands it, also while it runs (#344); and the news of a newer version, from a real address. It opens windows
 ;; and reads the web, so it is run by itself, on a Mac that nobody is using:
 ;;   RALLY_ON_SCREEN=1 raco test rally-tests/macos/bundle-checks.rkt
-;; The application gets a home folder of its own, so it finds and leaves nothing of the person's.
+;; The application gets a home folder of its own, so it finds nothing of the person's, and what the checks install is removed at the end.
 (require "../temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system
          ffi/unsafe ffi/unsafe/objc "../on-screen.rkt" "../../rally/platform/updates.rkt")
 (unless (on-screen? "the check of a packaged application" #:hidden? #f) (exit 0))
@@ -17,8 +17,16 @@
 
 (define dist (build-path test-temp-dir "dist"))
 (define home (build-path test-temp-dir "home"))
-(define installed (build-path test-temp-dir "Applications" "Notepad.app"))
-(for-each make-directory* (list home (build-path test-temp-dir "Applications")))
+;; in the person's home folder for as long as the checks run: macOS opens no links with an application in a temporary folder
+(define applications (make-temporary-directory "rally-checks-~a" #:base-dir (find-system-path 'home-dir)))
+(define installed (build-path applications "Notepad.app"))
+(define register "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister")
+(void (plumber-add-flush! (current-plumber)
+                          (lambda (handle)
+                            (when (directory-exists? applications)
+                              (tool register "-u" (path->string installed))
+                              (delete-directory/files applications #:must-exist? #f)))))
+(make-directory* home)
 (define (file name) (define p (build-path test-temp-dir name)) (display-to-file (string-append "This is " name) p) p)
 
 ;; ---- the application's processes and windows ----
@@ -82,8 +90,8 @@
      (check-true (wait-for 30 (lambda () (opened? "two.txt"))) "and one that comes while it runs")
      (check-equal? (processes) running "in the same copy")
      (check-true (wait-for 10 (lambda () (= 2 (window-count (car running))))) "in a window of its own")
-     ;; a link of its own (#641), by its scheme alone. Launch Services may choose the copy in dist, which hands it over
-     (check-true (tool "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister" "-f" (path->string installed)))
+     ;; a link of its own (#641), by its scheme alone
+     (check-true (tool register "-f" (path->string installed)))
      (check-true (tool "/usr/bin/open" "--env" (format "HOME=~a" home) "rally-notepad:Buy%20milk"))
      (check-true (wait-for 30 (lambda () (= 3 (window-count (car running))))) "a link opens a note in the copy that runs")
      ;; a second copy of the application, as the one on the disk image is
