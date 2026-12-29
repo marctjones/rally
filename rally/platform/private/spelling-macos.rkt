@@ -7,8 +7,8 @@
 ;;
 ;; Autorelease pools are a stack of the OS thread's, which all of Racket's threads share. One that is open while another thread
 ;; opens its own and outlives it is closed from under it, and macOS ends the program (#664). So a pool here is with-autorelease's, which lets
-;; no other thread run. What it holds is short, one word with its suggestions, and only Racket values leave it: a long
-;; text gives the others their turns between its words.
+;; no other thread run. What it holds is short, one word with its suggestions, so that others may
+;; run between the words of a long text, and only Racket values leave it.
 (require ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc
          "../spelling.rkt" "spelling-words.rkt")
 (provide macos-spelling-backend)
