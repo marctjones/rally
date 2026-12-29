@@ -5,6 +5,23 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.41.2, beta (29 December 2026)
+
+**A correction for programs on macOS that check spelling, format by the person's locale or move files to the trash.** macOS could end such a program, with "Invalid or prematurely-freed autorelease pool" or
+a fault in memory (#664). Nothing else differs from 0.41.1, and the native libraries are the same, set 15.
+
+- `rally/platform`'s spelling, locale and trash held memory of macOS's open while other threads of the program ran. When such a thread closed its own at the wrong moment, macOS ended the program. It needed
+  a second thread at that moment, such as another one that checks spelling, or a window that was handling a long event, so it was rare. Now no other thread runs while that memory is open.
+- Linux and Windows are not affected.
+
+Versions 0.42 and 0.43 have the fault too, and 0.44 corrects it. This version stands beside them, for programs that stay on 0.41.
+
+What to do: update. No program has to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.41.2"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41.2"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
 ## 0.41.1, beta (29 December 2026)
 
 **A security correction for programs with a door that asks the person** (`open-door` with `#:ask`, and `rally-kit/door-control`). Versions 0.25 to 0.41 have the fault, and updating is advised.
