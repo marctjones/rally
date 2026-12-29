@@ -7,6 +7,7 @@
 ;;
 ;; Where the desktop has no tray, closing the window ends the program. macOS shows notifications only for a program in a bundle, so there
 ;; the window comes to the front instead.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base "../../rally/main.rkt" "../../rally/system.rkt")
 (provide (contract-out
           [open-timer (-> any/c)]                                ; its window, which is there once

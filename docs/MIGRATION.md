@@ -5,6 +5,14 @@ Nothing changes for a program that does none of these:
 - **A program that calls `diagram-part-rect` on a diagram of more than 500 parts and lines:** it is `#f` until the part has a place (#665).
 - **A tree whose data has no `items-revision` and changes unseen:** opening one branch no longer reads the other branches again (#449). Give changing data as `mutable-items`, or as a signal.
 - **A program that calls `mutable-items-treelist` after every change of a long list:** each first call after a change reads every item. Read with `items-ref` and `items-count` instead (#680).
+- **A program that counts on Racket collecting nothing until 256 MB have been allocated:** it collects what is new every 32 MB, until the first window has been left alone, 4 GB have been allocated or 512 MB are in use (#681).
+
+# From 0.52 to 0.53
+
+Nothing changes for a program that does none of these:
+
+- **A program that changes a string that Rally gave it:** what `rope->string` and a field's `#:on-change` and `#:on-enter` give is immutable. Take a copy with `string-copy` before `string-set!` and the like (#597).
+- **A program that calls `focus!` on a container with a control in it** to give the container itself the focus: the first control in it gets it now (#597).
 
 # From 0.51 to 0.52
 

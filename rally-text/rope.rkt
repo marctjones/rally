@@ -288,7 +288,7 @@
   (check-range 'rope-ref-string t from to)
   (define out (open-output-bytes))
   (for-each-slice t from to (lambda (bs a b) (write-bytes bs out a b)))
-  (bytes->string/utf-8 (get-output-bytes out #t)))
+  (unsafe-string->immutable-string! (bytes->string/utf-8 (get-output-bytes out #t))))   ; it is new, so nobody else holds it
 
 (define (rope->string t) (rope-ref-string t 0 (rope-length t)))
 (define (rope->bytes t)

@@ -7,6 +7,7 @@
 ;;
 ;; A double click opens a document in the program it belongs to, but never runs a program. A file can be dragged out of
 ;; the list, to a program that takes files.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/file racket/list racket/match racket/path racket/set racket/string
          "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/element.rkt"
          "../../rally/platform/files.rkt")

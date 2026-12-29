@@ -1,0 +1,4 @@
+#lang racket/base
+;; rally/diagram with its names as Rhombus writes them (names.rkt, rally #597)
+(require rally/diagram (only-in "names.rkt" provide-renamed))
+(provide-renamed rally/diagram #t)

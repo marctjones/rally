@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.52 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.54 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -94,7 +94,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
    - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
-   - `base/memory.rkt`: a VM hook, so Racket's collector can wait until the first window
+   - `base/start-collector.rkt` and `base/memory.rkt`: VM hooks, so Racket's collector works otherwise until the first window
    - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
    - `rally/platform`'s `private/` modules, which make the foreign calls for the services: a backend for each system, SQLite's
      (`sqlite-ffi.rkt`, `sqlite-connection.rkt`) and the disk's (`disk-flush.rkt`). No public module of `rally/platform` has any
@@ -202,7 +202,8 @@ layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.r
 | `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
 | `entry/` | the test kit, the inspector, the prompt of a program that is being written, and what `rally` gives of drawing and looks |
 
-Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
+Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires but `rally/private/language/`: the language for interfaces
+(`#lang rally`, and `rally/rhombus/` for Rhombus's notation; `docs/LANGUAGE.md`, #597) is made of `rally/main.rkt`, and nothing of Rally's requires it.
 
 A menu is a control, but the root opens context menus, and a grid, a dock and a drawn menu bar open menus of their own. They ask the root for
 its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it (`root-set-menus!`). `open-window`,
@@ -1473,9 +1474,11 @@ their folders' format and where answers are kept are the application's. Things o
   something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
   (#162). An element takes about 180 bytes when it is made and 530 once shown (`rally-tools/engine-bench.rkt --only memory`;
   680 and 950 before, macOS, 2026-12-21).
-- Racket's collector works differently in a program with windows (`base/memory.rkt`, #431, #450; Chez Scheme's own parameters). While a
-  program starts nearly all it allocates stays in use, and the thirty-odd collections until the first window took a third of the
-  processor time, so the first one now waits for 256 MB. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
+- Racket's collector works differently in a program with windows (`base/start-collector.rkt`, `base/memory.rkt`, #431, #450, #681; Chez Scheme's own parameters). While a
+  program starts nearly all it allocates stays in use, and Racket's collector copies it again and again: a third of the time until the first window of a small program, and nearly half
+  in Rackmac, with 1,300 modules. So until then only what is new is collected, every 32 MB, and nothing is copied twice. `rally/startup` has that begin before a program's modules
+  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
+  grows by one step at each collection, and a start of 4 s took 21. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
@@ -2411,6 +2414,8 @@ Change first what is expensive to change later.
 | 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
 | 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
 | 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
+| 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
+| 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

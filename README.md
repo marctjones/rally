@@ -4,13 +4,14 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.52, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.54, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
+- **A language for windows**, `#lang rally`: a shorter way to write a program, in Racket's notation or in Rhombus's, that finds many mistakes before the program runs. It is optional, and mixes with plain Racket.
 - **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows that can also be shown as tiles, and grids with frozen, merged and styled cells, cell borders, marks in a cell's corner, drawings in a cell, and text that runs over empty neighbours.
   `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
@@ -50,9 +51,20 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
+The same in Rally's own language, which the manual's chapter "The language" explains and [rally-demo/language](rally-demo/language) has programs in:
+
+```racket
+#lang rally
+(state name "")
+(window "Hello" #:width 300 #:height 200
+  (column #:padding 12 #:gap 8
+    (text-field name #:name "Your name")
+    (text (if (equal? name "") "Hello" (string-append "Hello, " name)))))
+```
+
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser) and `rally/owners` (other people's code in a program's windows). There are nineteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
