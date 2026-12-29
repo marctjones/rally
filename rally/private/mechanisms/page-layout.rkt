@@ -527,9 +527,13 @@
       [(or (flow-row-first? b) (flow-row-last? r)) (up b together?)]
       [else r]))
   ;; whether r is below the row that the page starts with, and so some of the text is on it when it ends there
-  (define (below? r) (after? (mark r (if (flow-line? r) (flow-row-room-above r) 0))))
+  (define (below? r) (and (row-above? f first-row r) (after? (mark r (if (flow-line? r) (flow-row-room-above r) 0)))))
   ;; A mark must be below this page's, or the pages would not get on: a line of a merged cell that is higher than the page would call for one above it
-  (define (further m) (and (after? m) m))
+  ;; or, where that line is this page's first and hangs over the next row, for one below the space above it, and nothing would be on this page
+  (define (further m) (and (after? m) (or (> (first m) pos) (flow-line? first-row) (line-before? (- (second m) (below-first f first-row)))) m))
+  (define (line-before? y)
+    (define start (+ (- off (below-first f first-row)) (or skip 0)))
+    (for/or ([p (in-list (flow-row-places f first-row))]) (and (< (line-top p) y) (> (line-bottom p) start))))
   (define done (and over (+ (- d room) (or skip 0))))   ; from the top of over: the lines that end above there were on the page before
   (define next
     (cond

@@ -2,7 +2,7 @@
 ;; Where the pages of a text start (page-layout.rkt, rally #436): what a page may not end in, and that after any edits the pages that were kept are
 ;; those that laying the text out afresh gives.
 (require rackunit racket/list racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/mechanisms/text-flow.rkt"
-         "../rally/private/mechanisms/flow-heights.rkt" "../rally/private/mechanisms/page-layout.rkt" "../rally/private/mechanisms/placed-text.rkt" "../rally/private/tree/text-decoration.rkt")
+         "../rally/private/mechanisms/flow-heights.rkt" "../rally/private/mechanisms/page-layout.rkt" "../rally/private/mechanisms/placed-text.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/tree/element.rkt" (only-in "../rally/private/elements/text.rkt" text-type))
 
 (define (never) #f)
 (define (all-pages h f room) (define p (make-paged h room)) (paged-measure! p f never) p)
@@ -181,6 +181,25 @@
 (test-case "in a table's cell a page break is only a row"
   (define-values (t f _p) (broken "one|two" 9 #:cell? #t))
   (check-equal? t '(("a" "one|" "two" "x" ""))))
+
+(define (no-page-empty p f say) (for ([n (paged-count p)]) (check-true (pair? (lines-on p f n)) (format "~a: page ~a of ~a has something on it" say n (paged-count p)))))
+(test-case "the first line of a cell that two rows share, when it hangs over the second row, leaves no page empty"
+  (define d (table-doc "" (list (list words-in-a-cell "") '("" "y") '("z" "z"))))
+  (define t (text-table-at d 0))
+  (define-values (c _s) (merge-table-cells d (text-table-cell-from (text-table-cell-ref t 0 0)) (text-table-cell-from (text-table-cell-ref t 1 1))))
+  (define-values (merged _b) (change-apply c d))
+  ;; an element makes the first line higher than the least that a row has
+  (define f (flow-of merged (list (decoration-set (list (virtual-text 0 (inline-view (inputs text-type "ok"))))))))
+  (for ([room (in-range (* 3 row-high) (* 9 row-high) 7)])
+    (define p (afresh f room))
+    (no-page-empty p f (format "~a high" room))
+    (check-equal? (append* (texts p f)) (append* (texts (afresh f 100000) f)) (format "~a high" room))))
+(test-case "a paragraph that starts a page with space above it, and is kept together or with the next, does not leave that page empty"
+  (for ([kept '((keep-together #t) (keep-with-next #t))])
+    (define pages (short (pages-of 3 "a" (list* (rows-of "p" 5) 'page-break-before #t 'space-before 5 kept) "b")))
+    (check-equal? (first pages) '("a"))
+    (check-equal? (append* pages) '("a" "p0" "p1" "p2" "p3" "p4" "b" ""))
+    (check-true (andmap pair? pages))))
 
 ;; ---- pages in general ---------------------------------------------------------------------------------
 
