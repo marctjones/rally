@@ -48,10 +48,10 @@
           ;; beside the layers there are the text model and the services, under all of them
           [else (check-regexp-match #rx"^(rally-text|rally/platform)/" r (format "~a requires ~a" m r))])))
 
-(test-case "above the lowest layer the text model and the services are reached through base/, but for the published libraries' numbers"
+(test-case "above the lowest layer the text model and the services are reached through base/, but for where Rally's own libraries are"
   (for* ([m (in-list (in "rally/private/"))] #:unless (equal? (folder-of m) "base")
          [r (in-list (required-by m))] #:when (regexp-match? #rx"^(rally-text|rally/platform)/" r))
-    (check-equal? r "rally/platform/private/native-set.rkt" (format "~a requires ~a" m r))))
+    (check-true (and (member r '("rally/platform/private/native-set.rkt" "rally/platform/private/built-file.rkt")) #t) (format "~a requires ~a" m r))))
 
 ;; `raco make` does not see what a module loads when it is wanted, unless that is required for-label too (#506).
 (test-case "what a layer loads later is compiled with it"
