@@ -122,10 +122,9 @@
   (cond
     [(zero? way) (straight from from-shape to to-shape nudge)]
     [else
-     ;; two that are almost under each other get a straight line, not one with a step of a few units
-     (define across (if (and (null? bends) (<= (abs (- fa ta)) 6)) ta fa))
-     (define start (cons (+ across shift) (if (> way 0) f1 f0)))
-     (define end (cons (+ ta shift) (if (> way 0) t0 t1)))
+     (define start (cons (+ fa shift) (if (> way 0) f1 f0)))
+     ;; to one that is almost right under it the line goes straight down, as a step of a few units looks like a fault
+     (define end (cons (+ (if (and (null? bends) (<= (abs (- fa ta)) 6)) fa ta) shift) (if (> way 0) t0 t1)))
      (define between (for/list ([p (in-list bends)]) (define-values (a l) (in (car p) (cdr p))) (cons (+ a shift) l)))
      (define stops (append (list start) between (list end)))
      (define (point verb . ps) (cons verb (append* (for/list ([p (in-list ps)]) (define q (out (car p) (cdr p))) (list (car q) (cdr q))))))
