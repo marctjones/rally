@@ -18,6 +18,7 @@
   [take-slot (-> app-name? slot?)]
   [slot? (-> any/c boolean?)]
   [slot-write! (-> slot? #:extension bytes? #:path (or/c #f path?) #:stamp any/c (-> path? any) void?)]
+  [slot-moved! (-> slot? #:path (or/c #f path?) #:stamp any/c void?)]
   [slot-delete! (-> slot? void?)]
   [slot-release! (-> slot? void?)]
   [recoveries (-> app-name? (listof recovery?))]
@@ -62,8 +63,18 @@
   (define name (bytes-append #"copy" extension))
   (write! next)
   (put-in-place! next (build-path dir (bytes->path name)))
+  (write-about! dir name path stamp (current-seconds))
+  ;; one of another ending, from before the file had another name
+  (for ([p (in-list (copies-in dir))] #:unless (equal? (path->bytes (file-name-from-path p)) name)) (delete-file p)))
+
+(define (write-about! dir name path stamp time)
   (write-whole-file! (build-path dir "about.rktd")
-    (lambda (out) (write (list name (and path (path->bytes path)) stamp (current-seconds)) out))))
+                     (lambda (out) (write (list name (and path (path->bytes path)) stamp time) out))))
+
+;; The copy in the slot, where there is one, is from now on one of the file at path. It stays where it is meanwhile.
+(define (slot-moved! s #:path path #:stamp stamp)
+  (define r (or (read-about (slot-dir s)) (copy-of-unknown (slot-dir s))))
+  (when r (write-about! (slot-dir s) (path->bytes (file-name-from-path (recovery-file r))) path stamp (recovery-time r))))
 
 (define (copies-in dir)
   (for/list ([p (in-list (if (directory-exists? dir) (directory-list dir #:build? #t) '()))]

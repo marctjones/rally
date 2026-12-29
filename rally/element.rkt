@@ -35,7 +35,7 @@
  (only-in (submod "private/elements/text.rkt" checked) draw-text!)
  (only-in (submod "private/entry/reach.rkt" checked) element-ancestors element-parent element-root fire! focus-order root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-gesture! root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip set-theme-source!)
  (only-in (submod "private/entry/with-menus.rkt" checked) make-root)
- (only-in (submod "private/mechanisms/accessibility.rkt" checked) accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* door-read-only element-semantics set-element-text-range! vnode vnode?)
+ (only-in (submod "private/mechanisms/accessibility.rkt" checked) accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* door-read-only element-semantics element-text-range set-element-text-range! vnode vnode?)
  (only-in "private/mechanisms/input.rkt" edit-event edit-event-time edit-event-type edit-event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event?)
  (only-in (submod "private/mechanisms/input.rkt" checked) device/c event-at event-mods event-time event-type event-x event-y event? gesture-phase/c gesture-type/c make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pressure/c swipe-direction/c wheel-notch wheel-phase/c wheel-step)
  (only-in "private/mechanisms/item-source.rkt" source-row source-row-depth source-row-item source-row-key source-row-kind source-row?)
@@ -55,7 +55,8 @@
  (only-in (submod "private/tree/action.rkt" checked) action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "private/tree/drag.rkt" drag drag-actions drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
  (only-in "private/tree/element-author.rkt" define-element define-properties properties takes/c)
- (only-in (submod "private/tree/element-author.rkt" checked) add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? element-absolute-bounds element-binding element-bounds element-children element-control element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! update-element! while-attached!)
+ (only-in (submod "private/tree/element-author.rkt" checked) add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? element-absolute-bounds element-binding element-bounds element-children element-control element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs-with-key inputs? insert-child! invalidate! property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! update-element! while-attached!)
+ (only-in (submod "private/tree/failures.rkt" checked) call-retryable failure-invocation failure-log-failures failure-log-invoker failure-log? failure-raised failure-retry! failure-retryable? failure-skip! failure? make-failure-log)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
  (only-in (submod "private/tree/keys.rkt" checked) key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
  (only-in "private/tree/owner.rkt" current-owner)
@@ -103,6 +104,7 @@
  apply-style!
  button-type
  call-as-owner
+ call-retryable
  call-with-theme
  canvas-type
  claim-press!
@@ -222,6 +224,7 @@
  element-semantics
  element-size
  element-style
+ element-text-range
  element-theme
  element-type
  element-type-has-rows?
@@ -239,6 +242,15 @@
  event-x
  event-y
  event?
+ failure-invocation
+ failure-log-failures
+ failure-log-invoker
+ failure-log?
+ failure-raised
+ failure-retry!
+ failure-retryable?
+ failure-skip!
+ failure?
  fire!
  focus-event
  focus-event-type
@@ -275,6 +287,7 @@
  inputs-children
  inputs-key
  inputs-type
+ inputs-with-key
  inputs?
  insert-child!
  interpolate
@@ -309,6 +322,7 @@
  look-ref
  loose
  make-edit-event
+ make-failure-log
  make-focus-event
  make-gesture-event
  make-key-event

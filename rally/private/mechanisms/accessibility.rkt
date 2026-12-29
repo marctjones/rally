@@ -27,6 +27,7 @@
 ;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
+;;   (element-text-range el)          where that is, for el or what it is in
 ;;   (door-read-only el)   el, of which a door's client may from then on only read what it is and has in it (windows/door-operations.rkt): el's
 ;;     extra property door-read-only, and theirs. Assistive technology is told nothing of it. (within-door-read-only? el)
 ;;     An overlay is in what it was opened for: the root keeps that in its element's data as 'opened-for (#526)
@@ -71,6 +72,7 @@
               vnode?)]
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
+  [element-text-range (-> element? text-range/c)]
   [door-read-only (-> element? element?)]
   [within-door-read-only? (-> element? boolean?)]
   [call-for-door (-> (-> any) boolean?)]
@@ -174,6 +176,10 @@
   (unless (equal? r (element-datum el 'text-range #f))
     (hash-set! (element-data el) 'text-range r)
     (invalidate! el '(accessibility))))
+;; That of the nearest around el that has one, el itself first, or #f: what is in an inline view stands where the view does.
+;; One that a view keeps while it is scrolled away has no parent, and says where it was.
+(define (element-text-range el)
+  (let up ([e el]) (define around (and e (element-parent e))) (and around (or (element-datum e 'text-range #f) (up around)))))
 ;; Whether el was marked so, or something it is in; no other program looks up from each element that it reads
 (define any-door-read-only? #f)
 (define (within-door-read-only? el) (let up ([e el]) (and e (or (element-datum e 'door-read-only #f) (up (or (element-parent e) (element-datum e 'opened-for #f)))))))

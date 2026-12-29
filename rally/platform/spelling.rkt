@@ -6,7 +6,8 @@
 ;; One interface, a backend per OS (private/spelling-macos.rkt: NSSpellChecker; -windows.rkt: the
 ;; Spell Checking API, ISpellChecker; -unix.rkt: Enchant 2, usually over Hunspell dictionaries),
 ;; chosen once on first use, and a test backend over a word list. A backend is a `spelling-backend`:
-;; plain procedures. `current-spelling-backend` picks the one in use.
+;; plain procedures. `current-spelling-backend` picks the one in use. Its check is told whether the suggestions are
+;; wanted, which on macOS are nearly all of the time a check takes (rally #518); a check that takes no such argument gives them always.
 ;;
 ;; Languages are BCP 47 tags with a hyphen ("en-US"); #f means the system's or user's own.
 ;; Positions are string positions in the text checked, whatever units the system counts in.
@@ -25,14 +26,14 @@
   [misspelling-end (-> misspelling? exact-nonnegative-integer?)]
   [misspelling-suggestions (-> misspelling? (listof string?))]
   [misspelling-kind (-> misspelling? misspelling-kind/c)]
-  [check-spelling (->* (string?) (#:language (or/c #f string?)) (listof misspelling?))]
+  [check-spelling (->* (string?) (#:language (or/c #f string?) #:suggestions? any/c) (listof misspelling?))]
   [spelling-languages (-> (listof string?))]
   [learn-word! (->* (string?) (#:language (or/c #f string?)) void?)]
   [forget-word! (->* (string?) (#:language (or/c #f string?)) void?)]
   [spelling-backend? (-> any/c boolean?)]
   [make-spelling-backend
    (->* (#:name symbol?
-         #:check (-> string? (or/c #f string?) (listof misspelling?))
+         #:check (or/c (procedure-arity-includes/c 2) (procedure-arity-includes/c 3))   ; check-spelling looks at what it answers
          #:languages (-> (listof string?))
          #:learn! (-> string? (or/c #f string?) any)
          #:forget! (-> string? (or/c #f string?) any))
@@ -76,8 +77,14 @@
 
 ;; ---- the service ----------------------------------------------------------------------------
 
-(define (check-spelling text #:language [lang #f])
-  (define found ((spelling-backend-check (backend)) text lang))
+(define (check-spelling text #:language [lang #f] #:suggestions? [suggestions? #t])
+  (define check (spelling-backend-check (backend)))
+  (define found
+    (cond
+      [(procedure-arity-includes? check 3) (check text lang (and suggestions? #t))]
+      [suggestions? (check text lang)]
+      [else (for/list ([m (in-list (check text lang))]) (misspelling (misspelling-start m) (misspelling-end m) '() #:kind (misspelling-kind m)))]))
+  (unless (and (list? found) (andmap misspelling? found)) (raise-result-error 'check-spelling "(listof misspelling?)" found))
   (for ([m (in-list found)])
     (unless (<= (misspelling-end m) (string-length text))
       (raise-result-error 'check-spelling "misspellings inside the text" found)))
@@ -115,11 +122,11 @@
     (map cdr (sort scored < #:key car)))
   (make-spelling-backend
    #:name 'test
-   #:check (lambda (text lang)
+   #:check (lambda (text lang suggestions?)
              (for*/list ([sp (in-list (word-spans text))]
                          [w (in-value (plain-apostrophes (substring text (car sp) (cdr sp))))]
                          #:unless (hash-ref known (string-downcase w) #f))
-               (misspelling (car sp) (cdr sp) (suggest w))))
+               (misspelling (car sp) (cdr sp) (if suggestions? (suggest w) '()))))
    #:languages (lambda () languages)
    #:learn! (lambda (w lang) (hash-set! known (string-downcase w) #t))
    #:forget! (lambda (w lang) (hash-remove! known (string-downcase w)))))

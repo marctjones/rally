@@ -72,7 +72,9 @@ What the actions do, for a program to call:
               @defproc[(document-set-recover! [set document-set?] [recovery recovery?]) (or/c #f exact-positive-integer?)]{})]{Opens a
 new document, the one in a file, or one from a copy of unsaved work, and shows it. The result is its id, or @racket[#f] when it could
 not be read, which the person has been told. A file that is open already is shown, and not opened again.}
-@defproc[(document-set-close! [set document-set?] [id exact-positive-integer?] [next (-> any) void]) void?]{Closes the document once the
-person has saved the changes or given them up, and then calls @racket[next]. With Cancel nothing happens.}
+@defproc[(document-set-close! [set document-set?] [id exact-positive-integer?] [next (-> any) void]
+                              [#:ask? ask? any/c #t]) void?]{Closes the document once the
+person has saved the changes or given them up, and then calls @racket[next]. With Cancel nothing happens. Without
+@racket[ask?] it closes at once and what is unsaved is lost, for a program that has asked already, such as one that deleted the file.}
 @defproc[(document-set-leave! [set document-set?] [next (-> any)]) void?]{Calls @racket[next] once the changes in every document are
 saved or given up. The documents stay open.}

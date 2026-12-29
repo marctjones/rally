@@ -18,7 +18,7 @@
          "window.rkt" "application.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt"
          (only-in "../base/platform-lib.rkt" app-name? flush-to-disk! write-whole-file!
                   recoveries recovery? recovery-discard! recovery-file recovery-path recovery-slot recovery-stamp recovery-time
-                  slot-delete! slot-release! slot-write! take-slot) (only-in "../tree/element-author.rkt" element?))
+                  slot-delete! slot-moved! slot-release! slot-write! take-slot) (only-in "../tree/element-author.rkt" element?))
 (provide
  open-document-window
  recovery? recovery-path recovery-time recovery-discard! recoveries
@@ -32,6 +32,7 @@
   [document? (-> any/c boolean?)]
   [document-title (-> document? signal?)]
   [document-path (-> document? signal?)]
+  [document-stamp (-> document? signal?)]
   [document-unsaved (-> document? signal?)]
   [document-kept (-> document? signal?)]
   [document-not-kept (-> document? signal?)]
@@ -45,6 +46,7 @@
   [leave-documents! (-> (listof document?) (-> any) void?)]
   [document-check! (-> document? void?)]
   [document-close! (-> document? void?)]
+  [document-moved! (-> document? path-string? void?)]
   [document-recover! (-> document? recovery? boolean?)]
   [offer-recovery! (-> app-name? (-> recovery? any) void?)]
   [write-file! (-> path-string? (-> output-port? any) void?)]))
@@ -60,7 +62,7 @@
 ;; worker: the custodian of the thread that writes one, or #f. asking?: whether a question about it is open. custodian: that
 ;; of whoever made the document, whose end is taken as the program's: what was kept stays
 (struct document* (content new read write show! same? ready? file-name filters add-ending? recovery autosave? after on-saved
-                   standing title path unsaved kept not-kept custodian
+                   standing title path stamp unsaved kept not-kept custodian
                    [actions #:mutable] [window #:mutable] [slot #:mutable] [timer #:mutable] [worker #:mutable]
                    [asking? #:mutable] [closed? #:mutable] [stop #:mutable])
   #:property prop:custom-write
@@ -68,6 +70,7 @@
 (define document? document*?)
 (define document-title document*-title)
 (define document-path document*-path)
+(define document-stamp document*-stamp)
 (define document-unsaved document*-unsaved)
 (define document-kept document*-kept)
 (define document-not-kept document*-not-kept)
@@ -87,7 +90,7 @@
   (define d
     (document* content (or new (lambda () first-content)) read write (or show! (lambda (v) (signal-set! content v)))
                same? ready? file-name filters add-ending? recovery autosave? after on-saved
-               st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path
+               st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path (signal-map standing-stamp st)
                (signal-map (lambda (then now) (not (same? then now))) saved content)
                (signal-map standing-kept st) (signal-map standing-not-kept st) (current-custodian)
                #f window #f #f #f #f #f void))
@@ -217,8 +220,24 @@
       [(not p) (choose-and-save! d next)]
       [(changed-outside? d)
        (ask! d (word 'changed-outside (name-of p)) (map word '(save-anyway save-as cancel)) (word 'saving-replaces)
-             (lambda (answer) (case answer [(0) (save-to! d p next)] [(1) (choose-and-save! d next)] [else (void)])))]
+             (lambda (answer) (case answer [(0) (save-to! d (signal-peek (document-path d)) next)]      ; it may have moved meanwhile
+                               [(1) (choose-and-save! d next)] [else (void)])))]
       [else (save-to! d p next)])))
+
+;; Its file has another name, or is in another folder: nothing else changes, and the copy of what is unsaved is one of that file, at no moment gone.
+(define (document-moved! d given)
+  (unless (signal-peek (document-path d)) (raise-arguments-error 'document-moved! "the document has no file yet" "document" d))
+  (define p (simple-form-path given))
+  (define stamp (stamp-of p))
+  ;; a copy that is being written would say the old name
+  (define writing? (and (document*-worker d) #t))
+  (when writing? (custodian-shutdown-all (document*-worker d)) (set-document*-worker! d #f))
+  (signal-update! (document*-standing d) (lambda (st) (struct-copy standing st [path p] [stamp stamp])))
+  (when (document*-slot d)
+    (with-handlers ([exn:fail? (lambda (e) (log-rally-document-warning "the copy of ~a says its old name: ~a" d (exn-message e)))])
+      (slot-moved! (document*-slot d) #:path p #:stamp stamp)))
+  (when writing? (keep! d))
+  (note-recent-file! p))
 
 ;; ---- what the person is asked ---------------------------------------------------------------------------
 
@@ -253,7 +272,7 @@
     (ask! d (word 'changed-outside (name-of p)) (map word '(reload keep-mine)) (word 'reload-or-keep)
           (lambda (answer)
             (if (eqv? answer 0)
-                (document-open! d p)
+                (document-open! d (signal-peek (document-path d)))
                 (signal-update! (document*-standing d) (lambda (st) (struct-copy standing st [stamp now])))))))
   (void))
 

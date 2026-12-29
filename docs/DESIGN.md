@@ -825,7 +825,7 @@ spreading:
   `#:repaint-boundary?`, `#:child-boundaries?`). One that is a repaint boundary by its type has what it draws itself
   clipped too, since damage is reckoned from its bounds: a list, a grid and a text view show a last row in part (#199).
   Otherwise the rules above decide. Applications do not set
-  boundaries.
+  boundaries. `#:relayout-boundary?` may be a procedure of the element: a text view is one, but not while it is as high as its text (`#:lines 'all`, #582).
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
 

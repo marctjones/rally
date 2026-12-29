@@ -100,24 +100,51 @@
 ;; the prefixes are at the right, the side the line starts on, which without a width is the left for every line.
 ;; full-width: of the text there, or #f. width: of the rows, or #f. shift, prefix-x: as a piece has them.
 (struct margins (prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? full-width width shift prefix-x))
-(define (margins-of f start looks said direction first?)
+(define (margins-of f start looks line-style said direction first?)
   (define prefix (first-said looks line-look-prefix)) (define wrap-prefix (first-said looks line-look-wrap-prefix))
   (define prefix-style (or (for/first ([l (in-list looks)] #:unless (memv (line-look-prefix l) '(0 ""))) (line-look-prefix-style l)) 'dim))
-  (define wrap-room (prefix-width f wrap-prefix prefix-style))
-  ;; the text after a short prefix, a list's bullet, starts where the other rows do when they are moved in by a width
-  (define first-room (cond [(not first?) wrap-room]
-                           [(and (string? prefix) (number? wrap-prefix)) (max (prefix-width f prefix prefix-style) wrap-room)]
-                           [else (prefix-width f prefix prefix-style)]))
   (define full-width (flow-width-at f start))
   (define (inset side) (if said (box-inset f said side) 0))
   (define indent-start (+ (first-said looks line-look-indent-start) (inset 'start)))
   (define indent-end (+ (first-said looks line-look-indent-end) (inset 'end)))
+  (define wrap-room
+    (cond [(wrap-under? wrap-prefix)
+           (define before (prefix-width f prefix prefix-style))
+           (define marks (marks-width f (line-start-of f start) (wrap-under-count wrap-prefix) looks line-style direction (+ indent-start before)))
+           ;; of a narrow view half at most, so that there is room for the words
+           (+ before (if full-width (min marks (max 0 (/ (- full-width indent-start indent-end before) 2))) marks))]
+          [else (prefix-width f wrap-prefix prefix-style)]))
+  ;; the text after a short prefix, a list's bullet, starts where the other rows do when they are moved in by a width
+  (define first-room (cond [(not first?) wrap-room]
+                           [(and (string? prefix) (number? wrap-prefix)) (max (prefix-width f prefix prefix-style) wrap-room)]
+                           [else (prefix-width f prefix prefix-style)]))
   (define from-right? (and full-width (eq? direction 'rtl)))
   (define start-room (+ indent-start (min first-room wrap-room)))
   (define width (and full-width (max 20 (- full-width start-room indent-end))))
   (margins prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? full-width width
            (if from-right? indent-end start-room)
            (if from-right? (+ indent-end width (min first-room wrap-room)) indent-start)))
+;; How wide the first count characters of the line that starts at line-start are, as they are shown. at: where its first row starts, for its tabs.
+(define (marks-width f line-start count looks line-style direction at)
+  (define t (text-flow-text f))
+  (define end (grapheme-end t (min (line-end-of f line-start) (+ line-start count))))
+  (cond
+    [(= end line-start) 0]
+    [else
+     ;; what is shown beside the first character after them goes with that one
+     (define decorations
+       (for/list ([d (in-list (decorations-of f line-start end))]
+                  #:unless (and (eq? (decoration-kind d) 'widget) (= (decoration-from d) end) (eq? (decoration-side d) 'after)))
+         d))
+     (define stops (tab-stops-of looks))
+     (define-values (_segs runs _paints _spots tab-marks)
+       (shown f line-start end decorations line-style (flow-width-at f line-start) #:set-tabs? (and (pair? stops) direction)))
+     (define-values (set _stretched? _leaders)
+       (if (null? tab-marks) (values runs #t '()) (tabs-set runs (map car tab-marks) stops #f direction at at (tab-apart f))))
+     (text-layout-width (lay-out-text set #:direction direction))]))
+(define (tab-stops-of looks) (or (for/first ([l (in-list looks)] #:when (pair? (line-look-tab-stops l))) (line-look-tab-stops l)) '()))
+(define (tab-apart f) (* 8 (text-layout-width (lay-plain f "\u00A0" #f))))
+
 ;; How far the first row starts from where the others do.
 (define (margins-hang m) (- (margins-first-room m) (margins-wrap-room m)))
 
@@ -130,7 +157,7 @@
                      (lambda ()
                        (define-values (set stretched? leaders)
                          (tabs-set runs (map car tab-marks) stops width direction
-                                   (+ indent first-room) (+ indent wrap-room) (* 8 (text-layout-width (lay-plain f "\u00A0" #f)))))
+                                   (+ indent first-room) (+ indent wrap-room) (tab-apart f)))
                        (list set stretched? leaders)))))
 (define (lay-runs f runs direction m justify?)
   (define-values (width hang) (values (margins-width m) (margins-hang m)))
@@ -179,10 +206,10 @@
   (define look (merged-look f looks))
   (define said (box-said f looks))
   (define direction (line-direction f start))
-  (define m (margins-of f start looks said direction first?))
+  (define m (margins-of f start looks (row-look-style look) said direction first?))
   (define width (margins-width m))
   (define align (or (for/first ([l (in-list looks)] #:unless (eq? (line-look-align l) 'start)) (line-look-align l)) 'start))
-  (define stops (or (for/first ([l (in-list looks)] #:when (pair? (line-look-tab-stops l))) (line-look-tab-stops l)) '()))
+  (define stops (tab-stops-of looks))
   (define-values (segs unset-runs paints spots tab-marks) (shown f start end decorations (row-look-style look) width #:set-tabs? (and (pair? stops) direction)))
   (define-values (runs stretched? leaders)
     (if (null? tab-marks) (values unset-runs #t '()) (with-tabs f unset-runs tab-marks stops direction m)))

@@ -21,6 +21,26 @@
 
 (define many (build-list 1000 (lambda (i) (format "row ~a" i))))
 
+(test-case "a program's own clipboard passes everything on and sees each clip, all by public names (#517)"
+  (define-values (make read-of write-of forms-of current)
+    (apply values (for/list ([name '(clipboard clipboard-read clipboard-write clipboard-forms current-clipboard)]) (dynamic-require 'rally/transfer name))))
+  (define seen '())
+  (define usual (memory-clipboard "before"))
+  (define own (make (read-of usual) (lambda (c) ((write-of usual) c) (set! seen (cons (clip-ref c 'text) seen))) (forms-of usual)))
+  (check-eq? current current-clipboard)
+  (define el (list-view (list-source many) #:grow 1 #:selection 'many #:selected-keys (set "row 3")))
+  (define hl (shown el))
+  (define (got) (define v #f) (request-clipboard '(text) (lambda (_form text) (set! v text))) v)
+  (parameterize ([current own] [current-key-os 'macosx])
+    (root-focus! (headless-root hl) el)
+    (check-equal? (got) "before")
+    (headless-key! hl #\c #:mods '(meta))
+    (check-equal? (got) "row 3")
+    (set-clipboard! (clip (as-text "from code")))
+    (check-equal? (got) "from code"))
+  (check-equal? seen '("from code" "row 3"))
+  (check-exn exn:fail:contract? (lambda () (make 1 2 3))))
+
 (test-case "a list copies the rows chosen, a line each and in their order, out of view or not"
   (define el (list-view (list-source many) #:grow 1 #:selection 'many #:selected-keys (set "row 900" "row 3" "row 500")))
   (define hl (shown el))

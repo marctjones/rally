@@ -49,6 +49,14 @@
    'preview "Preview"
    ;; a console, and a picture in it
    'console "Console" 'picture "Picture"
+   ;; what is said when the program's code failed, in a part of it or not, and what a person can do
+   'failed "Something went wrong: ~a" 'part-failed "“~a” has a problem: ~a" 'try-again "Try Again" 'skip "Skip" 'look-inside "Look Inside"
+   ;; a value as a tree: itself, the parts that have no name of their own, and what sort of thing a row is
+   'value "Value" 'value-fails "Cannot be read" 'value-key "key" 'value-value "value" 'value-holds "holds" 'value-datum "datum" 'value-place "written at"
+   'value-nowhere "no known place" 'value-gone "gone" 'value-message "message" 'value-calls "calls" 'value-hidden "hidden fields" 'value-field "field ~a"
+   'value-unprintable "cannot be printed" 'value-range "~a to ~a" 'value-signal "a signal that holds ~a"
+   'value-list "list of ~a" 'value-vector "vector of ~a" 'value-mutable-vector "mutable vector of ~a" 'value-hash "hash of ~a" 'value-mutable-hash "mutable hash of ~a"
+   'value-set "set of ~a" 'value-string "~a characters" 'value-procedure "takes ~a" 'value-contract "contract ~a"
    ;; a door for other programs: its switch and the question before it, the question about one that comes, and the sign
    'let-programs "Let other programs use ~a" 'let-programs-ask "Let other programs use ~a?" 'turn-on "Turn On"
    'let-programs-detail
@@ -74,7 +82,8 @@
    ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)
    'calendar "Calendar" 'days "Days" 'previous-month "Previous month" 'next-month "Next month" 'choose-date "Choose a date"
    ;; a font picker and a time picker
-   'fonts "Fonts" 'find-font "Find a font" 'sample "Sample"
+   'fonts "Fonts" 'find-font "Find a font" 'sample "Sample" 'font-size "Size" 'font-weight "Weight" 'italic "Italic"
+   'light "Light" 'regular "Regular" 'medium "Medium" 'semibold "Semibold" 'bold "Bold" 'heavy "Heavy"
    'time "Time" 'hour "Hour" 'minute "Minute" 'choose-time "Choose a time"
    'month-year "~a ~a"
    'january "January" 'february "February" 'march "March" 'april "April" 'may "May" 'june "June" 'july "July"

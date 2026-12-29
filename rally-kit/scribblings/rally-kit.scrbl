@@ -170,8 +170,9 @@ after. The arrows go by day and by week, Page Up and Page Down by month, Home an
 click chooses. The week starts where the person's settings say, and a screen reader says each day as a whole date.}
 
 @constructor-entry[(rally-kit/font-picker font-picker) () element?]{The families this program can draw, found by typing, and a
-sample of the one chosen. @racket[#:value] is a family name or a signal of one, and @racket[#:on-change] gets the name
-(rally #588).}
+sample of the one chosen. @racket[#:value] is a family name, a @racket[font], or a signal of one of these. With a font its size, weight and
+slant are chosen too. @racket[#:on-change] gets a name when the value is one, and otherwise a font (rally #588). A family that lacks the weight or slant asked for
+is drawn in the nearest it has.}
 
 @constructor-entry[(rally-kit/time-picker time-picker) () element?]{The hour and the minute, as the person's locale writes a
 time: hours from 0 to 23, or from 1 to 12 with a choice of AM and PM in the locale's words. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and @racket[#:on-change] gets the

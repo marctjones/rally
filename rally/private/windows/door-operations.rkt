@@ -10,9 +10,11 @@
 ;;       run         (visitor request) -> the reply's fields, a hash for JSON; or a thunk that gives them, which runs on the
 ;;                   client's thread: to turn a large tree into JSON holds up no window
 ;;   (make-served windows act?)         what a door serves, for all its clients: windows, a thunk; act?, whether they may act
-;;   (visit s tell! [act?]) -> a visitor   one client; act?: whether this one may act, as the door says unless given. (tell! key event): how it is told of what it asked to watch, called on the
+;;   (visit s tell! [act? gone]) -> a visitor   one client; act?: whether this one may act, as the door says unless given. gone: an event that is ready once it has gone. (tell! key event): how it is told of what it asked to watch, called on the
 ;;                                      interface thread or another, and must not hold it up. A second event under the key of one that
 ;;                                      has not gone out yet says nothing new
+;;   (visitor-gone v)                 an event that is ready once the client has gone, also while a request of its runs: for an operation of
+;;                                      the 'session thread that waits for the person, (sync answer (visitor-gone v)), so that it can take its question away (rally #650)
 ;;   (allowed-operations v [table])     the names of the operations that a visitor, or any client of a served, may use, sorted
 ;;   (answer v request [table])         the whole reply to a request, a failure's too. On the client's thread
 ;;   (request-window v request) (request-node v request) (request-element v request)   what a request's "window" and "node" name, for
@@ -37,7 +39,8 @@
   [door-operations table/c]
   [make-served (-> (-> any) boolean? served?)]
   [served? (-> any/c boolean?)]
-  [visit (->* (served? (-> any/c hash? any)) (boolean?) visitor?)]
+  [visit (->* (served? (-> any/c hash? any)) (boolean? evt?) visitor?)]
+  [visitor-gone (-> visitor? evt?)]
   [visitor? (-> any/c boolean?)]
   [visitor-leave! (-> visitor? void?)]
   [allowed-operations (->* ((or/c served? visitor?)) (table/c) (listof string?))]
@@ -52,8 +55,8 @@
 (struct served (windows act? ids [next-id #:mutable]))
 (define (make-served windows act?) (served windows act? (make-weak-hasheq) 1))
 ;; watching: window -> a thunk that ends it. read: the roots whose trees it had read
-(struct visitor (served tell! act? watching read))
-(define (visit s tell! [act? (served-act? s)]) (visitor s tell! (and act? (served-act? s)) (make-hasheq) (make-weak-hasheq)))
+(struct visitor (served tell! act? gone watching read))
+(define (visit s tell! [act? (served-act? s)] [gone never-evt]) (visitor s tell! (and act? (served-act? s)) gone (make-hasheq) (make-weak-hasheq)))
 
 (struct exn:door exn:fail (code))
 (define (refuse code message . vs)

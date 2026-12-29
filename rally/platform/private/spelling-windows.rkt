@@ -134,12 +134,12 @@
 
 (define ulong-getter (_fun _pointer (v : (_ptr o _uint32 atomic-interior)) -> (hr : _int32) -> v))
 
-(define (check text lang)
-  (define found (check-words text (lambda (words) (check-nonempty words lang))))
-  (for/list ([m (in-list (if (any-changed?) (with-changes text lang found) found))]) (apply misspelling m)))
+(define (check text lang suggestions?)
+  (define found (check-words text (lambda (words) (check-nonempty words lang suggestions?))))
+  (for/list ([m (in-list (if (any-changed?) (with-changes text lang found suggestions?) found))]) (apply misspelling m)))
 
 ;; -> a list of (list start end suggestions). Check refuses an empty string (E_INVALIDARG).
-(define (check-nonempty text lang)
+(define (check-nonempty text lang suggestions?)
   (define c (checker-for lang))
   (define index (utf16-index text))
   (define units (sub1 (vector-length index)))
@@ -162,11 +162,11 @@
              (define word (substring text (vector-ref index start) (vector-ref index end)))
              (define m
                (case action
-                 [(1) (list (vector-ref index start) (vector-ref index end) (suggest c word))]   ; get suggestions
+                 [(1) (list (vector-ref index start) (vector-ref index end) (if suggestions? (suggest c word) '()))]   ; get suggestions
                  [(2) (define-values (rhr r)                                                       ; replace
                         ((method err 6 (_fun _pointer (r : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr r))) err))
                       (list (vector-ref index start) (vector-ref index end)
-                            (if (and (>= rhr 0) r) (list (take-wide! r)) '()))]
+                            (let ([with (if (and (>= rhr 0) r) (list (take-wide! r)) '())]) (if suggestions? with '())))]
                  [else #f]))                                                                       ; delete: a repeated word
              (release! err)
              (loop (if m (cons m acc) acc))]))
@@ -196,14 +196,14 @@
   (define now (current-inexact-milliseconds))
   (for ([(key change) (in-hash (hash-copy changes))] #:when (< (cdr change) now)) (hash-remove! changes key))
   (positive? (hash-count changes)))
-(define (with-changes text lang found)
+(define (with-changes text lang found suggestions?)
   (define at (for/hasheqv ([m (in-list found)]) (values (car m) m)))
   (for*/list ([span (in-list (word-spans text))]
               [m (in-value (let* ([word (substring text (car span) (cdr span))] [change (hash-ref changes (change-key word lang) #f)])
                              (cond [(not change) (hash-ref at (car span) #f)]
                                    [(car change) #f]
                                    [else (or (hash-ref at (car span) #f)
-                                             (list (car span) (cdr span) (remove word (suggest (checker-for lang) word))))])))]
+                                             (list (car span) (cdr span) (if suggestions? (remove word (suggest (checker-for lang) word)) '())))])))]
               #:when m)
     m))
 

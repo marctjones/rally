@@ -90,7 +90,9 @@ A program that lets scripts and models read its windows and act in them.
                     [#:name name string? "rally"]
                     [#:act? act? boolean? #t]
                     [#:directory directory path-string? (door-directory)]
-                    [#:ask ask (or/c #f (-> string? (-> (or/c 'act 'read 'refuse) any) any)) #f])
+                    [#:ask ask (or/c #f
+                                     (-> string? (-> (or/c 'act 'read 'refuse) any) any)
+                                     (-> string? (-> (or/c 'act 'read 'refuse) any) signal? any)) #f])
          door?]{
 Opens a door to @racket[windows]: a list, or a procedure that gives the list as it is now, for a program whose windows
 come and go. The procedure runs on the interface thread. A closed window in the list is left out.
@@ -101,7 +103,10 @@ doors, @racket[(door-directory)].
 
 @racket[ask] is called on the interface thread when a client comes, unless it was let in before and shows the pass it got then. It gets the client's
 name for itself, cut short and made fit to show, and a procedure to call once with the answer, from any thread and at any time: the client waits. The answer
-holds for that client until the door closes, and a refusal for its name too. After three refusals the door asks no more, and refuses whoever is new. Without @racket[ask] any client with the token comes in.
+holds for that client until the door closes, and a refusal for its name too. After three refusals the door asks no more, and refuses whoever is new.
+A client may go before the person has answered. An @racket[ask] that takes a third argument gets a @racket[signal] that is @racket[#f] until then, and @racket[#t] once the client has gone or the
+door is closed: take the question away. That counts as no refusal, and the next client is asked about. With an @racket[ask] of two arguments the next client waits until the old question is
+answered (rally #650). Without @racket[ask] any client with the token comes in.
 With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read, no more.
 
 The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
@@ -272,15 +277,17 @@ as the person at it allows:
 
 @verbatim|{claude mcp add notes -- racket -l- rally/door-mcp Notes}|
 
-@tt{Notes} is the name that the program gave its door; without a name it is the only door there is. For people who have no Racket, @exec{racket rally-tools/door-mcp-program.rkt} makes a program of
+Put @exec{--read-only} in front of the name for a program that lets others only read: the model then gets no tool @tt{act}. @tt{Notes} is the name that the program gave its door; without a name it is the only door there is. For people who have no Racket, @exec{racket rally-tools/door-mcp-program.rkt} makes a program of
 it, @tt{rally-door-mcp}, for the system that it is run on: @tt{claude mcp add notes -- /path/to/rally-door-mcp Notes}.
 
 An application that was installed as a Flatpak cannot be reached so: it keeps its files, the door's among them, where a program outside does not look,
 and its network is its own.
 
-@defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)]
+@defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)] [#:act? act? boolean? #t]
                      [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
-the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew.}
+the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew. With
+@racket[#f] for @racket[act?] there is no tool @tt{act} in the list, for a program whose door lets a client only read (@racket[open-door]'s @racket[#:act?]). It protects nothing: the door is what
+refuses (rally #650).}
 @defproc[(serve-program [file path-string?] [#:arguments arguments (listof string?) '()]
                         [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
 the tools for the program in @racket[file] while it is being written. The program that they started ends with this.}

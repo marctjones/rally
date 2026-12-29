@@ -30,7 +30,7 @@
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
-                     (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
+                     (only-in rally/private/tree/clipboard set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
@@ -2085,7 +2085,7 @@ no other, use @racket[choice].}
 
 @constructor-entry[(rally/private/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
 string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
-unless one is given. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
+unless one is given, or with @racket['all] that of the text. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
 what it is given changes nothing in the field, which keeps its caret and its undo; another string starts a new text, with
 nothing to undo.}
 @defproc[(text-area-text [area text-view?]) string?]{What is typed in it now.}
@@ -3187,6 +3187,11 @@ everything in the document is multiplied by: the letters, and also the indents, 
 The numbers and bullets of a rich text's lists are drawn before the items and are not in the text, so they are not selected or copied as plain text. A screen reader is told
 each. Enter in an item makes the next one, since a new paragraph takes over what is said of the one it was divided from.
 
+@racket[lines] says how high the view asks to be where nothing else does: so many lines of its font. With @racket['all] it is as high as its text at the width it
+gets, and higher or lower as the text, its letters or an element in it changes (rally #582). Give it a @racket[#:max-height] too, and it grows with what is typed up to that height and
+scrolls from there on. What is around it is laid out again when its height changes, and all of the text has to be measured first, so a long
+text is better in a view that scrolls by itself.
+
 The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
@@ -3303,7 +3308,7 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
 (headless-paint-all! letter-window)
 (headless-picture letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
-                          [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
+                          [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0) wrap-under?) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]
                           [#:align align (or/c 'start 'center 'end 'justify) 'start]
                           [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]
@@ -3323,7 +3328,8 @@ inside it stays at its start. In Chinese and Japanese the characters move apart.
 
 @racket[indent-start] is left free beside all rows of the line at the side it is read from, with the prefixes inside it, and
 @racket[indent-end] at the other side. Where @racket[prefix] is a text and @racket[wrap-prefix] a width, the first row's text
-starts no sooner than the others', so a list's bullet can hang out.
+starts no sooner than the others', so a list's bullet can hang out. Where the marks of a list are part of the text, as in Markdown,
+@racket[wrap-prefix] is a @racket[wrap-under], and the other rows start under the item's first word.
 
 @racket[space-before] is left free above the line's first row and @racket[space-after] below its last, each rounded up to a
 whole pixel. The space between two lines is the sum of theirs. A click in it is a click in the line it belongs to.}
@@ -3335,6 +3341,16 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
                                   (line-decoration 40 #:align 'end #:space-before 8)))))
 (define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
 (headless-picture notice-window)]
+@defstruct*[wrap-under ([count exact-nonnegative-integer?])]{A place in a line, for @racket[line-decoration]'s @racket[#:wrap-prefix]:
+@racket[count] characters after the line's start. The rows after the first start there: after the prefix, and as far in as those characters
+are wide as they are shown, with their styles, what stands in the place of some of them, and the line's tabs. In a narrow view that is no more than half of the width.}
+@margin-note{May still change before the first stable release: @racket[wrap-under].}
+@examples[#:eval ev #:label "The rows of an item start under its first word:"
+(define item
+  (text-view (text-document "10. Bring the tent, the stove and enough water for two days.")
+             #:decorations (decoration-set (list (line-decoration 0 #:wrap-prefix (wrap-under 4))))))
+(define item-window (make-headless item #:width 220 #:height 80 #:theme light-theme))
+(headless-picture item-window)]
 @racket[line-spacing] is how many times the height that its letters need each row has, in place of the view's. @racket[tab-stops] are as the attribute
 @racket['tab-stops] of a paragraph has them in the manual of @racketmodname[rally-text/main], under rich text. @racket[borders] is a list for the top, the end,
 the bottom and the start, each @racket[#f], a width or a width with a color, and @racket[background] fills the box in them; lines next to each
@@ -3365,7 +3381,7 @@ returns a list of decorations. The procedure is asked about the lines that are l
 procedure, what it said of a line that did not change is taken to hold for the scroll bar; one that would say something else gives the view another procedure.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
               @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
-              @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
+              @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0) wrap-under?)]
                                      [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)]
                                      [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)]
                                      [indent-start (>=/c 0)] [indent-end (>=/c 0)]
@@ -3753,10 +3769,14 @@ surface's unit is one point. The text in it is text and not outlines, and its fo
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
-                                        [#:scale scale (>/c 0) 1]) picture?]
+                                        [#:scale scale (>/c 0) 1] [#:stored? stored? any/c #f]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
 and to pixels: how many there are in a row, how many rows, and red, green, blue and alpha for each, a byte apiece. A colour that
-is partly transparent may come back a little different.}
+is partly transparent may come back a little different.
+
+With @racket[stored?] the pixels are as a picture keeps them: blue, green, red and alpha, each colour already multiplied by the
+alpha and so never more than it. Nothing is worked out then, and immutable bytes are kept as they are, without a copy.}
+@margin-note{May still change before the first stable release: @racket[#:stored?].}
 
 @subsection{What draws}
 
@@ -4393,7 +4413,7 @@ holds text counts as all of the clip it is in. An image is compared by identity,
 draw into one that was shown.
 
 @racket[#:relayout-boundary?], @racket[#:repaint-boundary?] and @racket[#:child-boundaries?] declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
-element's size does not follow its content. @racket[#:repaint-boundary?] says that what it draws and its
+element's size does not follow its content; a procedure says so for one element, as it is laid out. @racket[#:repaint-boundary?] says that what it draws and its
 children end at its bounds, whatever its @racket[#:clip-children?] says; give it to an element that shows part of its
 content, such as the rows in view of a long list, since nothing repaints what an element drew outside its bounds. @racket[#:child-boundaries?] says it clips
 each child to that child's bounds. Most types declare nothing: an element laid out under tight
@@ -4582,6 +4602,9 @@ owner differs, or a constructor made @racket[el], the result is a new element fo
               @defproc[(inputs-children [i inputs?]) list?]
               @defproc[(element-inputs [el element?]) (or/c #f inputs?)])]{@racket[element-inputs] is what
 @racket[el] was last given, or @racket[#f] when a constructor made it.}
+@defproc[(inputs-with-key [i inputs?] [key any/c]) inputs?]{The same inputs under another key, for code that is given inputs and shows them in a place that
+needs one: a list that names each of its items, or a text that shows each as an @racket[inline-view].}
+@margin-note{May still change before the first stable release: @racket[inputs-with-key].}
 
 @examples[#:eval ev
 (define (person name age)
@@ -4749,6 +4772,11 @@ the rows.}
 @defproc[(set-element-text-range! [el element?] [range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])
          any]{The same for an element shown in a text, said by the element that lays it out there. The node has it as its
 extra property @racket[text-range].}
+@defproc[(element-text-range [el element?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{Where an
+@racket[inline-view] stands in the text that shows it, for the element itself and for all that is in it, such as a button that changes the text
+there: the range it is shown in place of, or a place twice for one that is beside the text. @racket[#f] for an element that is in no text, or is out of
+view. The view says it when it is laid out, so after an edit it is right from the next layout on.}
+@margin-note{May still change before the first stable release: @racket[element-text-range].}
 @defproc[(vnode? [v any/c]) boolean?]{}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
@@ -7310,13 +7338,8 @@ that scrolls nothing, or @racket[area] gives @racket[#f], the element's own edge
 @subsection{@racketidfont{rally/private/tree/clipboard}: what is not public}
 @defmodule[rally/private/tree/clipboard]
 
-@defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)]
-                       [write (-> clip? any)]
-                       [forms (-> (-> (listof clip-form/c) any) any)])]{For a host: a clipboard is three procedures, none of
-which waits. @racket[read] and @racket[forms] call what they are given once, at once or later. Each host has one for its
-system as a host service.}
 @defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
-@racket[c] from now on.}
+@racket[c] from now on. Each host has a @racket[clipboard] for its system as a host service.}
 
 @subsection{@racketidfont{rally/private/drawing/paint}: what is not public}
 @defmodule[rally/private/drawing/paint]
