@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
+  to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
+- A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+
 Errors that say whose code was at fault, and where it is (#667):
 
 - When a constructor refuses a value, the error says the line that called it: `called at: notes.rkt:14:2`. Every element remembers that line, so a later error about it says `made at`, and so do the report of a callback that

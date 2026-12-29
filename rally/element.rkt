@@ -59,6 +59,7 @@
  (only-in (submod "private/tree/failures.rkt" checked) call-retryable failure-fault failure-invocation failure-log-failures failure-log-invoker failure-log? failure-raised failure-retry! failure-retryable? failure-skip! failure? make-failure-log)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker fault-owner guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
  (only-in (submod "private/tree/keys.rkt" checked) key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
+ (only-in (submod "private/tree/owned-value.rkt" checked) value-for-owner value-from-owner)
  (only-in "private/tree/owner.rkt" current-owner)
  (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
  (only-in (submod "private/tree/paste-check.rkt" checked) set-paste-check!)
@@ -620,6 +621,8 @@
  type-ahead-behavior
  unbounded
  update-element!
+ value-for-owner
+ value-from-owner
  vnode
  vnode?
  wheel-event

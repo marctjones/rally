@@ -6,8 +6,10 @@
  (only-in "live.rkt" run-live)
  (only-in (submod "private/entry/inspector.rkt" checked) current-source-opener open-inspector)
  (only-in "private/runtime/reload.rkt" define-once reloadable)
- (only-in (submod "private/runtime/reload.rkt" checked) current-live-redefinition? element-sources live-require rally-reload! reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state))
+ (only-in (submod "private/runtime/reload.rkt" checked) code-changes current-live-redefinition? element-sources live-require rally-reload! redo-code-change! reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? undo-code-change! view-state)
+ (only-in (submod "private/tree/changes.rkt" checked) record-changes!))
 (provide
+ code-changes
  current-live-redefinition?
  current-source-opener
  define-once
@@ -15,6 +17,8 @@
  live-require
  open-inspector
  rally-reload!
+ record-changes!
+ redo-code-change!
  reloadable
  reloaded
  reloaded-files
@@ -23,4 +27,5 @@
  reloaded-views
  reloaded?
  run-live
+ undo-code-change!
  view-state)

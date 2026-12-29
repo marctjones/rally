@@ -13,7 +13,7 @@
 ;;   --hidden              no window comes on the screen: the program runs on the windowless host
 ;;   --ends-with-input     it ends when its standard input does, so with the program that started it
 ;; Nothing of these is loaded without its option, nor by run-live.
-(require racket/contract/base racket/lazy-require racket/list racket/path racket/string "private/runtime/reload.rkt" "private/windows/window.rkt" "private/entry/inspector.rkt")
+(require racket/contract/base racket/lazy-require racket/list racket/path racket/string "private/runtime/reload.rkt" "private/windows/window.rkt" "private/entry/inspector.rkt" (only-in "private/tree/changes.rkt" record-changes!))
 (lazy-require ["private/tree/live-loader.rkt" (live-loader live-files load-program!)])      ; not at every start, as in reload.rkt
 (provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?) #:loaded (-> any)) any)]))
 
@@ -24,6 +24,7 @@
   (define file (simplify-path (path->complete-path path)))
   (current-live-redefinition? #t)
   (inspect-on-key!)
+  (record-changes! #t)      ; for the inspector's Changes (tree/changes.rkt, rally #643)
   (current-command-line-arguments (list->vector arguments))
   ;; the program's structs are made under an inspector of its own, so that a tool loaded before it can look into those that are opaque to it
   ;; (entry/prompt.rkt, rally #594); to the program they are what they always were

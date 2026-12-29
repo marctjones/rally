@@ -70,6 +70,12 @@
    'in-parent "In its parent" 'in-window "In the window" 'allowed "Allowed" 'contains-change "Contains a change of size"
    'yes "Yes" 'no "No" 'none "None" 'role "Role" 'name "Name" 'value "Value" 'states "States" 'actions "Actions" 'live "Live"
    'took "taken by ~a" 'not-taken "not taken" 'shortcut "taken as a shortcut"
+   'changes "Changes" 'why "Why" 'step-back "Back" 'step-forward "Forward" 'last-step "Latest" 'record "Record"
+   'call-of "~a of ~a" 'not-in-a-call "outside of a call" 'went-to "went to ~a" 'went-to-start "went to before the first" 'shown-now "shown now" 'changed-to "~a: ~a \u2192 ~a"
+   'may-differ "can be changed in place, so it may not be what it was" 'followed "~a changed" 'by-step "step ~a, ~a"
+   'choose-step "Choose a step above" 'no-changes "Nothing has changed yet" 'not-recorded "Changes are recorded while Record is on"
+   'no-reason "No recorded change of a signal reached it"
+   'undo-code "Undo code change" 'redo-code "Redo code change" 'code-as-saved "The code that runs is what is in the files" 'code-differs "What runs is not what is in ~a"
    'frame-line "~a ms, ~a laid out, ~a painted" 'drawn "~a% drawn"
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"

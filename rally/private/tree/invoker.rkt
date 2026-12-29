@@ -70,7 +70,7 @@
   (define what (or (invocation-name i) (invocation-kind i)))
   (define o (invocation-owner i))
   (define site (owned-site (invocation-element i)))
-  (define called (and (not label) (invocation-called i) (object-name (invocation-called i))))
+  (define called (and (not label) (not (invocation-name i)) (invocation-called i) (object-name (invocation-called i))))
   (string-append (format "~a" what) (if label (format " of ~a" label) "") (if site (format " at ~a" (site->string site)) "")
                  (if called (format " ~a" called) "") (if o (format ", owner ~a" (owner-name o)) "")))
 

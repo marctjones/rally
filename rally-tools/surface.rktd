@@ -405,6 +405,9 @@
     text-view-close-margin! text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
+  ("rally/private/tree/changes.rkt"   ; the rest is the inspector's (#643)
+   ((rally/dev may-change)
+    record-changes!))
   ("rally/private/entry/inspector.rkt"
    ((rally/dev may-change)
     current-source-opener open-inspector))
@@ -568,8 +571,8 @@
     motion-phase motion-value moving-look))
   ("rally/private/runtime/reload.rkt"
    ((rally/dev may-change)
-    current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems
-    reloaded-types reloaded-views reloaded? view-state))
+    code-changes current-live-redefinition? define-once element-sources live-require rally-reload! redo-code-change! reloadable reloaded reloaded-files reloaded-problems
+    reloaded-types reloaded-views reloaded? undo-code-change! view-state))
   ("rally/private/runtime/root.rkt"
    ((rally rally/element rally/test settled)
     element-root-of root?)
@@ -647,7 +650,7 @@
    ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
   ("rally/private/tree/owned-value.rkt"   ; what passes between the program and an owner's code (#667): new
-   ((rally/owners may-change)
+   ((rally/owners rally/element may-change)
     value-for-owner value-from-owner))
   ("rally/private/tree/semantics.rkt"
    ((rally/objects may-change)     ; a thing that an element shows (#647): new

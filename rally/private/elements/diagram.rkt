@@ -206,10 +206,12 @@
   (drop-routes! el i)
   (invalidate! el '(paint accessibility)))
 ;; The part is moved, and the program is told
+;; To half units: the middle of a part of an odd height is at one, and a part stays on the line that it was moved along
+(define (halves v) (/ (exact-round (* 2 v)) 2))
 (define (moved! el i x y)
   (define s (vector-ref (spots-now el) i))
   (define places (hash-set (property el 'places) (part-key (vector-ref (graph-parts (state-graph (state-of el))) i))
-                           (cons (+ (exact-round x) (/ (rect-w s) 2)) (+ (exact-round y) (/ (rect-h s) 2)))))
+                           (cons (halves (+ x (/ (rect-w s) 2))) (halves (+ y (/ (rect-h s) 2))))))
   (set-state-placed-from! (state-of el) #f)                            ; what it shows now is what #:places says
   (set-uncontrolled! el 'places places)
   (invalidate! el (if (eq? (property el 'zoom) 'fit) '(measure paint accessibility) '(paint accessibility)))

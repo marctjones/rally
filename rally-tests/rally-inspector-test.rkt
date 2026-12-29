@@ -1,6 +1,7 @@
 #lang racket/base
 ;; The inspector (rally #15): what it says of an element, picking, events and frames, and that the window it looks at is as it was.
 (void (putenv "RALLY_HOST" "headless"))
+(require "../rally/private/tree/changes.rkt" (only-in "../rally/private/base/interface-thread.rkt" claim-interface-thread!))
 (require rackunit "pixels.rkt" racket/class racket/list racket/string
          "../rally/private/base/geom.rkt" (only-in "../rally/private/runtime/root.rkt" all-roots set-root-made-hook! root-accessibility-dirty? set-root-accessibility-dirty?! root-watch!) "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" (only-in "../rally/element.rkt" set-children! root-element element-children root-add-key-hook! element-parent element-key element-absolute-bounds element-bounds element-id property element-descendants root-focus!) (only-in "../rally/test.rkt" make-headless) (except-in "../rally/private/host/headless.rkt" make-headless) "../rally/private/theme/default.rkt" "../rally/private/entry/inspector.rkt"
          "../rally/private/runtime/inspection.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/item-source.rkt"
@@ -82,14 +83,53 @@
       (root-focus! (headless-root hl) f)
       (headless-key! hl #\a)
       (frame!)
-      (define es (rows "Events" 4))
+      (define es (rows "Events" 6))
       (check-not-false (for/or ([e (in-list es)]) (and (string-prefix? (car e) "key-down a: text-field") (equal? (cdr e) "taken by text-field \u201cWord\u201d"))) (format "~s" es))
       (root-add-key-hook! (headless-root hl) (lambda (type key mods) (eq? key 'f5)))
       (headless-key! hl 'f5)
-      (check-equal? (car (rows "Events" 4)) '("key-up f5" . "taken as a shortcut"))
-      (define fs (rows "Frames" 5))
+      (check-equal? (car (rows "Events" 6)) '("key-up f5" . "taken as a shortcut"))
+      (define fs (rows "Frames" 7))
       (check-regexp-match #rx"^[0-9.]+ ms, [0-9]+ laid out, [0-9]+ painted$" (car (first fs)))
       (check-regexp-match #rx"% drawn$" (cdr (first fs))))))
+
+(test-case "Changes lists the steps of the program and none of the inspector's own, goes back and forward, and Why says what reached an element (rally #643)"
+  (void (claim-interface-thread!))
+  (dynamic-wind
+   (lambda () (record-changes! #t))
+   (lambda ()
+     (define count (signal 1 #:name 'count)) (define held (signal (vector 1) #:name 'held))
+     (define more (button "More" #:action (lambda () (signal-update! count add1) (signal-set! held (vector 2)))))
+     (define shows (text (signal-map (lambda (n) (format "~a in all" n)) count)))
+     (with-inspector (column more shows)
+       (lambda (hl i ihl frame! rows find)
+         (define (press! h el) (root-focus! (headless-root h) el) (headless-key! h 'enter) (frame!))
+         (define (key k) (find (lambda (e) (eq? (element-key e) k))))
+         (clear-changes!)
+         (press! hl more) (press! hl more)
+         (define steps (rows "Changes" 5))
+         (check-equal? (map (lambda (r) (regexp-replace #rx"^[0-9]+  " (car r) "")) steps) '("action of button \u201cMore\u201d" "action of button \u201cMore\u201d"))
+         (check-equal? (cdr (second steps)) "count: 1 \u2192 2; held: '#(1) \u2192 '#(2)")
+         (check-regexp-match #rx"^shown now[.] " (cdr (first steps)))
+         (press! ihl (key 'back))
+         (check-equal? (list (signal-peek count) (property shows 'text)) '(2 "2 in all"))
+         (press! ihl (key 'back))
+         (check-equal? (signal-peek count) 1)
+         (check-false (property (key 'back) 'enabled?))
+         (check-equal? (length (change-steps)) 3 "going back is one step more, and the inspector's are none")
+         (press! ihl (key 'latest))
+         (check-equal? (signal-peek count) 3)
+         ;; a step's signals, and what followed
+         (define l (key 'steps))
+         ((property l 'on-select) (first (change-steps)))
+         (frame!)
+         (define src (property (key 'step) 'source))
+         (check-equal? (for/list ([x (in-list (source-roots src))]) (cons (source-label src x) (source-detail src x)))
+                       '(("count: 1 \u2192 2" . #f) ("held: '#(1) \u2192 '#(2)" . "can be changed in place, so it may not be what it was") ("text \u201c3 in all\u201d" . "text changed")))
+         (window-inspector-choose! i shows) (frame!)
+         (define why (rows "Why" 4))
+         (check-equal? (car (last why)) "text: count: 1 \u2192 2" "only the signal that it follows")
+         (check-regexp-match #rx"^step [0-9]+, action of button" (cdr (last why))))))
+   (lambda () (record-changes! #f))))
 
 (test-case "the outline is drawn over the window and taken away with the inspector, and an element that is gone is said to be"
   (define hl (shown (column #:align 'start (text "One") (text "Two"))))

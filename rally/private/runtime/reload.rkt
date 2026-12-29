@@ -27,6 +27,9 @@
 ;;   (live-require path #:under dirs)   loads a program's module so that it, and those it requires under dirs, can be loaded
 ;;                                      again. #:under is the module's own directory unless given
 ;;   (rally-reload!) -> reloaded        loads what has changed, and brings what is on screen up to date
+;;   (undo-code-change!) (redo-code-change!) -> reloaded     runs the code from before the last save that changed any, and on back, and forward again. The
+;;                                      files stay as they are, and the next save brings back what they say
+;;   (code-changes)                     -> how many can be undone, how many done again, and the files that run as they are not on the disk
 ;;   (element-sources el)               where el was made: the calls going on then, the innermost first. Of a program that is not loaded so, the
 ;;                                      constructor's call alone, or that of what el is in
 ;;
@@ -37,7 +40,7 @@
          (for-syntax racket/base)
          (only-in "../tree/owner.rkt" check-program))
 ;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools
-(lazy-require ["../tree/live-loader.rkt" (live-loader load-program! reload-files! live-uses call-with-view-state view-state-table call-sites)])
+(lazy-require ["../tree/live-loader.rkt" (live-loader load-program! reload-files! undo-code! redo-code! code-steps live-uses call-with-view-state view-state-table call-sites)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
   (require (for-label (only-in "../tree/live-loader.rkt"))))
@@ -46,6 +49,9 @@
  (contract-out
   [live-require (->* (path-string?) (#:under (listof path-string?)) void?)]
   [rally-reload! (-> reloaded?)]
+  [undo-code-change! (-> reloaded?)]
+  [redo-code-change! (-> reloaded?)]
+  [code-changes (-> (values exact-nonnegative-integer? exact-nonnegative-integer? (listof path?)))]
   [struct reloaded ([files (listof path?)] [types (listof symbol?)] [views list?] [problems list?])]
   [view-state (-> any/c (-> any) any)]
   [current-live-redefinition? (parameter/c any/c boolean?)]
@@ -178,8 +184,10 @@
 
 ;; ---- loading and reloading --------------------------------------------------------------------------
 
+(define live? #f)      ; whether live-require has loaded anything
 (define (live-require path #:under [dirs (let-values ([(dir _name _dir?) (split-path (path->complete-path path))]) (list dir))])
   (record-sources!)
+  (set! live? #t)
   (parameterize ([current-live-redefinition? #t] [current-load/use-compiled (live-loader dirs)])
     (load-program! (simplify-path (path->complete-path path))))
   (void))
@@ -191,11 +199,16 @@
 (define (element-sources el)
   (or (element-datum el 'sources #f) (cond [(element-made-at el) => list] [else '()])))
 
-(define (rally-reload!)
-  (check-program 'rally-reload!)
+(define (rally-reload!) (check-program 'rally-reload!) (load-and-show! (lambda () (reload-files!))))
+(define (undo-code-change!) (check-program 'undo-code-change!) (load-and-show! (lambda () (undo-code!))))
+(define (redo-code-change!) (check-program 'redo-code-change!) (load-and-show! (lambda () (redo-code!))))
+(define (code-changes) (if (or live? (current-live-redefinition?)) (code-steps) (values 0 0 '())))
+
+;; load!: -> the files edited, those loaded again, and what was raised or #f
+(define (load-and-show! load!)
   (define types (element-types))
   (define themes (for/list ([r (in-list (all-roots))]) (cons r (root-current-theme r))))
-  (define-values (edited files problem) (parameterize ([current-live-redefinition? #t]) (reload-files!)))
+  (define-values (edited files problem) (parameterize ([current-live-redefinition? #t]) (load!)))
   (define changed (filter (lambda (f) (member f files)) edited))   ; one that did not load has changed nothing
   (define replaced (filter element-type-replaced? types))
   (when (pair? replaced)
