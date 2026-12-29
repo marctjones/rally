@@ -104,7 +104,7 @@
 ;;
 ;; A scroll area has to know whether its content would be too tall without a bar beside it, and then lays it out with one. To
 ;; lay it out for the question too gave each row of a long list two widths in turn: all were laid out twice, and damaged,
-;; whatever had changed in one of them (rally #ISSUE). So each element keeps the size it had under the constraints before
+;; whatever had changed in one of them (rally #686). So each element keeps the size it had under the constraints before
 ;; these (other-size), and the question goes only into what has changed since. The hooks that it runs may write in their own
 ;; element's data, so those elements are marked 'asked and are laid out in any case when their turn comes.
 

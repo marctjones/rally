@@ -1,3 +1,10 @@
+# From 0.57 to 0.58
+
+No public name changes. Two things a program may notice:
+
+- **What stands on half a pixel** is drawn at the pixel before it; until now a half went to the even one (#688). A test that compares pictures of a program may find a control one pixel higher or further left. In Rally's gallery that is so for sliders on 3 of its pages.
+- **A layout of the program's own**, by `define-element`, runs as before. Inside a scroll area with a bar it is still asked twice at a change in it, since Rally can't tell what such a layout reads.
+
 # From 0.56 to 0.57
 
 Nothing changes for a program that does none of these:

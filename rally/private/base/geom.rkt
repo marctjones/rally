@@ -119,7 +119,10 @@
 ;; v rounded to the nearest device pixel at `scale`, in logical units. A half always goes the same way: rounded to the even number, a
 ;; box of 59 pixels at 25.5 got 58, too few for what it draws (rally #688). It goes down, as a control puts its own text, so that a
 ;; label in the middle of a row lines up with the text of the button beside it.
-(define (round-edge v scale) (/ (exact-ceiling (- (* v scale) 1/2)) scale))
+(define (round-edge v scale)
+  (define at (* v scale))
+  ;; most edges are whole already, and layout asks four of every element: an exact 1/2 would allocate for each
+  (/ (if (exact-integer? at) at (exact-ceiling (- at (if (flonum? at) 0.5 1/2)))) scale))
 ;; The rectangle at (x, y) of w by h with each edge rounded, so that two neighbours sharing an edge
 ;; share it exactly at any scale.
 (define (place-rect x y w h scale)

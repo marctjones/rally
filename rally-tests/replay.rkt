@@ -18,6 +18,7 @@
 (define left-out
   '("rally-display-list-test.rkt"   ; counts painter runs
     "rally-boundary-test.rkt"       ; counts painter runs
+    "rally-component-budget-test.rkt"   ; counts what is allocated, for minutes on the kind of machine that its figures are of
     "rally-layering-test.rkt"       ; reads sources, draws nothing
     "rally-packaging-test.rkt"      ; packages a program, draws nothing here
     "rally-bundle-prompts-test.rkt" "rally-bundle-refusals-test.rkt" "rally-door-mcp-program-test.rkt" "rally-bundled-pictures-test.rkt"   ; the same
