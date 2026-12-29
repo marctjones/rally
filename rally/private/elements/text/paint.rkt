@@ -75,9 +75,19 @@
   (define drop-at (let ([at (text-state-drop-at (state el))]) (and s at (<= (car at) (rope-length (text-flow-text f))) at)))
   (define drop-place (and drop-at (flow-place-at f (car drop-at) (cdr drop-at))))
   (define (at-place? place r p) (and place (eq? (flow-place-line place) r) (eq? (flow-place-row place) (flow-place-row p))))
-  ;; What draw does, cut at the text's column and where the row is.
+  ;; From where to where a row is drawn: the text's column, and a table that starts before it ('table-indent) as far out as its cells are.
+  (define (row-reach at)
+    (define-values (from to) (values (- tx 2) (+ tx tw 2 (pad-x el))))
+    (define r (placed-row-row at))
+    (if (flow-line? r) (values from to)
+        (for/fold ([from from] [to to]) ([c (in-list (flow-row-cells r))])
+          (define b (flow-cell-bounds c))
+          (define left (+ (placed-row-x at) (rect-x b)))
+          (values (min from (- left 2)) (max to (+ left (rect-w b) 2))))))
+  ;; What draw does, cut there and where the row is.
   (define (in-column at draw)
-    (call-with-clip g (- tx 2) (placed-row-top at) (+ tw 4 (pad-x el)) (- (placed-row-bottom at) (placed-row-top at)) draw))
+    (define-values (from to) (row-reach at))
+    (call-with-clip g from (placed-row-top at) (- to from) (- (placed-row-bottom at) (placed-row-top at)) draw))
   ;; row-y: the line's top, with the space above it. y and rh: its line's top and height
   (define (paint-line l)
     (define p (placed-line-place l))
@@ -152,7 +162,8 @@
       [else
        ;; a table's row is cut at its edges, where a merged cell goes on in the next, and where less of it shows
        (define from (max row-y (placed-row-top at)))
-       (call-with-clip g (min gx (- tx 2)) from (max gw (+ tw 4 (pad-x el))) (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
+       (define-values (left right) (row-reach at))
+       (call-with-clip g (min gx left) from (- (max (+ gx gw) right) (min gx left)) (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
 ;; The color of what shows a person who edits where the cells are of a table without lines. It is not printed, nor drawn where nobody edits: in
 ;; headers and footers, and in the rows that stand again on a page.
 (define (table-guide el)

@@ -4,7 +4,7 @@
 (require rackunit racket/list racket/match racket/string "random-text.rkt" (only-in "pixels.rkt" get-argb-pixels) (only-in "../rally/private/drawing/theme.rkt" theme-refine) (only-in "../rally/private/mechanisms/style.rkt" element-style) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
-         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) (only-in "../rally/private/elements/text/bar.rkt" bar-place) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
+         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) (only-in "../rally/private/elements/text/column.rkt" text-column) (only-in "../rally/private/elements/text/bar.rkt" bar-place) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
 
 (define-values (width height) (values 360 300))
 (define gap 16)
@@ -333,6 +333,24 @@
       (append-map (match-lambda [(vector 'fill-rect _ _ y w 1 _ ...) (if (and (> w 90) (<= 0 y 400)) (list (round y)) '())] [(vector (or 'translate 'clip 'transform) _ ... (? list? inner)) (loop inner)] [_ '()]) ops)))
   (define middle (remove-duplicates (across (second pages))))
   (check-equal? (length middle) 2) (check-= (apply min middle) 50 1) (check-true (< 300 (apply max middle) 351)))
+(test-case "a table that starts before the text has its line at that side, in a window, on a sheet and printed (#663)"
+  (define d (table-doc (table-text '(("one" "two") ("three" "four")) #:lines '((2 "red") none) #:indent -23/3)))
+  ;; where the red starts from the left, and whether it goes down there
+  (define (side bits)
+    (define-values (w h px) (picture-pixels bits))
+    (for/or ([x w])
+      (define high (for/sum ([y h]) (define i (* 4 (+ x (* y w)))) (if (and (> (bytes-ref px i) 200) (< (bytes-ref px (+ i 1)) 80)) 1 0)))
+      (and (> high 0) (list x (> high 20)))))
+  (define (seen . more)
+    (define el (text-view d)) (for ([m more]) (set-property! el (car m) (cdr m)))
+    (define hl (show el)) (rest! hl)
+    (define-values (tx _tw) (text-column el))
+    (define found (side (headless-picture hl)))
+    (list (- (car found) tx) (cadr found)))
+  (define p (first (paginate-text d paper)))
+  (check-equal? (side (render-picture 300 400 (print-page-draw p))) '(42 #t))
+  (check-equal? (seen (cons 'pages paper)) '(-8 #t))
+  (check-equal? (seen) '(-8 #t)))
 (test-case "a change in a table's head is painted wherever the head is"
   (define d (table-doc (table-text (cons '("Head" "Cost") (for/list ([i 60]) (list (format "row ~a" i) "x"))) #:heading-rows 1)))
   (define el (text-view d #:pages paper)) (define hl (show el #:height 700)) (rest! hl)
