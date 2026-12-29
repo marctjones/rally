@@ -250,7 +250,7 @@
     fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture
     stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-picture)
    ((rally/draw may-change)
-    current-picture-limit write-pdf))
+    call-with-mask current-picture-limit write-pdf))
   ("rally/private/drawing/icon.rkt"
    ((rally/draw settled)
     draw-icon! icon-mirrors? icon-name? icon-names))
@@ -268,12 +268,15 @@
     transition-for transition-of transition-value/c))
   ("rally/private/drawing/paint.rkt"   ; gradients and shadows (#21, #260): new
    ((rally/draw may-change)
-    gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient
-    radial-gradient-center radial-gradient-radius radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
+    gradient-spread gradient-stops gradient-units gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient-to
+    linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-focus radial-gradient-radius radial-gradient-rotation
+    radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
     side/c stops/c))
   ("rally/private/drawing/path.rkt"
    ((rally/draw settled)
-    drawing-path? path path-scale path-steps))
+    drawing-path? path path-scale path-steps)
+   ((rally/draw may-change)   ; the evenodd rule (#658): new
+    path-rule))
   ("rally/private/drawing/picture.rkt"
    ((rally/draw settled)
     picture-pixels picture-scale picture-size picture? pixels->picture))

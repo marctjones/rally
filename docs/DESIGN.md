@@ -492,6 +492,11 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   bottom of a button is the same at every size.
 - `shadow`, `shadow-radius` and `opacity` are properties of every element, so an element style can set them by state, and an
   application can on anything. A shadow follows the type's `#:outline`, which is a button's box where the button is taller than it.
+- A gradient may also go from any point to any other, or be an oval, turned, whose colours start at a focus, and go on past its last stop (#658). Its
+  places are fractions of the shape, or of the surface (`#:units`), which is what a drawing with one gradient over many shapes needs. The rule that says
+  what is inside a path is the path's own, so a fill and a clip cannot differ.
+- `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
+  a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
@@ -1984,6 +1989,11 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen, unless the setup's `#:scale` says how many pixels a point is: 4/3 for a text whose
   sizes are 96 to the inch (#524). A sheet wider than the view scrolls sideways. The text's width is the
   paper's, so resizing the window lays nothing out again. `#:wrap?` and `#:measure` have no say then.
+- **Side by side** (#521). `#:pages-across` puts the sheets in rows, so many in each or as many as there is room for, and nothing else knows of it: which rows a page has, what an edit costs and what is
+  printed are as before. `sheets.rkt` says where sheet n is, by its number, so whoever asks for a place on a sheet asks with the page and not only its paper. A row is as high as its highest sheet. The view's place
+  is still that of one row of the text: of the first page at the view's top that has text there.
+- **A table's row higher than a page** (#521) starts and ends pages in its middle. In the margins between two of them the distance from its top fits a place on the one page and one on the other, so the state
+  says which page it is too, counted from the first that the row is on (`text-view-state-part`), and only there. An edit elsewhere then leaves the view where it is.
 - **Zoom** (#521) draws the sheets with all that is on them larger or smaller, and lays nothing out again, so each line and page ends where it does at 1. Everything in
   `elements/text/` goes on in the text's own units: what comes from outside is divided by the zoom at the edge (`unzoomed`), and what goes out multiplied (`zoomed-rect`). The scroll
   bar and elements in the text keep their size of letters; the elements get that much more room. A line of a table or a box is a whole number of pixels as it is seen.
@@ -2028,7 +2038,6 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there: two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2b. Pictures and boxes beside or over the text (#537)

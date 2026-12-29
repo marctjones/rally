@@ -44,6 +44,7 @@
 ;;   (paged-page-of! p f pos off)    the page that shows what is off below the top of the row that starts at pos
 ;;   (paged-page-setup p n)  (paged-room p n)  (paged-top p n)    the setup of page n, how high its text may be, and how far below its sheet's edge that starts
 ;;   (paged-above p n)          how high the sheets before page n are together
+;;   (paged-run p n)            the first page of the section that page n is in
 ;;   (paged-high p)             how high all are together, an estimate as the count is
 ;;   (paged-info p n)           the page-info of page n; with an estimate for the section's count until all pages of it are known
 ;;   (paged-rows p f n)         what page n shows, from the top down, as placed rows (placed-text.rkt) from the left upper corner of the room. None on a page that is there
@@ -149,6 +150,7 @@
   [paged-room (-> paged? place/c points/c)]
   [paged-top (-> paged? place/c margin/c)]
   [paged-above (-> paged? place/c (>=/c 0))]
+  [paged-run (-> paged? place/c place/c)]
   [paged-high (-> paged? (>=/c 0))]
   [paged-info (-> paged? place/c page-info?)]
   [paged-rows (-> paged? text-flow? place/c (listof placed-row?))]
@@ -406,6 +408,7 @@
 (define (paged-above p n)
   (define at (page-stand-of p n))
   (+ (stand-from at) (* (sub1 (stand-in at)) (sheet-height (paged-page-setup p n)))))
+(define (paged-run p n) (- n (sub1 (stand-in (page-stand-of p n)))))
 (define (paged-high p)
   (define n (paged-n p))
   (define found (if (= n 0) 0 (+ (paged-above p (sub1 n)) (sheet-height (paged-page-setup p (sub1 n))))))

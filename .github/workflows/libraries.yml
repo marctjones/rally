@@ -159,12 +159,12 @@ jobs:
           rustup target add ${{ matrix.targets }}
       # ninja takes no path of 260 characters, and Skia's are the folder compiled in, a ../ for each folder of it, and then
       # the source's: so both are short, and on one drive
-      - name: Skia's sources in a short path
+      - name: The sources in a short path
         if: runner.os == 'Windows'
         run: |
           git config --global core.longpaths true
           mkdir -p ~/.cargo
-          (cd native/rally-skia && cargo vendor --locked C:/v) >> ~/.cargo/config.toml
+          (cd native/rally-skia && cargo vendor --locked --sync ../rally-webpage/Cargo.toml C:/v) >> ~/.cargo/config.toml
           cat ~/.cargo/config.toml
       - name: Build the packages
         run: |

@@ -3800,13 +3800,38 @@ A shape is filled, or outlined, with a @deftech{paint}: a colour or a gradient. 
 a shadow, or a list of them, the nearest first. All are immutable values. In a theme and in an element style their colours
 may be roles, so that one gradient serves light and dark; a drawing surface takes them with the roles resolved, which
 @racket[theme-value] does.
-@deftogether[(@defproc[(linear-gradient [stops stops/c] [#:from from side/c 'top] [#:length length (or/c #f (>/c 0)) #f])
-                       linear-gradient?]
-              @defproc[(radial-gradient [stops stops/c] [#:center center (cons/c real? real?) (cons 1/2 1/2)]
-                                        [#:radius radius (>/c 0) 1/2]) radial-gradient?])]{Gradients. A linear one runs
+@defproc[(linear-gradient [stops stops/c] [#:from from (or/c side/c (cons/c rational? rational?)) 'top]
+                          [#:to to (or/c #f (cons/c rational? rational?)) #f]
+                          [#:length length (or/c #f (>/c 0)) #f]
+                          [#:units units (or/c 'shape 'surface) 'shape]
+                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]) linear-gradient?]{A gradient along a line. It runs
 from a side or a corner of the shape to the other side, or over @racket[length] pixels whatever the shape's size, after which the
-last colour goes on: so an outline can be stronger near one edge. A radial one runs outwards from @racket[center], in
-fractions of the shape's width and height, and @racket[radius] is a fraction of its longer side.}
+last colour goes on: so an outline can be stronger near one edge.
+
+Or it runs from one point to another, @racket[from] and @racket[to] (rally #658), each a pair of x and y. They are fractions of the shape's width
+and height, or with @racket['surface] places of the surface that it is drawn on, whatever the shape: the same as those that a shape is drawn at.
+
+Past the last stop its colour goes on (@racket['pad]), or the stops begin again (@racket['repeat]), or they go back and come again
+(@racket['reflect]), and so before the first.}
+@defproc[(radial-gradient [stops stops/c] [#:center center (cons/c rational? rational?) (cons 1/2 1/2)]
+                          [#:radius radius (or/c (>/c 0) (cons/c (>/c 0) (>/c 0))) 1/2]
+                          [#:focus focus (or/c #f (cons/c rational? rational?)) #f]
+                          [#:rotate degrees rational? 0]
+                          [#:units units (or/c 'shape 'surface) 'shape]
+                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]) radial-gradient?]{A gradient outwards from a point. @racket[center]
+is in fractions of the shape's width and height, and @racket[radius] is a fraction of its longer side.
+
+A pair of radii makes an oval of it, across and down, in fractions of the width and of the height, which is turned by @racket[degrees] about its center.
+The colours start at @racket[focus] in place of the center and still end at the same circle or oval; a focus outside that is moved to just inside its edge.
+@racket[units] and @racket[spread] are as in @racket[linear-gradient] (rally #658).}
+
+@examples[#:eval ev #:label "Between two points, there and back, and an oval that is lit from one side:"
+(define blues '((0 . "white") (1 . "steelblue")))
+(render-picture 200 60 #:scale 2
+  (lambda (g)
+    (fill-rect! g (linear-gradient blues #:from '(0 . 0) #:to '(1 . 1)) 0 0 60 60)
+    (fill-rect! g (linear-gradient blues #:from '(70 . 0) #:to '(80 . 10) #:units 'surface #:spread 'reflect) 70 0 60 60)
+    (fill-rect! g (radial-gradient blues #:radius '(1/2 . 1/3) #:rotate 30 #:focus '(1/3 . 1/3)) 140 0 60 60)))]
 @deftogether[(@defthing[stops/c flat-contract?] @defthing[side/c flat-contract?])]{The colours of a gradient, a list of
 pairs of a place, from 0 to 1 and never falling, and a colour or a role; and where one starts: @racket['top],
 @racket['bottom], @racket['left], @racket['right], @racket['top-left], @racket['top-right], @racket['bottom-left] or
@@ -3819,10 +3844,15 @@ CSS: @racket[spread] makes it larger than what throws it, and @racket[blur] is t
               @defproc[(radial-gradient? [v any/c]) boolean?]
               @defproc[(shadow? [v any/c]) boolean?]
               @defproc[(gradient-stops [g gradient?]) stops/c]
-              @defproc[(linear-gradient-from [g linear-gradient?]) side/c]
+              @defproc[(gradient-units [g gradient?]) (or/c 'shape 'surface)]
+              @defproc[(gradient-spread [g gradient?]) (or/c 'pad 'repeat 'reflect)]
+              @defproc[(linear-gradient-from [g linear-gradient?]) (or/c side/c (cons/c rational? rational?))]
+              @defproc[(linear-gradient-to [g linear-gradient?]) (or/c #f (cons/c rational? rational?))]
               @defproc[(linear-gradient-length [g linear-gradient?]) (or/c #f (>/c 0))]
-              @defproc[(radial-gradient-center [g radial-gradient?]) (cons/c real? real?)]
-              @defproc[(radial-gradient-radius [g radial-gradient?]) (>/c 0)]
+              @defproc[(radial-gradient-center [g radial-gradient?]) (cons/c rational? rational?)]
+              @defproc[(radial-gradient-radius [g radial-gradient?]) (or/c (>/c 0) (cons/c (>/c 0) (>/c 0)))]
+              @defproc[(radial-gradient-focus [g radial-gradient?]) (or/c #f (cons/c rational? rational?))]
+              @defproc[(radial-gradient-rotation [g radial-gradient?]) rational?]
               @defproc[(shadow-x [s shadow?]) rational?]
               @defproc[(shadow-y [s shadow?]) rational?]
               @defproc[(shadow-blur [s shadow?]) (>=/c 0)]
@@ -3841,6 +3871,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
+@margin-note{May still change before the first stable release: @racket[call-with-mask].}
 
 Every call names its colour and its line's width, so none depends on what an earlier one left behind. A colour is a
 @racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
@@ -3898,6 +3929,20 @@ repainted where it shows.}
 @defproc[(call-with-opacity [g gfx?] [alpha (real-in 0 1)] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]{What
 @racket[draw] draws in that box, laid on the surface as one picture at @racket[alpha], so shapes in it that overlap do not show
 through one another. It is drawn on an image of its own first: keep the box small.}
+@defproc[(call-with-mask [g gfx?] [draw-mask (-> any)] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]
+                         [#:by by (or/c 'alpha 'lightness) 'alpha]) any]{What @racket[draw] draws in that box, as one picture that shows
+through a mask (rally #658). @racket[draw-mask] draws the mask on the same surface: at each place the picture shows as much as the mask is opaque there, whatever
+its colours. By @racket['lightness] it shows as much as the mask is light and opaque: all of it under white, none under black or where there is no mask.
+Nothing shows outside the box. Like @racket[call-with-opacity] it needs an image of the box's size.
+
+On a page of a PDF or a printer text that is masked is text still. A mask by lightness is a picture there, with 300 dots to the inch.
+
+@examples[#:eval ev #:label "Stripes that fade out:"
+(render-picture 120 40 #:scale 2
+  (lambda (g)
+    (call-with-mask g (lambda () (fill-rect! g (linear-gradient '((0 . "white") (1 . "black")) #:from 'left) 0 0 120 40)) 0 0 120 40
+      (lambda () (for ([y '(4 16 28)]) (fill-rect! g "steelblue" 0 y 120 8)))
+      #:by 'lightness)))]}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
 pixels, as lines and boxes should, or are smoothed between them, as curves should. A surface starts
 @racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
@@ -3921,17 +3966,20 @@ many device pixels each is.}
 
 @subsection{Paths}
 @declare-exporting[rally/draw]
+@margin-note{May still change before the first stable release: @racket[path-rule].}
 
-@defproc[(path [steps list?]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
+@defproc[(path [steps list?] [#:rule rule (or/c 'nonzero 'evenodd) 'nonzero]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
 @itemlist[
  @item{@racket['(move x y)] starts a part of the outline. Every part starts with one.}
  @item{@racket['(line x y)] is a straight line.}
  @item{@racket['(curve x1 y1 x2 y2 x y)] is a cubic curve that ends at @racket[x], @racket[y].}
  @item{@racket['(close)] is a line back to where the part started.}]
-What two parts both go round, in the same direction, is filled.}
+What two parts both go round, in the same direction, is filled. With the rule @racket['evenodd] it is a hole, whatever the directions: what is filled is
+where a line from outside has crossed the outline an odd number of times (rally #658). @racket[call-with-clip-path] goes by the rule too.}
 @deftogether[(@defproc[(drawing-path? [v any/c]) boolean?]
-              @defproc[(path-steps [p drawing-path?]) list?])]{Whether @racket[v] is one (@racket[path?] is about files), and
-the steps it was made of.}
+              @defproc[(path-steps [p drawing-path?]) list?]
+              @defproc[(path-rule [p drawing-path?]) (or/c 'nonzero 'evenodd)])]{Whether @racket[v] is one (@racket[path?] is about files), and
+the steps and the rule it was made of.}
 @defproc[(path-scale [p drawing-path?] [sx rational?] [sy rational?]) drawing-path?]{The path with each x and y multiplied.}
 
 @examples[#:eval ev #:label "A flag:"
