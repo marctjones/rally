@@ -155,7 +155,7 @@
 (define (compare! k top)
   (define nodes (kept-nodes k)) (define flats (kept-sent k))
   (define changed '())
-  (define before (make-hasheqv))         ; id -> the flat node it was
+  (define before (make-hasheqv))         ; id -> the flat node it was, of the changed and the removed
   (define left '())                      ; lists of ids that were a node's children, where those changed
   (define placed (make-hasheqv))         ; the ids that are such a node's now
   (let walk ([n top])
@@ -178,7 +178,7 @@
       (for/fold ([removed removed]) ([id (in-list ids)] #:unless (hash-ref placed id #f))
         (define old (hash-ref flats id #f))
         (cond
-          [old (hash-remove! flats id) (hash-remove! nodes id)
+          [old (hash-ref! before id old) (hash-remove! flats id) (hash-remove! nodes id)
                (gone (accessibility-node-children old) (cons id removed))]
           [else removed]))))
   (define focus (accessibility-focus-id (root-focused (kept-root k))))
