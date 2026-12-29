@@ -19,7 +19,7 @@
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
+         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each once signal-of this-window
          plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
          (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
@@ -131,15 +131,16 @@
     (cond [(null? args) #f] [(keyword? (syntax-e (car args))) (and (pair? (cdr args)) (first-positional (cddr args)))] [else (car args)]))
 
   ;; What a control shows and a person changes, and the event that tells of it, when the program gave no such event itself
-  (define shown-and-told '((#:checked? . #:on-change) (#:value . #:on-change) (#:selection . #:on-change) (#:selected . #:on-change) (#:position . #:on-change) (#:open? . #:on-dismiss)))
+  (define shown-and-told '((#:checked? . #:on-change) (#:value . #:on-change) (#:selection . #:on-change) (#:selected . #:on-change) (#:selected . #:on-select) (#:position . #:on-change) (#:open? . #:on-dismiss)))
   (define (writes who names args stx)
+    (define (has? event) (memq (string->symbol (keyword->string event)) names))
     (define-values (target event)
       (cond [(is? who text-field text-area number-field combo-box) (values (first-positional args) '#:on-change)]
-            [else (define found (for/first ([p (in-list shown-and-told)] #:when (after-keyword args (car p))) p))
+            [else (define found (for/first ([p (in-list shown-and-told)] #:when (and (after-keyword args (car p)) (has? (cdr p)))) p))
                   (values (and found (after-keyword args (car found))) (and found (cdr found)))]))
     (define its (and target (live-of (bare target))))
     (cond
-      [(or (not its) (not (memq (string->symbol (keyword->string event)) names)) (after-keyword args event)) '()]
+      [(or (not its) (not (has? event)) (after-keyword args event)) '()]
       [(eq? (live-may-set its) 'no)
        (raise-syntax-error (syntax-e who) (format "~a follows from state, so nothing could keep what a person enters here; give a state, or say with ~s what happens" (syntax-e target) event) stx target)]
       [else (list (datum->syntax #f event)
@@ -164,6 +165,23 @@
 
 (define (closer v) (and (writable-signal? v) (lambda () (signal-set! v #f) (void))))
 
+;; What is wrong with a control however the program runs: found while it is compiled
+(define-for-syntax (check-control! who names args stx)
+  (define (say message at) (raise-syntax-error (syntax-e who) message stx at))
+  (when (and (is? who text-field text-area number-field combo-box slider radio-group choice icon-button list-view tree progress)
+             (not (after-keyword args '#:name)) (not (after-keyword args '#:labelled-by)))
+    (say "it needs a #:name: what a screen reader calls it, which nothing else in the window tells" #f))
+  (let loop ([as args])
+    (cond [(null? as) (void)]
+          [(and (keyword? (syntax-e (car as))) (pair? (cdr as)))
+           (define h (head-of (cadr as)))
+           (when (and h (is? h set!) (regexp-match? #rx"^(on-|action$)" (keyword->string (syntax-e (car as)))))
+             (say (format "~s wants a procedure, and this would be done at once: (lambda () ~s)" (syntax-e (car as)) (syntax->datum (cadr as))) (cadr as)))
+           (loop (cddr as))]
+          [else (when (and (is? who row column wrap-row grid stack scroll-area) (or (string? (syntax-e (car as))) (number? (syntax-e (car as)))))
+                  (say (format "~s is no element; to show it write (text ~s)" (syntax-e (car as)) (if (string? (syntax-e (car as))) (syntax-e (car as)) (format "~a" (syntax-e (car as))))) (car as)))
+                (loop (cdr as))])))
+
 ;; ---- applications -----------------------------------------------------------------------------------
 
 (define-syntax (app stx)
@@ -173,6 +191,7 @@
     [its
      (define who (car its))
      (define args (cdr (syntax->list call)))
+     (check-control! who (cdr its) args call)
      ;; what these show first is no element. Any other may hold some, which shows when it runs
      (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice image icon-button) 'value (child-of who args)))
      (define child-kind (child-of who args))

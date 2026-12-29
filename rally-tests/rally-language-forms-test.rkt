@@ -134,7 +134,10 @@
   (check-says #rx"opens by itself already" (window "W" (text "a")) (window "V" (text "a")))
   (check-says #rx"needs a #:key" (state xs '()) (window "W" (column (each ([x xs]) (text "a")))))
   (check-says #rx"did you mean #:step" (part (p #:step s) (text "a")) (window "W" (p #:stp 1)))
-  (check-says #rx"a window needs an element" (window "W" #:width 3)))
+  (check-says #rx"a window needs an element" (window "W" #:width 3))
+  (check-says #rx"text-field: it needs a #:name" (state n "1") (window "W" (text-field n)))
+  (check-says #rx"#:action wants a procedure.*[(]lambda [(][)] [(]set! n 2[)][)]" (state n 1) (window "W" (button "B" #:action (set! n 2))))
+  (check-says #rx"no element; to show it write [(]text \"Hello\"[)]" (window "W" (column "Hello"))))
 (test-case "a definition that reads state through a function is told of when it runs"
   (check-says #rx"this definition read state once.*state read: n" (state n 1) (define (f) (* 2 n)) (define m (f)))
   (check-equal? (compiling '(state n 1) '(define (f) (* 2 n)) '(define m (once (f))) '(define k (+ 1 2))) ""))
