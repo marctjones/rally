@@ -22,6 +22,7 @@
 
 (define-win OpenProcess (_fun _uint32 _int _uint32 -> _HANDLE))
 (define-win CloseHandle (_fun _HANDLE -> _int))
+(define-win WaitForSingleObject (_fun _HANDLE _uint32 -> _uint32))
 (define-win GetExitCodeProcess (_fun _HANDLE (code : (_ptr o _uint32)) -> (ok : _int)
                                      -> (and (not (zero? ok)) code)))
 (define-win K32GetProcessMemoryInfo (_fun _HANDLE _pointer _uint32 -> _int))
@@ -38,6 +39,8 @@
 (define PROCESS_TERMINATE #x1)
 (define PROCESS_SET_QUOTA #x100)
 (define PROCESS_QUERY_LIMITED_INFORMATION #x1000)
+(define SYNCHRONIZE #x100000)
+(define WAIT_TIMEOUT 258)
 (define STILL_ACTIVE 259)
 
 (define (call-with-process pid access proc)
@@ -104,6 +107,12 @@
     (define msg (GetQueuedCompletionStatus port 0))
     (if msg (loop (cons msg acc)) (reverse acc))))
 
+;; Waits, in this thread alone, until Windows is through with the process of h. Its exit code can be read before that, and then Racket
+;; has it as done, while ending its job would still put the job's code in the place of its own (rally #633).
+(define (wait-until-gone h)
+  (let loop ([pause 0.001])
+    (when (eqv? (WaitForSingleObject h 0) WAIT_TIMEOUT) (sleep pause) (loop (min 0.1 (* 2 pause))))))
+
 (define (launch exe args limit out in err)
   (define-values (job port) (make-job limit (or limit (current-subprocess-custodian-mode))))
   (define (close-job!) (CloseHandle port) (CloseHandle job))
@@ -119,11 +128,14 @@
     (subprocess-kill sp #t)
     (close-job!)
     (raise why))
+  ;; 0 where it is gone already
+  (define process (OpenProcess SYNCHRONIZE 0 (subprocess-pid sp)))
   ;; once the worker has ended: read the job's messages, then end what it started
   (define hit? #f)
   (define reaper
     (thread-apart (lambda ()
                     (sync sp)
+                    (unless (zero? process) (wait-until-gone process) (CloseHandle process))
                     (set! hit? (and (memv JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT (job-messages port)) #t))
                     (TerminateJobObject job 1)
                     (close-job!))))

@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.38. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -256,6 +256,12 @@ Three faults that Rackmac met, and one of a demo. The issues are on the mileston
 - The pages of a long document are made while the window goes on (#630).
 - On Linux a menu higher than the room beside its title opens (#631).
 - Fixed columns leave a list's names room (#632).
+
+## 0.39: the exit code of a worker on Windows (released)
+
+One fault that 0.38 brought. The issue is on the milestone [Rally 0.39](https://github.com/marctjones/rally/milestone/61). The native libraries stayed the same.
+
+- On Windows a worker that ended well is no longer now and then reported with exit code 1 (#633).
 
 ## In no release
 

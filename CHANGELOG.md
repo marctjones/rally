@@ -5,6 +5,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.39, beta (29 December 2026)
+
+One fault of 0.38. Whoever starts programs with `launch-worker` on Windows should go to this version.
+
+- Windows: a worker's exit code is always its own. In 0.38 a worker that ended well was now and then reported with exit code 1, 5 of 400 in a test (#633).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.39"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.39"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
+
 ## 0.38, beta (28 December 2026)
 
 Four faults: what a worker starts, long documents for the printer, tall menus on Linux, and names pushed out by fixed columns.
