@@ -3,7 +3,7 @@
 ;; what one shows and hears, what it may ask for, its commands on linked things; and those that misbehave (extensions/unkind.rkt),
 ;; each of which ends or is passed over, while the window goes on. The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path racket/string rally rally/test rally/door rally/door-tools rally/extensions rally/objects rally/transfer (only-in rally/element accessibility-node-states)
+(require "temp.rkt" rackunit racket/file racket/list racket/tcp racket/runtime-path racket/string rally rally/test rally/door rally/door-tools rally/extensions rally/objects rally/transfer (only-in rally/element accessibility-node-states)
          "../rally/private/description/extension-wire.rkt" (only-in rally/describe column/data button/data list/data item view-event))
 (define-runtime-path folder "extensions")
 (define problem (extension-problem))
@@ -65,11 +65,15 @@
 
   (test-case "it reaches no file, no network and no folder to write in"
     (define other (make-temporary-file))                     ; a file of the person's, which the extension was not given
-    (with-extension (e w "counter.rkt" #:arguments (list (path->string other)))
+    (define listener (tcp-listen 0 4 #t "127.0.0.1"))        ; somebody hears, so that nothing but the sandbox is in the way
+    (define-values (_here port _there _theirs) (tcp-addresses listener #t))
+    (with-extension (e w "counter.rkt" #:arguments (list (path->string other) (number->string port)))
       (soon w (shows? w "Escape"))
       (press-in w "Escape")
       (soon w (shows? w "refused refused refused"))
-      (check-false (file-exists? "/tmp/rally-extension-was-here"))))
+      (check-false (tcp-accept-ready? listener))
+      (check-false (file-exists? "/tmp/rally-extension-was-here")))
+    (tcp-close listener))
 
   (test-case "a handler of its own that fails ends nothing"
     (with-extension (e w "counter.rkt")
@@ -77,7 +81,7 @@
       (press-in w "Fail")
       (press-in w "Press")
       (soon w (shows? w "Pressed 1 times"))
-      (check-true (logged? #rx"this one fails"))))
+      (soon w (logged? #rx"this one fails"))))
 
   (test-case "its command for a kind of thing says whose it is and gets the data of the one that was chosen"
     (with-extension (e w "counter.rkt" #:kinds (list (shared-kind 'client client? client-number)))

@@ -54,10 +54,12 @@
 ;; other submodules, such as tests, bring nothing.
 (define (needed-files)
   (define seen (make-hash))
+  (define compile! (make-caching-managed-compile-zo))     ; what is copied is the compiled file, and one that is required late may have none yet
   (define (visit! file submodules)
     (define key (cons file submodules))
     (unless (hash-ref seen key #f)
       (hash-set! seen key #t)
+      (compile! file)
       (define code (or (submodule (file-code file) submodules) (error 'rally-bundle "no submodule ~a in ~a" submodules file)))
       (define here (make-resolved-module-path (if (null? submodules) file (cons file submodules))))
       (define imports (for*/list ([phase (in-list (module-compiled-imports code))] #:when (car phase) [import (in-list (cdr phase))]) (resolved import here)))
@@ -71,7 +73,6 @@
     (visit! file '())
     (for ([name (in-list '(main reader configure-runtime))])
       (when (has-submodule? file name) (visit! file (list name)))))
-  (managed-compile-zo start)
   (visit-with-main! (simplify-path (path->complete-path start)))
   (for ([library (in-list extension-libraries)])
     (visit-with-main! (simplify-path (resolve-module-path library))))
