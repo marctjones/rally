@@ -349,8 +349,10 @@
 
 ;; Whether the rows that head the table of the row at pos are as they were, for a page that starts below them shows them again; and the row after them, which may have headed it too.
 (define (head-known? h pos)
-  (define t (flow-table-at (flow-heights-flow h) pos))
-  (or (not t) (= pos (text-table-from t))
+  (define f (flow-heights-flow h))
+  ;; every page is asked this after a key, and looking for a table takes longer than seeing that a row ends above
+  (define t (and (> pos 0) (eq? (hash-ref (property-set-at (text-flow-properties f) (sub1 pos)) 'ends #f) 'row) (flow-table-at f pos)))
+  (or (not t)
       (let ([row (list-ref (text-table-rows t) (min (text-table-heading-rows t) (sub1 (text-table-row-count t))))])
         (heights-known-in? h (text-table-from t) (add1 (or (text-table-row-break row) (text-table-to t)))))))
 
