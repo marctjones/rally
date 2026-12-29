@@ -14,7 +14,7 @@
 ;; What the program says is a stranger's word: a line has a greatest length, an address is checked, and a line is read once the one before was dealt with,
 ;; so a page that tries things all the time keeps nobody else from the interface thread.
 (require "../base/contract.rkt" racket/file racket/list racket/port racket/string
-         "../base/open-url.rkt" "../base/web-page-program.rkt" (only-in "../tree/signal.rkt" signal signal-set! signal-peek signal?) (only-in "../tree/owner.rkt" check-program)
+         "../base/open-url.rkt" "../base/own-program.rkt" "../base/web-page-program.rkt" (only-in "../tree/signal.rkt" signal signal-set! signal-peek signal?) (only-in "../tree/owner.rkt" check-program)
          (only-in "../tree/invoker.rkt" invoke-callback) (only-in "window.rkt" call-soon))
 
 ;; An address's site, as native/rally-webpage/src/sites.rs has it: "https://host" or "https://host:port" in small letters, or #f
@@ -67,6 +67,11 @@
 ;; For tests: what stands for start-web-page-program and its program. Without it the headless host starts nothing, and no browser either.
 (define current-web-page-starter (make-parameter #f))
 
+;; By raco rally-bundle, or by raco exe, whose modules have no file as their source
+(define (packaged?)
+  (define-values (program _folder) (own-program))
+  (or (and program #t) (not (path? (variable-reference->module-source (#%variable-reference))))))
+
 (define (open first-line title width height sites on-refused address-for-browser)
   (define allowed (remove-duplicates (map site-of sites)))
   (define p (web-page (signal 'opening #:name 'web-page) #f allowed void))
@@ -82,7 +87,7 @@
          (state! 'browser))]
       [else (fail! why)]))
   (define starter (current-web-page-starter))
-  (define program (and (not starter) (web-page-program)))
+  (define program (and (not starter) (web-page-program #:named? (not (packaged?)))))
   (cond
     [(and (not starter) (equal? (getenv "RALLY_HOST") "headless")) (call-soon (lambda () (cannot! #:browser? #f "the headless host shows no web page")))]
     [(not (or starter program)) (call-soon (lambda () (cannot! "the program that shows a page is not installed; the package rally-webpage of Rally's libraries has it")))]

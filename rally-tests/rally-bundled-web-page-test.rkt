@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A packaged program that shows a web page (rally #673): it carries the program that does, its licences, and on Linux the .deb asks for WebKitGTK and brings
 ;; the rule by which Ubuntu lets a page be held. The page is shown where a screen is there that nobody sits at; the .deb is installed on GitHub's machines only.
-(require "temp.rkt" rackunit racket/file racket/path racket/port racket/string racket/system "packed.rkt" "missing.rkt"
+(require "temp.rkt" rackunit racket/file racket/path racket/port racket/string racket/system compiler/find-exe "packed.rkt" "missing.rkt"
          "../rally-bundle/build.rkt" "../rally-bundle/linux.rkt" "../rally-bundle/description.rkt" "../rally-bundle/notices.rkt")
 
 (define os (system-type 'os))
@@ -25,6 +25,8 @@
 (define env (environment-variables-copy (current-environment-variables)))
 (environment-variables-set! env #"RESULT" (path->bytes result))
 (environment-variables-set! env #"RALLY_HOST" #f)
+;; Nobody puts another program in its place: this one is there and shows nothing
+(environment-variables-set! env #"RALLY_WEBPAGE" (path->bytes (find-exe)))
 (define (seen-of program)
   (when (file-exists? result) (delete-file result))
   (define said (open-output-string))
