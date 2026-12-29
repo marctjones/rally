@@ -41,4 +41,5 @@
          #'(begin (define-syntax call (following #'p '() 'its)) ...
                   (provide (rename-out [n new] ... [call its-new] ...)))))]))
 (provide-renamed rally #f icon action action-with items-filter items-sort open-window items-count items-ref items->list)
+(provide-renamed rally/private/language/background #t)
 (provide (rename-out [items-count items_count] [items-ref items_ref] [items->list items_to_list] [this-window this_window]))

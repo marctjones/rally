@@ -19,7 +19,7 @@
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
+         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each once signal-of this-window
          plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
          (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
@@ -44,7 +44,7 @@
     (lambda (self stx)
       (syntax-parse stx
         [(x a ...) (check-options! stx #'x (syntax->list #'(a ...)) (part-name-names self))
-                   (quasisyntax/loc stx (without-reading (lambda () (#%app #,(part-name-variable self) #,@(follow-all (syntax->list #'(a ...)) (lambda (k) 'value))))))]
+                   (quasisyntax/loc stx (without-reading (lambda () (#%app #,(part-name-variable self) #,@(follow-all (syntax->list #'(a ...)) (lambda (k) 'given))))))]
         [_ (part-name-variable self)])))
 
   ;; a procedure of Rally's of which these arguments may be a signal: keywords, and numbers of positional ones
@@ -84,17 +84,25 @@
           [else (not (pair? (syntax-e s)))]))
   (define (makes-element? h) (define v (value-of h)) (or (known-constructor? v) (part-name? v)))
 
-  ;; An argument. kind: 'value, or 'child for one that may be an element
+  ;; An argument. kind: 'value, or 'child for one that may be an element, or 'given for a part's, which gets a state itself, to set it
   (define (follow-one s kind)
     (cond
       [(constant? s) s]
-      [(and (live-of s) (eq? kind 'value)) (live-variable (live-of s))]
+      [(and (live-of s) (eq? kind 'given)) (live-variable (live-of s))]
+      [(and (live-of s) (eq? kind 'value)) #`(follow-name #,(live-variable (live-of s)))]
+      [(eq? kind 'given) (follow-one s 'value)]
       [(eq? kind 'value) (quasisyntax/loc s (follow (lambda () #,s)))]
-      [else (or (choice-of-children s) (quasisyntax/loc s (follow-child (lambda () #,s))))]))
+      [else (or (choice-of-children s kind) (quasisyntax/loc s (follow-child (lambda () #,s) #,@(several kind))))]))
+  ;; What puts several children of a row or a column in place of one: kind is its name and its options that say how they stand, or 'child
+  (define (several kind)
+    (if (pair? kind) (list #`(lambda (them) (#%app #,(car kind) #,@(cdr kind) them))) '()))
+  (define (child-of who args)
+    (if (is? who row column) (cons who (append* (for/list ([k '(#:gap #:align)]) (define v (after-keyword args k)) (if v (list (datum->syntax #f k) (follow-one v 'value)) '())))) 'child))
   ;; An if, cond, case, when or unless with one expression in each branch: what is shown stays while the branch does
-  (define (choice-of-children s)
+  (define (choice-of-children s kind)
     (define (choose which branches)
-      (quasisyntax/loc s (choose-child (lambda () #,which) (vector #,@(for/list ([b (in-list branches)]) #`(lambda () #,(follow-one b 'child)))))))
+      (quasisyntax/loc s (choose-child (lambda () #,which) (vector #,@(for/list ([b (in-list branches)]) #`(lambda () #,(follow-one b kind))))
+                                   #,@(several kind))))
     (syntax-parse s
       #:literals (if when unless cond else case)
       [(if c a b) (choose #'(if c 0 1) (list #'a #'b))]
@@ -166,9 +174,10 @@
      (define who (car its))
      (define args (cdr (syntax->list call)))
      ;; what these show first is no element. Any other may hold some, which shows when it runs
-     (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice image icon-button) 'value 'child))
+     (define first-kind (if (is? who text checkbox switch text-field text-area number-field combo-box radio-group choice image icon-button) 'value (child-of who args)))
+     (define child-kind (child-of who args))
      (quasisyntax/loc stx
-       (without-reading (lambda () (#%app #,(car (syntax-e call)) #,@(follow-all args (lambda (k) (cond [(keyword? k) (if (eq? k '#:key) #f 'value)] [(eqv? k 0) first-kind] [else 'child])))
+       (without-reading (lambda () (#%app #,(car (syntax-e call)) #,@(follow-all args (lambda (k) (cond [(keyword? k) (if (eq? k '#:key) #f 'value)] [(eqv? k 0) first-kind] [else child-kind])))
                                           #,@(writes who (cdr its) args call)))))]
     [else (syntax-case stx () [(_ . more) (syntax/loc stx (#%app . more))])]))
 
@@ -204,12 +213,12 @@
   s)
 (define-syntax (derived stx)
   (syntax-parse stx
-    [(_ name:id v:expr) #'(begin (define its (computed (lambda () v) #:name 'name)) (define-syntax name (live #'its 'no)))]))
+    [(_ name:id v:expr) #'(begin (define its (derived-of (lambda () v) 'name)) (define-syntax name (live #'its 'no)))]))
 (define-syntax-rule (once e) (once-only (lambda () e)))
 (define-syntax (signal-of stx)
   (syntax-parse stx
     [(_ x:id) #:when (live-of #'x) #`(a-signal #,(live-variable (live-of #'x)))]
-    [(_ e:expr) (quasisyntax/loc stx (computed (lambda () e)))]))
+    [(_ e:expr) (quasisyntax/loc stx (derived-of (lambda () e) #f))]))
 (define (a-signal v) (if (signal? v) v (computed (lambda () v))))
 
 ;; (define x v) among the definitions of a module, a window or a part. original: the form as it is written

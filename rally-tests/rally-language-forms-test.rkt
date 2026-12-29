@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Each form of the language (rally/language, docs/LANGUAGE.md; rally #597), and what is said of a mistake before the program runs
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/string syntax/macro-testing "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/private/windows/window.rkt" root-window-title))
+(require (only-in "../rally/element.rkt" element-bounds) (only-in "../rally/draw.rkt" rect-x rect-y) "temp.rkt" rackunit racket/string syntax/macro-testing "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/private/windows/window.rkt" root-window-title))
 (define (says? w s) (pair? (find-all w #:name s)))
 (define (press! w name) (click! (find w #:role 'button #:name name)))
 (define-syntax-rule (in-a-window (w open) body ...) (let ([w open]) body ... (window-close! w)))
@@ -138,3 +138,45 @@
 (test-case "a definition that reads state through a function is told of when it runs"
   (check-says #rx"this definition read state once.*state read: n" (state n 1) (define (f) (* 2 n)) (define m (f)))
   (check-equal? (compiling '(state n 1) '(define (f) (* 2 n)) '(define m (once (f))) '(define k (+ 1 2))) ""))
+
+;; What stands in a branch has no right value once the branch is over, and doesn't hear of the change that ends it
+(module branches "../rally/language.rkt"
+  (provide open problem xs words open-item)
+  (state problem "wrong")
+  (state xs '("a" "b" "c"))
+  (derived words (and problem (string-append problem "!")))
+  (part (said p) (derived twice (string-append p p)) (text twice))
+  (define open-item (lambda (v) (set! problem v)))
+  (window (open) "Branches"
+    (column
+      (when problem (text problem))
+      (if words (text (string-upcase words)) (text "fine"))
+      (when problem (column (when (string=? problem "wrong") (text (string-append problem "?"))) (said problem)))
+      (let ([n (length xs)]) (column (text (format "~a ~a" n (list-ref xs (sub1 n))))))
+      (button "Right" #:action (lambda () (set! problem #f) (set! xs '("z"))))
+      (button "Wrong" #:action (lambda () (set! problem "bad") (set! xs '("p" "q")))))))
+(require (prefix-in b: (submod "." branches)))
+(test-case "what stands in a branch doesn't hear of the change that ends it"
+  (define w (b:open))
+  (define (labels) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all w #:role 'label)))
+  (check-equal? (labels) '("wrong" "WRONG!" "wrong?" "wrongwrong" "3 c"))
+  (click! (find w #:role 'button #:name "Right"))
+  (check-equal? (labels) '("fine" "1 z"))
+  (click! (find w #:role 'button #:name "Wrong"))
+  (check-equal? (labels) '("bad" "BAD!" "badbad" "2 q")))
+
+;; Several elements that change together stand as the container has its children
+(module several-children "../rally/language.rkt"
+  (provide lines)
+  (state n 2)
+  (window (lines) "Lines"
+    (column
+      (row #:gap 10 (text "Go") (for/list ([i n]) (text (format "r~a" i) #:width 20)))
+      (button "More" #:action (lambda () (set! n (add1 n)))))))
+(require (prefix-in s: (submod "." several-children)))
+(test-case "several children that follow state stand in a row as the row's own do"
+  (define w (s:lines))
+  (define (places) (for/list ([h (find-all w #:role 'label #:name #rx"^r")]) (define b (element-bounds (handle-element h))) (list (rect-x b) (rect-y b))))
+  (check-equal? (places) '((0 0) (30 0)))
+  (click! (find w #:role 'button #:name "More"))
+  (check-equal? (places) '((0 0) (30 0) (60 0))))

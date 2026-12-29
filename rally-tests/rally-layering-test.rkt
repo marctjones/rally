@@ -18,7 +18,7 @@
   (for*/list ([p (in-directory root own-folder?)]
               #:when (regexp-match? #rx"[.]rkt$" (path->string p))
               [r (in-value (rel p))]
-              #:unless (regexp-match? #rx"^(rally-(tests|demo|tools|platform)|native)/|(^|/)(tests|bench|scribblings)/|(^|/)info[.]rkt$" r))
+              #:unless (regexp-match? #rx"^(rally-(tests|demo|tools|platform)|native|rally/(lang|rhombus))/|(^|/)(tests|bench|scribblings)/|(^|/)info[.]rkt$" r))
     r))
 (define (in folder) (filter (lambda (m) (string-prefix? m folder)) modules))
 ;; What a module names by a path: the modules of this repository that it requires, and those that it loads when they are wanted.
@@ -31,7 +31,8 @@
 
 ;; The layers, the lowest first.
 (define layers
-  '(("base") ("drawing") ("tree") ("mechanisms") ("runtime") ("host") ("paint-kit") ("elements") ("controls") ("description") ("theme") ("windows") ("entry")))
+  '(("base") ("drawing") ("tree") ("mechanisms") ("runtime") ("host") ("paint-kit") ("elements") ("controls") ("description") ("theme") ("windows") ("entry")
+    ("language")))     ; made of the public modules, which it gives a second form (#597)
 (define (folder-of m) (cond [(regexp-match #rx"^rally/private/([^/]+)/" m) => cadr] [else #f]))
 (define (layer-of m) (index-where layers (lambda (l) (member (folder-of m) l))))
 
@@ -43,6 +44,7 @@
 (test-case "a module requires only its own layer and lower ones"
   (for* ([m (in-list (in "rally/private/"))] #:when (layer-of m) [r (in-list (required-by m))])
     (cond [(layer-of r) => (lambda (l) (check-true (<= l (layer-of m)) (format "~a requires ~a" m r)))]
+          [(equal? (folder-of m) "language") (check-equal? r "rally/main.rkt")]
           ;; beside the layers there are the text model and the services, under all of them
           [else (check-regexp-match #rx"^(rally-text|rally/platform)/" r (format "~a requires ~a" m r))])))
 
@@ -71,7 +73,7 @@
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)
-                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "forms" "grid" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "system" "test" "text" "transfer")]) (format "rally/~a.rkt" m)))
+                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "forms" "grid" "language" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "system" "test" "text" "transfer")]) (format "rally/~a.rkt" m)))
   (check-equal? (filter (lambda (m) (not (regexp-match? #rx"^rally/(private|platform)/" m))) (remove* public (in "rally/"))) '()))
 
 (test-case "rally-text/ requires itself only, and no library that draws"

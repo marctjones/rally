@@ -5,7 +5,8 @@
 ;;   (follow thunk)            a constructor's argument: the thunk's value when it read no signal, and else a signal of it. So an argument
 ;;                             that nothing can change costs one call, whatever functions it goes through
 ;;   (follow-child thunk)      the same for what stands in a container: an element that depends on state becomes a place that is made
-;;                             again when the state changes. #f and nothing at all (when, void) are no child
+;;                             again when the state changes. #f and nothing at all (when, void) are no child, and several stand in a row or
+;;                             a column as the container has them
 ;;   (choose-child which makers)   one of several, by the number that which gives, or none: what is there stays while the number does
 ;;   (live-ref v)              the value now of what a state's, a derived value's or a parameter's name stands for: a signal or a constant
 ;;   (live-set! who v new)     sets it, or says that it can't be set
@@ -13,7 +14,7 @@
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
 (require racket/list "../base/site.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
-(provide follow follow-child choose-child live-ref live-set! writer each-child without-reading once-only start-noting! stop-noting!)
+(provide follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading once-only start-noting! stop-noting!)
 
 ;; ---- names ------------------------------------------------------------------------------------------
 
@@ -54,27 +55,60 @@
 
 ;; ---- arguments --------------------------------------------------------------------------------------
 
+;; What stands in a branch, as (text problem) in (when problem (text problem)), must not hear of the change that ends the branch: it has no
+;; right value then, and its element is about to go. So each signal made in a branch asks first whether the branch still stands, and keeps its
+;; last value if not. standing?: such a question of what is being made now, or #f outside every branch
+(define standing? #f)
+(define (in-branch still? thunk)
+  (define was standing?)
+  (dynamic-wind (lambda () (set! standing? still?)) thunk (lambda () (set! standing? was))))
+(define (branch-in outer still?) (if outer (lambda () (and (outer) (still?))) still?))
+(define (while-standing thunk)
+  (define still? standing?)
+  (cond [still? (define last #f)
+                (define ran? #f)        ; it is made only where the branch stands
+                (lambda () (when (or (not ran?) (still?)) (set! last (thunk)) (set! ran? #t)) last)]
+        [else thunk]))
+(define (derived-of thunk name) (computed (while-standing thunk) #:name name))
+;; A name as an argument
+(define (follow-name v) (if (and standing? (signal? v)) (computed (while-standing (lambda () (signal-ref v)))) v))
+
 (define (deref v) (if (signal? v) (signal-ref v) v))
 ;; -> the value of now, and a signal of it, or #f when it can't change
 (define (value-and-signal thunk)
-  (define s (computed (lambda () (deref (thunk)))))
+  (define s (computed (while-standing (lambda () (deref (thunk))))))
   (define v (signal-peek s))
   (values v (if (reads-nothing? s) #f s)))
 (define (follow thunk)
   (define-values (v s) (value-and-signal thunk))
   (or s v))
 (define (child? v) (or (not v) (void? v) (element? v) (inputs? v) (and (pair? v) (andmap child? v))))
-(define (follow-child thunk)
-  (define-values (v s) (value-and-signal thunk))
-  (cond [(not s) (if (void? v) #f v)]
-        [(child? v) (changing-place s values)]
+(define (follow-child thunk [several column])
+  ;; each run makes other elements, so what stands in those of the run before is over
+  (define outer standing?)
+  (define run 0)
+  (define s
+    (computed (while-standing
+               (lambda ()
+                 (set! run (add1 run))
+                 (define mine run)
+                 (in-branch (branch-in outer (lambda () (or constant? (begin (signal-ref s) (eqv? run mine)))))
+                            (lambda () (deref (thunk))))))))
+  (define constant? #f)
+  (define v (signal-peek s))
+  (set! constant? (reads-nothing? s))
+  (cond [constant? (if (void? v) #f v)]
+        [(child? v) (changing-place s values several)]
         [else s]))
-(define (choose-child which makers)
-  (define (made n) (if n ((vector-ref makers n)) #f))
+(define (choose-child which makers [several column])
+  (define outer standing?)
   (define-values (n s) (value-and-signal which))
+  (define (made n)
+    (cond [n (in-branch (if s (branch-in outer (lambda () (eqv? (signal-ref s) n))) outer) (vector-ref makers n))]
+          [else #f]))
   (define first-made (without-reading (lambda () (made n))))
-  (cond [(and s (child? first-made)) (changing-place s made first-made)]
-        [s (computed (lambda () (deref (made (signal-ref s)))))]      ; no element after all, but what one shows
+  (cond [(and s (child? first-made)) (changing-place s made several first-made)]
+        [s (computed (while-standing (lambda () (deref (made (signal-ref s))))))]      ; no element after all, but what one shows
         [(void? first-made) #f]
         [else first-made]))
 
@@ -90,14 +124,16 @@
                    [else (size 0.0 0.0)])))
 (define (content el) (define ks (element-children el)) (and (pair? ks) (car ks)))
 
-(define (changing-place s make [first-made #f])
+;; several: what makes one element of several, which stand as they would in the container itself
+(define (changing-place s make several [first-made #f])
   (define el (changing))
   (define shown (void))
+  (define (one v) (if (and (pair? v) (pair? (cdr v))) (several v) v))
   (define (show! v)
     (unless (eq? v shown)
       (set! shown v)
-      (put! el (without-reading (lambda () (make v))))))
-  (cond [first-made (set! shown (signal-peek s)) (put! el first-made)]
+      (put! el (without-reading (lambda () (one (make v)))))))
+  (cond [first-made (set! shown (signal-peek s)) (put! el (without-reading (lambda () (one first-made))))]
         [else (show! (signal-peek s))])
   ;; the signal must not hold el, as in runtime/view.rkt
   (define wb (make-weak-box el))
@@ -115,8 +151,7 @@
     (cond [(or (not v) (void? v)) #f]
           [(element? v) v]
           [(inputs? v) (if old (update-element! old v) (inputs->element v))]
-          [(and (pair? v) (null? (cdr v))) (car v)]
-          [else (placed (raise-arguments-error 'rally "one element is wanted here, or none; for several write (each ...), or put them in a column or a row" "given" v))]))
+          [else (car v)]))
   (unless (eq? old new)
     (define r (element-root-of el))
     (define focused (and r (root-focused r)))
@@ -131,6 +166,7 @@
 (define (each-child items key make kws vals)
   (define all (if (signal? items) items (signal items)))
   (define by-key (computed (lambda () (for/hash ([x (in-list (signal-ref all))]) (values (key x) x)))))
+  (define outer standing?)
   (define options (sort (cons (cons '#:key key) (map cons kws vals)) keyword<? #:key car))
   (keyword-apply keyed-view (map car options) (map cdr options)
                  (list all
@@ -138,4 +174,4 @@
                          (define k (key x))
                          (define last x)     ; what an item that is gone was, for whoever still asks
                          (define item (computed (lambda () (set! last (hash-ref (signal-ref by-key) k last)) last)))
-                         (without-reading (lambda () (make item)))))))
+                         (in-branch outer (lambda () (without-reading (lambda () (make item)))))))))
