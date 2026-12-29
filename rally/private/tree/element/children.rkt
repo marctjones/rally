@@ -1,6 +1,6 @@
 #lang racket/base
 ;; An element's children put in, taken out and replaced.
-(require racket/list "../invoker.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt" "carrying.rkt")
+(require racket/list "../invoker.rkt" "../change-hooks.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt" "carrying.rkt")
 (provide check-free! insert-child! append-child! add-child! remove-child! set-children! replace-children!)
 
 ;; An element is in one container, and goes into another once it is taken out of the first: taken
@@ -81,5 +81,6 @@
       (for ([c (in-list arriving)]) (check-free! 'set-children! c parent))
       (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
       (set-element-children! parent children)
+      (note-element! parent 'children)
       (for ([c (in-list arriving)]) (adopt! parent c))
       (invalidate! parent '(measure accessibility)))))

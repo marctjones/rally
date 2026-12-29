@@ -38,7 +38,7 @@
 ;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
 ;; other (base/interface-thread.rkt). Another thread uses signal-post!; the
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "../base/interface-thread.rkt")
+(require "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "change-hooks.rkt" "../base/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
@@ -71,8 +71,8 @@
 ;; or itself while it is held. The table's keys are weak and its values are not, so one that is its own value stays.
 ;; Each table is #f until first needed. holds: how many observers and held dependents hold it. id: signals in the order
 ;; they were made.
-(struct sig ([value #:mutable] [version #:mutable] [observers #:mutable] [dependents #:mutable] [holds #:mutable] name same? id)
-  #:property prop:object-name (struct-field-index name))
+(struct sig ([value #:mutable] [version #:mutable] [observers #:mutable] [dependents #:mutable] [holds #:mutable] [name #:mutable] same? id)
+  #:property prop:object-name (lambda (s) (sig-name s)))
 ;; reads: the signals the thunk read last time and the version each had, in the order it read them,
 ;; or #f before the first run. They are held strongly, so a chain of computed signals lives as long
 ;; as its end does. stale?: something it depends on may have changed. failure: #f, or a box of what
@@ -92,6 +92,19 @@
   (derived (void) 0 #f #f 0 name same? (fresh-id!) thunk (current-owner) #f #t #f #f))
 (define (signal-map f #:equal? [same? equal?] . ss)
   (computed (lambda () (apply f (map signal-ref ss))) #:equal? same?))
+
+;; For the tools of a program that is being written, and for nobody else: the name of a definition, for one that was given none, and where a value
+;; comes from
+(module* tools #f (provide name-signal! signal-sources))
+(define (name-signal! s name) (unless (sig-name s) (set-sig-name! s name)))
+;; The writable signals that s has its value from, directly or not, as it last read them
+(define (signal-sources s)
+  (define seen (make-hasheq))
+  (let walk ([s s])
+    (unless (hash-ref seen s #f)
+      (hash-set! seen s #t)
+      (when (derived? s) (for ([r (in-list (or (derived-reads s) '()))]) (walk (car r))))))
+  (filter writable-signal? (hash-keys seen)))
 
 (define signal-drop (string->uninterned-symbol "signal-drop"))
 
@@ -199,11 +212,14 @@
   (check-interface-thread 'signal-set!)
   (unless ((sig-same? s) (sig-value s) v)
     (unbroken
-     (set-sig-value! s v)
-     (bump! s)
-     (define p (pending))
-     (cond [p (mark! s p)]
-           [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))])))
+     (in-step
+      (define before (sig-value s))
+      (set-sig-value! s v)
+      (bump! s)
+      (note-signal! s before v)
+      (define p (pending))
+      (cond [p (mark! s p)]
+            [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))]))))
   v)
 (define (signal-update! s f) (signal-set! s (f (sig-value s))))
 
@@ -243,11 +259,12 @@
     [(pending) (thunk)]
     [else
      (define p (make-hasheq))
-     ;; a body that raises has still changed what it set before that: the observers hear of it
-     (begin0
-       (with-handlers ([void (lambda (e) (unbroken (settle! p)) (raise e #t))])
-         (parameterize ([pending p]) (thunk)))
-       (unbroken (settle! p)))]))
+     (in-step
+      ;; a body that raises has still changed what it set before that: the observers hear of it
+      (begin0
+        (with-handlers ([void (lambda (e) (unbroken (settle! p)) (raise e #t))])
+          (parameterize ([pending p]) (thunk)))
+        (unbroken (settle! p))))]))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
 ;; ---- observing --------------------------------------------------------------------------------------

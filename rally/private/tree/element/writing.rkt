@@ -1,6 +1,6 @@
 #lang racket/base
 ;; An element's own properties set, cleared, bound to a signal and watched, and what a callback property holds called.
-(require racket/contract/base "../property.rkt" "../signal.rkt" "../invoker.rkt" "../action.rkt"
+(require racket/contract/base "../property.rkt" "../signal.rkt" "../invoker.rkt" "../action.rkt" "../change-hooks.rkt"
          "type.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt")
 (provide set-local! bind-property! check-bound-values? element-binding set-uncontrolled! changed! watch-properties! set-property!
          clear-property! run-callback!)
@@ -58,6 +58,7 @@
     (set-property! el name v)))
 
 (define (changed! el p)
+  (note-element! el (property-spec-name p))
   ;; inherited values, and enabled? and visible?, which hold for a whole subtree, reach the descendants
   (cond
     [(context-name? (property-spec-name p))
