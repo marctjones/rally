@@ -7,6 +7,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(target_os = "linux")]
 mod apart;
+#[cfg(windows)]
+mod asked;
 mod sites;
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
@@ -146,15 +148,18 @@ fn main() {
     // A page given as text has an address that the web view makes up, about:blank or a long data: one. It may stay there and nowhere else.
     let is_text = asked.text.is_some();
     let own: RefCell<Option<String>> = RefCell::new(None);
-    let may_go = move |to: &str| {
+    let may_go: std::rc::Rc<dyn Fn(&str) -> bool> = std::rc::Rc::new(move |to: &str| {
         let page = to.split('#').next().unwrap_or("");
         // only Windows makes up a data: address, and asks about it before the page is there to ask for one itself
-        if is_text && own.borrow().is_none() && (page == "about:blank" || cfg!(windows) && page.starts_with("data:text/html")) { *own.borrow_mut() = Some(page.into()) }
+        if is_text && own.borrow().is_none() && (if cfg!(windows) { page.starts_with("data:text/html") } else { page == "about:blank" }) { *own.borrow_mut() = Some(page.into()) }
         if own.borrow().as_deref() == Some(page) { return true }
         // what a frame without an address shows, which this is asked about too on some systems
         page == "about:blank" || page == "about:srcdoc" || sites::origin(to).is_some_and(|o| sites.contains(&o))
-    };
-    let mut context = WebContext::new(asked.data.map(Into::into));
+    });
+    #[cfg(windows)]
+    let asked_of = may_go.clone();
+    let mut context = WebContext::new(asked.data.clone().map(Into::into));
+    #[allow(unused_mut)]
     let mut web = WebViewBuilder::new_with_web_context(&mut context)
         .with_incognito(true)
         .with_clipboard(false)
@@ -165,8 +170,11 @@ fn main() {
         .with_new_window_req_handler(|to, _| { refused(&to); NewWindowResponse::Deny })
         .with_download_started_handler(|from, _| { refused(&from); false })
         .with_permission_handler(|_| PermissionResponse::Deny);
-    if let Some(address) = &asked.go { web = web.with_url(address) }
-    if let Some(text) = asked.text { web = web.with_html(text) }
+    #[cfg(not(windows))]
+    {
+        if let Some(address) = &asked.go { web = web.with_url(address) }
+        if let Some(text) = &asked.text { web = web.with_html(text) }
+    }
     #[cfg(target_os = "macos")]
     { use wry::WebViewBuilderExtDarwin; web = web.with_on_web_content_process_terminate_handler(|| end("failed", "the page's process ended")) }
     #[cfg(target_os = "linux")]
@@ -174,6 +182,13 @@ fn main() {
     #[cfg(not(target_os = "linux"))]
     let web = web.build(&window);
     let web = match web { Ok(w) => w, Err(e) => end("failed", &e.to_string()) };
+    #[cfg(windows)]
+    {
+        // the page comes once everything about it is asked
+        if let Err(e) = asked::before_a_request(&web, asked_of, refused) { end("failed", &e.to_string()) }
+        let shown = match (&asked.go, &asked.text) { (Some(address), _) => web.load_url(address), (_, Some(text)) => web.load_html(text), _ => Ok(()) };
+        if let Err(e) = shown { end("failed", &e.to_string()) }
+    }
     #[cfg(target_os = "linux")]
     {
         use webkit2gtk::{WebContextExt, WebViewExt};
@@ -187,6 +202,7 @@ fn main() {
     say("open", "");
 
     let closing = Cell::new(false);
+    let mut web = Some(web);
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         let _ = (&gone, &context);      // they live as long as the window
@@ -194,7 +210,7 @@ fn main() {
             Event::UserEvent(line) => {
                 let (word, rest) = word_and_rest(&line);
                 match word {
-                    "go" => { let _ = web.load_url(rest); }
+                    "go" => { if let Some(web) = &web { let _ = web.load_url(rest); } }
                     "title" => window.set_title(&plain(rest)),
                     "front" => { window.set_minimized(false); window.set_focus() }
                     "close" => { closing.set(true); *flow = ControlFlow::Exit }
@@ -202,7 +218,15 @@ fn main() {
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { closing.set(true); *flow = ControlFlow::Exit }
-            Event::LoopDestroyed if closing.get() => say("closed", ""),
+            Event::LoopDestroyed => {
+                if closing.get() { say("closed", "") }
+                web = None;
+                // the browser's processes let go of the folder a moment later; Rally may be gone by then
+                if let Some(folder) = &asked.data { for _ in 0..16 {
+                    if std::fs::remove_dir_all(folder).is_ok() || !std::path::Path::new(folder).exists() { break }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                } }
+            }
             _ => {}
         }
     });

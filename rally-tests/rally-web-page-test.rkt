@@ -25,12 +25,14 @@
        (define p (open))
        (thread (lambda ()
                  (with-handlers ([void (lambda (e) (set! failure e))]) (body p))
+                 (web-page-close! p)
                  (call-soon (lambda () (window-close! w))))))))
   (when failure (raise failure)))
 (define (state p) (signal-peek (web-page-state p)))
-(define (wait-for what ok? #:seconds [seconds 10])
+(define-syntax-rule (wait-for what more ...) (wait-until (lambda () what) more ...))      ; what is worked out when it is told
+(define (wait-until what ok? #:seconds [seconds 10])
   (let loop ([n (* 50 seconds)])
-    (cond [(ok?) (void)] [(zero? n) (error 'wait-for "never: ~a" what)] [else (sleep 0.02) (loop (sub1 n))])))
+    (cond [(ok?) (void)] [(zero? n) (error 'wait-for "never: ~a" (what))] [else (sleep 0.02) (loop (sub1 n))])))
 (define (wait-state p s #:seconds [seconds 10]) (wait-for (format "~a, but ~a: ~a" s (state p) (web-page-problem p)) (lambda () (eq? (state p) s)) #:seconds seconds))
 
 ;; ---- with a stand-in for the program --------------------------------------------------------------------------
@@ -273,11 +275,12 @@ const asks = path => '<script>fetch("' + S + path + '", {mode: "no-cors"})<\/scr
 (async () => {
   for (const a of ['data:text/html,' + asks('/data'), URL.createObjectURL(new Blob([asks('/blob')], {type: 'text/html'})), 'about:config', 'view-source:' + S + '/source', 'ftp://127.0.0.1/',
                    S.replace('//', '//' + location.host + '@') + '/user', S.replace('127.0.0.1', 'LOCALHOST') + '/case', S.replace('//', '\\\\') + '/slash'])
-    { try { location.href = a } catch (e) {} await wait(200) }
+    { try { location.href = a } catch (e) {} await wait(200); await say('tried', a.slice(0, 12)) }
   put('iframe', {srcdoc: '<script>top.location = "' + S + '/srcdoc"<\/script>'}); await wait(300);
   put('form', {method: 'post', action: S + '/form'}).submit(); await wait(300);
   put('a', {href: S + '/blank', target: '_blank', rel: 'noopener'}).click(); await wait(300);
   put('meta', {httpEquiv: 'refresh', content: '0;url=' + S + '/meta'}); await wait(500);
+  put('iframe', {src: S + '/frame'}); await wait(500);
   await say('ended', location.pathname);
 })();
 </script>
@@ -293,10 +296,10 @@ PAGE
     (with-page (lambda () (real (open-web-page special-address #:browser? #f #:on-refused (lambda (a) (set! refused (cons a refused))))))
                (lambda (p)
                  (when (shown? p)
-                   (wait-for (format "the page's end: ~s" reports) (lambda () (reported "ended")) #:seconds 30)
+                   (wait-for (format "the page's end, ~a ~a: ~s ~s" (state p) (web-page-problem p) reports refused) (lambda () (reported "ended")) #:seconds 30)
                    (check-equal? (reported "ended") "/")
                    (check-equal? asked-of-stranger '())
-                   (check-not-false (member (at-stranger "/form") refused) (format "~s" refused))))))
+                   (for ([path '("/form" "/frame")]) (check-not-false (member (at-stranger path) refused) (format "~a, but ~s" path refused)))))))
 
   (for ([(what script) (in-hash (hash "never stops" "setTimeout(() => { while (true); }, 200)" "asks and asks" "setTimeout(() => { while (true) alert('x') }, 200)"
                                       "prints and prints" "setInterval(() => window.print(), 100)"

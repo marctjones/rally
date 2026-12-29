@@ -1554,6 +1554,8 @@ dependencies = [
  "objc2-foundation",
  "tao",
  "webkit2gtk",
+ "webview2-com",
+ "windows",
  "wry",
 ]
 
