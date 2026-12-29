@@ -1208,8 +1208,9 @@ on without a window until `quit-application!` or the person's Quit.
   the person may choose other keys; it binds a session's shortcuts once, so a change opens a new session.
 - A key that types text is refused: it would be taken from every program.
 - Notifications (`mechanisms/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
-  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
-  which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
+  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, or in a sandbox
+  (Flatpak, Snap) the Notification portal, which needs no permission of its own there (#570); each stands in where the other is missing. Not
+  GNotification, which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
 - The tray icon (`mechanisms/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
   are. Windows: the notification area's icon, which notifications share (`host/win32/notify-icon.rkt`). Linux: a StatusNotifierItem and a `com.canonical.dbusmenu`,
   two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.

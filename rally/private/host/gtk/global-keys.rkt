@@ -11,8 +11,6 @@
          (only-in "../../mechanisms/menu-bar.rkt" menu-label-text) (only-in "../native/backend.rkt" host-call))
 (provide gtk-global-keys)
 
-(define portal "org.freedesktop.portal.Desktop")
-(define portal-path "/org/freedesktop/portal/desktop")
 (define shortcuts "org.freedesktop.portal.GlobalShortcuts")
 
 ;; The XDG shortcuts specification's text for a chord: modifiers, and the key's xkb name.
@@ -104,13 +102,7 @@
                     [else (close-session! handle)])))))
   (define (plan!) (unless planned? (set! planned? #t) (later! bind!)))
 
-  (define has-portal 'unasked)
-  (define (offered?)
-    (when (eq? has-portal 'unasked)
-      (define reply (bus-ask portal portal-path "org.freedesktop.DBus.Properties" "Get" (format "('~a', 'version')" shortcuts)))
-      (when reply (g_variant_unref reply))
-      (set! has-portal (and reply #t)))
-    has-portal)
+  (define (offered?) (portal-has? shortcuts))
   (make-global-keys (lambda (chord title pressed)
                       (and (offered?)
                            (begin (hash-set! wanted chord (cons title pressed)) (plan!) #t)))
