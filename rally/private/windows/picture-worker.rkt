@@ -14,7 +14,7 @@
 ;;
 ;; It is a program's choice and not what Rally does by itself. It needs a second program: Racket, or for an application made by raco
 ;; rally-bundle its own executable once more (base/own-program.rkt); the sandbox is not on every system; and on Windows the access lists of what the worker reads are written to.
-(require racket/contract/base racket/path racket/port racket/runtime-path compiler/find-exe setup/dirs
+(require racket/contract/base racket/path racket/port racket/runtime-path compiler/find-exe
          "../base/late.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" "../drawing/gfx.rkt" "../drawing/picture.rkt" (submod "../drawing/picture.rkt" stored)
          (only-in "../drawing/skia/library.rkt" library-file) "../tree/answer-later.rkt")
 ;; The other program itself, for a packaged application's second executable
@@ -64,8 +64,6 @@
           [(and program (not (file-exists? program))) (format "there is no program ~a" program)]
           [else (sandbox-problem)]))
   (worker start problem seconds (box #f) (current-custodian)))
-(define (racket-folders racket)
-  (filter (lambda (p) (and p (directory-exists? p))) (list (path-only racket) (find-collects-dir) (find-config-dir) (find-lib-dir) (find-dll-dir))))
 
 (define (picture-worker-problem w) ((worker-problem w)))
 (define current-picture-worker (make-derived-parameter current-picture-decoder values (lambda (d) (and (worker? d) d))))

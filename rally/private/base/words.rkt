@@ -59,6 +59,9 @@
    ;; and in a record (record.rkt)
    'choose-one "Choose one" 'fill-in "Fill this in" 'yes-or-no "Yes or no" 'not-a-text "Enter a text" 'not-right "This is not a right value" 'no-such-field "There is no such field"
    'from-to "From ~a to ~a" 'at-least "At least ~a" 'at-most "At most ~a"
+   ;; an extension that ended, and its commands (windows/extension.rkt)
+   'extension-ended "It ended by itself." 'extension-memory "It used more memory than it may." 'extension-start "It did not start."
+   'extension-nonsense "What it sent makes no sense." 'extension-deaf "It did not take what it was sent." 'extension-command "~a (~a)"
    ;; the inspector (inspector.rkt)
    'inspector "Inspector" 'inspector-of "Inspector: ~a" 'pick "Pick" 'pick-tip "Choose an element by a click in the window"
    'elements "Elements" 'properties "Properties" 'layout "Layout" 'accessibility "Accessibility" 'source "Source"
