@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.51 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.52 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -2396,6 +2396,7 @@ Change first what is expensive to change later.
 | 0.49 | Errors that say where in the program their cause is and whose code was at fault (#667) | Longer texts of errors |
 | 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
 | 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
+| 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

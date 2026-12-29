@@ -1,3 +1,10 @@
+# From 0.51 to 0.52
+
+Nothing changes for a program that does none of these:
+
+- **A program with a name of its own like the new one:** `rally/door-tools` has `door-tool-needs` (#670).
+- **A test that compares a list's accessibility tree:** a row of a list with columns has a description now, with the text of the further columns (#13).
+
 # From 0.50 to 0.51
 
 Nothing changes for a program that does none of these:

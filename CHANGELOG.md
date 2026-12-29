@@ -5,10 +5,44 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.52, beta (29 December 2026)
+
+**What real screen readers say has been heard and corrected, and a packaged program can be opened by a link and sign a person in through their own browser.** Two releases of the plan that were ready together.
+
+- **Real screen readers have read Rally on each system** (#13): VoiceOver on macOS, NVDA on Windows and Orca on Linux, on GitHub's machines. A program presses the keys in two windows with most of the controls and keeps what the reader says
+  (`rally-tests/screen-readers`, the workflow "screen readers"). What they showed is corrected:
+  - macOS: VoiceOver no longer calls every control "collapsed", plain buttons too. It did since 0.6.
+  - macOS: what VoiceOver asks for, such as a press or another row, is done at once. It could wait until the next key or click.
+  - macOS: a branch that opens, a dialog's title and the chosen row of a table are told, a tab is called a tab, and choosing another row in a list with one choice no longer chooses the old one again.
+  - Linux: Orca says what a choice has chosen, and whether a choice or a branch is open, and it no longer reads every list again when a dialog closes. This needs the new native libraries.
+  - Linux and Windows: a row says which of how many it is, one too high until now and without the number; NVDA says how deep a row of a tree is; a grid's cell isn't read twice.
+  - Everywhere: a list with columns says all of them and not only the first, and a message from before a dialog isn't said again when the dialog closes.
+- Tables and styled text go to LibreOffice and back (#433), tried with LibreOffice 24.2 itself: a text with a table, merged cells, fills, lists, links and headings, as HTML and as RTF, into Writer and back, and a grid into Calc. Headings now arrive as headings
+  in RTF, a grid's fills, bold and alignment arrive in Calc, and what LibreOffice gives back has no empty paragraphs or list marks that nobody wrote.
+- `ask-choice` has `#:until`, a signal or an event: when the reason for a question goes, the alert goes, and the callback gets `#f`. The question of `make-door-control` about a program goes when that program does (#669).
+  In a test `current-choice-answer` may give `'waiting`.
+- `door-tool` has `#:needs`: a request that only reads can be kept for clients that were let in to ask or to act (#670).
 - A packaged program can have links of its own (#641). `(link "notes")` in the description that `raco rally-bundle` reads makes `notes:today` open the program, or go to the one that runs, on macOS, Windows and Linux. `run-application` takes
   the same names as `#:link-schemes` and lets only proper links of those through to `#:on-link`. Notepad opens `rally-notepad:Buy%20milk` as a new note, and the gallery goes to a page with `rally-gallery:menus`.
 - `rally/sign-in`, a new module, signs a person in at a service on the web through their own browser and brings the answer back to the program (#672): OAuth for programs on a computer, with PKCE. The gallery's page "Signing in and links"
   shows it with a stand-in service.
+- Windows: the published libraries and a packaged program need no runtime of Microsoft's that has to be installed (#398). RUNTIME-RESULT
+
+The native libraries are new, set 19 (`rally-native-0.52`): AccessKit's part for Linux changed, two marked places in one of its crates (`native/rally-accesskit/vendor/README.md`).
+
+It adds to what there is; [docs/MIGRATION.md](docs/MIGRATION.md) has the two things that a program may notice.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.52"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.52"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+WHAT-WAS-RUN
+
+Not tried: a person using a screen reader, on any system, since the transcripts say what is said and not whether it is pleasant to use; Narrator; Microsoft Word and Excel; and signing in at a real service. Orca reads a table in a text as plain lines, and a field's mistake is
+said when the person comes back to the field and not as they leave it (#679). Then all that 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.51, beta (29 December 2026)
 
