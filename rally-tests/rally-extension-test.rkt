@@ -202,8 +202,8 @@
 ;; ---- the wire, and what needs no sandbox ---------------------------------------------------------------
 
 (test-case "a name and a command's title are one line that looks like what it is"
-  (for ([good '("Letters" "Brief schreiben…" "ΑΒΓ-2" "書く" "Café")]) (check-true (extension-title? good) good))
-  (for ([bad (list "" " a" "a " "a  b" "a\nb" "a\u202Eb" "a\u200Bb" "a\u3164" "a\u2800b" "a\u00A0b" "Delete (Letters)" (make-string 61 #\a) "a\u0301\u0301\u0301" 'a)])
+  (for ([good '("Letters" "Brief schreiben…" "ΑΒΓ-2" "書く" "Café" "Ada's tool")]) (check-true (extension-title? good) good))
+  (for ([bad (list "A” by Notes. Turn on “B" "say \"hi\"" "«A»" "A’’" "" " a" "a " "a  b" "a\nb" "a\u202Eb" "a\u200Bb" "a\u3164" "a\u2800b" "a\u00A0b" "Delete (Letters)" (make-string 61 #\a) "a\u0301\u0301\u0301" 'a)])
     (check-false (extension-title? bad) (format "~s" bad)))
   (check-exn exn:fail:contract? (lambda () (start-extension (build-path folder "counter.rkt") #:name "a\nb"))))
 

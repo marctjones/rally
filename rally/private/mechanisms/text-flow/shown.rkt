@@ -204,19 +204,37 @@
   (cond
     [(null? marks) (list (vector start (max end start) line-style))]
     [else
-     (define by-start (sort marks < #:key (lambda (m) (vector-ref m 0))))
-     (define stops (sort (remove-duplicates (append (list start end) (map (lambda (m) (vector-ref m 0)) marks) (map (lambda (m) (vector-ref m 1)) marks)) =) <))
+     (define stops (sort (remove-duplicates (append (list start end) (map (lambda (m) (vector-ref m 0)) marks) (map (lambda (m) (vector-ref m 1)) marks))) <))
+     (define pieces (sub1 (length stops)))
+     (define piece-at (for/hasheqv ([p (in-list stops)] [k (in-naturals)]) (values p k)))
+     (define ranked (sort marks (lambda (a b) (or (> (vector-ref a 2) (vector-ref b 2)) (and (= (vector-ref a 2) (vector-ref b 2)) (> (vector-ref a 3) (vector-ref b 3)))))))
+     (define names (for/vector ([m (in-list ranked)]) (vector-ref m 4)))
+     (define styles (for/list ([n (in-vector names)]) (style-of f n)))
+     ;; Thousands of marks may lie over each other. A later style wins where it says something, so for each thing that a style can say only the
+     ;; highest mark that says it counts: the marks take their pieces from the highest to the lowest, and each piece is taken once.
+     (define winners
+       (for/list ([says? (in-list text-style-sayings)])
+         (define winner (make-vector pieces #f))
+         (define next (build-vector (add1 pieces) values))    ; the first piece from here on that nobody has
+         (for ([m (in-list ranked)] [st (in-list styles)] [rank (in-naturals)] #:when (says? st))
+           (define to (hash-ref piece-at (vector-ref m 1)))
+           (let loop ([k (free-from next (hash-ref piece-at (vector-ref m 0)))])
+             (when (< k to)
+               (vector-set! winner k rank)
+               (vector-set! next k (add1 k))
+               (loop (free-from next (add1 k))))))
+         winner))
      (define merged (make-hash))
-     (define (merge active)
-       (define names (map (lambda (m) (vector-ref m 4))
-                          (sort active (lambda (a b) (or (< (vector-ref a 2) (vector-ref b 2))
-                                                         (and (= (vector-ref a 2) (vector-ref b 2)) (< (vector-ref a 3) (vector-ref b 3))))))))
-       (hash-ref! merged names
-                  (lambda () (for/fold ([s line-style]) ([n (in-list names)]) (merge-text-styles s (style-of f n))))))
-     (for/fold ([out '()] [active '()] [rest by-start] #:result (reverse out)) ([a (in-list stops)] [b (in-list (cdr stops))])
-       (define-values (starting later) (splitf-at rest (lambda (m) (= (vector-ref m 0) a))))
-       (define now (filter (lambda (m) (> (vector-ref m 1) a)) (append starting active)))
-       (values (cons (vector a b (if (null? now) line-style (merge now))) out) now later))]))
+     (for/list ([a (in-list stops)] [b (in-list (cdr stops))] [k (in-naturals)])
+       (define ranks (sort (remove-duplicates (for*/list ([w (in-list winners)] [r (in-value (vector-ref w k))] #:when r) r) eqv?) >))
+       (define said (map (lambda (r) (vector-ref names r)) ranks))
+       (vector a b (hash-ref! merged said (lambda () (for/fold ([s line-style]) ([n (in-list said)]) (merge-text-styles s (style-of f n)))))))]))
+(define (free-from next k)
+  (define n (vector-ref next k))
+  (cond [(= n k) k]
+        [else (define free (free-from next n))
+              (vector-set! next k free)
+              free]))
 
 ;; ---- between the text and what is shown -------------------------------------------------------------
 
@@ -249,3 +267,30 @@
             (findf (lambda (s) (= at (seg-shown-from s))) visible))))
   (if s (within s) (values start 'after)))
 (define (visible-unit? u) (visible? (unit-spec u)))
+
+(module+ test
+  (require rackunit)
+  ;; what the marks say, merged one after the other for each letter
+  (define (by-letter marks end line-style)
+    (define ordered (sort marks < #:key (lambda (d) (styled-priority (decoration-spec d)))))
+    (for/list ([p (in-range end)])
+      (for/fold ([s line-style]) ([d (in-list ordered)] #:when (and (<= (decoration-from d) p) (< p (decoration-to d))))
+        (merge-text-styles s (styled-style (decoration-spec d))))))
+  (define (each-letter runs) (append* (for/list ([r (in-list runs)]) (make-list (- (vector-ref r 1) (vector-ref r 0)) (vector-ref r 2)))))
+  (define (maybe v) (and (zero? (random 3)) v))
+  (define (some-style)
+    (text-style #:color (maybe 'accent) #:background (maybe "red") #:weight (maybe 'bold) #:slant (maybe 'italic) #:underline (maybe (if (zero? (random 2)) 'line 'none))
+                #:underline-color (maybe (if (zero? (random 2)) "blue" "green")) #:strike (maybe 'line) #:family (maybe 'code) #:size (maybe (add1 (random 3)))))
+  (define (mark from to style priority) (style-range from to style #:priority priority))
+  (test-case "marks over each other give each letter what they give one after the other"
+    (for ([seed (in-range 200)])
+      (random-seed seed)
+      (define marks (for/list ([_ (random 12)]) (define a (random 29)) (mark a (+ a 1 (random (- 30 a))) (some-style) (random 3))))
+      (define line-style (some-style))
+      (check-equal? (each-letter (style-runs #f 0 30 marks line-style)) (by-letter marks 30 line-style) (format "seed ~a" seed))))
+  (test-case "thousands of marks over each other take no longer than as many beside each other"
+    (define many (for/list ([i 3000]) (mark i (+ i 50000) (some-style) 0)))
+    (define before (current-process-milliseconds))
+    (check-equal? (length (style-runs #f 0 100000 many plain-text-style)) 6000)
+    (define took (- (current-process-milliseconds) before))
+    (check-true (< took 2000) (format "~a ms" took))))

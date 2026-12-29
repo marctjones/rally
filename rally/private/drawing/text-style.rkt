@@ -31,6 +31,7 @@
   [text-style-size (-> text-style? (or/c #f (>/c 0)))]
   [plain-text-style text-style?]
   [merge-text-styles (-> text-style? text-style? text-style?)]
+  [text-style-sayings (listof (-> text-style? any/c))]
   [text-style-font (-> font? text-style? font?)]))
 
 (struct style (color background weight slant underline underline-color strike family size) #:transparent #:reflection-name 'text-style)
@@ -60,6 +61,10 @@
             ;; the colour goes with the line: another line has its own, or the text's
             (if (style-underline over) (style-underline-color over) (pick style-underline-color))
             (pick style-strike) (pick style-family) (pick style-size))]))
+
+;; Whether a style says a thing, for each that it can say. In a merge of many, the last that says it is the only one that counts for it.
+(define text-style-sayings
+  (list style-color style-background style-weight style-slant style-underline (lambda (s) (or (style-underline s) (style-underline-color s))) style-strike style-family style-size))
 
 (define (text-style-font base s)
   (define family (style-family s))
