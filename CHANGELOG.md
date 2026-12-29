@@ -51,6 +51,7 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
 - ROUND
+- **Speed and memory** beside 0.43 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.9 MB more at rest, and typing takes as long. With 375 notes on 300 pages a key takes 3.3 ms in place of 2.4.
 
 Not tried: a screen reader or an input method in a text at the edge of a page; a mail or an attachment dropped from Outlook itself, a page on paper from a Windows printer, a notification from a real Flatpak, and a display that stays on past its own timer; and all that 0.12 lists as not tried.
 

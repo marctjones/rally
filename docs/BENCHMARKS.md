@@ -75,6 +75,28 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Notes at a page's foot, small gaps and office work, 29 December 2026
+
+0.44 beside 0.43 on one cloud machine, headless, three runs of five starts each in turn: 338.0 MB allocated until the first frame, 2.5 more; 131.4 MB held by Racket at rest, 0.9 more; and 493 module files, 3 more, two of
+them for the foot of a page and for a text that is edited in a margin. The rest is code that was added to modules every window loads. The first frame took 0.63 to 0.77 s, and 0.60 to 0.75 with 0.43.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. The differences are within what one version differs from itself:
+
+| | 0.43 | 0.44 |
+| --- | --- | --- |
+| note | 3.2, 3.1 | 3.0, 3.2 |
+| program | 8.6, 8.7 | 8.8, 9.4 |
+| large | 8.9, 8.6 | 9.2, 9.6 |
+| long-line | 5.0, 4.7 | 4.5, 4.9 |
+| split | 11.2, 10.3 | 10.2, 10.5 |
+| decorated | 11.2, 10.3 | 11.1, 11.4 |
+| rich | 3.3, 3.4 | 2.9, 3.2 |
+| rich-cell | 6.0, 6.0 | 5.7, 5.4 |
+| rich-marked | 3.6, 3.6 | 3.4, 3.3 |
+
+A text of 1,500 paragraphs on more than 300 pages of A4, three runs in turn: 2.2 to 2.4 ms a key with 0.43, and 2.3 to 2.5 with 0.44. With 375 notes at the feet of the pages it is 3.3 ms, and working out the first 300 pages takes
+0.32 s in place of 0.18.
+
 ## Names linked to things, and declared commands, 29 December 2026
 
 0.43 beside 0.42 on one cloud machine, headless, three runs of five starts each: 335.4 MB allocated until the first frame, 1.2 more; 130.6 MB held by Racket at rest, 0.3 more; and 490 module files, 5 more.
