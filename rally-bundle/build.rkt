@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the three systems' builders share: a program made as raco exe makes one, put in a folder together with all it needs
 ;; (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt")
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt" "module-files.rkt")
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -12,8 +12,9 @@
 ;; The program as `file-name`, made in the folder `work` and put into `folder`. icon-flag: raco exe's, for the icon's kind
 (define (assemble-program! a file-name work folder #:gui? [gui? #t] #:icon-flag [icon-flag #f] #:icon [icon #f])
   (define built (build-path work file-name))
-  (make-executable! a built gui? (if icon (list (cons (string->symbol (substring icon-flag 2)) icon)) '()))
-  (assemble-distribution folder (list built))
+  (define icons (if icon (list (cons (string->symbol (substring icon-flag 2)) icon)) '()))
+  (cond [(getenv "RALLY_BUNDLE_PACKED") (make-executable! a built gui? icons) (assemble-distribution folder (list built))]
+        [else (assemble-from-files! a built folder gui? icons)])
   ;; where own-program will look: inside a bundle for macOS, and in the folder itself elsewhere
   (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? file-name #".app") (build-path folder file-name "Contents") (path->complete-path folder)))))
 
@@ -54,6 +55,7 @@
 
 ;; What raco exe does, but that start.rkt goes along and starts the program, to tell the person what fails.
 (define-runtime-path start "start.rkt")
+(define-runtime-path start-files "start-files.rkt")
 (define (make-executable! a built gui? icons)
   (define (embedded prefix file [submodule ""])
     (string->symbol (format "~a~a~a" prefix (path-replace-extension (file-name-from-path file) #"") submodule)))
@@ -83,6 +85,9 @@
    #:cmdline '("-U" "--")
    #:src-filter note-prompt!
    #:aux (append icons '((config-dir . "etc"))))
+  (check-prompts! a prompts))
+;; prompts: hash of what prompt-of says to the module that it said it of
+(define (check-prompts! a prompts)
   (define for-development (hash-ref prompts 'development #f))
   (when for-development
     (raise-user-error 'rally-bundle
@@ -107,6 +112,34 @@
         [(regexp-match? #rx"/rally/private/windows/door[.]rkt$" path) 'door]
         [(regexp-match? #rx"/rally/private/windows/extension[.]rkt$" path) 'extensions]
         [else #f]))
+
+;; An executable with no module in it, and the program's modules as files beside it. Racket has the main collections' folder from the executable,
+;; which assemble-distribution writes there, and all else is beside that one.
+(define (assemble-from-files! a built folder gui? icons)
+  (define (code expression) (parameterize ([current-namespace (make-base-namespace)]) (compile expression)))
+  (define program (simplify-path (path->complete-path (app-program a))))
+  (define starts (list program (if (rally-by-collection? program) '(lib "rally-bundle/start.rkt") (simplify-path start))))
+  (define here (relative-home built))
+  (define home (apply build-path folder (if (path-has-extension? built #".app") (list* (file-name-from-path built) "Contents" here) here)))
+  (make-directory* home)
+  (define prompts (make-hash))
+  (define-values (files named complete) (copy-module-files! home starts))
+  (for ([file (in-list files)])
+    (define kind (prompt-of file))
+    (when kind (hash-set! prompts kind file)))
+  (check-prompts! a prompts)
+  (create-embedding-executable
+   built
+   #:mred? gui?
+   #:modules `((#%rally-bundle: (file ,(path->string (path->complete-path start-files)))))
+   #:literal-expression
+   (code `((dynamic-require ''#%rally-bundle:start-files 'start-from-files) ,(app-name a) ',(first named) ',(second named) ',complete))
+   #:cmdline '("-U" "--")
+   #:aux (append icons `((config-dir . ,(path->string (apply build-path (if (path-has-extension? built #".app") 'up 'up) (append here '("etc"))))))))
+  (assemble-distribution folder (list built)))
+;; the parts of the folder that has collects/, where assemble-distribution puts it
+(define (relative-home built)
+  (if (path-has-extension? built #".app") '("Resources") (list "lib" "plt" (path->string (path-replace-extension (file-name-from-path built) #"")))))
 
 (define (run program . args)
   (unless (apply system* program args)
