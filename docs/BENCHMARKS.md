@@ -94,7 +94,7 @@ one more, which has the names for its style.
 
 ## Pictures beside text, drawings in cells and tiles, 29 December 2026
 
-0.45 beside 0.44 on one cloud machine, headless, three runs of five starts each in turn: 340.2 MB allocated until the first frame, 1.9 more; 132.1 MB held by Racket at rest, 0.6 more; and 497 module files, 4 more, which are those for
+0.45, which came out as a part of 0.47, beside 0.44 on one cloud machine, headless, three runs of five starts each in turn: 340.2 MB allocated until the first frame, 1.9 more; 132.1 MB held by Racket at rest, 0.6 more; and 497 module files, 4 more, which are those for
 pictures beside text. The first frame took 0.86 to 0.91 s, and 0.86 to 0.89 with 0.44.
 
 A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. The machine was slower and less even than for the table below; the first run of 0.44 was slow throughout:
