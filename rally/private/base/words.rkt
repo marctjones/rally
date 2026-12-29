@@ -56,6 +56,8 @@
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"
+   ;; and in a record (record.rkt)
+   'choose-one "Choose one" 'fill-in "Fill this in" 'yes-or-no "Yes or no" 'not-a-text "Enter a text" 'not-right "This is not a right value" 'no-such-field "There is no such field"
    'from-to "From ~a to ~a" 'at-least "At least ~a" 'at-most "At most ~a"
    ;; the inspector (inspector.rkt)
    'inspector "Inspector" 'inspector-of "Inspector: ~a" 'pick "Pick" 'pick-tip "Choose an element by a click in the window"

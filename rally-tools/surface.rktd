@@ -17,6 +17,7 @@
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
+  (rally/records "rally/records.rkt" "what a record holds, declared once: its struct, its checks, and what a form or a request asks for; it loads nothing that draws")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
   (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, its look")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
@@ -146,6 +147,19 @@
   ("rally/private/controls/number-field.rkt"
    ((rally settled)
     number->text number-field number-field-text-field number-field? step-number text->number))
+  ("rally/private/base/invalid.rkt"
+   ((rally rally/records settled)
+    invalid invalid-message invalid? parse-with))
+  ("rally/private/base/record.rkt"   ; #595: new
+   ((rally/records rally/forms may-change)
+    boolean-value choice-value define-record hash->record number-value record->hash record-declaration-name record-declaration? record-problems record-problems-each
+    record-problems? text-value value-kind?))
+  ("rally/private/controls/ask-record.rkt"   ; #595: new
+   ((rally/forms may-change)
+    record-need))
+  ("rally/private/windows/records.rkt"   ; #595: new
+   ((rally/forms may-change)
+    ask-for-record!))
   ("rally/private/controls/record-form.rkt"
    ((rally/forms may-change)
     check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-field record-form
@@ -363,7 +377,7 @@
     stepper-type))
   ("rally/private/elements/text-field.rkt"
    ((rally settled)
-    invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
+    set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
     text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-value text-field?)
    ((rally rally/element may-change)
     text-field-type))

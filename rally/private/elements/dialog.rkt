@@ -13,7 +13,7 @@
 (require "../base/contract.rkt" racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../runtime/element-services.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt"
          "../tree/action.rkt" "../tree/signal.rkt" "../drawing/theme.rkt" (only-in "../base/words.rkt" word)
          "../paint-kit/base.rkt" "button.rkt" "popup.rkt" "text.rkt")
-(provide dialog dialog-layer-style-names
+(provide dialog dialog-layer-style-names make-dialog-layer
          (contract-out [dialog? (-> any/c boolean?)]
                        [dialog-shown? (-> dialog? boolean?)]))
 
@@ -67,6 +67,30 @@
   (and (or default cancel (pair? others))
        (row #:gap 8 others (text "" #:grow 1) leading)))
 
+;; The whole of a dialog, to lie over a window: a popup's content, or an overlay that a root opens by itself (controls/ask-record.rkt).
+;; What takes the focus first is what its data has as 'first-focus, a thunk.
+(define (make-dialog-layer content dismiss! #:title title #:default default #:others [others '()] #:cancel? [cancel? #t]
+                           #:width [width #f] #:min-width [min-width 320] #:max-width [max-width 560] #:gap [gap 12])
+  (define default-button (and default (button #:action default #:style-class 'accent)))
+  (define box
+    (column #:style 'dialog #:role 'dialog #:padding box-padding #:gap gap #:width width #:min-width min-width #:max-width max-width
+            #:name title
+            (and title (text title #:font 'subtitle #:wrap? #t))
+            content
+            (button-row (current-theme) default-button (for/list ([a (in-list others)]) (button #:action a))
+                        (and cancel? (button (word 'cancel) #:action dismiss!)))))
+  (define layer (dialog-layer #:style 'dialog-layer #:on-escape dismiss! #:on-enter default box))
+  (set-property! box 'backdrop (draw-behind layer))
+  ;; the focus goes to what is to be filled in, or to the default button when there is nothing
+  (define its-buttons (if default-button (list default-button) '()))
+  (define (first-focus)
+    (or (for*/first ([c (in-list (filter element? (flatten content)))] [el (in-list (cons c (element-descendants c)))]
+                     #:when (element-focusable? el))
+          el)
+        (findf element-focusable? (append its-buttons (element-descendants box)))))
+  (hash-set! (element-data layer) 'first-focus first-focus)
+  layer)
+
 (define-properties own-properties
   [open? #f measure #:contract boolean?]
   [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
@@ -82,31 +106,13 @@
 (define-control dialog popup-type own-properties #:without '(placement anchor kind match-width?)
   (lambda (opts pass . content)
     (define (opt k) (hash-ref opts k))
-    (define title (opt '#:title))
-    (define default (opt '#:default))
     ;; one whose open? is a signal stays until the program sets it
     (define (dismiss!)
       (set-uncontrolled! el 'open? #f)
       (run-callback! el 'on-dismiss))
-    (define default-button (and default (button #:action default #:style-class 'accent)))
-    (define box
-      (column #:style 'dialog #:role 'dialog #:padding box-padding #:gap (opt '#:gap)
-              #:width (opt '#:width) #:min-width (opt '#:min-width) #:max-width (opt '#:max-width)
-              #:name title
-              (and title (text title #:font 'subtitle #:wrap? #t))
-              content
-              (button-row (current-theme) default-button (for/list ([a (in-list (opt '#:others))]) (button #:action a))
-                          (and (opt '#:cancel?) (button (word 'cancel) #:action dismiss!)))))
-    (define layer (dialog-layer #:style 'dialog-layer #:on-escape dismiss! #:on-enter default box))
-    (set-property! box 'backdrop (draw-behind layer))
-    ;; the focus goes to what is to be filled in, or to the default button when there is nothing
-    (define its-buttons (if default-button (list default-button) '()))
-    (define (first-focus)
-      (or (for*/first ([c (in-list (filter element? (flatten content)))] [el (in-list (cons c (element-descendants c)))]
-                       #:when (element-focusable? el))
-            el)
-          (findf element-focusable? (append its-buttons (element-descendants box)))))
-    (hash-set! (element-data layer) 'first-focus first-focus)
+    (define layer
+      (make-dialog-layer content dismiss! #:title (opt '#:title) #:default (opt '#:default) #:others (opt '#:others) #:cancel? (opt '#:cancel?)
+                         #:width (opt '#:width) #:min-width (opt '#:min-width) #:max-width (opt '#:max-width) #:gap (opt '#:gap)))
     (define el (pass popup #:kind 'modal #:open? (opt '#:open?) #:on-dismiss (opt '#:on-dismiss) layer))
     (hash-set! (element-data el) 'dialog #t)
     el))

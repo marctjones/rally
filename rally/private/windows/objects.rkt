@@ -1,12 +1,10 @@
 #lang racket/base
 ;; rally/objects, for a program (rally #647): what runtime/shown-objects.rkt and controls/ask-object.rkt do for a root, for a window, a
 ;; root, or an element, which stands for the window it is in. The other names of rally/objects come from where they are made.
-(require "../base/contract.rkt" (only-in "../tree/element.rkt" element?) "../tree/action.rkt"
-         (only-in "../runtime/root.rkt" root?) (only-in "../runtime/element-services.rkt" element-root-of)
+(require "../base/contract.rkt" "../tree/action.rkt"
          (prefix-in r: "../runtime/shown-objects.rkt") (only-in "../runtime/shown-objects.rkt" shown-object?)
          (prefix-in r: "../controls/ask-object.rkt")
-         (prefix-in r: (only-in "../controls/commands.rkt" command-action)) (only-in "../controls/commands.rkt" command? conversion?) (only-in "window.rkt" window? window-root))
-(define place/c (or/c window? root? element?))
+         (prefix-in r: (only-in "../controls/commands.rkt" command-action)) (only-in "../controls/commands.rkt" command? conversion?) "place.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: allow-asking-for! knows a test by eq?
 (provide
  (contract-out
@@ -17,11 +15,6 @@
   [command-action (-> command? place/c action?)]
   [asking-for-object? (-> place/c boolean?)]))
 
-(define (root-of who p)
-  (cond [(window? p) (window-root p)]
-        [(root? p) p]
-        [(element-root-of p)]
-        [else (raise-arguments-error who "the element is in no window" "element" p)]))
 (define (any-object v) #t)
 (define (shown-objects p [accepts? any-object]) (r:shown-objects (root-of 'shown-objects p) accepts?))
 (define (shown-object-at p x y [accepts? any-object]) (r:shown-object-at (root-of 'shown-object-at p) x y accepts?))

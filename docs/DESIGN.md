@@ -1476,6 +1476,11 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
   one is chosen, since the thing may lead elsewhere by then. Several results are the person's to choose from. An owner's code is refused `conversion`, and may use one that `allow-asking-for!` names.
 - **What a click will do** (#655) is one string, made by `mechanisms/command-hints.rkt`: `hint-line` shows it, and the accessibility node of what has the focus has it as its description. The line looks once a frame, after the pointer
   moved or something changed; a window without one does nothing for it.
+- **A record is declared once** (#595): `base/record.rkt` has `define-record`, whose declaration is plain data (a key, a label, a kind, a default and a help for each part) and loads nothing that draws, so a program's requests can use it too.
+  The kind says what is right and which control shows it. A contract is not read for this: it can test a value, but does not say what parts it has. The struct's guard checks, so its predicate is all the contract a program needs.
+- **What is being filled in is not a record yet.** The dialog (`controls/ask-record.rkt`) keeps a hash in which a part may be `unset`, and makes the record when all of it is right. A form over a record that exists reports only records.
+- **A command's need is a thing or a record**: `asked-need` carries the procedure that asks, so `controls/commands.rkt` does not load the form's controls for a program that has none. A command that begins with a record works on nothing that is shown.
+  `command-run-on` runs a command with nobody choosing, and checks what the menu would have. An owner's code may not open such a dialog: it would look like a question of the program's.
 - **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
 
 ### C1. Actions (#121, as amended)
@@ -2072,7 +2077,7 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of twenty-two modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of twenty-three modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.

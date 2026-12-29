@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/objects.rkt" command command-action) (only-in "../../rally/test.rkt" accessibility-node-children accessibility-node-name accessibility-nodes headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------
@@ -182,4 +182,59 @@
                   (fill! hl el "Ada") (headless-key! hl #\z #:mods '(meta))
                   (expect "before" (text-field-text (control el 'name)) ""))))))
 
-(define form-pages (list controls form))
+;; ---- a record declared once ---------------------------------------------------------------------------
+
+;; One declaration: the struct, what each part may be, and what a person reads of it
+(define-record task
+  [title "What" (text-value #:validate (needs (lambda (s) (non-empty-string? (string-trim s))) "Say what there is to do"))]
+  [hours "Hours" (number-value #:min 0.5 #:max 40 #:step 0.5 #:decimals 1) #:help "Half an hour at least"]
+  [who "Who" (choice-value '(ada ben clara) #:label (lambda (w) (string-titlecase (symbol->string w))))]
+  [urgent? "Urgent" (boolean-value) #:help "Goes to the top of the list"])
+
+(define (records-view)
+  (define tasks (signal (list (task "Read the lease" 1.5 'ada #f) (task "Call the court" 0.5 'ben #t))))
+  (define picked (signal 0))
+  (define current (signal-map (lambda (ts i) (list-ref ts (min i (sub1 (length ts))))) tasks picked))
+  (define (say t) (format "~a, ~a h, ~a~a" (task-title t) (task-hours t) (task-who t) (if (task-urgent? t) ", urgent" "")))
+  ;; a command that needs a new one asks for it in a dialog, made from the same declaration
+  (define add
+    (command 'add "Add a task…" #:keys '((meta shift #\a))
+             #:takes (list (record-need task-record "New task" #:done "Add"
+                                        #:check (lambda (t) (and (task-urgent? t) (> (task-hours t) 8) "What takes more than a day is not urgent"))))
+             #:run (lambda (t) (signal-update! tasks (lambda (ts) (append ts (list t)))) (signal-set! picked (sub1 (length (signal-ref tasks)))))))
+  (define rows (list-view #:key 'tasks #:name "Tasks" #:width 260 #:height 170 #:source (signal-map (lambda (ts) (list-source ts #:label say)) tasks) #:selected current
+                          #:on-select (lambda (t) (define i (index-where (signal-ref tasks) (lambda (x) (eq? x t)))) (when i (signal-set! picked i) (record-form-reset! fields)))))
+  (define fields
+    (record-form task-record current #:key 'task #:width 320
+                 #:on-change (lambda (t) (signal-update! tasks (lambda (ts) (for/list ([old (in-list ts)] [i (in-naturals)]) (if (= i (signal-peek picked)) t old)))))))
+  (column #:gap 12 #:padding 4 #:align 'start #:commands (list add)
+          (row #:gap 24 #:align 'start rows fields)
+          (button #:key 'add #:action (command-action add rows) #:style-class 'accent)))
+
+(define (dialog-form hl) (for*/first ([o (in-list (root-overlays (headless-root hl)))] [e (in-list (element-descendants o))] #:when (record-form? e)) e))
+(define records
+  (page 'records "Records" #:icon 'document #:about "One declaration gives the struct, its checks, the form beside the list and the dialog that asks for a new one."
+        #:view records-view
+        #:exercise (exercise "Type a letter"
+                             (lambda (el r)
+                               (root-focus! r (record-form-control (part el 'task) 'title))
+                               (lambda (i) (press! r (if (= 29 (modulo i 30)) 'backspace (string-ref "a quiet morning by the sea " (modulo i 27)))))))
+        #:checks
+        (list
+         (check "the dialog says what is missing, and adds what is right"
+                (lambda (hl el)
+                  (click! hl (part el 'add))
+                  (define asked (dialog-form hl))
+                  (expect "what is missing" (map car (record-form-check! asked)) '("What" "Hours" "Who"))
+                  (type! hl "Write to Clara")
+                  (expect "still missing" (map car (record-form-check! asked)) '("Hours" "Who"))
+                  (headless-key! hl 'escape)
+                  (expect "closed" (dialog-form hl) #f)))
+         (check "the form beside the list changes the task that is picked"
+                (lambda (hl el)
+                  (define title (record-form-control (part el 'task) 'title))
+                  (focus-on! hl title) (headless-key! hl 'end) (type! hl " again")
+                  (expect "the row" (list-ref (map (lambda (n) (accessibility-node-name n)) (accessibility-node-children (car (accessibility-nodes (part el 'tasks))))) 0)
+                          "Read the lease again, 1.5 h, ada"))))))
+
+(define form-pages (list controls form records))
