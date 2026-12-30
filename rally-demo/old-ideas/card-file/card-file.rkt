@@ -18,6 +18,7 @@
 (provide (contract-out [struct card-file ([window window?] [state signal?] [here signal?] [go! procedure?] [ask-helper! (-> any)] [helping? signal?])]
                        [open-card-file (->* () ((or/c #f path-string?) #:today (-> day/c) #:store (or/c #f store?)) card-file?)]))
 (define-runtime-path helper-program "helper.rkt")
+(module started-apart racket/base (require (only-in "helper.rkt")))   ; never run: it has them compiled with this program
 
 ;; helping?: a signal of whether the helper is at work
 (struct card-file (window state here go! ask-helper! helping?))

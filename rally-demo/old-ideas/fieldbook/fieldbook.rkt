@@ -14,6 +14,7 @@
 (provide book-view book-actions open-fieldbook)
 (define-runtime-path assistant-program "assistant.rkt")
 (define-runtime-path let-in-program "let-in.rkt")
+(module started-apart racket/base (require (only-in "assistant.rkt") (only-in "let-in.rkt")))   ; never run: it has them compiled with this program
 
 ;; ---- what can be done -------------------------------------------------------------------------------
 

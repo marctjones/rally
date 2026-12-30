@@ -25,6 +25,7 @@
                        [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk 'ask) #:today (-> string?) #:doors path-string?) cardstock?)]))
 (define-runtime-path helper-program "helper.rkt")
 (define-runtime-path assistant-program "assistant.rkt")
+(module started-apart racket/base (require (only-in "helper.rkt") (only-in "assistant.rkt")))   ; never run: it has them compiled with this program
 
 (struct cardstock (window state here build? band helping? file go! door seen-as))
 (define (open-cardstock [path #f] #:stack [given #f] #:show [first-seen 'card] #:today [today today-now]
