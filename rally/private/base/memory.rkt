@@ -24,8 +24,7 @@
                        [full-collection-takes (-> (>=/c 0))]))
 
 (define chez? (eq? (system-type 'vm) 'chez-scheme))
-(define heap-reserve-ratio (and chez? (vm-primitive 'heap-reserve-ratio)))         ; the empty memory kept, to that in use
-(define kept-empty 0.25)
+(define heap-reserve-ratio (and chez? (vm-primitive 'heap-reserve-ratio)))
 
 (define (give-back-memory!)
   (end-start!)

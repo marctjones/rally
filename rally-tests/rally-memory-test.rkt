@@ -142,20 +142,24 @@
       ;; without somebody there Racket collects everything then
       (said end-start count-full '(grow! 1.5) '(when (zero? (count!)) (error "Racket did not collect everything"))))
     (test-case "what is held does not grow while somebody types, though each large thing takes a new block (#733)"
-      (define grown
-        (car (tried rally `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) count-full
-                    `(,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6))
-                    '(define at-first (now 'current-memory-bytes))
-                    '(define recent (make-vector 60000 #f))
-                    '(define at 0)
-                    '(define most 0)
-                    '(for ([_ 600])
-                       (void (make-vector 2000000 0))
-                       (for ([_ 40000]) (vector-set! recent at (make-bytes 300)) (set! at (modulo (add1 at) 60000)))
-                       (set! most (max most (now 'current-memory-bytes))))
-                    '(let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n)))
-                    '(writeln (list (quotient (- most at-first) 1000000))))))
-      (check-true (< grown 250) (format "~a MB more" grown)))
+      (define (grown . before)
+        (car (apply tried `(,rally ,@before ,count-full
+                    (,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6))
+                    (define at-first (now 'current-memory-bytes))
+                    (define recent (make-vector 60000 #f))
+                    (define at 0)
+                    (define most 0)
+                    (for ([_ 600])
+                      (void (make-vector 2000000 0))
+                      (for ([_ 40000]) (vector-set! recent at (make-bytes 300)) (set! at (modulo (add1 at) 60000)))
+                      (set! most (max most (now 'current-memory-bytes))))
+                    (let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n)))
+                    (writeln (list (quotient (- most at-first) 1000000)))))))
+      ;; after a full collection, and before the first
+      (for ([before (list `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))
+                          `((dynamic-require (string->path ,(path->string collector)) 'end-start!)))])
+        (define more (grown before))
+        (check-true (< more 250) (format "~a MB more" more))))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))

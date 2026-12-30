@@ -10,12 +10,14 @@
 ;;   (put-off-until! ms)     somebody is at the program: until then, in current-inexact-milliseconds, a full collection is put off
 ;;                           The first call of either begins all this, once the start is over (start-collector.rkt). So it holds too for somebody who types at once, and
 ;;                           on without a pause
+;;   kept-empty              how much empty memory Racket keeps from the first input or full collection on, to what is in use, where it keeps as much again
 ;;   (full-collection-is)    'far; 'near when three quarters of that growth is reached; 'due when it comes with the next collection, or is put off
 ;;
 ;; The bound: once what is in use has grown by three times what Racket lets it, or what is held by four times, Racket collects everything, whoever is typing. What is
 ;; held may grow by more, since work of a moment, as when a program saves a large file, takes room that it soon no longer needs. It is kept from growing for
-;; good: a large thing takes a new block of memory when the empty ones have small things in them, and a block goes back only when it is wholly empty and Chez
-;; Scheme is told to look. So what the older collections empty is given back at once, and with held past twice what Racket lets it the next one takes all but the oldest.
+;; good. A large thing takes a block of memory of just its size from the system, and Chez Scheme never puts another as large into that block, only smaller things (its segment.c, S_find_segments).
+;; So each large thing takes a new one, and a block goes back only when it is wholly empty, Chez Scheme is told to look, and more is empty than it is to keep. So from the first
+;; input on it keeps less, what the older collections empty is given back at once, and with held past twice what Racket lets it the next one takes all but the oldest.
 ;;
 ;; The rule is Racket's own (rumble/memory.ss, the same in 9.0 to 9.4): what is in use, or what is held, with the empty memory in it, has grown by
 ;; 8192 times its square root. While somebody is at the program Racket's own handler, which knows only its own count, is not asked at all.
@@ -27,7 +29,9 @@
 ;;
 ;; The collector is the process's, so the first instance of this module serves those of places and other namespaces, as in start-collector.rkt.
 (require "start-collector.rkt" ffi/unsafe/vm)
-(provide all-collected! put-off-until! full-collection-is)
+(provide all-collected! put-off-until! full-collection-is kept-empty)
+
+(define kept-empty 0.25)
 
 (define-values (all-collected! put-off-until! full-collection-is)
   (let ([primitive (lambda (name) (with-handlers ([exn:fail? (lambda (_) #f)]) (vm-primitive name)))]
@@ -43,9 +47,11 @@
        (define (begin!)
          (unless racket-collect!
            (note!)
+           (when reserve (reserve kept-empty))
            (once-started! (lambda (handler) (set! racket-collect! handler) collect!))))
        (define-values (in-use-then held-then) (values 0 0))
        (define release (primitive 'release-minimum-generation))
+       (define reserve (primitive 'heap-reserve-ratio))
        (define usually (and release (release)))
        (define until 0.0)
        (define times 0)                                ; that the full collection was put off since the last one
