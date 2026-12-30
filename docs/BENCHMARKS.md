@@ -92,6 +92,25 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.70 beside 0.68 and 0.69, 30 December 2026
+
+On one Linux machine in the cloud with four processors, from the key to the pixels on X11 without a graphics card, in Rackmac with a window of 1270 x 1000 and some 350 to 450 MB in use. A letter of over 0.2 s is a full collection.
+
+| | 0.68 | 0.70 |
+| --- | --- | --- |
+| 390 KB of plain text, 900 letters at once and without a pause: runs, letters over 0.2 s | 5 runs, 17 | 8 runs, 0 |
+| the longest letter | 483 ms | 62 ms |
+| Memory held at the end of them | up to 970 MB | 443 to 445 MB |
+| A long Word file, the same: runs, letters over 0.2 s | 3 runs, 7 | 6 runs, 1 of 210 ms with four at a time |
+| the longest letter | 480 ms | 77 ms, one at a time |
+| The plain text, 117 pauses of 0.8 to 12 s with 20 letters between: letters over 0.1 s | 3 | 0 |
+| the longest letter | 327 ms | 38 ms |
+| An ordinary letter there, three runs in turn | 9.3 to 10.8 ms | 9.9 to 11.1 ms |
+
+For 0.70 the plain text and four of the six runs of the Word file went four at a time, which makes every letter slower, up to 210 ms in the Word file; the other runs went one at a time. No full collection came while typing in any of the 14. An ordinary letter in the Word file takes as long as on 0.69, 27 ms in the middle of three runs each.
+
+Headless beside 0.69, three rounds of five starts and of 100 keys, in turn: 354.4 MB allocated until the first frame for 353.8, 135.9 MB held at rest and 520 module files in both. Five more rounds of starts: 607 to 701 ms of processor time for 0.69, 598 to 686 for 0.70. Typing in five kinds of text: slower in none in every round.
+
 ## 0.69 beside 0.68, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn. No drawing or typing code changed.

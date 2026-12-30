@@ -30,10 +30,20 @@
 
 ;; What is read is counted, not what the system says of the file: a pipe has no size.
 (define (read-kept-value path most)
-  (define bs (call-with-input-file path (lambda (in) (read-bytes (add1 most) in))))
-  (when (and (bytes? bs) (> (bytes-length bs) most))
+  (define bs (call-with-input-file path (lambda (in) (start-of in (add1 most)))))
+  (when (> (bytes-length bs) most)
     (raise (exn:fail:filesystem (format "~a: more than ~a bytes" path most) (current-continuation-marks))))
-  (read (open-input-bytes (if (bytes? bs) bs #""))))
+  (read (open-input-bytes bs)))
+
+;; The first n bytes, or all when there are fewer. read-bytes makes room for all n before it reads, which was 16 MB for a small file. Such a thing every few letters
+;; made what the program holds grow while somebody typed (rally #733).
+(define (start-of in n)
+  (define out (open-output-bytes))
+  (define piece (make-bytes (min n 16384)))
+  (let loop ([left n])
+    (define got (if (zero? left) eof (read-bytes-avail! piece in 0 (min left (bytes-length piece)))))
+    (cond [(eof-object? got) (get-output-bytes out)]
+          [else (write-bytes piece out 0 got) (loop (- left got))])))
 
 (define (put-in-place! from to)
   (flush-to-disk! from)
