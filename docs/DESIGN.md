@@ -2700,8 +2700,8 @@ a measurement at 4K holds the typing budget, the default theme uses Rally's glas
 
 ### 13.6 The door for scripts and models (#366; built)
 
-`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
-windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
+`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process sends the requests that the program declares and, where the program
+allows it, reads the windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
 nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has the format and says what a client can do.
 
 - **A table of operations** (#463). `windows/door-operations.rkt` has each request's name, whether it reads or acts, the thread it runs on and what it does, and
@@ -2709,8 +2709,11 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   writes nothing and waits for no client.
 - **One source.** A door serves the kept tree (section 7), which the accessibility bridge sends, and runs that tree's actions.
   A client can see and do what a person with a screen reader can. There is no second description of a control.
-- **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
-  environment variable or setting opens one.
+- **Off unless opened.** Nothing listens until the program calls `open-door`. No environment variable or setting opens one.
+- **Its windows are off unless given** (#736, Marc 2026-12-30). A door has the program's declared requests and no others. Rally's own requests, which read whole windows and run what is in them, are there only when the program says
+  `#:window-access 'read` or `'act`; until 0.71 every door had them. The programs that had a door for an assistant had each switched them off, and a request says what it gives where a window gives all it shows. A door with neither
+  is an error at `open-door`, so that a program written for the old rule is told, not silently emptied. `serve-door` and `rally-kit/door-control` follow the same setting, and the kit's questions say what a client would get.
+  `rally/live`'s door, for a program being written, has all: who writes a program looks at its windows.
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
@@ -2737,7 +2740,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
 - **A program's own requests** (#649). `base/door-own.rkt` (public as `rally/door-tools`) says what a request is, as data: a name, a kind, a description, and inputs as a record's declaration (`rally/records`) or a
   JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure, or a command (#706), of which the tool is checked to ask for what the command takes. The tool stays data of its own: a model's host must not learn from a running program what it can do. The rules it keeps:
-  - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
+  - *The door refuses, not the list of tools.* What the program doesn't give is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
     that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
     it needs to take its question away or to come to an end.

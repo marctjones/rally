@@ -28,7 +28,7 @@
                        (button "Save" #:action (lambda () (set! saved (cons (signal-peek name) saved)))))
                #:title "Account" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
-(define door (open-door (list window) #:name "Account" #:directory dir))
+(define door (open-door (list window) #:name "Account" #:window-access 'act #:directory dir))
 
 ;; Everything the door said of a tree, as one string: a secret that is anywhere in it is found.
 (define (all-of v) (jsexpr->string v))
@@ -109,12 +109,12 @@
                 "version"))
 
 (test-case "a door that only shows runs nothing, and a closed one leaves no file"
-  (define shown (open-door (lambda () (list window)) #:name "Looking" #:act? #f #:directory dir))
+  (define shown (open-door (lambda () (list window)) #:name "Looking" #:window-access 'read #:directory dir))
   (define c (door-connect "Looking" #:directory dir))
   (define w (first (outside (door-windows c))))
   (define button (outside (door-find c w #:role 'button #:name "Save")))
   (check-equal? (hash-ref button 'actions) '())
-  (check-exn (lambda (e) (and (exn:fail:door? e) (equal? (exn:fail:door-code e) "not-allowed")))
+  (check-exn (lambda (e) (and (exn:fail:door? e) (equal? (exn:fail:door-code e) "unknown-op")))
              (lambda () (outside (door-act! c w button 'press))))
   (door-disconnect! c)
   (door-close! shown)
@@ -130,7 +130,7 @@
 (test-case "a reply that no line holds is a failure that says so, and the next request is answered"
   (define shown (signal "short"))
   (define w (open-window (text-field shown #:name "Long") #:title "Long" #:width 300 #:height 200))
-  (define d (open-door (list w) #:name "Long" #:directory dir))
+  (define d (open-door (list w) #:name "Long" #:window-access 'act #:directory dir))
   (for ([_ 5]) (run-host-step!))
   (define c (door-connect "Long" #:directory dir))
   (define there (first (outside (door-windows c))))
@@ -148,7 +148,7 @@
   (define w (open-window (column (text-field "" #:name "Here") (button "Paste" #:focus-on-press? #f #:action (action 'paste "Paste" #:edit 'paste)))
                          #:title "Pastes" #:width 300 #:height 200))
   (set-paste-check! (lambda (el by) (set! who (cons by who)) #f))
-  (define d (open-door (list w) #:name "Pastes" #:directory dir))
+  (define d (open-door (list w) #:name "Pastes" #:window-access 'act #:directory dir))
   (for ([_ 5]) (run-host-step!))
   (define c (door-connect "Pastes" #:directory dir))
   (define there (first (outside (door-windows c))))

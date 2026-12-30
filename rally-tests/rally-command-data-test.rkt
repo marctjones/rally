@@ -118,7 +118,7 @@
 (define-syntax-rule (outside e) (outside* (lambda () e)))
 (define (call c name . fields) (hash-ref (door-request c name (hasheq 'input (apply hasheq fields))) 'result))
 (define door
-  (open-door (list form) #:name "Bills" #:directory dir #:ask (lambda (_name answer) (answer 'act))
+  (open-door (list form) #:name "Bills" #:window-access 'act #:directory dir #:ask (lambda (_name answer) (answer 'act))
              #:operations (for/list ([c (list send all-bills breaks (command 'who "Who" #:run note-who!))]) (door-operation (command-door-tool c #:kind 'act) c #:place (lambda () 'at-the-door)))))
 (define client (outside (door-connect "Bills" #:directory dir #:as "Tester")))
 (define-syntax-rule (refused e) (with-handlers ([exn:fail:door? (lambda (x) (list (exn:fail:door-code x) (exn-message x)))]) (outside e)))
@@ -147,7 +147,7 @@
   (define view (text-view (make-editor-state "" #:extensions (list (history-extension))) #:name "Letter" #:min-height 100))
   (define w (open-window view #:title "Letter" #:width 300 #:height 200))
   (define v (find w #:name "Letter"))
-  (define d2 (open-door (list w) #:name "Letters" #:directory dir #:ask (lambda (_name answer) (answer 'act))))
+  (define d2 (open-door (list w) #:name "Letters" #:window-access 'act #:directory dir #:ask (lambda (_name answer) (answer 'act))))
   (define c2 (outside (door-connect "Letters" #:directory dir #:as "Assistant")))
   (click! v)
   (type! w "I wrote this. ")

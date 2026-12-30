@@ -1,14 +1,14 @@
 #lang racket/base
-;; The person's side of a door (rally #441): for an application that lets other programs, such as an AI model's tools, read and use its
-;; windows (rally/door), but only while the person wants that, and only those that the person let in.
+;; The person's side of a door (rally #441): for an application that lets other programs, such as an AI model's tools, ask it for what it offers
+;; them, or read and use its windows (rally/door), but only while the person wants that, and only those that the person let in.
 ;;
-;;   (define outside (make-door-control "Notes" (lambda () (list w))))
+;;   (define outside (make-door-control "Notes" (lambda () (list w)) #:operations (list ...)))
 ;;   (door-switch outside)      for the settings: "Let other programs use Notes". Turning it on asks first, and says what it means
 ;;   (door-sign outside)        for the top of each window: it shows while the door is open, says who is in, and has a button that ends it
 ;;   (door-control-open? c)     a signal: whether the door is open     (door-control-close! c)   closes it, and lets go of all who are in
 ;;
-;;   #:operations, #:without     as open-door has them (rally #649): requests of the program's own, and those of Rally's that are left out. The
-;;                              questions then say what a program that is let in may do, and offer to let it read and ask only
+;;   #:operations, #:window-access   as open-door has them (rally #649, #736): requests of the program's own, and whether others may read its windows, or use
+;;                              them too. Nothing but the first unless the second is given. The questions say what a program that is let in may do
 ;;
 ;; The door is closed when the application starts: nothing is kept from one time to the next. A program that comes is asked about,
 ;; with the name that it gives, and may be allowed, allowed to read only, or refused. The alerts are the system's: a program that is in
@@ -18,7 +18,7 @@
 (require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" (only-in "../rally/door-client.rkt" door-directory) "words.rkt" "private/parts.rkt" "private/asked-switch.rkt" "private/door-powers.rkt")
 (provide
  (contract-out
-  [make-door-control (->* (string? (-> (listof window?))) (#:directory (or/c #f path-string?) #:operations (listof door-operation?) #:without (listof string?)) door-control?)]
+  [make-door-control (->* (string? (-> (listof window?))) (#:directory (or/c #f path-string?) #:operations (listof door-operation?) #:window-access (or/c #f 'read 'act)) door-control?)]
   [door-control? (-> any/c boolean?)]
   [door-control-open? (-> door-control? signal?)]
   [door-control-clients (-> door-control? signal?)]
@@ -27,10 +27,13 @@
   [door-sign (-> door-control? element?)]))
 
 ;; door: a signal of the open one, or #f
-(struct door-control (name windows directory operations without door open? clients))
-(define (make-door-control name windows #:directory [directory #f] #:operations [operations '()] #:without [without '()])
+(struct door-control (name windows directory operations access door open? clients))
+(define (make-door-control name windows #:directory [directory #f] #:operations [operations '()] #:window-access [access #f])
+  (when (and (null? operations) (not access))
+    (raise-arguments-error 'make-door-control "its door would give nothing: name the program's own requests with #:operations, or let others read the windows with #:window-access 'read, or also use them with 'act"
+                           "name" name))
   (define door (signal #f))
-  (door-control name windows directory operations without door
+  (door-control name windows directory operations access door
                 (computed (lambda () (and (signal-ref door) #t)))
                 (computed (lambda () (define d (signal-ref door)) (if d (signal-ref (door-clients d)) '())))))
 
@@ -49,9 +52,9 @@
                         (if middle? (cons (kit-word 'read-and-ask) 'ask) (cons (kit-word 'read-only) 'read))
                         (cons (kit-word 'refuse) 'refuse))]))
     (define detail
-      (cond [(not more?) (kit-word 'let-in-detail-read name (power-words c))]
-            [(and presses? (null? (door-control-operations c))) (kit-word 'let-in-detail name)]
-            [else (kit-word 'let-in-detail-with name (power-words c) (if middle? (kit-word 'ask-lets) (kit-word 'read-lets)))]))
+      (string-append (cond [(not more?) (kit-word 'let-in-detail-read (power-words c))]
+                           [else (kit-word 'let-in-detail (power-words c) (if middle? (kit-word 'ask-lets) (kit-word 'read-lets)))])
+                     (not-windows c)))
     (ask ((door-control-windows c)) (kit-word 'let-in who name) detail
          (map car choices) (sub1 (length choices))
          (lambda (n) (answer (if (and n (< n (length choices))) (cdr (list-ref choices n)) 'refuse)))
@@ -59,9 +62,10 @@
   (unless (signal-peek (door-control-door c))
     (signal-set! (door-control-door c)
                  (open-door (door-control-windows c) #:name name #:ask ask-person #:directory (or (door-control-directory c) (door-directory))
-                            #:operations (door-control-operations c) #:without (door-control-without c)))))
-(define (powers c) (door-powers (door-control-operations c) (door-control-without c)))
-(define (power-words c) (door-power-words (door-control-operations c) (door-control-without c)))
+                            #:operations (door-control-operations c) #:window-access (door-control-access c)))))
+(define (powers c) (door-powers (door-control-operations c) (door-control-access c)))
+(define (power-words c) (door-power-words (door-control-name c) (door-control-operations c) (door-control-access c)))
+(define (not-windows c) (if (door-control-access c) "" (string-append " " (kit-word 'not-windows (door-control-name c)))))
 
 (define (door-control-close! c)
   (define d (signal-peek (door-control-door c)))
@@ -72,10 +76,7 @@
 (define (door-switch c)
   (define name (door-control-name c))
   (asked-switch (kit-word 'let-programs name) (door-control-open? c) #:windows (door-control-windows c)
-                #:message (kit-word 'let-programs-ask name) #:detail (let-values ([(presses? _acts? _asks? _gives?) (powers c)])
-                            (if (and presses? (null? (door-control-operations c)))
-                                (kit-word 'let-programs-detail name)
-                                (kit-word 'let-programs-detail-with name (power-words c))))
+                #:message (kit-word 'let-programs-ask name) #:detail (string-append (kit-word 'let-programs-detail (power-words c)) (not-windows c))
                 #:yes (kit-word 'turn-on) #:turn (lambda (on?) (if on? (open! c) (door-control-close! c)))))
 
 (define (door-sign c)
