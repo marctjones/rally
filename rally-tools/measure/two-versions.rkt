@@ -1,0 +1,36 @@
+#lang racket/base
+;; For one measuring run on this branch only, never to be merged: this commit beside the release (main) with ITS published Skia library, in
+;; turn, on GitHub's macOS and Windows.
+(require racket/file racket/runtime-path racket/string racket/system racket/port file/unzip compiler/find-exe)
+(define-runtime-path here ".")
+(module+ test
+  (module config info (define timeout 1500))
+  (define mine (simplify-path (build-path here 'up 'up)))
+  (define base (build-path (find-system-path 'temp-dir) "rally-base"))
+  (define os (system-type 'os)) (define racket (find-exe))
+  (define (tool n) (or (find-executable-path n) (find-executable-path (string-append n ".exe"))))
+  (define (run . args) (unless (apply system* args) (error 'run "~s" args)))
+  (define (say f . a) (apply printf f a) (newline) (flush-output))
+  (define (slashes p) (string-trim (string-replace (path->string (path->directory-path (simplify-path p))) "\\" "/") "/" #:left? #f))
+  (parameterize ([current-directory mine])
+    (run (tool "git") "fetch" "-q" "--depth" "1" "origin" "main") (run (tool "git") "worktree" "add" "-f" "--detach" (path->string base) "FETCH_HEAD"))
+  (define-values (package file plain)
+    (case os [(macosx) (values "aarch64-macosx" "librally_skia-20.dylib" "librally_skia.dylib")] [(windows) (values "win32-x86_64" "rally_skia-20.dll" "rally_skia.dll")]
+      [else (values "x86_64-linux" "librally_skia-20.so" "librally_skia.so")]))
+  (define zip (build-path (find-system-path 'temp-dir) "skia-20.zip"))
+  (run (tool "curl") "-sSfL" "-o" (path->string zip) (format "https://github.com/marctjones/rally/releases/download/rally-native-0.56/rally-skia-~a-20.zip" package))
+  (define into (build-path base "native" "rally-skia" "target" "release")) (make-directory* into)
+  (parameterize ([current-directory into]) (unzip zip)) (rename-file-or-directory (build-path into file) (build-path into plain) #t)
+  (for ([root (list mine base)])
+    (define zz (build-path root "zz")) (make-directory* zz)
+    (define it (build-path zz "everyday.rkt"))
+    (display-to-file (string-replace (file->string (build-path here "everyday.txt")) "@ROOT@" (slashes root)) it #:exists 'truncate)
+    (run racket "-l-" "raco" "make" "-j" "4" (path->string it))
+    (say "compiled ~a, its library: ~a" root (for/list ([f (directory-list (build-path root "native" "rally-skia" "target" "release"))] #:when (regexp-match? #rx"skia[.](dylib|so|dll)$" (path->string f))) (file-size (build-path root "native" "rally-skia" "target" "release" f)))))
+  (putenv "RALLY_HOST" "headless")
+  (for* ([n 4] [which (if (even? n) '(base mine) '(mine base))])
+    (define out (open-output-string))
+    (parameterize ([current-output-port out] [current-error-port out])
+      (system* racket (path->string (build-path (if (eq? which 'mine) mine base) "zz" "everyday.rkt")) "--only"
+        "plain-wheel,rich-wheel,rich-fling,plain-fling,grid-wheel,grid-sideways,grid-fling,grid-words-fling,grid-resize,form-wheel,form-resize,open-plain-2.6MB,open-rich-1200"))
+    (for ([l (string-split (get-output-string out) "\n")]) (say "FIGURE ~a ~a ~a" which n (string-trim l)))))
