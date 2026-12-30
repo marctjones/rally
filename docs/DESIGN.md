@@ -1545,6 +1545,11 @@ their folders' format and where answers are kept are the application's. Things o
     takes all but the oldest generation. What survives the third generation stays in it while that is under 32 MB: moved to the oldest, which nothing collects meanwhile, one small thing would hold the 16 MB of a block, and whether it does goes by the address the system happened to give, in one run of eight on Linux and in all on Windows. In the test of that pattern Rally held up to 546 MB more, and holds 60 to 300, by where the system puts the blocks, which stays level.
   - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
     next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`, but for the third as said above: `(collect 3 1 3)`, as Racket has it for its incremental mode.
+  - Not a generation that has a lot in it, though (#745). What opening a long document leaves may all be in the third, and going over 350 MB takes 0.4 s, a freeze like the one that is put off. So while somebody is at
+    the program, with an input in the last 2 s, only generations are collected that together hold less than 32 MB, and one that is smaller than 8 MB below a large one stays what it is, `(collect g 1 g)`, since garbage moved into the large one would lie there. While the
+    program works, as when it opens the document, they are all collected, whatever they hold, which moves the document out of the way. After something large was opened (in use grew by half and by 64 MB between two inputs) the bound is counted from there, once until the next full collection.
+  - Racket's log shows none of these collections, so the test times each letter instead of counting what is logged.
+  - What the opening leaves is as much again as the document. It is collected once the program has rested for a second, without the longer pause, unless somebody has typed since: whoever waited for a document looks at it first. The same goes for what the start leaves.
   - This is sound since a collect request handler is where Chez Scheme's manual has a program call `collect`: every other thread is stopped then, and interrupts are off. What Racket does
     around its own collections it does in the collection of new things that follows in the same request: the size of the table of hash codes, finalizers of foreign things, the log, and the callbacks of
     `unsafe-add-collect-callbacks`. These callbacks are not called for the collection of the older ones; they are there to show that memory is collected. What only a full collection does, the memory of each custodian and the count
@@ -2583,6 +2588,7 @@ Change first what is expensive to change later.
 | 0.69 | A program's own data with undo and who did what: `rally/work`; `document-save-copy!`; `rally/platform/earlier-copies` (#730) | Nothing |
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
+| 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

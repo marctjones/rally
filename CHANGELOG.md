@@ -7,6 +7,26 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 - **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
 
+## 0.72, beta (30 December 2026)
+
+**No freeze while typing soon after a very long document was opened.** A small correction, alone. No program has to change anything.
+
+- **A letter typed soon after something large was opened no longer waits up to half a second** (#745). While 0.65 to 0.71 put Racket's full collection of memory off, Rally collected newer things itself, and once in a while the middle-aged ones, among which was the whole document. In Rackmac, with a Word file of 141 pages, one letter took 332 to 487 ms about 5 s after typing began. Now a large part waits for a pause while somebody types, and only small ones are collected. Nor can the first page typed meet the limit at which everything is collected whoever is typing.
+- **What opening something large leaves goes back a second after the program rests**, if nobody has typed since, where 0.70 kept it for up to 30 s. Rackmac with that file open: 525 MB, where 0.71 kept 710.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.72"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.72"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. An older test of 300 menus failed in one Linux part (Racket 9.0), with one menu still open, and passed when that part ran again (#523). Tests alone changed while the round ran.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.71.
+- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. Then in a real window on Linux with a formatted text of 590,000 letters: 0.71 had three letters of 100 ms or more in each of three runs, the longest 313 ms, and this version none in 4,500 letters, the longest 46. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: Rackmac's own packaged program, where the freeze was found: here the document had aged differently, and the longest such collection took 31 ms before and 13 now. Rackmac on macOS and Windows. Then all that 0.71 and the versions before it list as not tried.
+
 ## 0.71, beta (30 December 2026)
 
 **A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.
