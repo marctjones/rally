@@ -75,7 +75,8 @@
       (define both-collections
         `(begin (define (most) (now 'maximum-memory-bytes)) (define give-back! (dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))
                 (define before (most)) (give-back!) (give-back!)
-                (when (> (- (most) before) (* 10 1024 1024)) (error "more was held for a moment" (- (most) before)))))
+                (when (> (- (most) before) (* 20 1024 1024))      ; with a copy it is 35 and more, else none or, on Windows, 11
+                   (error "more was held for a moment" (- (most) before)))))
       ;; as it is in this process, where nothing of Rally's has collected
       (define usual-place ((vm-primitive 'in-place-minimum-generation)))
       (void (tried rally both-collections `(unless (eqv? (now 'in-place-minimum-generation) ,usual-place) (error "left as it was for the start")))))
