@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Which element is at a point, and who hears an event.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" key-lookup) (only-in "../../tree/paste-check.rkt" call-as-hearing) "../../drawing/effect.rkt" "state.rkt" "scene.rkt" "offers.rkt")
+         (only-in "../../tree/keys.rkt" key-lookup more-keys? await-more-keys!) (only-in "../../tree/paste-check.rkt" call-as-hearing) "../../drawing/effect.rkt" "state.rkt" "scene.rkt" "offers.rkt")
 (provide root-hit claims? root-find find-in route! keeper-of)
 
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
@@ -40,9 +40,10 @@
                     (loop c (+ ox (rect-x b)) (+ oy (rect-y b)) x y)))
              (and (found? el lx ly) el)))))
 
-;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound.
+;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound; or more-keys, where that begins a sequence.
+;; A later key of a sequence is an event of the type 'key-sequence, which what does not know of sequences leaves alone.
 (define (binding-for target e)
-  (and (key-event? e) (eq? (key-event-type e) 'key-down)
+  (and (key-event? e) (memq (key-event-type e) '(key-down key-sequence))
        (let ([keys (property target 'keys)])
          (and (positive? (hash-count keys))
               (let ([f (key-lookup keys (key-event-key e) (key-event-mods e))])
@@ -73,7 +74,7 @@
     (define parent (element-parent target))
     (define b (element-bounds target))
     (or (let ([action (or (binding-for target e) (key-offer r target e))])
-          (and action (begin (perform #:element target #:name 'keys action) target)))
+          (and action (begin (if (more-keys? action) (await-more-keys!) (perform #:element target #:name 'keys action)) target)))
         (and (call-as-hearing target (lambda () (call-hook target event on-event element-type-on-event #f e*))) target)
         (and parent (or (not within?) (element-within-reach? parent)) (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 (define (keeper-of el key mods)

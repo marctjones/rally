@@ -29,6 +29,7 @@
               [pan #:mutable]        ; the finger that scrolls, or what it left running on, or #f
               [dragging #:mutable]   ; the drag there is, or #f
               [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
+              [keys-held #:mutable]  ; the keys of a sequence pressed so far (overlays.rkt's keys-held), the sign that tells that they do nothing, or #f
               [keyboard? #:mutable]  ; whether the person last used the keyboard, not the pointer: the focus then shows its ring
               [menus #:mutable]      ; the menu-service that its host gave it, or #f
               clock                  ; -> ms, or #f: nothing moves

@@ -20,6 +20,21 @@
     (get-argb-pixels bm x y 1 1 px #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
 
+(test-case "a frame that nobody waited for is whole when it is read: a large window that is light and dark in turn (#432)"
+  (define-values (wide high) (values 1000 700))
+  (define w (open-window (column (text "light and dark")) #:title "Rally light and dark" #:width wide #:height high #:theme light-theme))
+  (define places (for*/list ([x '(500 990)] [y '(350 690)]) (list (exact-round (* scale x)) (exact-round (* scale y)))))
+  (define (seen) (for/list ([p (in-list places)]) (presented-argb (native-window-handle w) (car p) (cadr p))))
+  (define (show! t) (root-set-theme! (window-root w) t) (window-run-frame! w))
+  ;; what is there with each once there was time enough
+  (settle)
+  (define themes (for/list ([t (list dark-theme light-theme)]) (show! t) (sleep 0.5) (cons t (seen))))
+  (check-not-equal? (cdar themes) (cdadr themes))
+  (define wrong (for*/list ([_ (in-range 40)] [t (in-list themes)] [now (in-value (begin (show! (car t)) (seen)))] #:unless (equal? now (cdr t))) (list now (cdr t))))
+  (check-equal? (length wrong) 0 (format "frames that were not whole, such as ~s" (and (pair? wrong) (car wrong))))
+  (window-close! w)
+  (settle))
+
 ;; the bytes that macOS counts as the process's, in its own words "footprint"
 (define footprint
   (let ([rusage (get-ffi-obj "proc_pid_rusage" #f (_fun _int _int _pointer -> _int))] [pid ((get-ffi-obj "getpid" #f (_fun -> _int)))])

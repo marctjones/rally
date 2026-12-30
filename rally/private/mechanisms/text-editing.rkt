@@ -3,19 +3,27 @@
 ;; menus do. Pure: a state is an immutable value, and a command is a function from where the view is to what comes next. It knows nothing of rows, tables or
 ;; lines but what a geometry (text-geometry.rkt) tells it: that of a text view is the text laid out, a text-flow, and that of a field is one line.
 ;; line-editing.rkt has the case of one line. What the states and the commands are for a program, with contracts, is in text-view-state.rkt.
-(require racket/list racket/string "../tree/keys.rkt" "../base/text-lib.rkt" "../base/text-words.rkt" "../base/rich-text.rkt" "../drawing/text-layout.rkt" "text-geometry.rkt"
+(require racket/list racket/string "../tree/keys.rkt" "../tree/cut-history.rkt" (only-in "../tree/paste-check.rkt" may-paste-heard?) "../base/text-lib.rkt" "../base/text-words.rkt" "../base/rich-text.rkt" "../drawing/text-layout.rkt" "text-geometry.rkt"
          (only-in "../tree/clipboard.rkt" set-clipboard! clip as-html as-rtf as-text))
 (provide (struct-out preedit) (struct-out text-view-state) (struct-out view-context) initial-text-view-state no-others
          text-view-state-anchor text-view-state-caret view-selection-from view-selection-to view-move view-map view-ranges view-singles at-each-caret view-settle
          (struct-out composed) view-composition view-compose composed-changes composed-end document->shown shown->document view-composed units-selected
-         view-replace view-paste view-drop view-page-break view-context-styles document-slice command-refusal styled-text->clip text-commands key->command)
+         view-replace view-paste view-drop view-page-break view-context-styles document-slice command-refusal styled-text->clip text-commands key->command
+         doing-annotation view-doing (struct-out pasted))
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset part scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
+(struct text-view-state (top offset part scroll-x selection affinity goal-x others preedit switched corners doing) #:transparent)
+;; doing: 'marking, while every move of the caret selects from the mark; 'cutting, after a cut that the next one goes on; a pasted, after a
+;; paste, for the key that puts an earlier cut in its place; or #f. An edit says with an annotation what comes after it, and any other has #f.
+;; at: which of the cuts it was (cut-history.rkt), or #f for the clipboard's text
+(struct pasted (from to at) #:transparent)
+(define doing-annotation (annotation-type 'doing))
+(define (view-doing s doing) (struct-copy text-view-state s [doing doing]))
+(define (marking? s) (eq? (text-view-state-doing s) 'marking))
 ;; flow: the geometry, which for a program is a text view's text-flow
 (struct view-context (document state flow page extend? time styled? typed))
 (define no-others (hasheqv))
-(define initial-text-view-state (text-view-state 0 0 #f 0 (selection-cursor 0) 'after #f no-others #f '() #f))
+(define initial-text-view-state (text-view-state 0 0 #f 0 (selection-cursor 0) 'after #f no-others #f '() #f #f))
 
 (define (main-range s) (selection-main (text-view-state-selection s)))
 (define (text-view-state-anchor s) (sel-range-anchor (main-range s)))
@@ -27,12 +35,12 @@
 ;; The state with one range, the main one with its caret moved.
 (define (view-move s pos [affinity 'after] #:extend? [extend? #f] #:goal-x [goal-x #f])
   (struct-copy text-view-state s [selection (selection-single (if extend? (text-view-state-anchor s) pos) pos)]
-               [affinity affinity] [goal-x goal-x] [others no-others] [switched '()] [corners #f]))
+               [affinity affinity] [goal-x goal-x] [others no-others] [switched '()] [corners #f] [doing (and extend? (marking? s) 'marking)]))
 
 ;; The state after the text changed under it: every position moves with its character.
 (define (view-map s c)
   (define (to p side) (changes-map-pos c (min p (changes-length c)) #:side side))
-  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others] [switched '()]
+  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others] [switched '()] [doing (and (marking? s) 'marking)]
                [corners (let ([at (text-view-state-corners s)]) (and at (cons (to (car at) 'before) (to (cdr at) 'before))))]
                [selection (selection-update (text-view-state-selection s)
                                             (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
@@ -80,7 +88,7 @@
 ;; The state with these ranges selected, the main one at that index.
 (define (view-ranges s ranges main [affinity 'before] [others no-others])
   (struct-copy text-view-state s [selection (make-selection ranges main)] [affinity affinity] [goal-x #f] [others others]
-               [switched '()] [corners #f]))
+               [switched '()] [corners #f] [doing #f]))
 ;; For each range, in the text's order, the state as it would be with that range alone.
 (define (view-singles s)
   (cond
@@ -166,7 +174,9 @@
 
 (define (text-of c) (editor-state-text (view-context-document c)))
 (define (to c pos [affinity 'after] #:goal-x [goal-x #f])
-  (view-move (view-context-state c) pos affinity #:extend? (view-context-extend? c) #:goal-x goal-x))
+  (view-move (view-context-state c) pos affinity #:extend? (extends? c) #:goal-x goal-x))
+;; Whether a move selects: Shift is held, or the person has set a mark.
+(define (extends? c) (or (view-context-extend? c) (marking? (view-context-state c))))
 
 (define ((arrow dir) c)
   (define s (view-context-state c)) (define g (view-context-flow c))
@@ -174,7 +184,7 @@
   (define (forward?) (eq? (eq? dir 'right) (not (geometry-rtl? g caret affinity))))
   (cond
     ;; from a selection the caret goes to the end of it on that side
-    [(and (selected? s) (not (view-context-extend? c)))
+    [(and (selected? s) (not (extends? c)))
      (define-values (from to-end) (values (view-selection-from s) (view-selection-to s)))
      (if (eq? (eq? dir 'left) (starts-at-left? g from to-end)) (to c from 'after) (to c to-end 'before))]
     [(eq? (current-caret-order) 'visual)
@@ -203,6 +213,26 @@
 (define (row-now c) (let ([s (view-context-state c)]) (geometry-row (view-context-flow c) (text-view-state-caret s) (text-view-state-affinity s))))
 (define (row-start c) (let-values ([(from _to) (row-now c)]) (to c from 'after)))
 (define (row-end c) (let-values ([(_from end) (row-now c)]) (to c end 'before)))
+
+;; ---- commands: from a mark (#691) -----------------------------------------------------------------
+
+;; Every caret's place is a mark, from which the moves after it select, until an edit, a copy or 'cancel. Twice at one place: no mark.
+(define (set-mark c)
+  (define s (uncornered (view-context-state c)))
+  (define off? (and (marking? s) (not (ormap selected? (view-singles s)))))
+  (view-doing (view-each s (lambda (q) (view-move q (text-view-state-caret q) (text-view-state-affinity q)))) (and (not off?) 'marking)))
+;; The caret goes to the other end of what is selected, which stays, and is selected from there on.
+(define (swap-ends c)
+  (define s (uncornered (view-context-state c)))
+  (if (ormap selected? (view-singles s))
+      (view-doing (view-each s (lambda (q) (view-move (view-move q (text-view-state-caret q)) (text-view-state-anchor q) #:extend? #t))) 'marking)
+      #t))
+;; No mark and one range; not for it when there is neither, so that the key goes on.
+(define (cancel c)
+  (define s (view-context-state c))
+  (cond [(marking? s) (unmarked s)] [else (one-selection c)]))
+(define (unmarked s) (view-doing (view-each s (lambda (q) (view-move q (text-view-state-caret q) (text-view-state-affinity q)))) #f))
+
 (define (select-all c) (view-move (view-move (view-context-state c) 0) (rope-length (text-of c)) 'before #:extend? #t))
 
 ;; ---- commands: more carets (#355) -----------------------------------------------------------------
@@ -297,7 +327,8 @@
   (define text (in-style c text0 from to event))
   (define str (string-of text))
   (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
-                    #:effects (effects-of text from) #:annotations (signed c event)))
+                    #:effects (effects-of text from) 
+                    #:annotations (append (if (eq? event 'paste) (list (cons doing-annotation (pasted from (+ from (string-length str)) #f))) '()) (signed c event))))
 ;; A string that the person puts in place of [from, to) of a text they may style, as a styled text that goes on in the
 ;; style there. It stays a string where the text around it gives it that style by itself.
 (define (in-style c text from to event)
@@ -401,13 +432,16 @@
      (if (< p caret) (cons p (visible-end c p caret)) (cons (visible-start c caret p) p))]))
 (define (span-of s) (cons (view-selection-from s) (view-selection-to s)))
 ;; The edit that takes out a span for each range, in their order; #t when all of them are empty.
-(define (delete-spans c spans event)
+(define (delete-spans c spans event #:doing [doing #f])
   (define (empty-span? p) (= (car p) (cdr p)))
   (cond
     [(andmap empty-span? spans) #t]
-    [(null? (cdr spans)) (view-replace c "" #:from (caar spans) #:to (cdar spans) #:event event)]
-    [else (define by-index (list->vector spans))
-          (edit-each c (lambda (_r i) (define p (vector-ref by-index i)) (and (not (empty-span? p)) (list (car p) (cdr p) ""))) event)]))
+    [else
+     (define tr
+       (cond [(null? (cdr spans)) (view-replace c "" #:from (caar spans) #:to (cdar spans) #:event event)]
+             [else (define by-index (list->vector spans))
+                   (edit-each c (lambda (_r i) (define p (vector-ref by-index i)) (and (not (empty-span? p)) (list (car p) (cdr p) ""))) event)]))
+     (if doing (transaction-with-annotation tr doing-annotation doing) tr)]))
 (define (visible-end c p caret) (if (= 1 (- caret p)) caret (let ([h (hidden c p caret)]) (if (and h (= (cdr h) caret)) (max p (car h)) caret))))
 (define (visible-start c caret p) (if (= 1 (- p caret)) caret (let ([h (hidden c caret p)]) (if (and h (= (car h) caret)) (min p (cdr h)) caret))))
 (define (hidden c from to)
@@ -427,8 +461,12 @@
 (define (document-slice d from to)
   (if (rich? d) (rich-text-slice (state-rich-text d) from to) (state-styled-text d from to)))
 (define (copy c)
-  (when (ormap selected? (view-singles (view-context-state c))) (set-clipboard! (styled-text->clip (selected-text c))))
-  #t)
+  (define s (view-context-state c))
+  (when (ormap selected? (view-singles s)) (copied! (selected-text c)))
+  (if (marking? s) (unmarked s) #t))
+(define (copied! st)
+  (keep-cut! st)
+  (set-clipboard! (styled-text->clip st)))
 ;; Text in a style goes out as HTML and RTF besides, and any other as the plain text alone, so that it takes the style of
 ;; what it is pasted into.
 (define (styled-text->clip st)
@@ -441,6 +479,46 @@
   (if (text-view-state-corners (view-context-state c))
       (replace-cells c "" 'cut)
       (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut)))
+;; Cuts from each caret to where that says, whatever is selected. One right after another goes on it: the clipboard then has both.
+(define ((cut-to where side) c)
+  (define s (uncornered (view-context-state c)))
+  (define spans
+    (for/list ([q (in-list (view-singles s))])
+      (define caret (text-view-state-caret q))
+      (define p (edit-end (view-context-flow c) caret (where (text-of c) caret)))
+      (cons (min p caret) (max p caret))))
+  (define what (for/list ([p (in-list spans)] #:when (< (car p) (cdr p))) (document-slice (view-context-document c) (car p) (cdr p))))
+  (cond
+    [(null? what) #t]
+    [else
+     (define st (styled-text-join what "\n"))
+     (define all (if (eq? (text-view-state-doing s) 'cutting) (extend-cut! st side) (begin (keep-cut! st) st)))
+     (set-clipboard! (styled-text->clip all))
+     ;; from the carets: what is selected stays
+     (define at-carets (with-state c (view-each s (lambda (q) (view-move q (text-view-state-caret q))))))
+     (delete-spans at-carets spans 'cut #:doing 'cutting)]))
+;; The end of the caret's line, or its line break from there
+(define (line-end t caret)
+  (define n (rope-length t))
+  (define end (let next ([p caret]) (if (or (= p n) (char=? (rope-char-ref t p) #\newline)) p (next (add1 p)))))
+  (if (= end caret) (min n (add1 caret)) end))
+;; An earlier cut in place of what was pasted just now, and each time one earlier than that.
+(define (paste-earlier c)
+  (define last-paste (text-view-state-doing (view-context-state c)))
+  (define i (and (pasted? last-paste) (positive? (cut-history-length))
+                 (let ([at (pasted-at last-paste)])
+                   (cond [at (add1 at)]
+                         ;; the clipboard's text may be the newest cut, or another program's
+                         [(equal? (rope-ref-string (text-of c) (pasted-from last-paste) (pasted-to last-paste)) (string-of (earlier-cut 0))) 1]
+                         [else 0]))))
+  (define-values (from to) (if i (values (pasted-from last-paste) (pasted-to last-paste)) (values 0 0)))
+  (cond
+    ;; with one cut there is no other
+    [(and i (not (equal? (string-of (earlier-cut i)) (rope-ref-string (text-of c) from to))) (may-paste-heard?))
+     (define tr (view-replace c (earlier-cut i) #:from from #:to to #:event 'paste))
+     (define end (sel-range-head (selection-main (transaction-selection tr))))
+     (transaction-with-annotation tr doing-annotation (pasted from end i))]
+    [else #t]))
 ;; the view asks for the clipboard's text, which the system may give only later (rally #61)
 (define (paste c) 'paste)
 ;; what it asks for has no styles of its own, and takes those there (#343)
@@ -534,7 +612,9 @@
    'word-forward (at-each-caret (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before)))
    'row-start (at-each-caret row-start) 'row-end (at-each-caret row-end)
    'text-start (of-one-range (lambda (c) (to c 0))) 'text-end (of-one-range (lambda (c) (to c (rope-length (text-of c)) 'before)))
-   'select-all select-all
+   'select-all select-all 'set-mark set-mark 'swap-ends swap-ends 'cancel cancel
+   'cut-to-line-end (cut-to line-end 'after) 'cut-word-forward (cut-to word-forward 'after) 'cut-word-back (cut-to word-back 'before)
+   'paste-earlier paste-earlier
    'caret-above (caret-beside 'above) 'caret-below (caret-beside 'below)
    'select-next-match select-next-match 'select-all-matches select-all-matches 'one-selection one-selection
    'delete-back (delete-to (lambda (c p) (geometry-step (view-context-flow c) p 'back)) 'delete)
@@ -554,5 +634,8 @@
 
 (define (key->command keymap key mods)
   (define-values (v extend?) (keymap-lookup keymap key mods))
-  (define command (if (symbol? v) (hash-ref text-commands v #f) v))
+  (define command (if (more-keys? v) begin-sequence (if (symbol? v) (hash-ref text-commands v #f) v)))
   (values command (and command extend?)))
+
+;; The key begins a sequence: the root waits for the next.
+(define (begin-sequence c) (await-more-keys!) #t)

@@ -22,8 +22,26 @@
   (define item-of (make-hash))                 ; key -> the item its element was last made from
   (define shown #f)                            ; the last list
   (define (reconcile! lst)
-    (unless (and shown (equal? lst shown)) (reconcile-changed! lst))
+    (unless (and shown (update-in-place! lst)) (reconcile-changed! lst))
     (set! shown lst))
+  ;; Where the same keys stand in the same order, as after a change inside an item, only the elements of the items that
+  ;; changed are looked at. -> whether that was all there is to do
+  (define (update-in-place! lst)
+    (define changed       ; (cons item key) each, or #f: other keys, or another order
+      (let loop ([a shown] [b lst] [changed '()])
+        (cond [(eq? a b) changed]
+              [(not (and (pair? a) (pair? b))) #f]
+              [(equal? (car a) (car b)) (loop (cdr a) (cdr b) changed)]
+              [else (define k (key (car b)))
+                    (and (equal? (key (car a)) k) (loop (cdr a) (cdr b) (cons (cons (car b) k) changed)))])))
+    (and changed
+         (for/fold ([same? #t]) ([c (in-list (reverse changed))])
+           (define-values (item k) (values (car c) (cdr c)))
+           (define was (hash-ref by-key k #f))
+           (define el (element-for item k was))
+           (hash-set! item-of k item)
+           (hash-set! by-key k el)
+           (and same? (eq? el was)))))
   ;; the element for item, whose key is k: the one it has (was), brought up to date, or a new one
   (define (element-for item k was)
     (cond

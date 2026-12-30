@@ -1,3 +1,19 @@
+# From 0.58 to 0.59
+
+Nothing changes for a program that does none of these:
+
+- **A program that makes or matches a `text-view-state` by position:** it has a further field at the end, `doing` (#691).
+- **A program that keeps what `default-text-keymap` gave:** it is the keymap of the key profile in use now, so read it when it is needed. `system-text-keymap`, of `rally/element`, is the system's whatever the profile.
+- **A program that shows shortcuts of actions in a place of its own:** `action-keys-now` in place of `action-keys` gives those in use. Either may be a sequence.
+- **A program with names of its own like the new ones:** `rally` has `key-profile`, `key-profile?`, `key-profile-id`, `key-profile-name`, `key-profiles`, `system-key-profile`, `emacs-key-profile`, `current-key-profile`, `set-key-profile!`, `find-key-profile` and `action-keys-now`.
+
+# From 0.57 to 0.58
+
+No public name changes. Two things a program may notice:
+
+- **What stands on half a pixel** is drawn at the pixel before it; until now a half went to the even one (#688). A test that compares pictures of a program may find a control one pixel higher or further left. In Rally's gallery that is so for sliders on 3 of its pages.
+- **A layout of the program's own**, by `define-element`, runs as before. Inside a scroll area with a bar it is still asked twice at a change in it, since Rally can't tell what such a layout reads.
+
 # From 0.56 to 0.57
 
 Nothing changes for a program that does none of these:

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Keys and the input method, and the keyboard kept from other programs while a password is typed (layer 3, macOS only).
 (require ffi/unsafe "ffi.rkt" "app.rkt" "../native/backend.rkt" "secure-input.rkt"
-         (only-in ffi/unsafe/custodian register-custodian-shutdown) "window-state.rkt" "pointer.rkt")
+         (only-in ffi/unsafe/custodian register-custodian-shutdown) (only-in "../../tree/key-profile.rkt" profile-uses?) "window-state.rkt" "pointer.rkt")
 (provide current-key composing? key-down key set-composition! insert-text! utf16-length utf16->index set-input-enabled! secure
          set-secure-input!)
 
@@ -13,6 +13,8 @@
 ;; insertText: (text: an ordinary key's character, a dead key's letter, a conversion's result),
 ;; setMarkedText: (the composition so far, which the text field draws inline) or
 ;; doCommandBySelector: (not text: delivered as the key it was). Other keys go straight to Rally.
+;; Option types signs of its own, dead keys among them. Where the key profile has a use for Option with a key (tree/key-profile.rkt),
+;; that key goes to Rally as itself instead: Option-F is f with alt, not ƒ. Not so a later key of a sequence.
 
 (define current-key #f) ; the key event being interpreted
 
@@ -20,13 +22,24 @@
 
 (define (key-down view e)
   (define mods (event-mods e))
+  (define typing? (and (null? (remq 'shift (remq 'alt mods))) (not (mac-key->rally (tell #:type _ushort e keyCode)))))
   (cond
+    [(and typing? (memq 'alt mods) (not (composing? view)) (without-option e mods))
+     => (lambda (c) (queue-event! (host-key (owner-of view) 'key-down c mods (and (memq 'shift mods) (typed-with e 0)))))]
     [(or (composing? view)
-         (and (null? (remq 'shift (remq 'alt mods))) (not (mac-key->rally (tell #:type _ushort e keyCode)))))
+         typing?)
      (set! current-key e)
      (tellv view interpretKeyEvents: (tell NSArray arrayWithObject: e))
      (set! current-key #f)]
     [else (key view e 'key-down)]))
+
+;; What the key types without Option, where the profile in use wants that; else #f
+(define (without-option e mods)
+  (define c (typed-with e (if (memq 'shift mods) shift-flag 0)))
+  (and c (profile-uses? c mods) c))
+(define shift-flag (arithmetic-shift 1 17))
+(define (typed-with e flags) (one-character (tell #:type _NSString e charactersByApplyingModifiers: #:type _NSUInteger flags)))
+(define (one-character s) (and (string? s) (= 1 (string-length s)) (string-ref s 0)))
 
 ;; e as Rally's key: a named key, the character typed, or (with Command or Control) the key's own
 ;; character, so Command-Shift-Z is z with shift. A key with Shift also says what it types without it, in the
@@ -36,14 +49,12 @@
   (when w
     (define mods (event-mods e))
     (define named (mac-key->rally (tell #:type _ushort e keyCode)))
-    (define (one s) (and (string? s) (= 1 (string-length s)) (string-ref s 0)))
     (define k (cond [named named]
                     [(or (memq 'control mods) (memq 'meta mods))
-                     (let ([c (one (tell #:type _NSString e charactersIgnoringModifiers))]) (and c (char-downcase c)))]
-                    [else (one (tell #:type _NSString e characters))]))
+                     (let ([c (one-character (tell #:type _NSString e charactersIgnoringModifiers))]) (and c (char-downcase c)))]
+                    [else (one-character (tell #:type _NSString e characters))]))
     (define unshifted
-      (and (not named) (memq 'shift mods)
-           (one (tell #:type _NSString e charactersByApplyingModifiers: #:type _NSUInteger 0))))
+      (and (not named) (memq 'shift mods) (typed-with e 0)))
     (when k (queue-event! (host-key w type k mods unshifted)))))
 
 (define (set-composition! view text start len)

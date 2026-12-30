@@ -13,13 +13,13 @@
 ;;
 ;; A command that an owner's code declares is asked for as ask-for-object! is: only with tests and conversions that the program let it.
 (require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/owner.rkt" "../tree/signal.rkt" (rename-in "../tree/command.rkt" [command command*] [need need*] [conversion conversion*])
-         (only-in "../tree/keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" "../runtime/shown-objects.rkt" "ask-object.rkt")
+         (only-in "../tree/keys.rkt" shortcut/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" "../runtime/shown-objects.rkt" "ask-object.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: a test is known by eq?
 (provide
  command? command-id command-title need? conversion?
  (contract-out
   [command (->* (symbol? string? #:run procedure?)
-                (#:takes (listof need?) #:keys (listof key-spec/c) #:enabled? (or/c boolean? signal?) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
+                (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
                 command?)]
   [need (->* (accepts/c (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?)) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]

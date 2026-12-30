@@ -329,12 +329,17 @@
   (define n (extension-complaints e))
   (set-extension-complaints! e (add1 n))
   (when (< n most-complaints) (log-warning "rally: the extension ~a: ~a" (extension-name e) what)))
+;; A line comes in parts, one for each piece that the program's printer wrote, so the rest of it is waited for (rally #692)
 (define (hear-errors e in)
   (define line (make-bytes 4000))
+  (define (with-its-end n)
+    (cond [(or (>= n 1000) (eqv? (bytes-ref line (sub1 n)) (char->integer #\newline)) (not (sync/timeout 1 in))) n]
+          [else (define more (read-bytes-avail! line in n))
+                (if (eof-object? more) n (with-its-end (+ n more)))]))
   (let loop ()
     (define l (read-bytes-avail! line in))
     (unless (eof-object? l)
-      (complain! e (string-trim (bytes->string/utf-8 (subbytes line 0 (min l 1000)) #\?)))
+      (complain! e (string-trim (bytes->string/utf-8 (subbytes line 0 (min (with-its-end l) 1000)) #\?)))
       (sleep 0.01)                                  ; one that writes without a pause waits for this, and not the application
       (loop))))
 

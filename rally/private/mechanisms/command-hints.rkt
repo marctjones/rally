@@ -16,8 +16,8 @@
 ;; For a thing that el shows: "Double Click: Open   Del: Remove   Right Click: Menu", or #f when no command works on it. A click or a key
 ;; that two commands have is the nearest one's.
 (define (command-hints el thing #:written? [written? #f])
-  ;; in a text that is edited, a click or a key alone is the text's
-  (define (for-it? press) (or (not written?) (and (pair? press) (for/or ([m (in-list '(control alt meta))]) (and (memq m press) #t)))))
+  ;; in a text that is edited, a click or a key alone is the text's; keys in sequence are not
+  (define (for-it? press) (or (not written?) (and (pair? press) (for/or ([m (in-list '(control alt meta sequence))]) (and (memq m press) #t)))))
   (define all (commands-around el))
   (define mine (if (null? all) '() (filter (lambda (c) (command-fits? c thing)) all)))
   (and (pair? mine)
@@ -26,6 +26,6 @@
          (define each
            (remove-duplicates
             (append (for/list ([c (in-list ready)] #:when (and (command-press c) (for-it? (command-press c)))) (said (press->string (command-press c)) c))
-                    (for*/list ([c (in-list ready)] [k (in-value (command-keys c))] #:when (and (pair? k) (for-it? (car k)))) (said (shortcut->string (car k)) c)))
+                    (for*/list ([c (in-list ready)] [k (in-value (command-keys-now c))] #:when (and (pair? k) (for-it? (car k)))) (said (shortcut->string (car k)) c)))
             #:key car))
          (string-join (for/list ([e (in-list (append each (list (cons (word 'right-click) (word 'menu)))))]) (word 'does (car e) (cdr e))) (word 'does-between)))))

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What changes a text view: a new state, with its caret in sight, and an edit of its document.
-(require racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-view-state.rkt"
+(require racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-doing doing-annotation)
          "../paste.rkt" "state.rkt" "document.rkt" "geometry.rkt" "completions.rkt")
 (provide watch-document! context text-view-styles text-view-refusal set-view! text-view-scroll-to! settle-scroll! reveal! dispatch! text-view-select! text-view-set-selection!
          perform! run-command! rich-document? line-breaks-of text-view-run! can-move-history?)
@@ -82,7 +82,7 @@
       ;; view's caret and scroll with their characters: the document's own selection is not where this view's is.
       (define sel (transaction-selection tr*))
       (define s (if sel
-                    (view-selecting (view el) sel (if (transaction-doc-changed? tr*) 'before 'after))
+                    (view-doing (view-selecting (view el) sel (if (transaction-doc-changed? tr*) 'before 'after)) (transaction-annotation tr* doing-annotation))
                     (view el)))
       (keep-view! el s)
       ;; the application hears of it before the caret is revealed, since new decorations may move the rows

@@ -21,6 +21,7 @@
      (route! r (or (still-in r (captured-by r id)) target (passed-through r x y) (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
+     (end-keys! r)
      (note-input! r #f)
      (dismiss-suggestions! r target)
      (when (and (not target) (pair? (menus r))) (dismiss! r (car (menus r))))

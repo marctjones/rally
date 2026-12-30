@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.57 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.58 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -426,7 +426,10 @@ size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. 
 bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
 `min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
 children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label has a
-minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
+minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). `size-under` asks what
+`layout-child!` would answer and lays out and moves nothing for it: a scroll area that has a bar asks whether its content would fit
+without, and lays it out once, beside the bar. An element keeps the size it had under the constraints before these, so in a list where one row changed the question
+goes into that row alone (#686). Where a program's own hook would have to run for it, there is no answer, and the content is laid out both ways. Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
@@ -687,6 +690,8 @@ paints all of it again in memory and goes on there.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
+The interface thread waits until that copy is scheduled, not until it is done (#432): from then on the system holds back whoever reads the surface.
+So a copy that failed is known at the next one, and the driver goes over to memory then.
 The backend and the host share a device and a command queue (`drawing/metal.rkt`), which keeps the copy after the drawing. The
 first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
@@ -1720,6 +1725,15 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
   grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
+- Keys in sequence and key profiles (#691). A sequence is `'(sequence key key ...)` wherever a shortcut goes. The root holds what was pressed so far
+  (`keys-held`), with a sign at the window's foot, and nothing else has a state for it: whoever knows a sequence that goes on calls `await-more-keys!`
+  and takes the key, and a lookup of the next one reads the keys before it from `current-keys-before`. A later key is an event of its own type,
+  `'key-sequence`, so an element that has never heard of sequences can't type it or take it for a shortcut. `tree/key-profile.rkt` has the profile in use, one signal for the
+  program: the text's keymap, shortcuts by a command's id (`action-keys-now`), and keys that stand for others, which the root translates for elements but not for
+  shortcuts. An owner's commands get none by their id, and an owner can't set a profile, because it says which key is the person's Paste (`paste-check.rkt`).
+  What an Emacs key leaves for the next one, a mark or a cut that goes on, is the field `doing` of a view's state; earlier cuts are in `cut-history.rkt`,
+  only while the profile in use has keys for them. A Mac's own menu bar can't hear a sequence, so `windows/window.rkt` does, as with a command's further shortcuts; and
+  Option with a key goes past the input method only where the profile uses it (`host/cocoa/text-input.rkt`), or dead keys would swallow it.
 - A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
@@ -2498,6 +2512,8 @@ Change first what is expensive to change later.
 | 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
 | 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
 | 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
+| 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
+| 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

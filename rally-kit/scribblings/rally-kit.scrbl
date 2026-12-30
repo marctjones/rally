@@ -174,6 +174,14 @@ windows change at once:
              (lambda (look)
                (system-theme look #:family (or (find-theme-family (signal-ref chosen)) rally-family))))]}
 
+@constructor-entry[(rally-kit/key-profile-picker key-profile-picker) () element?]{The sets of shortcuts to choose from, a radio button each: those of the system and
+those of Emacs. @racket[#:value] is the id of a @racket[key-profile], or a signal of one, and @racket[#:on-change] gets the id chosen. A program with profiles of its own
+gives them all as @racket[#:profiles]. A program keeps the id, and has its key profile follow it:
+@racketblock[
+(define chosen (setting 'keys 'system))
+(set-key-profile! (signal-map (lambda (id) (or (find-key-profile id) system-key-profile)) chosen))
+(key-profile-picker #:value chosen #:on-change (lambda (id) (signal-set! chosen id)))]}
+
 @constructor-entry[(rally-kit/calendar date-picker) () element?]{A button that shows a date, and opens a
 @racket[calendar] to choose another. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and
 @racket[#:on-change] gets the date chosen.}

@@ -26,16 +26,16 @@
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/tree/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
+                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
-                     (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
+                     (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
+@(ev '(require racket/contract/base rally/private/tree/keys rally/private/tree/key-profile rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
                rally/element rally/private/tree/subscribe rally/private/controls/task-view rally/private/tree/semantics
                rally/private/mechanisms/accessibility rally/private/mechanisms/style rally/private/drawing/system-look rally/private/drawing/theme rally/private/base/geom rally/private/drawing/gfx rally/private/drawing/paint rally/private/mechanisms/layout
                rally/private/elements/list-view rally/private/mechanisms/item-source rally/private/mechanisms/items rally/private/mechanisms/arriving rally/private/elements/signal-view rally/private/controls/toolbar rally/private/elements/text rally/private/elements/button
@@ -235,7 +235,9 @@ is as in @racket[a], @racket[run] too. An action made without a @racket[#:run] t
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
 @defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key. A menu shows
-the first, and each runs the action.}
+the first, and each runs the action. A sequence of keys is as it was written.}
+@defproc[(action-keys-now [a action?]) (listof list?)]{The same under the key profile in use (@secref["key-profiles"]): this is what a menu shows and
+hears, and what a program shows that lists its commands. Inside a computed signal it follows the profile.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
 @defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
@@ -243,7 +245,13 @@ the first, and each runs the action.}
 @defthing[edit/c flat-contract? #:value (or/c 'copy 'cut 'paste 'select-all 'undo 'redo)]{The standard editing commands.}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
-@racket['meta] is Command on macOS and Control elsewhere.}
+@racket['meta] is Command on macOS and Control elsewhere.
+
+Or keys that are pressed one after the other: @racket['(sequence (control #\x) (control #\s))]. The first key must be one that types nothing.
+Everywhere a program gives keys it may give a sequence: for an action, in an element's @racket[#:keys], in a text view's keymap. After the first key
+the window waits, says at its foot which keys it has, and tells a screen reader. Escape ends that, as does a press of the pointer. A key that no sequence goes on
+with is not typed, and the window says for a moment that it does nothing. Where one key is a shortcut of its own and begins a sequence too, the sequence goes
+first. The menu bar of macOS hears no sequences: there Rally hears them, and the menu shows one behind the title of a command that has no other shortcut.}
 
 @examples[#:eval ev
 (define dirty? (signal #f))
@@ -2050,7 +2058,7 @@ of @tech{actions}, separators and submenus. A list of them, as a toolbar or a co
 is spliced in. An item may also be a signal of a list of them, which the menu follows, as Open Recent does.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 
-@defproc[(shortcut->string [s (or/c #f key-spec/c)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+@defproc[(shortcut->string [s (or/c #f shortcut/c)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
 
 @examples[#:eval ev
@@ -2789,11 +2797,83 @@ text, and a few of Emacs's Control keys work. On Windows and GNOME Control with 
 go to the ends of the line, and Control with them to the ends of the text.
 
 @defproc[(default-text-keymap [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) text-keymap/c]{The keys of a
-text on @racket[os], each with the name of its command (@racket[text-commands]). Its keys are written with @racket['meta]
+text on @racket[os] under the key profile in use, each with the name of its command (@racket[text-commands]). Its keys are written with @racket['meta]
 for Mod and their modifiers in alphabetical order; write one the same way to put another command in its place.}
+
+@subsection[#:tag "key-profiles"]{Key profiles}
+@declare-exporting[rally]
+@margin-note{May still change before the first stable release: @racket[current-key-profile], @racket[emacs-key-profile], @racket[find-key-profile], @racket[key-profile], @racket[key-profile-id], @racket[key-profile-name], @racket[key-profile?], @racket[key-profiles], @racket[set-key-profile!], @racket[system-key-profile].}
+
+One switch for the keys of a whole program: a @deftech{key profile} says what the keys do in every text, field and cell, and which keys run the
+program's commands. The system's own is in use until the program sets another, and a person who never hears of profiles has the shortcuts that their
+system's other programs have. Rally comes with one more, the keys of Emacs. This keeps the person's choice, and the open windows change at once:
+
+@racketblock[
+(define chosen (setting 'keys 'system))
+(set-key-profile! (signal-map (lambda (id) (or (find-key-profile id) system-key-profile)) chosen))]
+
+@racketmodname[rally-kit/main] has a @tt{key-profile-picker} for the program's settings.
+
+@defproc[(set-key-profile! [profile (or/c key-profile? signal?)]) void?]{Has the program use @racket[profile], or the one that a signal
+holds. An owner's code cannot call this (@racketmodname[rally/owners]).}
+@defproc[(current-key-profile) key-profile?]{The one in use. Inside a computed signal this follows it.}
+@deftogether[(@defthing[system-key-profile key-profile?]
+              @defthing[emacs-key-profile key-profile?])]{The system's own keys, and those of Emacs.}
+@defthing[key-profiles (listof key-profile?)]{Both, to choose from.}
+@defproc[(find-key-profile [id any/c]) (or/c #f key-profile?)]{The one of @racket[key-profiles] with this id, @racket['system] or
+@racket['emacs], or @racket[#f].}
+@deftogether[(@defproc[(key-profile? [v any/c]) boolean?]
+              @defproc[(key-profile-id [p key-profile?]) symbol?]
+              @defproc[(key-profile-name [p key-profile?]) string?])]{What a profile is called, for the program and for a person.}
+@defproc[(key-profile [id symbol?] [name string?]
+                      [#:from from key-profile? system-key-profile]
+                      [#:commands commands (hash/c symbol? (listof shortcut/c)) (hasheq)]
+                      [#:text text (or/c hash? (-> (or/c 'macosx 'windows 'unix) hash?)) (hash)]
+                      [#:stands-for stands-for (hash/c key-spec/c key/c) (hash)]) key-profile?]{A profile of a program's own, which has all that
+@racket[from] has besides.
+
+@racket[commands] gives an @racket[action], or a declared @racket[command], its shortcuts by its id, the one a menu shows first. The shortcuts that the program
+wrote for it count after these, but for those that begin with a key the profile uses for something else.
+
+@racket[text] is a @tech{keymap}: keys to @racket[text-commands]. Where it depends on the system, it is a procedure that gives one for each.
+
+@racket[stands-for] has a key heard as another one everywhere, in a list and a menu as in a text: @racket['(control #\n)] as @racket['down].}
+
+@examples[#:eval ev #:label "A program's own command gets keys in the manner of Emacs:"
+(define mine
+  (key-profile 'mine "Emacs, and mine" #:from emacs-key-profile
+               #:commands (hasheq 'build '((sequence (control #\c) (control #\b))))))
+(define build (action 'build "Build" #:keys '((meta #\b)) #:run void))
+(set-key-profile! mine)
+(map shortcut->string (action-keys-now build))
+(set-key-profile! system-key-profile)
+(map shortcut->string (action-keys-now build))]
+
+In the Emacs profile, C stands for Control and M for Alt, which is Option on a Mac:
+
+@itemlist[
+@item{Moving: C-f, C-b, C-n, C-p, C-a, C-e, M-f, M-b, M-<, M->, C-v and M-v. C-f, C-b, C-n, C-p, C-v and M-v are the arrows and the page keys, C-m is Return and
+      C-g is Escape, so lists and menus know them too.}
+@item{Selecting: C-Space sets the mark, and moving selects from there until C-g or an edit. C-x C-x goes to the other end, and C-x h selects everything. C-@"@" sets the
+      mark too, for where the system or an input method takes C-Space.}
+@item{Cutting and pasting: C-w cuts, M-w copies, C-y pastes, and M-y after it puts the cut before that in its place. C-k cuts to the end of the
+      line, M-d a word and M-Backspace the word before; one after the other they are one cut. All go to the system's clipboard. The earlier ones are in the program's memory alone, 60 at most, and
+      go when another profile is chosen. A password is never among them.}
+@item{Undo: C-/, C-_ and C-x u. Redo: C-?.}
+@item{Styled text: M-o b, M-o i and M-o u.}
+@item{The commands with the ids @racket['open], @racket['save], @racket['save-as], @racket['close], @racket['quit], @racket['find] and @racket['replace]:
+      C-x C-f, C-x C-s, C-x C-w, C-x k, C-x C-c, C-s and M-%.}]
+
+A command that a menu showed with, say, Control-N on Windows and Linux has no shortcut then, unless the profile gives it one; the menu still has it.
+On a Mac the usual shortcuts have Command and go on working beside these. Option with a key that the profile uses types no sign there; with
+any other key it does. Emacs's way to run a command by its name, M-x, is not there, and neither is its Lisp.
+
+A view made by other code (@racketmodname[rally/owners]) hears the profile's keys in its texts. Its actions and commands do not get the profile's shortcuts by an
+id that is the same as the program's.
 
 @subsubsection[#:style 'unnumbered]{Keys, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
+@margin-note{May still change before the first stable release: @racket[system-text-keymap], @racket[shortcut-keys], @racket[shortcut-pressed], @racket[more-keys?], @racket[await-more-keys!].}
 
 What matches a key-down with a key as written, for an element that takes keys itself.
 
@@ -2820,6 +2900,20 @@ holds for a key-down, or @racket[#f]. Where two of its keys are one chord on @ra
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) (values any/c boolean?)]{What
 @racket[keymap] holds for a key-down, and whether it is to extend the selection: Shift with a key that is not bound with it
 is the key itself, extending.}
+@defproc[(system-text-keymap [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) (hash/c any/c symbol?)]{What the keys do in a
+text on @racket[os], whatever key profile is in use.}
+
+Keys in sequence reach an element as events. A table given to @racket[key-lookup] or @racket[keymap-lookup] may have sequences as keys. For a key that begins one, or goes on with
+one, both give a value for which @racket[more-keys?] is true. The element then calls @racket[await-more-keys!] and takes the event.
+The next key comes as a @racket[key-event] of the type @racket['key-sequence], and the same lookup of it knows those before. An element that does not
+know the type leaves the event alone, and the key is lost to no other element.
+
+@defproc[(shortcut-keys [s shortcut/c]) (listof key-spec/c)]{The keys of a shortcut, one after the other: one, or those of a sequence.}
+@defproc[(shortcut-pressed [s shortcut/c] [key key/c] [mods (listof symbol?)]
+                           [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{@racket[#t] when this key-down, after those before it, is all of
+@racket[s]; a value for which @racket[more-keys?] is true when @racket[s] goes on after it; else @racket[#f].}
+@defproc[(more-keys? [v any/c]) boolean?]{Whether a lookup says that a sequence goes on.}
+@defproc[(await-more-keys!) void?]{Has the window wait for the next key of a sequence, when the element takes this one.}
 @defproc[(shortcut-matches? [s (or/c #f pair?)] [key key/c] [mods (listof symbol?)]
                             [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s]: whether the two are one
@@ -3721,8 +3815,9 @@ style leaves one as it is.}
 
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
-its modifiers, written as an element's @racket[#:keys] are. Shift with a key that is not bound with it runs the key's
-command and extends the selection. A view that is given no keymap has its system's own, @racket[(default-text-keymap)].
+its modifiers, or a sequence of these (@racket[shortcut/c]), written as an element's @racket[#:keys] are. Shift with a key that is not bound with it runs the key's
+command and extends the selection. A view that is given no keymap has that of the key profile in use, its system's own unless the program sets another, and follows a change.
+@racket[(default-text-keymap)] is the one of the moment.
 
 A menu's editing command (@racket[action]'s @racket[#:edit]) is the view's while its keymap has a command of that name.
 An application with an undo of its own takes @racket['undo] and @racket['redo] out of the keymap, and its menu then runs
@@ -3743,7 +3838,8 @@ its own.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
-@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], @racket['underline], @racket['strike],
+@racket['paste], @racket['paste-plain], for the Emacs profile (@secref["key-profiles"]) @racket['set-mark], @racket['swap-ends], @racket['cancel], @racket['cut-to-line-end],
+@racket['cut-word-forward], @racket['cut-word-back] and @racket['paste-earlier], then @racket['complete], @racket['bold], @racket['italic], @racket['underline], @racket['strike],
 @racket['code], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
@@ -3777,18 +3873,20 @@ program's own.}
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
-@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [scroll-x (>=/c 0)]
+@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [part any/c] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
-                                           [preedit (or/c #f preedit?)] [switched (listof symbol?)])
+                                           [preedit (or/c #f preedit?)] [switched (listof symbol?)]
+                                           [corners any/c] [doing any/c])
                              #:omit-constructor]
               @defproc[(text-view-state-anchor [state text-view-state?]) exact-nonnegative-integer?]
               @defproc[(text-view-state-caret [state text-view-state?]) exact-nonnegative-integer?]
               @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
               @defthing[initial-text-view-state text-view-state?])]{Where one view is: the row at its top, by a
-position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the side
+position in it and the distance scrolled past its start; on pages, which of the pages that a table's row goes over it is at; how far it is scrolled sideways; the selection; the side
 of its position the main caret is drawn on, and the x that Up and Down keep it to; the same two for the other carets, by position;
-an input method's composition; and the styles that a command switched for what is typed next. The anchor and the caret are the main range's.}
+an input method's composition; the styles that a command switched for what is typed next; the corners of a selection of whole cells; and what the last command leaves for the next one, such as
+@racket['marking] after @racket['set-mark]. The anchor and the caret are the main range's.}
 @deftogether[(@defproc[(view-selection-from [state text-view-state?]) exact-nonnegative-integer?]
               @defproc[(view-selection-to [state text-view-state?]) exact-nonnegative-integer?])]{The main range's ends in
 the text's order.}
@@ -4476,7 +4574,7 @@ All of them are tried on everything in sight, so they are quick and change nothi
 @defproc[(asking-for-object? [place (or/c window? root? element?)]) boolean?]{Whether a question is open in the window.}
 @defproc[(allow-asking-for! [owner owner?] [accepts? (-> any/c any/c)] [#:conversions conversions (listof conversion?) '()]) void?]{Lets code that runs under @racket[owner] ask with @racket[accepts?], and use these @racket[conversions]. They are the very same
 values that it then has to give, so hand it those.}
-@defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof key-spec/c) '()]
+@defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof shortcut/c) '()]
                   [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? signal?) #t] [#:icon icon (or/c #f icon-name?) #f]) command?]{A command, for @racket[#:commands] and @racket[command-action]. The title, the keys, the icon and
 whether it can run now are as in an @racket[action]. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
 
@@ -6247,10 +6345,10 @@ one that shows it. When the node is gone, these and all that take a handle raise
 @defproc[(click! [h handle?] [#:button button (or/c 'left 'right 'middle) 'left] [#:clicks clicks exact-positive-integer? 1]
                  [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{Moves the pointer to the middle of what shows
 of @racket[h], and presses and releases the button. It is an error when nothing of it is in view, or something else is in front.}
-@deftogether[(@defproc[(press! [to (or/c target? handle?)] [key key-spec/c]) void?]
+@deftogether[(@defproc[(press! [to (or/c target? handle?)] [key shortcut/c]) void?]
               @defproc[(type! [to (or/c target? handle?)] [text string?]) void?])]{Presses a key, and types a text, a character at a
 time. Given a handle, the focus goes there first; given a target, it stays where it is. A key is written as in an element's
-@racket[#:keys], so @racket['(meta #\s)] is Command-S on macOS and Control-S elsewhere.}
+@racket[#:keys], so @racket['(meta #\s)] is Command-S on macOS and Control-S elsewhere. The keys of a sequence are pressed one after the other.}
 @defproc[(act! [h handle?] [action symbol?] [arg any/c #f]) void?]{Runs an action of the node, as assistive technology asks for it.
 It needs nothing to be in view.}
 
@@ -7766,6 +7864,9 @@ and 1.}
 counts what a frame does.}
 @defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
 a child it has no room for, and has to know when there is room again.}
+@defproc[(size-under [el element?] [constraints constraints?]) (or/c #f size?)]{The size that @racket[layout-child!] would answer, with
+nothing laid out or moved for it: for a container that has to know how its content would fit in another room than it is to have. @racket[#f]
+when only a layout can tell, since a program's own type has to be asked.}
 @defproc[(overflowing-elements [el (or/c #f element?) #f]) list?]{The elements of every tree that have children past
 their edge, each in a pair with the list of those children: with @racket[el], only it and what is in it. One whose type always cuts its children off is not among them.}
 
@@ -7793,12 +7894,13 @@ system shows them in a menu of the application's, and @racket[bar] is without th
 or else Settings ends the first menu and About is in a Help menu at the end.}
 
 @defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-command-single-key [c menu-command*?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
 @defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                                [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
-         (or/c #f menu-command*?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+         (or/c #f menu-command*? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
 command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
 whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
-text, and runs nothing.}
+text, and runs nothing. A value for which @racket[more-keys?] is true says that the key begins a sequence of a command's.}
 @deftogether[(@defproc[(shortcut-key [shortcut pair?]) key/c]
               @defproc[(shortcut-mods [shortcut pair?]) (listof symbol?)])]{The key and the modifiers of a shortcut.}
 

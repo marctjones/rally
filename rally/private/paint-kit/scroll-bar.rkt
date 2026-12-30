@@ -64,9 +64,10 @@
   (cond [(or (not h) (has-state? el 'pressed)) h]
         [else (hold! el #f) #f]))
 
-;; Never less than a finger can take, never the whole track: a thumb that fills it cannot be moved.
+;; Never less than a finger can take, never the whole track: a thumb that fills it cannot be moved, and one that is longer is
+;; drawn outside its view, where nothing paints it again.
 (define (scroll-thumb track visible total fraction)
-  (define len (max least-thumb (* track (min 9/10 (/ visible (max visible total 1))))))
+  (define len (max (min least-thumb (* 9/10 track)) (* track (min 9/10 (/ visible (max visible total 1))))))
   (cons (* (max 0 (min 1 fraction)) (max 0 (- track len))) len))
 
 (define (scroll-bar-dragged el [axis 'vertical])
