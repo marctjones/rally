@@ -126,11 +126,51 @@
             '(grow! 0.8) `(let ([is ,is]) (unless (memq is '(near due)) (error "not near" is)))      ; what is held grows a little faster
             '(grow! 1.5) `(unless (eq? ,is 'due) (error "not due"))
             '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
-            '(grow! 2.3) '(define m (count!)) '(unless (= m 1) (error "not once at the bound" m))
+            '(grow! 3.3) '(define m (count!)) '(unless (= m 1) (error "not once at the bound" m))
             `(unless (eq? ,is 'far) (error "not far after it")))
       (said (at-it? #f) '(grow! 1.2) '(define n (count!)) '(unless (= n 1) (error "Racket did not collect everything when nobody typed" n)))
       ;; what the program asks for itself it gets
       (said (at-it? #t) '(grow! 1.2) '(collect-garbage) '(define n (count!)) '(unless (= n 1) (error "collect-garbage was put off" n))))
+    (test-case "somebody who types at once, before any pause, has no full collection either (#733)"
+      (define end-start `((dynamic-require (string->path ,(path->string collector)) 'end-start!)))
+      (define (said . program) (void (apply tried `(,rally ,@program))))
+      (define at-it `(,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6)))
+      (define none '(let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n))))
+      ;; the start is over before the first input, or after it
+      (said end-start count-full at-it '(grow! 1.5) none)
+      (said count-full at-it end-start '(grow! 1.5) none)
+      ;; without somebody there Racket collects everything then
+      (said end-start count-full '(grow! 1.5) '(when (zero? (count!)) (error "Racket did not collect everything"))))
+    (test-case "what is held does not grow while somebody types, though each large thing takes a new block (#733)"
+      (define grown
+        (car (tried rally `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) count-full
+                    `(,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6))
+                    '(define at-first (now 'current-memory-bytes))
+                    '(define recent (make-vector 60000 #f))
+                    '(define at 0)
+                    '(define most 0)
+                    '(for ([_ 600])
+                       (void (make-vector 2000000 0))
+                       (for ([_ 40000]) (vector-set! recent at (make-bytes 300)) (set! at (modulo (add1 at) 60000)))
+                       (set! most (max most (now 'current-memory-bytes))))
+                    '(let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n)))
+                    '(writeln (list (quotient (- most at-first) 1000000))))))
+      (check-true (< grown 250) (format "~a MB more" grown)))
+    (test-case "the pause before a full collection is as much longer as the collection is (#733)"
+      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
+      (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
+      (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) `(void ,open)
+             '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n))))
+             '(define many (for/list ([i 6000000]) (cons i i)))      ; slow to go over, unlike large things
+             `(,(of memory 'give-back-memory!)) '(sleep 0.5) count-full
+             `(define takes (,(of memory 'full-collection-takes)))
+             `(define (input!) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works)))))))
+             '(input!) '(sleep 0.1) '(grow! 1.2) '(input!)
+             '(define from (current-inexact-milliseconds))
+             '(let wait ([i 600]) (cond [(positive? (count!)) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))
+             '(define after (- (current-inexact-milliseconds) from))
+             '(unless (> after (min 9000 (* 15 takes))) (error "too soon" after takes))
+             '(void (length many))))
     (test-case "what was put off is collected in the next pause (#712)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) `(void ,open)
