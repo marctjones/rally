@@ -2,7 +2,7 @@
 ;; At the right of a fieldbook's window: what the chosen field is and how its result came about, what was done and by whom, and what is
 ;; proposed. While rows are taken in, what would come of them.
 (require rally/work rally-kit/card rally-kit/segmented rally-kit/badge
-         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" "reasons.rkt" (only-in "worlds.rkt" totals)
+         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" "reasons.rkt" "scripts.rkt" (only-in rally-kit/scripting scripting-panel) (only-in "worlds.rkt" totals)
          (only-in "page.rkt" clock-text line-for wrong-line))
 (provide side-panel differences-panel reasons-view import-view)
 
@@ -14,22 +14,24 @@
 (define (or-dash t) (if (string=? t "") "–" t))
 (define (plural n) (if (= n 1) "" "s"))
 
-;; try: does something in a what-if of that name, made for it
-(part (side-panel b ask-assistant #:try [try #f])
+;; try: does something in a what-if of that name, made for it. windows: gives those over which a question is asked
+(part (side-panel b ask-assistant #:try [try #f] #:windows [windows (lambda () '())])
   (state panel #:from (book-panel b))
   (state proposed #:from (book-proposed b))
   (state then #:from (book-then b))
-  (column #:width 340
+  (column #:width 340 #:grow 1
     (row #:padding 10 #:align 'center
-      (segmented '(field history proposed) #:name "Beside the record" #:label (lambda (p) (case p [(field) "Field"] [(history) "History"] [else "Proposals"])) #:selected panel)
+      (segmented '(field history proposed scripts) #:name "Beside the record" #:label (lambda (p) (case p [(field) "Field"] [(history) "History"] [(proposed) "Proposals"] [else "Scripts"])) #:selected panel)
       (row #:grow 1)
       (badge (length proposed) #:visible? (pair? proposed)))
-    (scroll-area #:grow 1 #:key panel
+    (when (eq? panel 'scripts) (grid #:grow 1 #:columns (list (fr 1)) #:rows (list (fr 1)) (scripting-panel (book-scripting b windows))))      ; the panel takes no #:grow
+    (scroll-area #:grow 1 #:key panel #:visible? (not (eq? panel 'scripts))
       (column #:padding 16 #:gap 22
         (case panel
           [(field) (if then (quiet "This is the past. Go back to now to see and change what the fields are.") (field-page b try))]
           [(history) (steps-page b)]
-          [else (proposals-page b ask-assistant)])))))
+          [(proposed) (proposals-page b ask-assistant)]
+          [else (column)])))))
 
 ;; ---- the field --------------------------------------------------------------------------------------
 

@@ -112,7 +112,7 @@
 
 ;; ---- the window -------------------------------------------------------------------------------------
 
-(part (book-view ws as)
+(part (book-view ws as #:windows [windows (lambda () '())])
   (state world #:from (worlds-shown ws))
   (state beside? #:from (worlds-beside? ws))
   (define (a id) (hash-ref as id))
@@ -123,7 +123,7 @@
     (worlds-bar ws)
     (column #:grow 1
       (let ([w world])                                     ; another one is seen in views of its own
-        (if (and w beside?) (both-view ws w) (one-view (if w (world-book w) (worlds-file ws)) (a 'ask) try))))
+        (if (and w beside?) (both-view ws w) (one-view (if w (world-book w) (worlds-file ws)) (a 'ask) try windows))))
     (toolbar #:name "Status" #:style-class 'status (text (format "~a is at work" (book-author (worlds-file ws)))) (row #:width 24) (hint-line #:grow 1))))
 
 ;; The file and what is tried, as tabs. There is no bar before there is a world.
@@ -145,13 +145,13 @@
     (button "Keep It" #:style-class 'accent #:tooltip "The file becomes as it is here, in one step that can be taken back" #:visible? (and world #t) #:action (if-seen keep-world!))
     (button "Throw It Away" #:visible? (and world #t) #:action (if-seen drop-world!))))
 
-(part (one-view b ask try)
+(part (one-view b ask try windows)
   (state then #:from (book-then b))
   (column #:grow 1
     (notices b)
     (row #:grow 1
       (column #:grow 1 (let ([t then]) (workspace (if t (cdr t) b) b)))
-      (column #:commands (book-commands b) (side-panel b ask #:try try)))))
+      (column #:commands (book-commands b) (side-panel b ask #:try try #:windows windows)))))
 (part (notices b)
   (state then #:from (book-then b))
   (state news #:from (book-news b))
@@ -240,7 +240,7 @@
               #:show! (lambda (all) (set-drafts! ws '()) (show-work! b (car all)) (set-drafts! ws (cdr all)))
               #:file-name "Workshop.json" #:filters '(("Fieldbooks" ("json")))
               #:on-saved (lambda (_) (set! work (work-pause work)))))
-  (book-view ws as))
+  (book-view ws as #:windows (lambda () (list this-window))))
 
 (module+ main
   (require racket/cmdline)

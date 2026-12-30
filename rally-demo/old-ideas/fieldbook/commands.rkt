@@ -5,13 +5,14 @@
 ;; An assistant's proposal is a list of runs, {"command": "set-value", "with": {"record": ["Repairs", "New pegs"], ...}}. It is tried by
 ;; running it: in a book of its own, made of the file's value, which is then thrown away.
 (require racket/contract/base racket/list racket/string json (except-in "../../../rally/main.rkt" step-number) "../../../rally/objects.rkt" "../../../rally/forms.rkt" "../../../rally/work.rkt"
-         "../base/things.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "backwards.rkt" "book.rkt")
+         "../base/things.rkt" "../base/past.rkt" "../base/formula.rkt" "model.rkt" "making.rkt" "backwards.rkt" "book.rkt")
 (define-record rule-form
   [rule "When is it so?" (text-value #:lines 3 #:placeholder "Due is before 2027-03-18 and Status is not Done")])
 
 (provide
  (contract-out
   [book-commands (-> book? (listof command?))]
+  [reading-commands (-> book? (listof command?))]                           ; for scripts
   [command-called (-> (listof command?) symbol? command?)]
   [for-assistants (-> (listof command?) (listof jsexpr?))]
   [runs->proposal (-> string? string? any/c any/c proposal?)]
@@ -31,7 +32,7 @@
   [value "The result that is wanted" (text-value #:placeholder "400")]
   [by "By changing this field" (text-value #:placeholder "Hours") #:default ""])
 
-(define (book-commands b)
+(define (book-kinds b)
   ;; a thing by its id, or by the names that a person sees: a record as ["Repairs", "New frets"], a field as ["Repairs", "Hours"]
   (define (id-of key by-names)
     (cond [(string? key) key]
@@ -48,11 +49,14 @@
           #:find (lambda (key _) (define id (id-of key (lambda (t name) (let ([f (field-called (now b) t name)]) (and f (field-id f)))))) (and id (field-of (now b) id)))))
   (define a-step (kind 'step moment? #:key moment-id #:label moment-label #:find (lambda (id _) (findf (lambda (m) (eqv? id (moment-id m))) (work-past (signal-peek (book-state b)))))))
   (define a-proposal (kind 'proposal proposal? #:key proposal-title #:label proposal-title #:find (lambda (t _) (findf (lambda (x) (equal? t (proposal-title x))) (signal-peek (book-proposed b))))))
+  (values a-record a-table a-field a-step a-proposal))
 
+(define (words name title [default #f]) (value-need name title (text-value) #:default (and default (lambda () default))))
+(define (book-commands b)
+  (define-values (a-record a-table a-field a-step a-proposal) (book-kinds b))
   (define open? (open-to-change b))
   (define ((if-open [more (lambda (_) #t)]) v) (let ([o (signal-peek open?)]) (if (eq? o #t) (more v) o)))
   (define (first-field? f) (equal? (field-id f) (field-id (title-field (now b) (store-value (now b) (field-id f) 'table)))))
-  (define (words name title) (value-need name title (text-value)))
   (list
    (command 'open-record "Go to Record" #:help "Shows a record." #:takes (list (need a-record "Which record?")) #:press '(meta click) #:run (lambda (r) (go-to! b (thing-id r))))
    (command 'new-record "New Record…" #:help "Makes a record in a table, called by a name." #:takes (list (need a-table "In which table?") (words 'name "What is it called?")) #:enabled? (if-open)
@@ -96,6 +100,22 @@
             #:enabled? (lambda (m) (if (moment-stands? m) #t (off-because "This was taken back already"))) #:run (lambda (m) (take-back! b m)))
    (command 'accept "Do It" #:help "Does what is proposed." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #t)))
    (command 'refuse "No" #:help "Puts a proposal away." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #f)))))
+;; What only a script needs, as it has no window to look at. They change nothing.
+(define (reading-commands b)
+  (define-values (a-record a-table _field _step _proposal) (book-kinds b))
+  (list
+   (command 'tables "Tables" #:help "Gives the names of all tables." #:run (lambda () (map (lambda (t) (thing-field t 'name)) (tables (now b)))))
+   (command 'fields "Fields" #:help "Gives the names of a table's fields." #:takes (list (need a-table "Of which table?")) #:run (lambda (t) (map field-label (table-fields (now b) (thing-id t)))))
+   (command 'records "Records" #:help "Gives the records of a table, or those for which a rule is so: (records \"Repairs\" \"Status is not Done\")." #:gives a-record
+            #:takes (list (need a-table "Of which table?") (words 'where "Which? A rule, or nothing for all" ""))
+            #:run (lambda (t where)
+                    (define rs (if (string=? "" (string-trim where)) (table-records (now b) (thing-id t)) (records-where (now b) (thing-id t) where)))
+                    (if (string? rs) (off-because rs) rs)))
+   (command 'value-of "Value" #:help "Gives what a field, or any formula, comes to for a record: (value-of r \"Total\") or (value-of r \"Hours * 2\"). What is empty is \"\"."
+            #:takes (list (need a-record "Of which record?") (words 'formula "Which field or formula?"))
+            #:run (lambda (r formula)
+                    (define v (how-value (reckon (now b) (thing-id r) formula)))
+                    (cond [(problem? v) (off-because (problem-words v))] [(eq? v 'empty) ""] [(and (rational? v) (not (integer? v))) (exact->inexact v)] [(or (number? v) (boolean? v) (string? v)) v] [else (value->words v)])))))
 (define (command-called commands id) (or (findf (lambda (c) (eq? id (command-id c))) commands) (raise-arguments-error 'command-called "there is no such command" "id" id)))
 
 ;; ---- what an assistant may propose ------------------------------------------------------------------
