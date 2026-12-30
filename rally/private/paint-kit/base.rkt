@@ -159,8 +159,11 @@
   (define font (look-ref look 'font))
   (define shown (fit-text s (max 0 w) font))
   (define-values (tw th) (text-size shown font))
-  (draw-label! g shown (floor (cond [center? (+ x (/ (- w tw) 2))] [end? (+ x (max 0 (- w tw)))] [else x])) (floor (+ y (/ (- h th) 2)))
-               font (look-ref look 'foreground)))
+  (define (draw!)
+    (draw-label! g shown (floor (cond [center? (+ x (/ (- w tw) 2))] [end? (+ x (max 0 (- w tw)))] [else x])) (floor (+ y (/ (- h th) 2)))
+                 font (look-ref look 'foreground)))
+  ;; where not even "…" fits, what is past the box is cut off: nothing there is painted again with it (rally #689)
+  (if (> tw w) (call-with-clip g x y (max 0 w) h draw!) (draw!)))
 
 
 ;; Whether el draws the focus ring: it has the focus, the person is using the keyboard (root.rkt's note-input!), and it is

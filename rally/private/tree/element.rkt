@@ -102,7 +102,7 @@
 (provide define-element properties define-properties define-constructor (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
-         element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
+         element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c! element-other-size set-element-other-size!
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map element-locals (rename-out [set-style-map! set-element-style-map!])
          element-host (rename-out [set-host! set-element-host!]) (struct-out tree-host) check-free!
@@ -114,7 +114,7 @@
          element-absolute-bounds element-descendants entries-within
          add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?
-         element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! damage!
+         element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! mark-asked! damage!
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors element-shown?
          mark-control! element-control control?
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
