@@ -5,6 +5,12 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **What was done can be done again** (#741): the new module `rally/scripts`. A program knows afterwards which commands ran and on what, so nothing has to be recorded beforehand. Steps that are picked become a script; each thing in it stays as it was or is asked for, and
+  what an earlier step made is found by itself. A script is a command like any other, for menus, keys, the scripting prompt and the door. It is one step for Undo, and when a part of it can't be done, everything in the program's data is as before.
+  What was typed by hand is listed as that. `rally-kit/script-maker` is the control for it, and shows the script as the scripting prompt would have it.
+- **An assistant's proposal is the same thing** (#741): a list of commands as JSON, looked at with `data->script`, tried with `script-result` and done with `script-run`, under the assistant's name. `commands->data` tells the assistant what there is, and a kind can say what its keys look like, with `#:key-help`.
+- `command` takes `#:recorded? #f`, for one that takes a password. `call-as-command` says which command a change of the program's own is, such as typing in a field. The function of a `change-command` with `#:gives` gives what it made as a second value.
+
 - **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. Nothing in the toolkit has changed for it.
 
 ## 0.76, beta (30 December 2026)

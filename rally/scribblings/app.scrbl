@@ -78,6 +78,8 @@ window comes to the front.}
 @defproc[(change-command [id symbol?] [title string?] [change procedure?] [option any/c] ...) command?]{A @racket[command] that makes a new value of the old one. @racket[change] is called with the value and the things that the command takes, and
 its result is the new value: one step, with the command's title, that Undo takes back. The options are those of @racket[command], but for @racket[#:run].
 
+With @racket[#:gives], the kind of a thing, @racket[change] gives two values: the new value, and the thing that it made. A script can then go on with that thing (@racketmodname[rally/scripts]).
+
 It works on the window it is run in, so one command serves them all. It goes wherever a command goes: into menus, to a script, to a door.}
 @defproc[(change-command-result [command command?] [value any/c] [thing any/c] ...) any/c]{What the command would make of a value. Nothing is changed, so a test or a preview can ask.}
 @defproc[(find-in-work [find (-> any/c any/c any/c)]) (-> any/c any/c any/c)]{For a @racket[kind]'s @racket[#:find]: @racket[find] is called with the value of the window that is asked in, and the key.}

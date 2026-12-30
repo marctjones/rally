@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base (only-in json write-json read-json) rally rally/documents rally/text rally/work rally/platform/earlier-copies))
+          (for-label racket/base racket/contract/base (only-in json write-json read-json) rally rally/documents rally/text rally/work rally/scripts rally/platform/earlier-copies))
 @(define ev (make-base-eval '(require rally/work rally)))
 
 @title[#:tag "work"]{Undo for a program's data}
@@ -87,7 +87,7 @@ without the steps:
 The other way to go back further than the program's start is @racketmodname[rally/platform/earlier-copies #:indirect], which leaves the file as it is.
 
 @defproc[(work->steps-data [work work?] [#:value->data value->data (or/c #f (-> any/c any/c)) #f]) list?]{The steps as strings, numbers, booleans and lists, which @racket[write-json] and
-@racket[write] both take. The value itself is not in it, but what each step changed is. What was taken back is left out.
+@racket[write] both take. The value itself is not in it, but what each step changed is, and which commands made it with what they were given (@racketmodname[rally/scripts]). What was taken back is left out.
 
 Strings, numbers, booleans, symbols, lists and immutable hashes have a form of their own. For anything else, such as a struct, @racket[value->data] gives something made of these, and
 @racket[work-restart] is given the @racket[_data->value] that turns it back. Without it such a value is an error.}

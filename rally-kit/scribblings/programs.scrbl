@@ -1,11 +1,11 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally/extensions rally-kit/main rally-kit/door-control rally-kit/scripting rally-kit/extension-control))
+@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally/extensions rally-kit/main rally-kit/door-control rally-kit/scripting rally-kit/extension-control rally/objects rally/scripts rally-kit/script-maker))
 
 @title{Other programs, extensions, and scripts}
 
-Three things for the people who use an application and want more of it than its windows give: to let another program, such as an AI
-assistant, use it; to add what somebody else wrote; and to write commands that are run together. Each is a module of its own, which @racketmodname[rally-kit/main] does not have, so an
-application has them only when it asks for them. All are off until the person turns them on, and says yes to an alert that says what it means.
+Four things for the people who use an application and want more of it than its windows give: to let another program, such as an AI
+assistant, use it; to add what somebody else wrote; to write commands that are run together; and to make such a script of what was done. Each is a module of its own, which @racketmodname[rally-kit/main] does not have, so an
+application has them only when it asks for them. The first three are off until the person turns them on, and says yes to an alert that says what it means.
 
 @section{Letting other programs in: @racketidfont{rally-kit/door-control}}
 @defmodule[rally-kit/door-control]
@@ -127,3 +127,14 @@ scripting is off or another script is at work. It asks nothing, so give it only 
 @defproc[(scripting-stop! [scripting scripting?]) void?]{Ends the script that is at work. What its commands did stays done; group them for Undo as you do for other actions.}
 
 An application with this module is packed by @exec{raco rally-bundle} only when its description says @tt{(scripting #t)}.
+
+@section{Scripts of what was done: @racketidfont{rally-kit/script-maker}}
+@defmodule[rally-kit/script-maker]
+
+@defproc[(script-maker [steps signal?] [commands (or/c (listof command?) (-> (listof command?)))] [#:on-make on-make (-> script? any)]) element?]{A control in which a person makes a script of what was done. They pick from the steps, choose for each thing whether it is always the same
+or asked for, read the script, and give it a name. @racket[steps] is what @racket[steps-done] gives. @racket[on-make] gets the script, and can make a command of it with @racket[script->command] and keep it with @racket[script->data].
+
+@racketblock[
+(script-maker (steps-done opened) commands
+              #:on-make (lambda (s) (signal-update! saved (lambda (all) (cons s all)))))]}
+@defproc[(script->text [s script?] [commands (listof command?)]) string?]{The script in the language of the scripting prompt, as a definition that can be read, changed and run there. What it asks for are its arguments. Run so, each command is a step of its own.}

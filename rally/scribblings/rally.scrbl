@@ -89,7 +89,7 @@ interface changes because the @tech{signals} it reads change. Rally requires not
 A program requires one or more public modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
-@racketmodname[rally/work] for a program whose data have undo, @racketmodname[rally/app] to join the parts of a whole application, @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
+@racketmodname[rally/work] for a program whose data have undo, @racketmodname[rally/app] to join the parts of a whole application, @racketmodname[rally/scripts] to do again what was done, @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,
@@ -4640,14 +4640,14 @@ All of them are tried on everything in sight, so they are quick and change nothi
 values that it then has to give, so hand it those.}
 @defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof shortcut/c) '()]
                   [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? off-because? signal? (-> any/c (or/c boolean? off-because?))) #t] [#:icon icon (or/c #f icon-name?) #f]
-                  [#:help help string? ""] [#:gives gives (or/c #f kind?) #f]) command?]{A command, for @racket[#:commands] and for every place that takes an @racket[action]. The title, the keys, the icon and
+                  [#:help help string? ""] [#:gives gives (or/c #f kind?) #f] [#:recorded? recorded? boolean? #t]) command?]{A command, for @racket[#:commands] and for every place that takes an @racket[action]. The title, the keys, the icon and
 whether it can run now are as in an @racket[action]. A procedure for @racket[enabled?] is asked about the first thing that the command takes, since one invoice is sent and another is not:
 @racket[(lambda (i) (if (invoice-sent? i) (off-because "This invoice is already sent") #t))]. It is called whenever a menu or a hint may show the command, so it is quick and changes nothing. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
 
 A thing of a @racket[kind] with keys is looked up again before @racket[enabled?] and @racket[run] get it, since what was shown may be an old copy. When it is gone, the command says so and does not run. @racket[(current-place)] tells both where the command was run from.
 
 @racket[help] says in a sentence what the command does, for a script's @tt{(help)} and a model's tool. @racket[gives] is the kind of the thing that @racket[run] gives, or of the things in its list: a script and a door's client then get it by its key and label
-(@secref["command-data"]).
+(@secref["command-data"]). With @racket[recorded?] @racket[#f] nothing that the command was given is kept, and no script can do it again (@racketmodname[rally/scripts]): for one that takes a password, or that means nothing later.
 
 A key runs the command on the thing that the keyboard is on. Where there is none that fits, a shortcut, a key with modifiers, asks for one, and a key alone such as @racket['delete] is left to whatever else hears it. A command that takes nothing is on its keys and in
 no menu of a thing.
@@ -4664,6 +4664,8 @@ always asks, since that code could run it with nobody choosing.}
 @defproc[(command-run-on [command command?] [place any/c] [things list?]) any]{Runs @racket[command] on @racket[things], one for each that it takes, for code that found
 them without a person. Gives what the command's procedure gives, or an @racket[off-because] when it can't run now or a thing is gone. Raises when it does not take one of them. No conversion is used, for that is a person's choice. @racket[place] is where it is run from: a
 window, an element, or a value of the program's own.}
+@defproc[(call-as-command [command command?] [things list?] [thunk (-> any)]) any]{Calls @racket[thunk], and has what it changes in a @racket[work] count as done by @racket[command] with @racket[things]. The command does not run. It is for a change that the program makes by itself and that a command
+would make too, such as typing in a field, so that a script can do it again. Changes with one @racket[#:group] come to the last one.}
 @defproc[(current-place) any/c]{Where the command that is being run or asked about was run from: an element, a window, a root, or what the program gave as the place. A command that is declared once finds by it which of several documents it is to change. @racket[#f] at any other time.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(command-help [c command?]) string?] @defproc[(command-takes [c command?]) (listof need?)] @defproc[(command-gives [c command?]) (or/c #f kind?)]
@@ -4686,9 +4688,10 @@ and looks for a thing anew each time.
 (kind-label invoice-kind (kind-find invoice-kind 1043 #f))
 (kind-find invoice-kind 9 #f)]
 
-@defproc[(kind [name symbol?] [test (-> any/c any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))] [#:key key (-> any/c key-data?) _none] [#:find find (-> key-data? any/c any/c) _none]) kind?]{
+@defproc[(kind [name symbol?] [test (-> any/c any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))] [#:key key (-> any/c key-data?) _none] [#:find find (-> key-data? any/c any/c) _none] [#:key-help key-help string? _none]) kind?]{
 A kind of thing. @racket[test] knows one, and @racket[label] is what a person reads for it. @racket[key] gives what tells it from the others, and @racket[find] the thing for a key, or @racket[#f] when there is none any more. Give both or neither: without them a thing
-is known on the screen alone. @racket[find] is also given the place that it is asked from, an element, a window or a value of the program's own, for a program that has several documents open. It is called on the interface thread, so it should be quick.}
+is known on the screen alone. @racket[find] is also given the place that it is asked from, an element, a window or a value of the program's own, for a program that has several documents open. It is called on the interface thread, so it should be quick.
+@racket[key-help] tells who writes a key without having seen one, as an assistant does, what it looks like. It is in @racket[command-schema].}
 @defproc[(kind-of? [k kind?] [v any/c]) boolean?]{Whether @racket[v] is of the kind.}
 @defproc[(kind-label [k kind?] [thing any/c]) string?]{What it is called.}
 @deftogether[(@defproc[(kind-key [k kind?] [thing any/c]) key-data?]

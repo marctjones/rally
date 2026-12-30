@@ -199,6 +199,7 @@ made, in seconds; and deleting it.}
 @include-section["document-set.scrbl"]
 @include-section["work.scrbl"]
 @include-section["app.scrbl"]
+@include-section["scripts.scrbl"]
 
 @section[#:tag "sign-in"]{Signing in at a service}
 @defmodule[rally/sign-in]
