@@ -5,7 +5,14 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-**An assistant sees a program's windows only when the program says so, and Rally installs less.** A program with a door, a web page window or full-text search has to change a line: [docs/MIGRATION.md](docs/MIGRATION.md) says which.
+**An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
+
+```racket
+(open-door shown #:window-access 'act)      ; other programs may read its windows and use what is in them; 'read lets them only look
+(serve-door "Tasks" #:window-access 'act)   ; the same for the tools that an assistant gets, where the program serves them itself
+```
+
+A program with a web page window or full-text search adds a package. [docs/MIGRATION.md](docs/MIGRATION.md) has every case.
 
 - **A door gives the requests that the program declares, and nothing else until it is told to** (#736). Reading the windows and using what is in them used to be on in every door. Now a program turns it on: `#:window-access 'read`, or `'act`
   for both. The same holds for `serve-door` and for rally-kit's switch and question, which tell the person what a client would get: the program's own requests, all that its windows show, or the use of them. **A program that opens a door today adds
