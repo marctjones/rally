@@ -86,9 +86,9 @@ It works on the window it is run in, so one command serves them all. It goes whe
 
 @defproc[(in-files [#:read read (-> path? any)] [#:write write procedure?]
                    [#:filters filters (listof (list/c string? (listof string?))) '()]
-                   [#:steps? steps? any/c #f]
+                   [#:steps? steps? any/c #f] [#:file-name file-name (or/c #f string?) #f]
                    [#:value->data value->data (or/c #f (-> any/c any/c)) #f] [#:data->value data->value (or/c #f (-> any/c any/c)) #f]) store?]{In files that the person names. @racket[read] gives the value of a file and
-@racket[write] is called with a value and a path; both raise when they can't, as for a @racket[document].
+@racket[write] is called with a value and a path; both raise when they can't, as for a @racket[document]. @racket[file-name] is what the first Save proposes.
 
 @bold{The steps are not in the file}, since whoever gets it could read what was deleted. With @racket[steps?] they are: @racket[read] then gives two values, the value and the steps, and @racket[write] is called with the value, the path and the steps,
 as @racket[work->steps-data] gives them, with @racket[value->data] and @racket[data->value]. The File menu then also has Save a Copy Without History.}
@@ -112,5 +112,5 @@ person is told, and chooses between the newest copy that can be read and a new s
               @defproc[(opened-commands [opened opened?]) (listof command?)]{}
               @defproc[(opened-window [opened opened?]) (or/c #f window?)]{})]{Its @racket[work], in a signal, and the value in that, both @racket[#f] without a @racket[#:start]; its document, or @racket[#f] when nothing is kept; its commands; and the window,
 @racket[#f] while @racket[#:view] and @racket[#:commands] are called, which is before there is one.}
-@defproc[(opened-change! [opened opened?] [label string?] [change (-> any/c any/c)] [#:group group any/c #f]) void?]{Changes the value, as one step, for what is no command, such as typing in a field: see @racket[work-change].}
+@defproc[(opened-change! [opened opened?] [label string?] [change (-> any/c any/c)] [#:group group any/c #f] [#:author author (or/c #f string?) #f]) void?]{Changes the value, as one step, for what is no command, such as typing in a field: see @racket[work-change].}
 @defproc[(opened-at [place any/c]) (or/c #f opened?)]{The one that an element, a window or @racket[(current-place)] is in.}

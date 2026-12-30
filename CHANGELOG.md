@@ -5,12 +5,16 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-<<<<<<< HEAD
 - **The language can say a whole application** (#683). In `#lang rally` a window keeps something with `kept` in place of `state`, and it has undo by name; with `#:files` it has New, Open, Save and recovery after a crash as well. `command` says what a person can do, and it is in the menus, on its keys and at the door. The example is `rally-demo/language/matters.rkt`, 32 lines beside the 58 in plain Racket.
 - **A window with places that come and go no longer keeps all it has shown.** In a program of the language, where such places stood beside each other, everything that had been shown before stayed in memory for as long as the program ran. The same could happen while a program was changed as it ran.
 - An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
-- The card file of the old ideas is written in the language.
-=======
+- **A change made after slow work is always shown** (#683). When a command or a transaction began the work, on a thread or through a parameterization that it kept, what was set when it ended was told to nobody, and the window went on showing what was before.
+- **A program in the language opens about 30 ms sooner**: it no longer loads `rally/objects`, which only its compiler needed.
+- A place that is computed is not made again when only a control inside it follows what changed, so what is typed there stays.
+- `choice` and `radio-group` of the language show the options there are now, when those change.
+- `in-files` takes `#:file-name`, what the first Save proposes, and `opened-change!` takes `#:author`.
+- The card file and Cardstock of the old ideas are written in the language.
+
 ## 0.73, beta (30 December 2026)
 
 **An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
@@ -28,7 +32,6 @@ A program with a web page window or full-text search adds a package. [docs/MIGRA
 - **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
   package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
 - **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
->>>>>>> origin/claude/project-thread-937u77-rules
 - **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
 - **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
 - Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.

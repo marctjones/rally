@@ -206,11 +206,14 @@ Not released; its names wait for Marc. A program in the language gets undo, file
 |---|---|
 | `(kept name value #:label "Change the Name")` | state of a window that has undo and goes into the window's file. It is read and set as `state` is, so what a program began with as `state` gets undo by the other word. In a window's body only: undo is that of a window |
 | `(command (name [thing kind "Which one?"] ...) "Title" option ... body ...)` | what a person can do. In a window's body it is in the menu Commands, on its keys, in the menu of each thing it works on, and at the door. What it needs and was not given is asked for by pointing, or, for one of `rally/forms`' values, in a dialog. `(close m)` in the program does it to `m`; `close` alone is the command, for a button. The options are `command`'s of `rally/objects`; `#:enabled?` can read state, and the first thing by its name |
-| `(step "Title" body ...)` | what the body changes of what is kept is one step with this name |
+| `(step "Title" #:group g #:author who body ...)` | what the body changes of what is kept is one step with this name. Steps in a row with an equal group, as the letters typed in one field, are one. In a command's body it names the command's step, when the title says too little |
 | `this-work`, `this-document` | the window's work, which can be set, and its document: `(work-steps this-work)`, `(set! this-work (work-take-back this-work id))` |
 | `#:files` | the kinds of file that a person can save it as, which gives New, Open, Save and recovery |
 | `#:own-file` `#:folder` `#:earlier-copies?` | in place of that: one file that the program saves by itself |
 | `#:read` `#:write` `#:keep-steps?` | the program's own form of file, and whether the steps are in it |
+| `#:file-name` | what the first Save proposes for a new file |
+| `#:check` | a procedure of the value: `#f`, or words that say what is wrong with it. A file with such a value isn't opened, and a step isn't taken back when that would make one |
+| `#:on-load` | a procedure called when the window shows another file or a new one, before anybody sees it: what belongs to the old file, as a choice or a permission, is let go there |
 | `#:id` | the application's, as in `app` |
 
 **What is one step.** A command is one, named by its title, however much it sets. So is a `step`. By itself each `set!` is one, called "Change the-name" or by `#:label`. What a person types or drags in a control that shows
@@ -229,6 +232,11 @@ file; a name that only the file has stays in the file, so an older program doesn
 **Choices.** `kept` is a word beside `state` and not an option of it, since it is the first thing a reader wants to know of a value. The application stays a `window` and gets no form of its own, so a program grows into one without being rewritten.
 A command's body sets state and is no function from an old value to a new: that is how the rest of the language reads. What it costs is asking beforehand what a command would do (`change-command-result`); a program that needs this, as one with proposals does, keeps the change
 in a function of its own and calls that in the command.
+
+**A piece of the window that chooses its view is a `part`.** A place for an element that is any other expression than `if`, `cond`, `case`, `when`, `unless` or an element is computed: it is run again, and its elements made again, when something it reads changes. So a
+function that reads state with `case` or `match` and gives a view loses the caret and what is typed at each change; as a `part` it has its choices followed. Where a view shall be made again for each key, `(let ([k key]) ...)` says so.
+
+**Options of a choice.** `choice` and `radio-group` make their buttons once. When the options read state the language makes the control again as they change. A control of `rally-kit`, as `segmented`, needs the `let` above.
 
 **Limits.** After a live reload the menu bar still has the commands of before. A list of thousands that is edited in place, as the table of expenses, is better kept as `mutable-items`, which tells the grid what changed; that has no undo yet.
 Only programs with something `kept`, or with a `command`, load what these need. Rhombus's notation doesn't have them: it is frozen.

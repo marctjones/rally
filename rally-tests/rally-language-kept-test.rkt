@@ -143,3 +143,45 @@
   (check-says #rx"write it with x, as \\(f x\\)" (define (f x) x) (window "A" (column (each ([x '(1)]) #:key f (text "a")))))
   (check-says #rx"known only in the body of a window that keeps" (define a this-work))
   (check-says #rx"reads a once" (window "A" (kept a 1) (define b (add1 a)) (text "a"))))
+
+;; #:file-name, #:check, #:on-load; a step inside a command; what a choice is made of, when that changes
+(module three "../rally/language.rkt"
+  (provide loads)
+  (state loads 0)
+  (window "Three" #:files '(("Three" ("*.three"))) #:file-name "Names.three"
+    #:check (lambda (v) (and (> (length v) 3) "Three names are enough")) #:on-load (lambda () (set! loads (add1 loads)))
+    (kept names '("Ada" "Bo"))
+    (state chosen "Ada")
+    (command (add [n string? "Who?"]) "Add a Name" (step (format "Add ~a" n) #:author "Dana" (set! names (append names (list n)))))
+    (column
+      (choice names #:name "Who" #:selected chosen)
+      (button "Cy" #:action (lambda () (add "Cy")))
+      (button "Too many" #:action (lambda () (step "Many" (set! names '("a" "b" "c" "d")))))
+      (button "Fewer" #:action (lambda () (step "Fewer" (set! names '("a")))))
+      (button "Fewer back" #:action (lambda () (define r (work-take-back this-work (work-step-id (first (work-steps this-work))))) (when (work? r) (set! this-work r))))
+      (text (format "loads ~a" loads))))
+  (require (only-in "../rally/work.rkt" work? work-take-back work-steps work-step-id)))
+(require (prefix-in three: 'three))
+
+(test-case "a step in a command gives its name and its author; a choice shows the options there are now; a new file is told"
+  (define w (three:open-main-window))
+  (turns)
+  (press-button! w "Cy")
+  (check-equal? (steps w) '("Add Cy"))
+  (check-equal? (map work-step-author (work-steps (work-of w))) '("Dana"))
+  (define who (find w #:name "Who" #:role 'combo-box))
+  (click! who) (turns)
+  (check-true (says? w "Cy") "a new option")
+  (press! w 'escape) (turns)
+  (define p (file "a.three"))
+  (define asked #f)
+  (parameterize ([current-file-choice (lambda args (set! asked args) (list (path->string p)))]) (press! w '(meta #\s)) (turns))
+  (check-regexp-match #rx"Names.three" (format "~s" asked))
+  (check-true (says? w "loads 0") "what the window begins with is no other file")
+  ;; a value that #:check says no to is not taken from a file, nor by taking a step back
+  (press-button! w "Too many") (press-button! w "Fewer") (press-button! w "Fewer back")
+  (check-equal? (value w) '("a"))
+  (parameterize ([current-choice-answer (lambda (_ buttons) (index-of buttons "Don\u2019t Save"))]) (press! w '(meta #\n)) (turns))
+  (check-equal? (value w) '("Ada" "Bo"))
+  (check-true (says? w "loads 1"))
+  (shut! w))

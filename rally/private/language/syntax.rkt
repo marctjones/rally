@@ -165,7 +165,7 @@
   ;; Whether a name comes by a require of rally/objects. Asked of the binding, since a require for-label would load it with each program
   (define (from-objects? id)
     (define b (identifier-binding id))
-    (and (list? b) (equal? (resolved-module-path-name (module-path-index-resolve (list-ref b 2))) (resolved-module-path-name (module-path-index-resolve (module-path-index-join "../../objects.rkt" (syntax-source-module #'here)))))))
+    (and (list? b) (equal? (resolved-module-path-name (module-path-index-resolve (list-ref b 2))) (resolved-module-path-name (module-path-index-resolve (module-path-index-join (format "../../~a.rkt" 'objects) (syntax-source-module #'here)))))))
   ;; The forms of a body, whose definitions of plain values are looked at
   (define (checked-body forms)
     (for/list ([f (in-list forms)])
