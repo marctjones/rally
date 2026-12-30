@@ -2,7 +2,7 @@
 ;; The gallery's page of commands that say why they are off (rally #697): three commands on invoices, each with its own reasons and the step
 ;; that would allow it, in a toolbar, in the menu of an invoice, on their keys and in the command palette.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" "../../rally/objects.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/objects.rkt" "../../rally/element.rkt" (only-in "../../rally/draw.rkt" rect-x rect-y)
          (only-in "../../rally-kit/command-palette.rkt" command-palette)
          (only-in "../../rally/test.rkt" headless-click! headless-frame! headless-key! headless-move! headless-right-click! headless-root headless-tick! root-focus! root-focused root-overlays root-tooltip))
 (provide (contract-out [why-off-pages (listof page?)]))
@@ -94,5 +94,9 @@
                    (expect "why" (and (regexp-match? #rx"seven years" (property (root-tooltip (headless-root hl)) 'text)) #t) #t)))
           (check "the menu of an invoice has the reasons for that one"
                  (lambda (hl el)
-                   (choose-at! hl (part el 'rows) "Record Payment")      ; the row in the middle is the draft
-                   (expect "offered" (and (explanation hl) (property (explanation hl) 'name)) "Only an invoice that was sent can be paid")))))))
+                   ;; the first row, which is paid, while the chosen one is sent
+                   (define b (element-absolute-bounds (part el 'rows)))
+                   (headless-right-click! hl (+ 30 (rect-x b)) (+ 12 (rect-y b)))
+                   (headless-key! hl 'down)
+                   (headless-key! hl 'enter)
+                   (expect "why" (property (root-tooltip (headless-root hl)) 'text) "This invoice is already paid")))))))
