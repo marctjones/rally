@@ -48,18 +48,23 @@
                     (define recent (make-vector 60000 #f))
                     (define at 0)
                     (define most 0)
-                    (for ([_ 300])
+                    (define half 0)
+                    (for ([i 300])
+                      (when (= i 150) (set! half most))
                       (void (make-vector 2000000 0))
                       (for ([_ 40000]) (vector-set! recent at (make-bytes 300)) (set! at (modulo (add1 at) 60000)))
                       (set! most (max most (now 'current-memory-bytes))))
                     (let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n)))
-                    (writeln (list (quotient (- most at-first) 1000000)))))))
+                    (writeln (list (list (quotient (- half at-first) 1000000) (quotient (- most half) 1000000))))))))
       ;; after a full collection, and before the first
       (for ([before (list `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))
                           `((dynamic-require (string->path ,(path->string collector)) 'end-start!)))])
-        (define more (grown before))
+        ;; Where the system puts the blocks decides how many are held at once, 60 to 300 MB of them; what counts is that these stay as many
+        (define-values (first-half then) (apply values (grown before)))
+        (define said (format "~a MB more, then ~a" first-half then))
+        (check-true (< (+ first-half then) 600) said)
         ;; on Windows a block has room for one small thing beside the large one, which keeps some 2 in 100 blocks
-        (check-true (< more (if (eq? (system-type) 'windows) 600 250)) (format "~a MB more" more))))
+        (unless (eq? (system-type) 'windows) (check-true (< then 100) said))))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
