@@ -1,8 +1,8 @@
 #lang racket/base
 ;; What the fieldbook does, without a window.
 (void (putenv "RALLY_HOST" "headless"))
-(require "../../../rally-tests/temp.rkt" rackunit racket/file racket/list racket/string json "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because-why signal-peek) "../base/things.rkt" "../base/past.rkt" "../base/formula.rkt" "model.rkt"
-         "sample.rkt" "making.rkt" "book.rkt" "commands.rkt" "importing.rkt" "noticing.rkt" "open-file.rkt")
+(require "temp.rkt" rackunit racket/file racket/list racket/string json "../rally/work.rkt" (only-in "../rally/main.rkt" off-because-why signal-peek) "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/base/formula.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt"
+         "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/importing.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt")
 (define w (sample-fieldbook))
 (define s (work-value w))
 (define (table name [s s]) (table-called s name))

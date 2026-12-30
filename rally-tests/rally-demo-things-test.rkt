@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit json racket/list racket/port "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because?) "things.rkt")
+(require rackunit json racket/list racket/port "../rally/work.rkt" (only-in "../rally/main.rkt" off-because?) "../rally-demo/old-ideas/base/things.rkt")
 (define-values (v1 a) (add-thing no-things 'card (hasheq 'title "Lease" 'pages 3)))
 (define-values (v2 b) (add-thing v1 'note (hasheq 'title "Ask")))
 (define-values (v3 c) (add-thing v2 'card (hasheq 'title "Deed")))

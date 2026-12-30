@@ -5,7 +5,7 @@
 ;;   lines      things of the kind line: a text, and whether it is done. They are filed by facts, 'about a card and 'when a day
 ;;   buttons    things of the kind button: a title, a script, and what they are on: every card of a kind, or one card by its id
 ;;   links      facts 'mentions from a card to one that its note names, and 'see from a card to another that somebody thinks belongs to it
-(require racket/contract/base racket/list racket/match racket/string "../base/store.rkt" "filing.rkt" "days.rkt" "script.rkt")
+(require racket/contract/base racket/list racket/match racket/string "store.rkt" "filing.rkt" "days.rkt" "script.rkt")
 (provide
  (contract-out
   [kind-name (-> symbol? string?)] [kind-names (-> symbol? string?)] [kind-fields (-> symbol? (listof (cons/c symbol? string?)))]

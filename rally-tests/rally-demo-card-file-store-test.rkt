@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/file racket/list "store.rkt" "file.rkt")
+(require "temp.rkt" rackunit racket/file racket/list "../rally-demo/old-ideas/card-file/store.rkt" "../rally-demo/old-ideas/card-file/file.rkt")
 (define (by who s label f) (store-change s label f #:author who))
 (define ada #f) (define note #f) (define link #f)
 (define s1 (by "you" (empty-store) "New card" (lambda (s) (define-values (a i) (add-thing s 'person (hasheq 'name "Ada"))) (set! ada i) a)))

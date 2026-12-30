@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The window of a fieldbook, without a screen: what a person presses and types, and what comes of it.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/list racket/string (except-in "../../../rally/main.rkt" step-number) (except-in "../../../rally/test.rkt" state/c)
-         "../../../rally/work.rkt" "../../../rally/objects.rkt" "../base/things.rkt" "../base/past.rkt" "model.rkt" "sample.rkt" "making.rkt" "noticing.rkt" "book.rkt" "commands.rkt" "fieldbook.rkt")
+(require "temp.rkt" rackunit racket/list racket/string (except-in "../rally/main.rkt" step-number) (except-in "../rally/test.rkt" state/c)
+         "../rally/work.rkt" "../rally/objects.rkt" "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt" "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/fieldbook.rkt")
 
 (define (open)
   (define b (make-book (sample-fieldbook) #:author "Ines Hollis" #:by "Status"))

@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list "script.rkt")
+(require rackunit racket/list "../rally-demo/old-ideas/cardstock/script.rkt")
 (define (kinds text [where 'button]) (define s (read-script text where)) (if (trouble? s) s (map act-kind (block-acts (first (script-blocks s))))))
 (define-check (check-trouble* text line rx where)
   (define s (read-script text where))

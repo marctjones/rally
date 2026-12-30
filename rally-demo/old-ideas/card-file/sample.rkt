@@ -1,6 +1,6 @@
 #lang racket/base
 ;; A card file to begin with. Every name in it is invented, and the licenses are described in a few words only.
-(require racket/contract/base "../base/store.rkt" "model.rkt" "days.rkt")
+(require racket/contract/base "store.rkt" "model.rkt" "days.rkt")
 (provide (contract-out [sample-store (->* (day/c) (#:time exact-integer?) store?)]))
 
 (define (sample-store today #:time [time (current-seconds)])

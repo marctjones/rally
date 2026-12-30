@@ -7,21 +7,20 @@
 ;; - A line written at the foot files itself, under cards and days, and each filing can be asked why it is there.
 ;; - Every change is a step with its author, and any step can be taken back by itself. What a rule guesses or a helper thinks is proposed
 ;;   and has no weight before somebody says yes.
-;; - Shared, the cards can be read by other programs on this computer, over Gopher (../gopher), until sharing is turned off.
 ;; - A card has buttons, whose scripts one can read and change: that is what Look Inside shows.
 ;;
-;; The model is in model.rkt and ../base, and knows nothing of this window. It is one immutable value in one signal.
+;; The model is in model.rkt and store.rkt, and knows nothing of this window. It is one immutable value in one signal.
 (module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/file racket/list racket/match racket/string racket/runtime-path compiler/find-exe
          (except-in "../../../rally/main.rkt" step-number) (only-in "../../../rally/objects.rkt" command kind need recognizer hint-line) "../../../rally/forms.rkt" "../../../rally/documents.rkt" "../../../rally/door.rkt"
          (only-in "../../../rally/element.rkt" property theme-color) (only-in "../../../rally/draw.rkt" fill-rounded-rect! stroke-rounded-rect!) (only-in "../../../rally/editor.rkt" text-view? text-view-selection) "../../../rally-kit/badge.rkt" "../../../rally-kit/empty-state.rkt"
-         "../base/store.rkt" "../base/file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt" "../gopher/share.rkt" "../gopher/cards.rkt")
-(provide (contract-out [struct card-file ([window window?] [state signal?] [here signal?] [go! procedure?] [ask-helper! (-> any)] [helping? signal?] [server signal?])]
+         "store.rkt" "file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt")
+(provide (contract-out [struct card-file ([window window?] [state signal?] [here signal?] [go! procedure?] [ask-helper! (-> any)] [helping? signal?])]
                        [open-card-file (->* () ((or/c #f path-string?) #:today (-> day/c) #:store (or/c #f store?)) card-file?)]))
 (define-runtime-path helper-program "helper.rkt")
 
-;; helping?: a signal of whether the helper is at work; server: a signal of the server that shares the cards, or #f
-(struct card-file (window state here go! ask-helper! helping? server))
+;; helping?: a signal of whether the helper is at work
+(struct card-file (window state here go! ask-helper! helping?))
 
 ;; ---- looks ------------------------------------------------------------------------------------------
 
@@ -159,8 +158,6 @@
                          (icon (kind-icon k) #:size 20)
                          (text (kind-name k) #:style-class 'secondary)
                          (text "" #:grow 1)
-                         (checkbox "Private" #:checked? (signal-map (lambda (t) (eq? #t (thing-field t 'private #f))) t) #:tooltip "A private card is left out when the cards are shared, with the lines about it."
-                                   #:on-change (lambda (on?) (change! (lambda (s) (set-card s id 'private on?)))))
                          (keyed-view (signal-map (lambda (s) (buttons-on s id)) state) #:key values #:orientation 'horizontal #:gap 6
                                      (lambda (b) (button (thing-text b) #:action (lambda () (press! b id))))))
                     form
@@ -358,8 +355,6 @@
       (void)))
 
   ;; ---- sharing: other programs on this computer read the cards as they are at that moment, and change nothing
-  (define server (signal #f))
-  (define share (share-action state cards-answer cards-port #:server server #:say (lambda (words) (signal-set! said words))))
 
   ;; ---- what a person can do in the window
   (define (undo!) (new-step!) (change! store-undo))
@@ -383,7 +378,7 @@
   (define window
     (open-document-window file
       (column #:commands commands
-              (toolbar #:name "Cards" go-back go-forth 'separator (submenu "New" (append new-cards (list from-selection))) undo redo 'separator look-inside (button #:action helper) 'separator share)
+              (toolbar #:name "Cards" go-back go-forth 'separator (submenu "New" (append new-cards (list from-selection))) undo redo 'separator look-inside (button #:action helper))
               (split-pane #:grow 1 #:position 240 #:min 160 #:max 340
                           (column #:padding 8 #:gap 8 (text-field query #:name "Find" #:placeholder "Find a card or a day" #:on-change (lambda (s) (signal-set! query s))) places)
                           (row (column #:grow 1 middle foot) side))
@@ -393,9 +388,9 @@
    (menu-bar (bar-menu "&File" (document-menu file))
              (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)))
              (bar-menu "&Card" new-cards from-selection menu-separator commands menu-separator look-inside)
-             (bar-menu "&Go" go-back go-forth next-card menu-separator write-new helper menu-separator share)))
+             (bar-menu "&Go" go-back go-forth next-card menu-separator write-new helper)))
   (when path (document-open! file path))
-  (card-file window state here go! ask-helper! helping? server))
+  (card-file window state here go! ask-helper! helping?))
 
 (module+ main
   (require racket/cmdline)

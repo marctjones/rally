@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The past of a work, and two copies brought together, without a window.
-(require rackunit racket/list "../../../rally/work.rkt" "things.rkt" "past.rkt" "copies.rkt")
+(require rackunit racket/list "../rally/work.rkt" "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/base/copies.rkt")
 (define-values (v0 a) (add-thing no-things 'card (hasheq 'title "Lease" 'note "")))
 (define-values (v1 b) (add-thing v0 'card (hasheq 'title "Boat")))
 (define start (work-change (work no-things) "Begin" (lambda (_) v1) #:author "Ann"))

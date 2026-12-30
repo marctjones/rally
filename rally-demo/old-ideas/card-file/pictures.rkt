@@ -2,7 +2,7 @@
 ;; Pictures of the card file in use, light and dark, made without a screen:   racket pictures.rkt FOLDER
 (void (putenv "RALLY_HOST" "headless"))
 (require racket/cmdline racket/file racket/list "../../../rally/main.rkt" "../../../rally/test.rkt" "../../../rally/pictures.rkt" (only-in "../../../rally/draw.rkt" write-picture)
-         (only-in "../base/store.rkt" thing-id) "model.rkt" "card-file.rkt")
+         (only-in "store.rkt" thing-id) "model.rkt" "card-file.rkt")
 (define folder (command-line #:args (folder) folder))
 (make-directory* folder)
 (define c (open-card-file #:today (lambda () "2026-12-30")))

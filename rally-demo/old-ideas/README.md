@@ -1,28 +1,40 @@
-# Demos of old ideas
+# Samples after old ideas
 
-Sample programs that try ideas of older systems on Rally. They are no part of the toolkit, and what they hold in common is in `base/`.
+Three programs that try ideas of older systems on Rally. They are samples to use and to read, and no part of the toolkit. All names in them are invented.
 
 - **`card-file/`**: cards as in HyperCard, lines that file themselves as in Lotus Agenda, and links that both ends know.
-  `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`. Without a file it opens a sample; all names in it are invented.
+  `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`
 - **`cardstock/`**: a HyperCard for now. You start with an empty card, draw on it and use it, in one window.
-  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, or `--sample` for the cut list of a small workshop. More about it below.
-- **`records/`**: records seen as a form, a list or a table, after FileMaker, in two demos.
-  `racket rally-demo/old-ideas/records/two-copies.rkt`: two people's copies, changed apart and brought together, as in Lotus Notes.
-  `racket rally-demo/old-ideas/records/what-follows.rkt`: what follows from the records by rules, and why. A sample, not legal advice.
-- **`gopher/`**: menus over TCP, as Gopher had them, by which one program reads what another holds.
-  Turn on Share on This Computer in the card file, in What Follows or in both, then run `racket rally-demo/old-ideas/gopher/browser.rkt`.
-  `curl gopher://127.0.0.1:7070/` shows the same cards, and port 7071 the records. Sharing is off at first, listens on this computer only and changes
-  nothing. There is no password: while it is on, every program on this computer can read what is shared. A card marked Private is left out,
-  with every line that is about it or names it, but its name still shows where another card's note has it.
-- **`fieldbook/`**: a small FileMaker on paths that FileMaker didn't take: a typed name makes the relation, the form is changed where it is
-  used, a result says how it came about, the whole file can be seen as it was, other programs can change the file ([FORMAT.md](fieldbook/FORMAT.md)), and
-  an assistant only proposes. `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`. The assistant is a stand-in that counts and compares; no service is called.
-- **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; formulas that keep their reasons; and putting two copies together. No window.
-- **`rules/`**: rules over confirmed facts with Racket's Datalog, and the reasons for each answer.
+  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, or `--sample` for the cut list of a small workshop.
+- **`fieldbook/`**: a FileMaker for now. You type a name to relate two records, and change a form where you use it.
+  `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`
 
 From a checkout, compile first, or the first start takes a minute: `raco make rally-demo/old-ideas/*/*.rkt`.
 
-Tests: `RALLY_HOST=headless raco test rally-demo/old-ideas/*/*-test.rkt`. They need no screen.
+**What each shows of Rally**
+
+| | Undo and steps | Commands on things | Names found in text | An assistant that proposes |
+|---|---|---|---|---|
+| Card file | its own, in `store.rkt` | records' menus | yes | yes |
+| Cardstock | `rally/work` | yes | no | yes, for Claude Code too |
+| Fieldbook | `rally/work` | yes, and proposals are runs of them | yes | yes |
+
+`base/` has what Cardstock and Fieldbook share, without a window: things as one plain value and their file (`things.rkt`), the past of a work (`past.rkt`), two
+copies brought together (`copies.rkt`), and formulas that keep their reasons (`formula.rkt`). The tests are `rally-tests/rally-demo-*-test.rkt`.
+
+No sample calls a service. The assistants that come with them are stand-ins that count, compare or know a few sentences.
+
+**Each file keeps what was deleted**, so that any step can be taken back. Whoever gets the file can read it. Fieldbook can save a copy without it.
+
+## Fieldbook
+
+- **A typed name makes the relation.** Type a customer's name into a repair, and the repair leads to that customer. A new name becomes a new record. The
+  customer's page lists the repairs, and also the notes in which the name stands.
+- **There is no mode for changing a form.** Press a field's name to see what it is, drag it to move it, and type `Deposit = Total / 2` to add one.
+- **A result says how it came about**, down to the records that it uses, and says in words why one is missing.
+- **The whole file can be seen as it was** after any step, and one step can be taken back alone.
+- **Proposals show what they would do** before you say yes: those of the assistant, and what another copy of the file has changed differently.
+- **Other programs can read and change the file.** [FORMAT.md](fieldbook/FORMAT.md) says how. What they change is a step with their name.
 
 ## Cardstock
 

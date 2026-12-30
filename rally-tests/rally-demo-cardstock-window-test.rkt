@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Cardstock's window, used as a person uses it, on a host without a screen; and the helper and the assistant's server, which are programs of their own.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit json racket/file racket/list racket/port racket/runtime-path racket/string compiler/find-exe
-         "../../../rally/main.rkt" "../../../rally/work.rkt" "../../../rally/documents.rkt" (except-in "../../../rally/test.rkt" read-text) (only-in "../../../rally/element.rkt" element-absolute-bounds) (only-in "../../../rally/objects.rkt" shown-objects shown-object-name shown-object-value shown-object-bounds shown-object-at) (only-in "../../../rally/draw.rkt" rect-x rect-y)
-         "../base/things.rkt" "model.rkt" "sample.rkt" "outside.rkt" "cardstock.rkt")
-(define-runtime-path assistant "assistant.rkt")
+(require "temp.rkt" rackunit json racket/file racket/list racket/port racket/runtime-path racket/string compiler/find-exe
+         "../rally/main.rkt" "../rally/work.rkt" "../rally/documents.rkt" (except-in "../rally/test.rkt" read-text) (only-in "../rally/element.rkt" element-absolute-bounds) (only-in "../rally/objects.rkt" shown-objects shown-object-name shown-object-value shown-object-bounds shown-object-at) (only-in "../rally/draw.rkt" rect-x rect-y)
+         "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/cardstock/model.rkt" "../rally-demo/old-ideas/cardstock/sample.rkt" "../rally-demo/old-ideas/cardstock/outside.rkt" "../rally-demo/old-ideas/cardstock/cardstock.rkt")
+(define-runtime-path assistant "../rally-demo/old-ideas/cardstock/assistant.rkt")
 (define folder (make-temporary-directory "cardstock-test-~a"))
 (current-paths-backend (make-test-paths-backend folder))
 (define today "2027-01-04")

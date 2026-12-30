@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list "formula.rkt")
+(require rackunit racket/list "../rally-demo/old-ideas/base/formula.rkt")
 (define repair (hash "Hours" 5/2 "Hourly rate" 45 "Customer" (item 'dana "Dana") "Parts" (list (item 'p1 "Strings") (item 'p2 "Tuner")) "Due" "2027-03-05" "Received" "2027-02-20"
                      "Paid" #f "Note" "Loose neck" "Discount" 'empty "Paid?" #t "Loan" 'empty))
 (define others (hash 'dana (hash "Name" "Dana" "Town" 'empty) 'p1 (hash "Price" 1/10 "Name" "Strings") 'p2 (hash "Price" 2/10 "Name" "Tuner")))

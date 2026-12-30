@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list racket/string "../base/store.rkt" "../base/file.rkt" "filing.rkt" "days.rkt" "script.rkt" "model.rkt" "sample.rkt")
+(require rackunit racket/list racket/string "../rally-demo/old-ideas/card-file/store.rkt" "../rally-demo/old-ideas/card-file/file.rkt" "../rally-demo/old-ideas/card-file/filing.rkt" "../rally-demo/old-ideas/card-file/days.rkt" "../rally-demo/old-ideas/card-file/script.rkt" "../rally-demo/old-ideas/card-file/model.rkt" "../rally-demo/old-ideas/card-file/sample.rkt")
 (define now "2026-12-30")                                ; a Wednesday
 (define s0 (sample-store now #:time 1798600000))
 (define (id-of s name) (thing-id (find-card s name)))

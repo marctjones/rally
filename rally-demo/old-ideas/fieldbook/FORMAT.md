@@ -4,7 +4,7 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
 
 ```json
 {
-"format": "fieldbook 1",
+"format": "fieldbook 2",
 "tables": [
   {"name": "Customers",
    "fields": [
@@ -15,13 +15,13 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
     {"id": "a5cfb74387-43", "Name": "Dana Whitlock", "Owes": "310.40"}
    ]}
 ],
-"history": []
+"inside": {"format": "rally-demo-things 1", "things": [], "steps": []}
 }
 ```
 
 ## What is in it
 
-- **`format`** is `"fieldbook 1"`. Another value is refused.
+- **`format`** is `"fieldbook 2"`. Another value is refused.
 - **`tables`** has everything as it is now, by the names that a person sees.
   - A field has a `name` and a `kind`: `text`, `long` (longer text), `number`, `date`, `yes-no`, `choice` (with its `list`), `link` (with `to`, the
     name of a table) or `formula` (with its `formula`).
@@ -29,14 +29,15 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
     JSON's own, dates are `"2027-03-18"`, a link is the name of the record that it leads to, and `null` is empty. The first field of a table is what
     its records are called.
   - Two fields of one name are told apart as `Name` and `Name (2)`.
-- **`history`** has each step ever done: who, when, and each value before and after. The layout of the forms is there too, and only there.
+- **`inside`** is what Fieldbook works from: every thing with its own identity, the forms' layout too, and each step that stands, with who, when, and the
+  values before and after. A step that was taken back is not in it.
 - **`changed-by`** is optional: the name of the program that changed the file.
 
-**The history keeps what was deleted.** Whoever gets the file can read it there. File, Save a Copy Without History writes the tables alone.
+**The steps keep what was deleted.** Whoever gets the file can read it there. File, Save a Copy Without History writes the tables and forms without the steps.
 
 ## Changing it from outside
 
-Change `tables`, leave `history` as it is, and put a name into `changed-by`. When Fieldbook opens the file, it finds what is different and makes
+Change `tables`, leave `inside` as it is, and put a name into `changed-by`. When Fieldbook opens the file, it finds what is different and makes
 one step of it, with that name as its author. It is in the list of what was done, and can be taken back like any other step.
 
 - A record without an `id` is new. A record that is left out is deleted.
@@ -47,4 +48,4 @@ one step of it, with that name as its author. It is in the list of what was done
 **Not taken from outside**: the result of a formula, since it is worked out again; a table or field that is left out, which stays; and another `kind`
 for a field that is there. A value that doesn't fit its field, such as a word in a number, refuses the whole file with a message that names it.
 
-A file without a `history`, or with an empty one, is read as a new file. So a program can write a fieldbook from nothing with `format` and `tables`.
+A file without `inside` is read as a new file. So a program can write a fieldbook from nothing with `format` and `tables`.

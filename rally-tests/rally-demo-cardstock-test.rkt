@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list racket/match "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because-why) "../base/things.rkt" "../base/copies.rkt" "script.rkt" "model.rkt" "run.rkt")
+(require rackunit racket/list racket/match "../rally/work.rkt" (only-in "../rally/main.rkt" off-because-why) "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/copies.rkt" "../rally-demo/old-ideas/cardstock/script.rkt" "../rally-demo/old-ideas/cardstock/model.rkt" "../rally-demo/old-ideas/cardstock/run.rkt")
 (define today "2026-12-30")
 (define-syntax-rule (second-of e) (let-values ([(_ b) e]) b))
 ;; A stack with a kind Cut: Part, Length, Due, Done, Kind of wood, Double, and three cards

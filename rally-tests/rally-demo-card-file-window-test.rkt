@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The card file's window, used as a person uses it, on a host without a screen; and the helper, which is a program of its own.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list racket/string "../../../rally/main.rkt" "../../../rally/test.rkt" (only-in "../../../rally/objects.rkt" shown-objects shown-object-name shown-object-bounds)
-         (only-in "../base/store.rkt" store-things store-steps store-facts store-thing thing-field thing-id step-author step-label fact-author fact-state) "../base/file.rkt" "model.rkt" "card-file.rkt" (except-in "../gopher/protocol.rkt" menu document search info))
+(require "temp.rkt" rackunit racket/file racket/list racket/string "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/objects.rkt" shown-objects shown-object-name shown-object-bounds)
+         (only-in "../rally-demo/old-ideas/card-file/store.rkt" store-things store-steps store-facts store-thing thing-field thing-id step-author step-label fact-author fact-state) "../rally-demo/old-ideas/card-file/file.rkt" "../rally-demo/old-ideas/card-file/model.rkt" "../rally-demo/old-ideas/card-file/card-file.rkt")
 (define folder (make-temporary-directory "card-file-test-~a"))
 (current-paths-backend (make-test-paths-backend folder))
 (define c (open-card-file #:today (lambda () "2026-12-30")))
@@ -91,24 +91,6 @@
   (click! (find steps #:name (step-label (car (store-steps (state))))))
   (press-button! "Take Back This Step")
   (check-regexp-match #rx"^Undo: Suggest" (step-label (car (store-steps (state))))))
-
-(test-case "shared, the cards are read by another program as they are now, without the private ones"
-  (define (share!) (click! (find w #:name "Share on This Computer")))
-  (define (people a) (map item-label (fetch (struct-copy address a [selector "/kind/person"]))))
-  (go! "Owen Marsh")
-  (check-true (has? "Owen Marsh"))
-  (run-host-step!)
-  (go! "Lena Vogt")                                            ; shown anew, so from its top
-  (check-false (signal-peek (card-file-server c)))
-  (share!)
-  (define a (address "127.0.0.1" (server-port (signal-peek (card-file-server c))) 'menu "" ""))
-  (check-not-false (member "Lena Vogt" (people a)))
-  (click! (find w #:role 'checkbox #:name "Private"))
-  (check-false (member "Lena Vogt" (people a)))
-  (press! w '(meta #\z))
-  (check-not-false (member "Lena Vogt" (people a)))
-  (share!)
-  (check-exn #rx"Nobody answers" (lambda () (fetch a))))
 
 (test-case "a card is deleted from its name's menu and undo brings it back; and a file holds all"
   (define n (length (store-things (state) '(person matter license note))))
