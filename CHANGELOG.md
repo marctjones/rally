@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
+
 ## 0.71, beta (30 December 2026)
 
 **A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.
