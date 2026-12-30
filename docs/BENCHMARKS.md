@@ -94,15 +94,15 @@ A start took 989 to 1,098 ms of processor time over both, with no difference bey
 
 ## 0.71 beside 0.70, 30 December 2026
 
-On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn, and three rounds of 500 windows opened and closed. No drawing or typing code changed.
+On one Linux machine in the cloud with four processors, headless, three rounds of five starts and of 500 windows opened and closed, in turn. No drawing or typing code changed.
 
 | | 0.70 | 0.71 |
 | --- | --- | --- |
-| Allocated until the first frame | 354.4 MB | 354.3 MB |
+| Allocated until the first frame | 354.5 MB | 354.4 MB |
 | Held by Racket at rest | 135.9 MB | 135.9 MB |
 | Module files | 520 | 520 |
-| Processor time of a start | 636 and 601 ms | 609 and 621 ms |
-| A window opened and closed | 0.9 ms | 0.9 ms |
+| Processor time of a start | 680, 702 and 660 ms | 695, 653 and 647 ms |
+| A window opened and closed | 1.0 ms | 1.0 to 1.1 ms |
 
 ## 0.70 beside 0.68 and 0.69, 30 December 2026
 
