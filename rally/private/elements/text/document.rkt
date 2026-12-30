@@ -56,6 +56,7 @@
        tr))
 (define (moved! el c)
   (heights-moved! el c)
+  (recognition-moved! el c)
   (keep-view! el (view-map (view el) c))
   (define g (text-state-dragged (state el)))
   (when g
@@ -71,8 +72,12 @@
 ;; What is being dragged out, and where it is in the document; edits meanwhile move it.
 (struct dragged (data from to))
 
-;; The view's own sources, as given or as moved by the edits since.
+;; The view's own sources, as given or as moved by the edits since, and what was recognized.
 (define (sources el)
+  (define k (text-state-recognition (state el)))
+  (define own (given-sources el))
+  (if (and k (> (decoration-set-count (recognition-shown k)) 0)) (append own (list (recognition-shown k))) own))
+(define (given-sources el)
   (define given (property el 'decorations))
   (define held (text-state-sources (state el)))
   (cond [(and held (eq? (car held) given)) (cdr held)]

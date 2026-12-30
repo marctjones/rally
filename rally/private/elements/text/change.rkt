@@ -158,8 +158,22 @@
          (if (property el 'styled?) (paste-styled-clipboard! el put-in! #:rich? (rich-document? el)) (paste-clipboard! el put-in!))
          #t]
         [(eq? r 'page-break) (let ([tr (and (paper el) (not (margin-view? el)) (not (property el 'read-only?)) (view-page-break (context el)))]) (and tr (begin (dispatch! el tr) #t)))]
+        [(memq r '(dont-link link-again)) (refuse-link! el (eq? r 'dont-link))]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el (inserter el)) #t))]
         [else (and r #t)]))
+;; The person says that the name at the caret is no link, or that it is one after all (rally #698). That is the view's to know and nothing
+;; that the text has: a trace of it in a document would tell others what somebody's program had recognized.
+(define (refuse-link! el refuse?)
+  (define k (text-state-recognition (state el)))
+  (define d (caret-link el (if refuse? recognition-shown recognition-refused)))
+  (and d
+       (let ([refused (recognition-refused k)])
+         (set-recognition-refused! k (if refuse?
+                                         (decoration-set-add refused d)
+                                         (decoration-set-filter refused (lambda (x) (not (= (decoration-from x) (decoration-from d)))))))
+         (show-recognized! k)
+         (invalidate! el '(arrange paint accessibility))
+         #t)))
 (define (rich-document? el) (and (state-merged-cells (text-view-document el)) #t))
 (define (line-breaks-of t) (if (string? t) (regexp-replace* #rx"\r\n?" t "\n") t))   ; a styled text has these already
 (define (text-view-run! el command)

@@ -59,7 +59,7 @@
   (define weight (text-style-weight text))
   (append (if (or (eq? weight 'bold) (and (real? weight) (>= weight 600))) '("b") '())
           (if (memq (text-style-slant text) '(italic oblique)) '("i") '())
-          (if (memq (text-style-underline text) '(line wavy)) '("u") '())
+          (if (memq (text-style-underline text) '(line wavy dotted)) '("u") '())
           (if (eq? (text-style-strike text) 'line) '("s") '())))
 
 ;; Each a list of what it says, "property:value".
@@ -77,7 +77,7 @@
   (define align (align-at el r c))
   (define indent (indent-of st align))
   (define weight (text-style-weight text))
-  (define lines (filter values (list (and (memq (text-style-underline text) '(line wavy)) " underline") (and (eq? (text-style-strike text) 'line) " line-through"))))
+  (define lines (filter values (list (and (memq (text-style-underline text) '(line wavy dotted)) " underline") (and (eq? (text-style-strike text) 'line) " line-through"))))
   (define font (and (or (text-style-size text) (text-style-family text)) (cell-font el r c st)))
   (append
    (cond [(not weight) '()] [(symbol? weight) (list (format "font-weight:~a" (if (eq? weight 'medium) 500 weight)))] [else (list (format "font-weight:~a" weight))])

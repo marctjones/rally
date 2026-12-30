@@ -10,7 +10,7 @@
  (only-in (submod "private/runtime/shown-objects.rkt" checked) shown-object-bounds shown-object-name shown-object-value shown-object?)
  (only-in "private/tree/command-data.rkt" command-gave command-input-kind command-input-label command-input-name command-input-optional? command-input? command-inputs command-run-with command-schema command-thing-key command-thing-kind command-thing-label command-thing-value command-thing? exn:fail:command-input exn:fail:command-input?)
  (only-in "private/tree/kind.rkt" key-data? kind kind-find kind-key kind-keyed? kind-label kind-name kind-of? kind?)
- (only-in (submod "private/tree/semantics.rkt" checked) object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
+ (only-in (submod "private/tree/semantics.rkt" checked) object-mark object-mark-bounds object-mark-name object-mark-value object-mark? recognizer recognizer?)
  (only-in (submod "private/windows/objects.rkt" checked) ask-for-object! asking-for-object? command-action command-run-on focused-object shown-object-at shown-objects))
 (provide
  allow-asking-for!
@@ -65,6 +65,8 @@
  object-mark-name
  object-mark-value
  object-mark?
+ recognizer
+ recognizer?
  shown-object-at
  shown-object-bounds
  shown-object-name

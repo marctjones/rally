@@ -46,6 +46,9 @@
   [inline-image-height (-> inline-image? (>/c 0))]
   [inline-image-description (-> inline-image? (or/c #f string?))]
   [struct inline-view ([inputs (and/c inputs? inputs-key)])]
+  [recognized-range (-> position/c position/c any/c string? decoration?)]
+  [recognized-value (-> decoration? any/c)]
+  [recognized-name (-> decoration? string?)]
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct wrap-under ([count position/c])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix wrap-prefix/c] [gutter (listof gutter-mark?)]
@@ -107,6 +110,11 @@
 (define (gutter-mark column text #:style [style #f]) (mark-of column text style))
 
 (define (style-range from to style #:priority [priority 0]) (decoration-mark from to (styled style priority)))
+;; A range that a recognizer found (rally #698). Its value is the program's: a struct that is no transparent one, so that nothing compares by it.
+(struct recognized-spec styled (value name))
+(define (recognized-range from to value name) (decoration-mark from to (recognized-spec 'recognized -1/2 value name)))
+(define (recognized-value d) (recognized-spec-value (decoration-spec d)))
+(define (recognized-name d) (recognized-spec-name (decoration-spec d)))
 (define (hide-range from to) (decoration-replace from to #f))
 (define (replace-range from to text #:style [style #f]) (decoration-replace from to (shown-as text style)))
 ;; joins: the character it belongs to, the one before pos or the one after. It stays with that one when text is typed

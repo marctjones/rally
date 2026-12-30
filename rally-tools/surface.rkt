@@ -139,7 +139,7 @@
   (define (problem! fmt . args) (set! problems (cons (apply format fmt args) problems)))
   (define facades (facade-names t))
   (define used-renames (mutable-set))
-  (define promised (map promise-name (stable-names t)))
+  (define promised (for/list ([p (in-list (stable-names t))]) (cons (promise-facade p) (promise-name p))))   ; from that module alone
   (define (rule-ok? r)
     (match r
       [(list (? (lambda (f) (memq f facades))) ..1) #t]
@@ -160,7 +160,7 @@
       (define new (hash-ref (table-renames t) key #f))
       (when new (set-add! used-renames key))
       (define its-name (or new name))
-      (public facade its-name (if (memq its-name promised) 'stable 'may-change) e)))
+      (public facade its-name (if (member (cons facade its-name) promised) 'stable 'may-change) e)))
   (for ([p (in-list (stable-names t))]
         #:unless (for/or ([q (in-list publics)]) (and (eq? (public-name q) (promise-name p)) (eq? (public-facade q) (promise-facade p)))))
     (problem! "~a is stable by the table, and ~a does not give it" (promise-name p) (promise-facade p)))

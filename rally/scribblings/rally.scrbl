@@ -2883,7 +2883,6 @@ for Mod and their modifiers in alphabetical order; write one the same way to put
 
 @subsection[#:tag "key-profiles"]{Key profiles}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[current-key-profile], @racket[emacs-key-profile], @racket[find-key-profile], @racket[key-profile], @racket[key-profile-id], @racket[key-profile-name], @racket[key-profile?], @racket[key-profiles], @racket[set-key-profile!], @racket[system-key-profile].}
 
 One switch for the keys of a whole program: a @deftech{key profile} says what the keys do in every text, field and cell, and which keys run the
 program's commands. The system's own is in use until the program sets another, and a person who never hears of profiles has the shortcuts that their
@@ -2954,7 +2953,6 @@ id that is the same as the program's.
 
 @subsubsection[#:style 'unnumbered]{Keys, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
-@margin-note{May still change before the first stable release: @racket[system-text-keymap], @racket[shortcut-keys], @racket[shortcut-pressed], @racket[more-keys?], @racket[await-more-keys!].}
 
 What matches a key-down with a key as written, for an element that takes keys itself.
 
@@ -3846,7 +3844,7 @@ never a colour. Every theme has @racket[strong], @racket[emphasis], @racket[code
 
 @defproc[(text-style [#:color color (or/c #f symbol? color/c) #f] [#:background background (or/c #f symbol? color/c) #f]
                      [#:weight weight (or/c #f symbol? (integer-in 100 1000)) #f] [#:slant slant (or/c #f 'normal 'slant 'italic) #f]
-                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:underline-color underline-color (or/c #f symbol? color/c) #f]
+                     [#:underline underline (or/c #f 'none 'line 'wavy 'dotted) #f] [#:underline-color underline-color (or/c #f symbol? color/c) #f]
                      [#:strike strike (or/c #f 'none 'line) #f]
                      [#:family family (or/c #f 'code string?) #f] [#:size size (or/c #f (>/c 0)) #f]) text-style?]{A
 style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own. @racket[underline-color] is that of the line
@@ -3856,7 +3854,7 @@ under the text, which otherwise has the text's: the theme's style @racket[error]
               @defproc[(text-style-background [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-weight [style text-style?]) (or/c #f symbol? (integer-in 100 1000))]
               @defproc[(text-style-slant [style text-style?]) (or/c #f 'normal 'slant 'italic)]
-              @defproc[(text-style-underline [style text-style?]) (or/c #f 'none 'line 'wavy)]
+              @defproc[(text-style-underline [style text-style?]) (or/c #f 'none 'line 'wavy 'dotted)]
               @defproc[(text-style-underline-color [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-strike [style text-style?]) (or/c #f 'none 'line)]
               @defproc[(text-style-family [style text-style?]) (or/c #f 'code string?)]
@@ -3900,7 +3898,7 @@ its own.
 @racket['code], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
-selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+selected whole, @racket['split-cell], and @racket['dont-link] and @racket['link-again], for a name that the text recognized (@secref["recognized-text"]). The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['page-break] command, on Command-Return or Control-Enter,
 returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The style commands
@@ -4532,6 +4530,9 @@ label, by its own @racket[#:presents]. A text or a canvas shows several, so ever
 @racket[object-mark]s, those that are in view. It is asked again when the element's look or accessibility is @racket[invalidate!]d; a canvas whose things changed without that says so itself.
 In a text, keep a number or a name that finds the thing as a text property, and not its place: it moves with the text as it is edited.
 
+@bold{Text that recognizes things.} In a text that a person writes, nobody marks the names. Give any element @racket[#:recognizers], a list of @racket[recognizer]s, and every @racket[text-view] and @racket[text-area] in it finds them
+by itself: a name that the program knows, or a number that it can look up, becomes its thing, wherever it was typed, pasted or read from a file. See @secref["recognized-text"].
+
 @bold{The menu.} @racket[#:object-menu], on any element, is a procedure of a thing that gives a list of actions, or @racket[#f]. A right click, or the keyboard's key for a
 menu, on a thing in the element shows them first in the context menu, with the entries of the element's own @racket[#:context-menu] under them. The nearest one counts, so one on
 the window's content serves all of it. The procedure only says what can be done: it may be called at any time, also when no menu opens, so it is quick and changes nothing.
@@ -4599,6 +4600,15 @@ In what follows, @racket[place] is a window, a root or an element, which stands 
 
 @defstruct*[object-mark ([value (not/c #f)] [name string?] [bounds rect?])]{A thing that an element shows, for @racket[#:objects]: the thing, what a person calls it, and its place in the element's coordinates.
 A thing whose name goes over two lines has two.}
+@deftogether[(@defproc[(recognizer [where (or/c regexp? (listof (and/c string? (not/c ""))) (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))))]
+                                   [thing (-> string? any/c)] [#:name name (or/c #f (-> any/c string?)) #f]) recognizer?]
+              @defproc[(recognizer? [v any/c]) boolean?])]{What @racket[#:recognizers] takes: where names may be in a text, and what one stands for. @secref["recognized-text"] has an example.
+
+@racket[where] is a list of names, a pattern, or a procedure that is given some text and gives the places in it, each a pair of where it starts and where it ends. A name from a list counts as a whole word with its letters as given, and the longest
+counts: @racket["Ada Birch"] before @racket["Ada"]. A list may have many thousands. @racket[thing] is given the letters that were found, and gives the thing or @racket[#f] when they stand for none. @racket[name] says what a person calls
+the thing, for a screen reader and the hint line. Without it that is the letters.
+
+@racket[thing], @racket[name] and a procedure as @racket[where] run in a thread of their own, a moment after the text was written, and may be called again at any time. They may take their time, and they change nothing. Of values that change, give them a copy, and new recognizers when it changed.}
 @defproc[(shown-objects [place (or/c window? root? element?)] [accepts? (-> any/c any/c) (const #t)]) (listof shown-object?)]{The things in sight in the window that @racket[accepts?] takes, in reading order, one for
 each place where one shows. What is in a dialog or a menu is not among them.}
 @defproc[(shown-object-at [place (or/c window? root? element?)] [x real?] [y real?] [accepts? (-> any/c any/c) (const #t)]) (or/c #f shown-object?)]{The innermost one at a point of the window.}
@@ -4710,6 +4720,49 @@ What is wrong with @racket[inputs] is raised as an @racket[exn:fail:command-inpu
 
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
+
+@subsection[#:tag "recognized-text"]{Text that recognizes things}
+
+@racket[#:recognizers], on any element, is a list of @racket[recognizer]s for all the texts in it. The nearest one counts, so one on the window's content serves all of it, and @racket['()] on a part keeps them out of that part.
+
+@examples[#:eval objects-ev #:label "The names that the program knows:"
+(define clients (signal (list ada ben)))
+(define (client-named people)
+  (recognizer (map person-name people)
+              (lambda (letters) (findf (lambda (p) (string=? (person-name p) letters)) people))))
+(define letter
+  (column #:recognizers (signal-map (lambda (people) (list (client-named people))) clients)
+          #:commands (list (command 'call "Call" #:takes (list (need person? "Call whom?")) #:run void))
+          (text-area "Ada is out, ask Ben." #:name "Letter")))
+(define paper (make-headless letter #:theme test-theme))
+(define (names-found)
+  (headless-frame! paper)
+  (map shown-object-name (shown-objects letter)))
+(names-found)
+(code:comment "nothing yet: they are looked for once the person pauses")
+(let wait () (when (null? (names-found)) (sleep 0.05) (wait)))
+(names-found)]
+
+Start with the names that the program already has, as here: the person writes as they always do, and what is found is always right. A pattern suits numbers with a form of their own, such as @racket[(recognizer #rx"#[0-9]+" matter-of)], where
+@racketidfont{matter-of} gives @racket[#f] for a number that no matter has. Patterns that guess at what a person means are often wrong, and each wrong one is something to put right.
+
+@bold{When.} Typing never waits for it. A moment after the last key, what is in sight is looked at, in a thread of its own, and what is scrolled into sight after that. Another list of recognizers, as from the signal above, has all of it looked at again. A name whose letters change is a
+thing no more.
+
+@bold{What a person sees.} A line of quiet dots under the name, the style @racket['recognized] of the theme, which a theme may make a plain one to show nothing. The thing's commands are in the menu of a right click, or of the keyboard's key for a menu, and on their shortcuts while the caret is on the name.
+The text stays a text: in one that can be edited, a click, a double click or a key without Command, Control or Option never runs a command. In one that is only read they do, as for everything else that is shown. The menu also has "Don't Link", for a name that means somebody
+else, which holds for as long as the view is there, and "Link" to take that back. A program's own menu has the same from the text commands @racket['dont-link] and @racket['link-again]. A screen reader says the name and "linked" when the caret comes onto one.
+
+@bold{What is kept.} Nothing. What is found is no part of the document: it isn't saved, copied, undone or reported as a change. So nobody who gets the file learns what the program knew. To keep a link, set a text property of your own.
+
+@bold{Text from others.} A pasted text may have been written by anyone. All that it can do is name a thing that the program has, and nothing happens until the person chooses a command. Let @racket[_thing] look in what the program holds and send the letters nowhere,
+since they may be private.
+
+@bold{To be sure.} Where the person should say which one is meant, let them pick it: @racket[#:completions] (@secref["text-completion"]) offers names as they are typed, and a text property keeps the choice with the text, which @racket[#:objects] then shows.
+
+@bold{Two of one name.} When two clients are called Smith, @racket[_thing] can give a value of the program's own that stands for both. Let @racket[#:object-menu] give an entry for each of them.
+
+@bold{Extensions.} The recognizers of the program look into no text that an @tech{owner}'s code made, and those of an owner into none but its own.
 
 @section[#:tag "module-rally-diagram"]{Diagrams: @racketidfont{rally/diagram}}
 @defmodule[rally/diagram]
@@ -4940,7 +4993,7 @@ Every element accepts these properties:
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
 @item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
-      for), @racket[#:objects], @racket[#:object-menu] and @racket[#:commands] (@secref["module-rally-objects"]), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
+      for), @racket[#:objects], @racket[#:object-menu], @racket[#:commands] and @racket[#:recognizers] (@secref["module-rally-objects"]), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
       announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as

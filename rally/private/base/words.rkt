@@ -27,13 +27,14 @@
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
    'paste-plain "Paste as Plain Text" 'bold "Bold" 'italic "Italic"
    'underline "Underline" 'strike "Strikethrough" 'code "Code"
+   'dont-link "Don\u2019t Link \u201C~a\u201D" 'link-again "Link \u201C~a\u201D"
    ;; why a command does not run, where the program gives no reason
    'no-longer-there "This is no longer there" 'off-now "This can\u2019t be done now"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
-   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'table-of "Table, ~a \u00D7 ~a" 'cell-place "Row ~a, column ~a" 'leads-to "To ~a" 'comes-from "From ~a" 'and-more "~a more" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
+   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'table-of "Table, ~a \u00D7 ~a" 'cell-place "Row ~a, column ~a" 'linked-name "~a, linked" 'leads-to "To ~a" 'comes-from "From ~a" 'and-more "~a more" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
    'choose-from "~a to choose from" 'nothing-to-choose "Nothing here to choose"
    'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"

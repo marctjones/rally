@@ -21,7 +21,7 @@
            [(more-keys? (car heard)) (and (command-ready? c #f target) more-keys)]
            [(not (command-on-things? c)) (and (command-ready? c #f target) (command-on c r target '()))]
            [else
-            (define on (thing-for-key r target c))
+            (define on (thing-for-key r target c e))
             (cond [on (define thing (shown-object-value on)) (and (command-ready? c thing target) (command-on c r target (list thing)))]
                   [(asks-by-key? e) (and (command-ready? c #f target) (command-on c r target '()))]
                   [else #f])]))))
@@ -29,7 +29,7 @@
 (define (key-off-because r target e)
   (for/or ([heard (in-list (commands-of-key target e))] #:unless (more-keys? (car heard)))
     (define c (cdr heard))
-    (define on (and (command-on-things? c) (thing-for-key r target c)))
+    (define on (and (command-on-things? c) (thing-for-key r target c e)))
     (and (or on (not (command-on-things? c)) (asks-by-key? e))
          (command-off-because c (and on (shown-object-value on)) target))))
 (define (asks-by-key? e) (or (pair? (remq 'shift (key-event-mods e))) (pair? (current-keys-before))))
@@ -39,10 +39,12 @@
     (cons heard c)))
 (define (heard-by c key mods)
   (for/fold ([heard #f]) ([k (in-list (action-keys-now c))] #:break (more-keys? heard)) (or (shortcut-pressed k key mods) heard)))
-(define (thing-for-key r target c)
+(define (thing-for-key r target c e)
   (define f (root-focused* r))
   ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others
-  (and f (or (eq? f target) (memq target (element-ancestors f))) (object-focused f (lambda (v) (command-fits? c v)))))
+  (define on (and f (or (eq? f target) (memq target (element-ancestors f))) (object-focused f (lambda (v) (command-fits? c v)))))
+  ;; on a name in a text that can be edited, a key pressed alone is the text's (rally #698)
+  (and on (or (asks-by-key? e) (not (written-object? on))) on))
 (define (root-focused* r) (still-in r (root-focus r)))
 
 ;; The command that a click runs on the thing, which el shows, as an action, or #f

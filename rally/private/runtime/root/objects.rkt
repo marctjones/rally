@@ -2,14 +2,17 @@
 ;; The program's things in a tree, read from its accessibility nodes: ../shown-objects.rkt has what is said of them, and object-at.rkt
 ;; which one is at a point.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/accessibility.rkt")
-(provide (struct-out shown-object) gather own-node object-focused)
+(provide (struct-out shown-object) written-object? gather own-node object-focused)
 
 ;; bounds: in the window's coordinates
 (struct shown-object (value name bounds) #:transparent)
 
+;; A name in a text that can be edited: a press or a key without Command, Control or Alt is for the text (rally #698)
+(struct written-object shown-object ())
 (define (of-node n accepts?)
   (define v (accessibility-node-presents n))
-  (and v (accepts? v) (shown-object v (or (accessibility-node-name n) "") (accessibility-node-bounds n))))
+  (define make (if (assq 'written (accessibility-node-extras n)) written-object shown-object))
+  (and v (accepts? v) (make v (or (accessibility-node-name n) "") (accessibility-node-bounds n))))
 (define (gather nodes accepts?)
   (define found '())
   (let walk ([ns nodes])
