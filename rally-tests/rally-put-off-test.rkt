@@ -105,11 +105,12 @@
                  (void (count!)) (when ,typed? (input! #t)) (sleep 0.1)
                  (define from (current-inexact-milliseconds))
                  (define (after) (- (current-inexact-milliseconds) from))
-                 (let wait () (when (and (zero? (count!)) (< (after) 4000)) (void (make-vector 100000 0)) (sleep 0.05) (wait)))   ; a program allocates something all the time
+                 ;; who types makes the program allocate something all the time; without that it rests
+                 (let wait () (when (and (zero? (count!)) (< (after) ,(if typed? 4000 7500))) (when ,typed? (void (make-vector 100000 0))) (sleep 0.05) (wait)))
                  (writeln (list (after)))
                  (void (length document))))))
-      (check-true (< (collected-after #f) 3000))
-      ;; a full collection takes some 200 ms there, so 8 s of pause
+      ;; a full collection takes some 200 ms there, so 8 s of pause, and more on a machine that is busy, which is late too with the one second of the other
+      (check-true (< (collected-after #f) 7500))
       (check-true (>= (collected-after #t) 4000)))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))

@@ -104,7 +104,7 @@ On one Linux machine in the cloud with four processors. A program makes a list o
 | Rackmac, a Word file of 141 pages: the longest collection while typing | 31 ms | 13 ms |
 | Rackmac with that file open, nobody typing, after 24 s | 710 MB | 525 MB |
 
-START
+A start, headless, three rounds of five in turn: 645, 691 and 720 ms of processor time for 0.71, 664, 882 and 693 for 0.72, whose spread is the machine's; 353.9 MB allocated until the first frame and 354.5; 135.9 MB held at rest and 520 module files in both.
 
 ## 0.71 beside 0.70, 30 December 2026
 
