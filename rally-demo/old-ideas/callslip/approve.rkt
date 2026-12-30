@@ -2,7 +2,7 @@
 ;; For the person: shows each plan that waits, exactly as it would be carried out, and asks.   racket approve.rkt [FOLDER]
 (require racket/cmdline racket/file json "item.rkt" "client.rkt")
 (module+ main
-  (define folder (command-line #:program "approve" #:args ([folder (build-path (find-system-path 'temp-dir) "signed-menus-waiting")]) folder))
+  (define folder (command-line #:program "approve" #:args ([folder (build-path (find-system-path 'temp-dir) "callslip-waiting")]) folder))
   (define files (if (directory-exists? folder) (directory-list folder #:build? #t) '()))
   (when (null? files) (displayln "Nothing waits."))
   (for ([f (in-list files)])

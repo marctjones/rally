@@ -1,4 +1,5 @@
 #lang racket/base
+;; Callslip: what is published, as signed items that go out over Gopher, Gemini, HTTP and MCP.
 ;; An item: a few lines that say what it is, an empty line, and its text. What is signed is these bytes, so that every way of serving
 ;; them, and every copy, can be checked.
 ;;
