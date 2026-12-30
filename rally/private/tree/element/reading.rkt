@@ -17,19 +17,32 @@
 (define (property-source el name)
   (define p (the-property el name))
   (define v (hash-ref (element-locals el) name none))
+  (define styled (if (eq? v none) (hash-ref (element-style-map el) name none) none))
   (cond
     [(not (eq? v none)) (values v 'argument)]
-    [(not (eq? (hash-ref (element-style-map el) name none) none)) (values (hash-ref (element-style-map el) name) 'style)]
+    [(not (eq? styled none)) (values styled 'style)]
     [(property-spec-inherits? p)
-     (define c (element-context el))
-     (define from-above (hash-ref (context-inherited c) name none))
-     (cond
-       [(not (eq? from-above none)) (values from-above 'context)]
-       [(let ([host (element-host (context-top c))]) (and host (hash-ref ((tree-host-context host)) name #f)))
-        => (lambda (v) (values v 'context))]
-       [else (values (property-spec-default p) 'default)])]
+     (define from-above (inherited el name))
+     (if (eq? from-above none) (values (property-spec-default p) 'default) (values from-above 'context))]
     [else (values (property-spec-default p) 'default)]))
-(define (property el name) (let-values ([(v src) (property-source el name)]) v))
+(define (inherited el name)
+  (define c (element-context el))
+  (define from-above (hash-ref (context-inherited c) name none))
+  (cond
+    [(not (eq? from-above none)) from-above]
+    [(let ([host (element-host (context-top c))]) (and host (hash-ref ((tree-host-context host)) name #f)))]
+    [else none]))
+;; property-source's value alone, for which what the type says of the property is looked up only where neither el nor its style
+;; gives it: a layout asks some ten of each element
+(define (property el name)
+  (define v (hash-ref (element-locals el) name none))
+  (define styled (if (eq? v none) (hash-ref (element-style-map el) name none) v))
+  (cond
+    [(not (eq? styled none)) styled]
+    [else
+     (define p (the-property el name))
+     (define from-above (if (property-spec-inherits? p) (inherited el name) none))
+     (if (eq? from-above none) (property-spec-default p) from-above)]))
 
 ;; ---- context: what a subtree is under (rally #132) -------------------------------------------------
 ;;

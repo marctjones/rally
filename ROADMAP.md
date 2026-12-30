@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. 0.57 makes packaged programs smaller and sooner, and has a table that sorts and is edited. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. 0.57 makes packaged programs smaller and sooner, and has a table that sorts and is edited. 0.58 changes long lists faster. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,11 +17,13 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.57
+## After 0.58
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Large plans are done. What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+1. **Key profiles** ([milestone 86](https://github.com/marctjones/rally/milestone/86)): one switch for the keys of a whole program, keys pressed in sequence, and a profile with the shortcuts of Emacs (#691, #573). The usual shortcuts of each system stay the default.
+
+What is left besides are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 Beside the releases, without a number yet:
 
@@ -402,3 +404,11 @@ The issues are on the milestones [78](https://github.com/marctjones/rally/milest
 - **An application's modules are files beside it**, read when they are needed (#652). Packing everything into one file was tried and does not hold.
 - **macOS: a window that nobody can see** lets go of a copy of its pixels (#430).
 - **A table of records that a person sorts and edits** (#678).
+
+## 0.58: faster lists (released)
+
+The issues are on the milestone [85](https://github.com/marctjones/rally/milestone/85).
+
+- **A change in one row of a scrolled list** lays out and paints that row, and no other (#686).
+- **Boxes on half a pixel** keep their width (#688), and what is drawn in a box too narrow for it stays inside.
+- Looked at and left: the filter of a large table. Its time is the program's own comparison of texts.

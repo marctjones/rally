@@ -75,6 +75,14 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.58 beside 0.57, 29 December 2026
+
+On one cloud machine, headless, two rounds of five runs in turn: 347.5 MB allocated until the first frame, 0.2 more; 133.7 MB held by Racket at rest, 0.04 more; 513 module files in both. Typing in four kinds of text and a formatted grid cell: the differences are
+smaller than those between two runs of the same version. A change in a long list has a section of its own below.
+
+Two figures are higher. A change of a control in a window of its copies allocates 2% more, for the size that each element now keeps under the constraints before these. Making and first showing a scroll area with 30 texts allocates 18% more, 959 KB in place of 814: laid
+out for the second time in that frame, it asks for its height without a bar before it lays out its content.
+
 ## 0.57 beside 0.56, 29 December 2026
 
 On one cloud machine, headless, two rounds of five runs in turn: 346.7 MB allocated until the first frame, 0.45 more; 133.6 MB held by Racket at rest, 0.14 more, for the sorting, checks and choices of a grid; 512 module files, 3 more. Typing in five
@@ -920,3 +928,28 @@ Racket by itself takes 62 MB of that. The rest is `rally/describe` with Racket's
 
 In an application made by `raco rally-bundle` (#668) a compiled extension takes 127 MB and one that is source 176 MB, since it is compiled in the process; from source it is 137 and 146 MB. The bundle grows by 76 MB on disk, of which 50 MB are
 Racket's runtime and 26 MB the modules, and by 25 MB when compressed.
+
+## A row that changes in a scrolled list, 0.57 and 0.58 (#686)
+
+`RALLY_HOST=headless racket rally-tools/engine-bench.rkt --sizes 300,3000,10000 --only scrolled-one,scrolled-all,scrolled-each-one,scrolled-each-all --runs 9`:
+a list of texts in a scroll area with a bar, another text for one of them or for all, and the frame after it. Linux x86_64 on a cloud machine with 4 cores,
+29 December 2026, one run of each, medians in ms. Such a machine's times vary by a fifth and more from run to run.
+
+| | Rows | 0.57 | 0.58 |
+| --- | --- | --- | --- |
+| One of a `keyed-view` | 300 | 5.9 | 1.5 |
+| | 3,000 | 51 | 7.7 |
+| | 10,000 | 172 | 29 |
+| One of the language's `each` | 300 | 6.9 | 2.0 |
+| | 3,000 | 63 | 15 |
+| | 10,000 | 249 | 61 |
+| All of a `keyed-view` | 300 | 7.4 | 4.6 |
+| | 3,000 | 66 | 48 |
+| | 10,000 | 260 | 169 |
+| All of an `each` | 300 | 8.8 | 5.9 |
+| | 3,000 | 87 | 60 |
+| | 10,000 | 319 | 243 |
+
+A scroll area with a bar laid out all it holds twice at any change, once in its whole width to see whether it needs the bar and once beside it, and painted all
+of it again. It asks for the height now, and lays out and paints the row that changed. What is left for one row grows with the list, since the list is compared
+item by item with the one before.

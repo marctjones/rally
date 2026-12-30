@@ -15,7 +15,7 @@
 ;; Its content is a string, or a list of strings and spans in styles of their own (text-span.rkt, rally #345), which wrap as
 ;; one paragraph. The text draws all of it. A link in it is a child besides, over the link's own words: that is what Tab
 ;; stops at, what the pointer presses and what assistive technology finds, with the role 'link.
-(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" (only-in "../drawing/gfx.rkt" gfx? fill-rect!) "../tree/element.rkt" "../tree/semantics.rkt"
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" (only-in "../drawing/gfx.rkt" gfx? fill-rect! call-with-clip) "../tree/element.rkt" "../tree/semantics.rkt"
          (only-in "../drawing/look.rkt" text-size) "../drawing/text-layout.rkt"
          "../tree/text-span.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/action.rkt" "../runtime/behavior.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../tree/property.rkt" takes/c)
          "../paint-kit/base.rkt")
@@ -244,6 +244,11 @@
   (define room (- w (layout-line-width line)))
   (cond [(eq? align 'center) (floor (/ room 2))] [(eq? align (if rtl? 'start 'end)) room] [else 0]))
 (define (draw-wrapped! g w h el)
+  ;; a letter wider than the whole box is cut off there: nothing outside it is painted again with it
+  (if (for*/or ([l (in-list (wrapped el w))] [line (in-list (text-layout-lines l))]) (> (layout-line-width line) w))
+      (call-with-clip g 0 0 w h (lambda () (draw-lines! g w h el)))
+      (draw-lines! g w h el)))
+(define (draw-lines! g w h el)
   (define ink (look-ref (element-look el) 'foreground))
   (for/fold ([y 1]) ([l (in-list (wrapped el w))])
     (define inked (text-layout-in-ink l ink))

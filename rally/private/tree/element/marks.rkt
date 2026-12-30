@@ -2,7 +2,7 @@
 ;; What changed in an element: its flags and states, and what of the window that damages, cut by what clips.
 (require "../../base/geom.rkt" "type.rkt" "node.rkt" "base.rkt" "reading.rkt")
 (provide refresh-type! set-style-map! has-state? add-state! remove-state! claim-press! set-state! flag? clear-flag! invalidate! damage!
-         mark-repaint! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors
+         mark-repaint! mark-asked! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors
          mark-subtree! invalidate-subtree!)
 
 ;; For a reload: brings el's type up to date, and marks it for everything the type decides; -> whether it changed.
@@ -35,6 +35,11 @@
   (void))
 (define (set-state! el s on?) (if on? (add-state! el s) (remove-state! el s)))
 (define (flag? el f) (and (memq f (element-flags el)) #t))
+;; What was asked of its size, whatever it was to fit in: el's content may have another now
+(define (forget-sizes! el)
+  (set-element-intrinsic! el #f)
+  (set-element-other-size! el #f)
+  (forget-min-content! el))
 (define (clear-flag! el f) (set-element-flags! el (remq f (element-flags el))))
 ;; Marks el for what changed, and tells the tree's host, which schedules a frame and records damage
 ;; for 'paint. 'measure climbs: each ancestor is marked, so the next frame lays out the path, up to
@@ -66,8 +71,7 @@
       (invalidate! c '(paint))))
   (define host (element-host (element-root el)))
   (when (memq 'measure kinds)
-    (set-element-intrinsic! el #f)
-    (forget-min-content! el)
+    (forget-sizes! el)
     (define stop
       (let climb ([e el])
         (define p (element-parent e))
@@ -75,8 +79,7 @@
           [(not p) e]
           [else
            (define asked? (and (or (element-intrinsic p) (real? (element-min-content p #f))) (not (fixed-size? p))))
-           (set-element-intrinsic! p #f)
-           (forget-min-content! p)
+           (forget-sizes! p)
            (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
            (if (and host (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when host ((tree-host-layout host) stop)))
@@ -94,6 +97,10 @@
 ;; is or what el's properties say (its layout ran again).
 (define (mark-repaint! el)
   (unless (flag? el 'repaint) (set-element-flags! el (cons 'repaint (element-flags el)))))
+
+;; Only el's size was asked for (layout.rkt), and its hook ran for that: it is laid out again when its turn comes.
+(define (mark-asked! el)
+  (unless (flag? el 'asked) (set-element-flags! el (cons 'asked (element-flags el)))))
 
 ;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
 (define (element-clips? el)
@@ -134,7 +141,7 @@
     (set-element-flags! e (if (eq? kinds all-kinds)
                               all-kinds
                               (for/fold ([fs flags]) ([k (in-list kinds)]) (if (memq k fs) fs (cons k fs)))))
-    (when measure? (set-element-intrinsic! e #f) (forget-min-content! e))
+    (when measure? (forget-sizes! e))
     (for ([k (in-list (element-children e))]) (mark! k))))
 ;; invalidate! for el and all its descendants: one walk down, one climb, and the host hears of el
 ;; and then once of the subtree, not once of each element.

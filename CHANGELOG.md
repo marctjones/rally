@@ -13,6 +13,37 @@ Everything else may still change. Nothing is called "settled" any more. Three th
 - `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
 - A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
 
+## 0.58, beta (29 December 2026)
+
+**One change in a long list costs a fraction of what it did.** Nothing breaks; [docs/MIGRATION.md](docs/MIGRATION.md) has two things that a program may notice.
+
+- A scroll area with a bar laid out all that it holds twice at any change in it, and painted all of it again. Now the row that changed is laid out and painted, and no other (#686). One change and its frame, on a Linux machine in the cloud, beside 0.57:
+  in a `keyed-view` of 300 rows 1.5 ms in place of 5.9, of 3,000 rows 7.7 in place of 51, of 10,000 rows 29 in place of 172. The `each` of Rally's language takes 2.0, 15 and 61 ms, in place of 6.9, 63 and 249. Where every row changes
+  it takes a quarter to a third less.
+- `keyed-view` and `each` look only at the items that changed when a list has the same keys in the same order, and `each` no longer makes its index anew at every change (#686).
+- Corrected: a text that stood on half a pixel could get a box one pixel too narrow, and leave a faint edge behind when it moved. A half now always goes the same way. Sliders can stand a pixel higher than before (#688).
+- Corrected: in a box too narrow for them, a letter, the "…" of a cut text and a scroll bar were drawn past its edge, and could stay there (#689, #688).
+- Corrected: a part of a `grid` that grows kept its old height when what it holds got taller, where the row takes its height from its content (#688).
+- Corrected: a line that an extension writes to its error output could come into the application's log in pieces, each as a message of its own (#692).
+
+The filter of a large table was looked at too, and Rally has nothing to correct there: five letters over 20,000 rows take about 95 ms in plain Rally and in the language, and three quarters of that is the program's own comparison of texts.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.58"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.58"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. Its first run found the fault in the log (#692), and the round ran again with the correction. macOS and Windows passed. On Linux one test gave a menu too little time
+  to close; the test is corrected, and the Linux part passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.57.
+- **Random layouts**, 4,000 to 16,000 after each step of the work: changed bit by bit, and compared with the same made anew, by places and by pixels. Every place was right. One picture in 6,000 differs still, by a few pixels above a text in a box of 5 pixels (#689).
+- **The gallery's pages**, driven step by step beside 0.57: they draw the same but for what is named above, and less of it again. The page of Rally's language could not be compared so.
+- **Speed and memory** beside 0.57 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.04 MB more at rest, and two figures of memory that are higher, with their cause.
+
+Not tried: how the faster lists feel on a person's own computer, and their speed on macOS and Windows. Then all that 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.57, beta (29 December 2026)
 
 **A program made by `raco rally-bundle` starts sooner and takes less memory, and there is a table of records that people sort and edit.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
