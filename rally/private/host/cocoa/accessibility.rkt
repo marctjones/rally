@@ -172,13 +172,14 @@
       (when entered   ; VoiceOver drops what is announced while it goes to the new focus
         (tellv (ax-proxy b entered) performSelector: #:type _SEL (selector sayTitle:) withObject: #f afterDelay: #:type _double 0.6))
       (when renamed (NSAccessibilityPostNotification (ax-proxy b renamed) NSAccessibilityTitleChangedNotification))
-      (say! b u (or focus-changed? renamed (ormap third texts)))))
+      (say! b u (or focus-changed? renamed (ormap third texts)) renamed)))
   (say-progress! b u))
 ;; Says what is announced. VoiceOver leaves out what it was to read, the line that the caret came to or the new focus, when something is announced
 ;; as either moves, and may leave out what is announced. So then it waits until the reading has begun, and what is no longer so by then is not said:
-;; a table's cell that the caret has left. moved?: whether the caret or the focus did, or the focus's name changed.
+;; a table's cell that the caret has left. moved?: whether the caret or the focus did, or the focus's name changed. renamed: the focus's id, when its
+;; name did, or #f: VoiceOver is told so by a notification too, and says nothing of it (rally #716).
 (define say-after 0.6)     ; seconds
-(define (say! b u moved?)
+(define (say! b u moved? renamed)
   (define now (current-inexact-milliseconds))
   (when moved? (set-bridge-moved-at! b now))
   (define changed (accessibility-update-nodes u)) (define removed (accessibility-update-removed u))
@@ -186,9 +187,11 @@
   (define (id-of text) (for/first ([n (in-list changed)] #:when (and (accessibility-node-live n) (equal? (accessibility-node-says n) text))) (accessibility-node-id n)))
   (define waits? (< (- now (bridge-moved-at b)) (* 1000 say-after)))
   (define-values (later at-once) (partition (lambda (a) (and waits? (not (eq? (car a) 'assertive)))) (accessibility-update-announcements u)))
-  (set-bridge-waiting! b (append (filter still-so? (bridge-waiting b)) (for/list ([a (in-list later)]) (cons (and (not (eq? (car a) 'left)) (id-of (cdr a))) (cdr a)))))
+  (define name (and renamed (for/first ([n (in-list changed)] #:when (eqv? (accessibility-node-id n) renamed)) (accessibility-node-name n))))
+  (define new-name (if (and name (not (string=? name ""))) (list (cons renamed name)) '()))
+  (set-bridge-waiting! b (append (filter still-so? (bridge-waiting b)) new-name (for/list ([a (in-list later)]) (cons (and (not (eq? (car a) 'left)) (id-of (cdr a))) (cdr a)))))
   (for ([a (in-list at-once)]) (announce! (bridge-view b) (if (eq? (car a) 'left) 'polite (car a)) (cdr a)))
-  (when (pair? later)
+  (when (or (pair? later) (pair? new-name))
     (define root (ax-proxy b (bridge-root-id b)))
     (tellv NSObject cancelPreviousPerformRequestsWithTarget: root selector: #:type _SEL (selector sayWaiting:) object: #f)
     (tellv root performSelector: #:type _SEL (selector sayWaiting:) withObject: #f afterDelay: #:type _double say-after)))

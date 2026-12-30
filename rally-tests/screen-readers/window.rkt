@@ -72,7 +72,7 @@
     (button "Copy on" #:action (lambda () (signal-set! done 3/4)))
     (button (signal-map (lambda (n) (format "Slide ~a of 3. ~a" n (vector-ref #("The river" "The bridge" "The end") (sub1 n)))) slide)
             #:action (lambda () (signal-update! slide (lambda (n) (min 3 (add1 n))))))
-    (list-view (list-source '()) #:name "Old plans" #:empty "No plans yet" #:height 40)
+    (list-view (list-source '()) #:name "Old plans" #:empty "Nothing was kept" #:height 40)
     (text-view notes #:name "Notes" #:height 100)
     (data-grid #:name "Hours" #:source (vector-grid-source hours #:header-rows 1) #:frozen-rows 1 #:height 110))))
 (module+ main
