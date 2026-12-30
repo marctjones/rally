@@ -21,7 +21,7 @@
   (check-true (> (rect-w (first after)) (* 1.5 (rect-w (first before))))))
 
 (test-case "an icon and a check box are as many times as large as the text, and an icon with a size keeps it (#719)"
-  (define plain (icon 'folder)) (define own (icon 'folder #:size 12)) (define save (icon-button 'save #:name "Save")) (define check (checkbox "Wrap"))
+  (define plain (icon 'folder #:size #f)) (define promised (icon 'folder)) (define own (icon 'folder #:size 12)) (define save (icon-button 'save #:name "Save")) (define check (checkbox "Wrap"))
   (define hl (make-headless (column #:align 'start plain own (toolbar save) check) #:width 400 #:height 300 #:theme light-theme))
   (define box (car (element-children check)))
   (define before (map size-of (list plain own box)))

@@ -20,7 +20,7 @@
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
-                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
+                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action! accessibility-node-says)
                      (only-in rally/private/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
                      (only-in rally/private/host/native/callback callback-type callback-type? callback-type-ctype callback-type-default foreign-callback guarded)
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
@@ -508,7 +508,7 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @racket[make-theme] starts from. @racket[default-theme] has a colour for each of @racket[semantic-roles], as an element in no window is looked at in it. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
-@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; @racket['icon-size], how large an icon is that is given no size; and @racket['list-inset], how far a
+@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; @racket['icon-size], how large the icons of Rally's own controls are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and the divider of a split pane or a dock are still hit, which is more for fingers.
 @racket['touch-size] is how large half of a stepper, a tree's chevron and a tab's close button are to press at the least: 40 under the density
@@ -722,8 +722,8 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @constructor-entry[(rally/private/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
-icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name]. Without a @racket[#:size] it is as large as the theme's metric @racket['icon-size],
-which is 16 and grows with the system's text size.}
+icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name]. With a @racket[#:size] of @racket[#f] it is as large as the theme's metric
+@racket['icon-size], which is 16 and grows with the system's text size, as the icons of Rally's own controls do.}
 @constructor-entry[(rally/private/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
@@ -7785,6 +7785,7 @@ are new or changed, whose children are ids here; the ids of those that are gone;
 window; and what to say aloud, for a system that is told so: in turn, at once, or, with @racket['left], what is wrong with the field that the focus just
 left, for a screen reader that doesn't say it by itself. @racket[live] gives a node as it was built, for one that asks for more
 than an update has, such as where a character is. It is good until the next update.}
+@defproc[(accessibility-node-says [n accessibility-node?]) (or/c #f string?)]{What a node whose changes are announced says: its value or its name.}
 @defproc[(window-node [r root?]) accessibility-node?]{The whole tree as it is now, open menus and other overlays included.}
 @defproc[(accessibility-session-node [s accessibility-session?] [id exact-positive-integer?]) (or/c #f accessibility-node?)]{The
 node as last sent.}

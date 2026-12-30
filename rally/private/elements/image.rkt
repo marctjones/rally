@@ -34,12 +34,12 @@
     [(symbol? picture) (draw-icon! g picture x y s (look-ref look 'foreground) #:direction direction)]
     [else (draw-image! g picture x y)]))
 
-;; An icon of no size of its own is as large as the theme's metric icon-size, which grows with the text.
+;; Without a size it is 16, as is promised (rally #699), and with #f as large as the theme's metric icon-size, which grows with the text.
 (define (size-of el) (or (property el 'size) (theme-metric (element-theme el) 'icon-size)))
 (define-element image
   #:properties (append look-properties
                   (properties [picture #f paint accessibility #:contract picture/c]
-                         [size #f measure paint #:contract (or/c #f (>/c 0))]))
+                         [size 16 measure paint #:contract (or/c #f (>/c 0))]))
   #:content 'picture
   #:intrinsic (lambda (el) (size (size-of el) (size-of el)))
   #:paint (lambda (el g w h)

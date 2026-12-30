@@ -324,7 +324,7 @@
                               ;; as controls/icon-button.rkt makes one
                               (define name (word 'all-tabs))
                               (button #:style 'icon-button #:min-width 0 #:name name #:tooltip name #:action open! #:focus-on-press? #f
-                                      #:has-popup? #t #:expanded? open? (image 'chevron-down #:look-from 'parent))))])
+                                      #:has-popup? #t #:expanded? open? (image 'chevron-down #:size #f #:look-from 'parent))))])
         (data! s 'more b)
         b)))
 (define (tab-item t)

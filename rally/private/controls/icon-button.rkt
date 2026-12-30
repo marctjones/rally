@@ -31,6 +31,6 @@
     (pass button #:style 'icon-button #:min-width 0
           #:name label #:action act #:toggle? toggle? #:role (if toggle? 'toggle-button 'button)
           #:tooltip (and label (not caption) label)
-          (image name #:look-from 'parent)
+          (image name #:size #f #:look-from 'parent)
           (and caption (text caption #:look-from 'parent)))))
 (define (icon-button? v) (control? v 'icon-button))
