@@ -2,7 +2,7 @@
 ;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
 ;; starts; on everything once when its first window has been left alone; and again when enough has been allocated since to be worth it. In processes of their own, as
 ;; each start happens once in one.
-(require rackunit racket/runtime-path "collector-runs.rkt")
+(require rackunit racket/runtime-path (only-in ffi/unsafe/vm vm-primitive) "collector-runs.rkt")
 (define-runtime-path here "rally-memory-test.rkt")
 ;; what the places of the test below run: all of Rally, a start that ends when it is told to, and garbage
 (module in-place racket/base
@@ -71,6 +71,14 @@
              '(unless (next! 30) (error "not collected in the first pause"))
              '(unless (next! 30) (error "not collected in the second"))
              '(when (next! 4) (error "collected a third time"))))
+    (test-case "the two collections after a start hold no second copy of what is in use, and later ones work as Racket's own"
+      (define both-collections
+        `(begin (define (most) (now 'maximum-memory-bytes)) (define give-back! (dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))
+                (define before (most)) (give-back!) (give-back!)
+                (when (> (- (most) before) (* 10 1024 1024)) (error "more was held for a moment" (- (most) before)))))
+      ;; as it is in this process, where nothing of Rally's has collected
+      (define usual-place ((vm-primitive 'in-place-minimum-generation)))
+      (void (tried rally both-collections `(unless (eqv? (now 'in-place-minimum-generation) ,usual-place) (error "left as it was for the start")))))
     (test-case "what is let go of later is given back once the program rests, and not while somebody is at it (#676)"
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
