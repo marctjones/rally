@@ -16,7 +16,8 @@
 (define record-file (build-path rally-root "rally-tests" "stable-names.rktd"))
 (define (recorded-signatures) (call-with-input-file record-file read))
 
-(define (written v) (format "~s" v))
+;; A check without a name is called by its place in the source, which moves with every edit above it and is written otherwise on Windows
+(define (written v) (regexp-replace* #px"[^\\s()\"]*[.]rkt:\\d+:\\d+" (format "~s" v) "a-check"))
 (define (keyword->name k) (string->symbol (keyword->string k)))
 
 ;; An element's constructor: each promised option with its contract and its default

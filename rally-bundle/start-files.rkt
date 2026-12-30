@@ -32,9 +32,10 @@
         (let-values ([(path) (lambda (m) (if (if (pair? m) (string? (car m)) #f) (apply build-path home "program" m) m))])
           (if (pair? complete) (current-module-name-resolver (finding-complete (current-module-name-resolver) complete path)) (void))
           (let-values ([(main) (path main)])
-            (let-values ([(run-submodule) (lambda (which) (let-values ([(m) (list 'submod main which)]) (if (module-declared? m #t) (dynamic-require m #f) (void))))])
+            (let-values ([(start-program) (dynamic-require (path start) 'start-program)]   ; first: it makes loading safe on macOS
+                         [(run-submodule) (lambda (which) (let-values ([(m) (list 'submod main which)]) (if (module-declared? m #t) (dynamic-require m #f) (void))))])
               (run-submodule 'configure-runtime)
-              ((dynamic-require (path start) 'start-program)
+              (start-program
                name
                (lambda ()
                  (namespace-require main)

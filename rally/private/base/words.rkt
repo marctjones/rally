@@ -84,6 +84,8 @@
    'no-reason "No recorded change of a signal reached it"
    'undo-code "Undo code change" 'redo-code "Redo code change" 'code-as-saved "The code that runs is what is in the files" 'code-differs "What runs is not what is in ~a"
    'frame-line "~a ms, ~a laid out, ~a painted" 'drawn "~a% drawn"
+   ;; keys pressed in sequence: those so far, and when nothing goes by them
+   'keys-so-far "~a \u2026" 'keys-do-nothing "~a does nothing"
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"
    'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins" 'space "Space"

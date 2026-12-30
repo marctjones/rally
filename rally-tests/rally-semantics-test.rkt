@@ -124,6 +124,32 @@
   (check-equal? (key! 'left) '("Row 1, column 1") "the end of the cell before")
   (check-equal? (key! 'down) '("Row 2, column 1")))
 
+(test-case "a key in a cell of a long table does not read all of it for what is said of the caret's place (#694)"
+  ;; what is allocated by a key, the least of some, in a table of so many rows
+  (define (key-cost rows)
+    (define d0 (text-document "Dear Ada\nYours" #:extensions (list (rich-text-extension))))
+    (define-values (change _place) (insert-table (state-rich-text d0) 9 (table-text (for/list ([r (in-range rows)]) (list "a" "bb" "c")))))
+    (define view (text-view (apply-transaction d0 (rich-text-transaction d0 change #f)) #:name "Letter"))
+    (define hl (show (column view)))
+    (define said '())
+    (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+    (root-focus! (headless-root hl) view) (headless-frame! hl)
+    (headless-key! hl 'down) (headless-frame! hl)
+    (check-equal? (car said) (format "Table, ~a \u00D7 3" rows))
+    (set! said '())
+    (define cost
+      (for/fold ([least +inf.0]) ([_ 12])
+        (define before (current-memory-use 'cumulative))
+        (headless-key! hl #\x) (headless-frame! hl)
+        (min least (- (current-memory-use 'cumulative) before))))
+    (check-equal? said '() "the caret stays in its cell")
+    (headless-key! hl 'tab) (headless-frame! hl)
+    (check-equal? said '("Row 1, column 2"))
+    cost)
+  (define-values (short long) (values (key-cost 20) (key-cost 2000)))
+  ;; to read the table took ten million more
+  (check-true (< (- long short) 5000000) (format "~a bytes a key in 20 rows, ~a in 2,000" short long)))
+
 (test-case "a field's text runs, caret and selection, and setting them"
   (define field (text-field "Ada Lovelace" #:name "Name"))
   (define hl (show (column field)))

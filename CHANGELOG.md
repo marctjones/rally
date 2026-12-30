@@ -5,13 +5,109 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.62, beta (29 December 2026)
+
+**The names that nearly every program uses are now stable, and a command that is off can say why.** There is no 0.61: its stable names came out with this version. Three changes may need a change in a program; [docs/MIGRATION.md](docs/MIGRATION.md) has them.
+
+### Stable names
+
 **130 names are now stable: a program that uses only these, as the manual describes them, keeps working with later versions** (#699). They are signals, windows, layout, the usual controls, lists, drawing and tests. The manual has the list under
 "Stable names", with the options that are promised, and says in each section which names are stable. One is taken back only when Rally's owner decides so for that name, and the old way then works for at least a year; a fault in security is the one exception.
-Everything else may still change. Nothing is called "settled" any more. Three things are put right before the promise begins, so a program that uses them has to change once; [docs/MIGRATION.md](docs/MIGRATION.md) says how:
+Everything else may still change. Nothing is called "settled" any more. Three things are put right before the promise begins, so a program that uses them has to change once:
 
 - `choice` and `radio-group` take any values, with `#:label` for what each is shown as, and tell the value that was chosen and not its position. `#:selection` is now `#:selected`. So choices can be put in another order without a program taking the wrong one. `segmented`, of rally-kit, does the same (#699).
 - `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
 - A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
+
+### Commands that say why they are off
+
+- **A command that is off can say why.** `#:enabled?` takes `(off-because "This invoice is already sent" #:offer reopen)` where it took `#f`: on an action, a command on things, any element, a submenu and a row of a list. The reason shows
+  for a resting pointer, at a press, when the keyboard gets there, beside the row of a menu, at the caret for a shortcut, in the command palette, to a screen reader, at the door and in the scripting prompt, with a button for the step
+  that would allow it. The macOS menu bar shows the reason alone, as the item's tooltip. Programs that give only a boolean go on as before. `rally` has `off-because` and its parts, `rally/element` has `element-off-because` (#697).
+- A command's `#:enabled?` may be a procedure of the thing it is asked for (#697).
+- The scripting prompt takes `action`s among its commands (#697).
+- A long tooltip goes on in further lines, and tooltips show in dialogs too (#697).
+- A list row's long detail no longer covers the label (#697).
+- Changed: `text-view-refusal` answers an `off-because`, not a string (#697).
+
+The macOS menu bar can't show the offered step, a tray menu shows no reason, and the arrow keys of a plain list pass over the rows that are off. A shortcut of several keys, such as Ctrl-X Ctrl-S, whose command is off says nothing (#713).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.62"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.62"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. All of it passed the first time.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.60.
+- **Why a command is off** in menus, buttons, lists, shortcuts, the command palette and dialogs, with pointer and key events made by the tests, on all three systems; and pictures of it looked at, light and dark.
+- **Speed and memory** beside 0.60 on one Linux machine: typing goes as fast, and 0.6 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: a person using a screen reader on the reasons, and the tooltip of the macOS menu bar under a real pointer. Then all that 0.60, 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
+## 0.60, beta (29 December 2026)
+
+**Two slowdowns are corrected: a large table whose cells all change at once, since 0.58, and typing in a long table in a text, since 0.55. So is a rare crash on Linux.** Nothing breaks.
+Please update: this version also closes the rest of a gap on macOS, which the next paragraph describes.
+
+**On macOS a program could still load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.59. 0.57 corrected it for the libraries that Rally itself asks the system for, and its text here said too little about macOS: one of Racket's own modules,
+`ffi/unsafe/objc`, which every program made with Rally loads on a Mac, asks for a library by a name that no Mac has, and that is looked for in the current folder too. So someone who could put a file into a folder could have their code run by whoever started a program made with Rally
+from there, in Terminal for example. A program opened from the Finder or the Dock starts in the system's own folder, where nobody can do that. Windows and Linux are not affected. Rally now loads that module from the system's folder, a packaged program does so before anything else, and a
+test on all three systems starts programs in a folder with a library under each name that was not found. What to do: update Rally, and package programs you give to others again. A program that you run from its source and that requires `ffi/unsafe/objc`, `racket/gui` or `racket/draw` itself should
+require `rally` before them.
+
+- Corrected: a key in a cell of a long table read the whole table again, to tell a screen reader where the caret is. The words are the same, and are taken from the table as it is laid out (#694). In a table of 500 rows a key takes 5.2 ms on a Linux machine in the
+  cloud, where 0.59 took 7.6.
+- Corrected: many places that change at once are drawn again fast. In 0.58 and 0.59, changing every cell in sight of a scrolled table of 100 rows and 12 texts took 2.4 s on a Linux machine in the cloud, so a program with such a table stood still. It took 18 ms in 0.57
+  and does again, and changing all of a list of 300 rows takes 6.3 ms for 0.57's 9.2 (#704).
+- Corrected, Linux: a program could end with "invalid memory reference", very rarely, when Racket collected memory just while a window's frame was copied for GTK. Racket before 9.4 moves large memory that should stay where it is, and Rally now copies the frame in a
+  way that allows for it (#696).
+- A report that a grid paints rows again when it is scrolled was looked at, and there is nothing to correct: a scroll by two rows paints two. A jump of nearly a whole view takes 13 to 30% more memory than in 0.52, in the same time, as each new row's drawing is kept for the next step. A test now
+  watches it (#695).
+
+- Corrected: on Racket 9.0, 9.1 and 9.2 the install command reported an error and left out the manual. Rally itself was installed and worked (#705).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.60"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.60"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. In its first run three new files of the correction for macOS failed when each was loaded by itself, as no program does; that is corrected, and the whole
+  round passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.59.
+- **The gap on macOS**: on a Mac, Racket's module took a library that was put into the folder. A program run from its source, a packaged one and the program it starts to decode pictures took none.
+- **Speed and memory** beside 0.59 on one Linux machine, before #704 and the correction for macOS were in: a program starts as fast and takes the same memory. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: a packaged program of an earlier version on macOS in such a folder. Then all that 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
+## 0.59, beta (29 December 2026)
+
+**A program can switch to the shortcuts of Emacs, and a shortcut can be keys pressed one after the other.** The usual shortcuts of each system stay the default, and little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
+- One switch changes the shortcuts of a whole program (#691): `(set-key-profile! emacs-key-profile)`. The system's own stay the default. The Emacs profile covers moving, the mark, cutting and pasting with the earlier cuts, undo, and Ctrl-X Ctrl-S and the like for the program's commands; menus show the keys in use. A program adds a profile of its own with `key-profile`.
+- A shortcut may be keys pressed one after the other, `'(sequence (control #\x) (control #\s))`, wherever keys go: an action, an element's `#:keys`, a text's keymap. The window shows what it waits for, and Escape ends it (#691).
+- `rally-kit/key-profile-picker` lets a person choose. The gallery has it on the page "Kit: pickers" (#691).
+- macOS: a frame no longer waits for the graphics card to finish (#432). The program gets that time back in every frame, about 2 ms on GitHub's Macs. There, letters came to the screen no sooner. On a real graphics card it wasn't measured.
+
+What the Emacs profile doesn't have: commands typed by name (Alt-X) and Emacs's own language. On a Mac, Option with a later key of a sequence is typed as a character. A menu's shortcut runs without ending the edit of a grid's cell, as before.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.59"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.59"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. Its first run found that Rally did not compile with those checks on, and that a check on Windows gave up when Windows ended the sizing of a window by itself.
+  Both are corrected, and the whole round passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.58.
+- **The keys of the Emacs profile** in text views, fields, cells and menus, with key events made by the tests, on all three systems.
+- **Speed and memory** beside 0.58 on one Linux machine: a program starts and typing goes as fast, and 0.8 MB more is in use at rest, for the profiles.
+
+Not tried: a person who is used to Emacs working with the profile for a while, keyboards other than the US one with it, and #432 on a Mac with a graphics card of its own. Then all that 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.58, beta (29 December 2026)
 
@@ -51,7 +147,7 @@ Please update: this version also closes a gap that earlier ones have, which the 
 
 **A program could load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.56. Rally asks the system for libraries such as ICU, Enchant, libsecret and CUPS by name. Racket goes on, where the system has none of that name, to a file of that name in the
 current folder. So someone who could put a file into a folder, such as a shared or a downloaded one, could have their code run by whoever started a program made with Rally from there, in a terminal for example. On Linux this held from 0.6 on for ICU even where it is
-installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. On Windows we know of no such case, since the system's own folder comes
+installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. (Added with 0.60: on macOS it also held for a library that one of Racket's own modules asks for, and 0.57 to 0.59 did not close that.) On Windows we know of no such case, since the system's own folder comes
 first there. Rally now looks only where the system and Racket keep libraries, and a test holds that on all three systems. What to do: update Rally, and package programs you give to others again. `ffi-lib` is documented to do
 this, so a program that calls it itself with a bare name should check that too.
 

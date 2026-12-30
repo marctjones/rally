@@ -75,6 +75,37 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.62 beside 0.60, 29 December 2026
+
+On one Linux machine in the cloud with four processors, headless, in turn: three rounds of five starts, and two rounds of typing. The least of the medians.
+
+| | 0.60 | 0.62 |
+| --- | --- | --- |
+| Allocated until the first frame | 349.9 MB | 351.7 MB |
+| Held by Racket at rest | 134.4 MB | 135.0 MB |
+| Module files | 515 | 517 |
+| Key in a note | 2.7 ms | 2.7 ms |
+| Key in a program's text | 6.0 ms | 6.3 ms |
+| Key in a long line | 6.0 ms | 4.5 ms |
+| Key in a cell of a table of 500 rows | 5.4 ms | 5.4 ms |
+
+The times of a start went from 568 to 939 ms of processor time, with both versions on both sides, so they say nothing about a difference. The key in a program's text took 9.3 ms in one of the two rounds of 0.62, and 6.0 and 6.7 with 0.60;
+the frames after the keys, measured apart, took 7.1 to 7.5 ms with 0.62 and 6.8 to 7.0 with 0.60. The memory was not taken apart. The two new modules are the one that says why a command is off and the one that choices of any values share.
+
+## 0.60 beside 0.59, 29 December 2026
+
+On one Linux machine in the cloud with four processors, headless, each version compiled afresh, three rounds in turn. The least of the medians, as the machine has a slower level some 40% above it.
+
+| | 0.59 | 0.60 |
+| --- | --- | --- |
+| Small window: processor time; memory at rest | 545 ms; 134.4 MB | 563 ms; 134.4 MB |
+| Key in a note | 2.6 ms | 2.7 ms |
+| Key in a program's text | 5.9 ms | 5.8 ms |
+| Key in a long line | 4.0 ms | 3.9 ms |
+| Key in a cell of a table of 500 rows (#694) | 7.6 ms | 5.2 ms |
+
+A grid of 100,000 rows, 41 in sight, beside 0.52 (#695): a scroll by two rows takes 2.9 ms and 2.0 MB for 4.2 ms and 2.7 MB; a jump of 32 rows 4.4 ms and 3.5 MB for 4.8 ms and 2.7 MB.
+
 ## 0.58 beside 0.57, 29 December 2026
 
 On one cloud machine, headless, two rounds of five runs in turn: 347.5 MB allocated until the first frame, 0.2 more; 133.7 MB held by Racket at rest, 0.04 more; 513 module files in both. Typing in four kinds of text and a formatted grid cell: the differences are

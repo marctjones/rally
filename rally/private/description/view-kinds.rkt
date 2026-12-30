@@ -17,7 +17,7 @@
 ;; describe.rkt reads this module while it compiles, to write the constructors; the renderer
 ;; (description/description-view.rkt) reads it as it runs, to check a description.
 (require racket/contract/base racket/list
-         "../tree/element.rkt" "../tree/view-values.rkt" "../tree/property.rkt" "../mechanisms/layout.rkt" "../tree/action.rkt" (only-in "../tree/keys.rkt" key-spec/c) "../drawing/icon.rkt" "../paint-kit/base.rkt"
+         "../tree/element.rkt" "../tree/view-values.rkt" "../tree/property.rkt" "../mechanisms/layout.rkt" "../tree/action.rkt" (only-in "../tree/keys.rkt" key-spec/c shortcut/c) "../drawing/icon.rkt" "../paint-kit/base.rkt"
          "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
          "../elements/text-view.rkt" "../elements/grid-view.rkt" "../mechanisms/cell-look.rkt" "../drawing/color.rkt"
          (only-in "../base/text-lib.rkt" styled-text-keys styled-text-property?) (only-in "../base/rich-text.rkt" paragraph-keys paragraph-attribute?))
@@ -212,7 +212,7 @@
 (define one-row-roles '(menu tab-list list-box))
 (define key-spec? (flat-contract-predicate key-spec/c))
 (define enabled? (flat-contract-predicate enabled/c))      ; the whole was plain data: no reason in it offers a step
-(define shortcut? (flat-contract-predicate shortcut/c))
+(define shortcut? (flat-contract-predicate shortcut/c))   ; an action's, which may be keys in sequence
 ;; A size that is not finite would have no box to draw: only a maximum may be infinite.
 (define (finite? p x)
   (or (not (flonum? x)) (< -inf.0 x +inf.0)

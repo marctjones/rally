@@ -148,7 +148,7 @@ library among Racket's own as it is installed (`copy-foreign-libs`), where `host
 `rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder (`rally/platform/private/built-file.rkt`, which a packaged program uses only for a file it carries). They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
 and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
-A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder.
+A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder. Racket's `ffi/unsafe/objc` asks for a library that way itself, so on macOS everything of Rally's requires `rally/platform/private/system-objc.rkt` in its place, which has the process and Racket in the root folder while that module loads. A packaged program goes there before it loads anything, and stays.
 
 A program requires `rally-kit/main` (#362). The layering test holds it to Rally's public modules. Its words are its own
 table (`current-kit-words`).
@@ -690,6 +690,8 @@ paints all of it again in memory and goes on there.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
+The interface thread waits until that copy is scheduled, not until it is done (#432): from then on the system holds back whoever reads the surface.
+So a copy that failed is known at the next one, and the driver goes over to memory then.
 The backend and the host share a device and a command queue (`drawing/metal.rkt`), which keeps the copy after the drawing. The
 first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
@@ -1717,6 +1719,15 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
   grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
+- Keys in sequence and key profiles (#691). A sequence is `'(sequence key key ...)` wherever a shortcut goes. The root holds what was pressed so far
+  (`keys-held`), with a sign at the window's foot, and nothing else has a state for it: whoever knows a sequence that goes on calls `await-more-keys!`
+  and takes the key, and a lookup of the next one reads the keys before it from `current-keys-before`. A later key is an event of its own type,
+  `'key-sequence`, so an element that has never heard of sequences can't type it or take it for a shortcut. `tree/key-profile.rkt` has the profile in use, one signal for the
+  program: the text's keymap, shortcuts by a command's id (`action-keys-now`), and keys that stand for others, which the root translates for elements but not for
+  shortcuts. An owner's commands get none by their id, and an owner can't set a profile, because it says which key is the person's Paste (`paste-check.rkt`).
+  What an Emacs key leaves for the next one, a mark or a cut that goes on, is the field `doing` of a view's state; earlier cuts are in `cut-history.rkt`,
+  only while the profile in use has keys for them. A Mac's own menu bar can't hear a sequence, so `windows/window.rkt` does, as with a command's further shortcuts; and
+  Option with a key goes past the input method only where the profile uses it (`host/cocoa/text-input.rkt`), or dead keys would swallow it.
 - A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
@@ -2503,6 +2514,9 @@ Change first what is expensive to change later.
 | 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
 | 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
 | 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
+| 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
+| 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696), Racket's module for Objective-C is loaded from the root folder | None |
+| 0.62 | 130 stable names (#699); a command that is off says why, and offers the step that would allow it (#697) | `choice`, `radio-group` and `segmented` take values; `rally-theme` and `window-picture` are new names; `text-view-refusal` answers an `off-because` |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2514,7 +2528,7 @@ release is in the milestone "Rally: later" or in none, without an order: the res
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
 A public name that is not stable changes only to fix a real problem, and each change gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
-can follow. The stable names keep section 13.2's promise (#699). Before 0.61 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
+can follow. The stable names keep section 13.2's promise (#699). Before 0.62 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,

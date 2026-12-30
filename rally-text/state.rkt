@@ -36,7 +36,7 @@
          source-annotation author-annotation label-annotation group-annotation relies-on-annotation
          make-transaction transaction? transaction-start transaction-changes transaction-selection
          transaction-effects transaction-annotation transaction-doc-changed? transaction-new-selection
-         transaction-with-selection
+         transaction-with-selection transaction-with-annotation
          apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
          history-extension history-field undo-transaction redo-transaction undo-at-transaction state-history
@@ -157,6 +157,9 @@
 
 (define (transaction-annotation tr type [default #f]) (hash-ref (transaction-annotations tr) type default))
 (define (transaction-doc-changed? tr) (not (changes-empty? (transaction-changes tr))))
+;; tr that says one thing more, in place of what it said of that
+(define (transaction-with-annotation tr type value)
+  (struct-copy transaction tr [annotations (hash-set (transaction-annotations tr) type value)]))
 ;; tr with another selection after it (for a filter that moves the caret); all else kept.
 (define (transaction-with-selection tr sel)
   (check-selection 'transaction-with-selection sel (changes-new-length (transaction-changes tr)))

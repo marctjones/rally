@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.58, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.62, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -18,7 +18,9 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper, with headers and footers that are edited on the page, notes at its foot, sections that have paper of their own, pictures and boxes that the text goes round, and a zoom; and the same text model for a program with no window.
 - **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, a command that needs one lets the person point at it, and each command is declared once.
+- **Commands that say why they are off**, such as "This invoice is already sent", with a button for the step that would allow them: in menus, buttons, shortcuts, the command palette and to a screen reader.
 - **Looks**: a look of Rally's own and six more themes, each light and dark, and high contrast; a theme of your own from a few colours. They follow some of each system's ways. Effects, transitions and glass.
+- **Key profiles**: the usual shortcuts of each system, or those of Emacs, for a whole program at once, and profiles of your own. A shortcut can be keys pressed in sequence, such as Ctrl-X Ctrl-S.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications, a tray icon, and a display that stays on during a show.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window. Code that nobody vouches for runs in a program of its own in the system's sandbox.

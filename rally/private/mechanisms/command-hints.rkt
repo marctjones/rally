@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a click and the keys do on a thing, in words, from the commands declared for it (rally #655): for a line that a window shows
 ;; (elements/hint-line.rkt), and for assistive technology as the description of what has the focus (accessibility.rkt).
-(require "../base/contract.rkt" racket/list racket/string "../base/words.rkt" "../tree/element.rkt" "../tree/command.rkt" "menu-bar.rkt")
+(require "../base/contract.rkt" racket/list racket/string "../base/words.rkt" "../tree/element.rkt" "../tree/command.rkt" (only-in "../tree/action.rkt" action-keys-now) "menu-bar.rkt")
 (provide (contract-out [commands-around (-> element? (listof command?))]
                        [command-hints (-> element? any/c (or/c #f string?))]))
 
@@ -24,6 +24,6 @@
          (define each
            (remove-duplicates
             (append (for/list ([c (in-list ready)] #:when (command-press c)) (said (press->string (command-press c)) c))
-                    (for*/list ([c (in-list ready)] [k (in-value (command-keys c))] #:when (pair? k)) (said (shortcut->string (car k)) c)))
+                    (for*/list ([c (in-list ready)] [k (in-value (action-keys-now c))] #:when (pair? k)) (said (shortcut->string (car k)) c)))
             #:key car))
          (string-join (for/list ([e (in-list (append each (list (cons (word 'right-click) (word 'menu)))))]) (word 'does (car e) (cdr e))) (word 'does-between)))))

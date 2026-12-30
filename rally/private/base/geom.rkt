@@ -94,27 +94,42 @@
 
 ;; Damage as at most max-damage rectangles: empty ones dropped, any that touch or overlap joined when what
 ;; both cover is not much more than they do (a scroll bar's strip and a row that ends at it stay two: painting a
-;; little twice costs less than painting all that lies between), then, while there are too many, the pair whose union adds the least area joined.
+;; little twice costs less than painting all that lies between), and, while there are too many, the pair whose union adds the least area joined.
+;; They are taken in one after the other, with never more than a few kept, so that the work grows with their number: every cell of a
+;; table can change at once (rally #704).
 (define max-damage 6)
+(define max-kept 8)   ; while more come
 (define (touch? a b)
   (and (<= (rect-x a) (rect-right b)) (<= (rect-x b) (rect-right a))
        (<= (rect-y a) (rect-bottom b)) (<= (rect-y b) (rect-bottom a))))
 (define (area r) (* (rect-w r) (rect-h r)))
+(define (area-of-both a b)   ; of their union
+  (* (- (max (rect-right a) (rect-right b)) (min (rect-x a) (rect-x b)))
+     (- (max (rect-bottom a) (rect-bottom b)) (min (rect-y a) (rect-y b)))))
+;; What covers some rectangles is not much more than they are: each more rectangle is one more walk through the elements.
+(define (worth-joining? whole-area their-area) (<= (* 4 whole-area) (* 5 their-area)))
 (define (merge-damage rs)
-  (define joined
-    (for/fold ([acc '()]) ([r (in-list rs)] #:unless (rect-empty? r))
-      (let loop ([r r] [acc acc])
-        (define hit (findf (lambda (q) (and (touch? q r) (<= (area (rect-union q r)) (* 5/4 (+ (area q) (area r)))))) acc))
-        (if hit (loop (rect-union hit r) (remq hit acc)) (cons r acc)))))
-  (let shrink ([acc joined])
-    (if (<= (length acc) max-damage)
-        (reverse acc)
-        (let ()
-          (define best
-            (for*/fold ([best #f]) ([a (in-list acc)] [b (in-list acc)] #:unless (eq? a b))
-              (define cost (- (area (rect-union a b)) (area a) (area b)))
-              (if (or (not best) (< cost (car best))) (list cost a b) best)))
-          (shrink (cons (rect-union (cadr best) (caddr best)) (remq (cadr best) (remq (caddr best) acc))))))))
+  (define kept
+    (for/fold ([kept '()]) ([r (in-list rs)] #:unless (rect-empty? r))
+      (let loop ([r r] [kept kept])
+        (define hit (findf (lambda (q) (and (touch? q r) (worth-joining? (area-of-both q r) (+ (area q) (area r))))) kept))
+        (if hit (loop (rect-union hit r) (remq hit kept)) (join-nearest (cons r kept) max-kept)))))
+  (define few (reverse (join-nearest kept max-damage)))
+  (cond
+    [(or (null? few) (null? (cdr few))) few]
+    [else (define whole (foldl rect-union (car few) (cdr few)))
+          (if (worth-joining? (area whole) (for/sum ([r (in-list few)]) (area r))) (list whole) few)]))
+;; rs with the pair whose union adds the least area joined, until there are at most `most`.
+(define (join-nearest rs most)
+  (cond
+    [(<= (length rs) most) rs]
+    [else
+     (define-values (_ a b)
+       (for*/fold ([least +inf.0] [a (car rs)] [b (cadr rs)])
+                  ([n (in-range (length rs))] [these (in-value (list-tail rs n))] [p (in-value (car these))] [q (in-list (cdr these))])
+         (define cost (- (area-of-both p q) (area p) (area q)))
+         (if (< cost least) (values cost p q) (values least a b))))
+     (join-nearest (cons (rect-union a b) (remq a (remq b rs))) most)]))
 
 ;; v rounded to the nearest device pixel at `scale`, in logical units. A half always goes the same way: rounded to the even number, a
 ;; box of 59 pixels at 25.5 got 58, too few for what it draws (rally #688). It goes down, as a control puts its own text, so that a

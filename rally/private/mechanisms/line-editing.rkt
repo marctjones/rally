@@ -25,7 +25,7 @@
 ;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters, and
 ;; the caret stops only between grapheme clusters (an accented letter, a family emoji): a step or a deletion takes a whole one. Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
-(require "../base/contract.rkt" "../base/text-lib.rkt" "../tree/keys.rkt" "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
+(require "../base/contract.rkt" "../base/text-lib.rkt" (only-in "../tree/keys.rkt" keymap-lookup more-keys? await-more-keys!) (only-in "../tree/key-profile.rkt" default-text-keymap) "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
 (define pos/c exact-nonnegative-integer?)
 (define breaks/c (or/c 'space 'keep))
 (define time/c (or/c #f real?))
@@ -59,7 +59,10 @@
 
 (define (make-field-state [s ""] #:line-breaks [mode 'space])
   (define t (one-line s mode))
-  (make-editor-state t #:selection (selection-cursor (string-length t)) #:extensions (list history-field)))
+  (make-editor-state t #:selection (selection-cursor (string-length t)) #:extensions (list history-field doing-field)))
+;; What the last command leaves for the next one (text-editing.rkt's doing): only the commands here know it, and any other edit ends it.
+(define doing-field (state-field 'doing #:init #f #:update (lambda (_value tr _s) (transaction-annotation tr doing-annotation))))
+(define (doing-of st) (state-field-named st 'doing))
 (define (one-line s mode) (if (eq? mode 'keep) s (regexp-replace* #rx"[\r\n\t]+" s " ")))
 
 (define (field-text st) (editor-state-string st))
@@ -75,29 +78,34 @@
 ;; ---- the core, on one line --------------------------------------------------------------------------
 
 ;; The state as a view of it, and where a command starts from. layout: as line-geometry's.
-(define (view-of st affinity) (struct-copy text-view-state initial-text-view-state [selection (editor-state-selection st)] [affinity affinity]))
+(define (view-of st affinity) (struct-copy text-view-state initial-text-view-state [selection (editor-state-selection st)] [affinity affinity] [doing (doing-of st)]))
 (define (context st #:affinity [affinity 'after] #:extend? [extend? #f] #:time [time #f] #:layout [layout #f])
   (view-context st (view-of st affinity) (line-geometry (editor-state-text st) layout) 1 extend? time #f '()))
-(define (select st sel) (state-dispatch st (make-transaction st #:selection sel)))
+(define (select st sel [doing #f])
+  (state-dispatch st (make-transaction st #:selection sel #:annotations (if doing (list (cons doing-annotation doing)) '()))))
 (define (edited st tr) (or (state-dispatch st tr) st))   ; as it was, where the edit was refused
 
 ;; The commands that one line has. The rest, for several carets, tables, styles and a new line, leave their keys to the element.
 (define line-commands
   '(left right up down word-back word-forward row-start row-end text-start text-end select-all delete-back delete-forward delete-word-back delete-word-forward
-    delete-to-row-start copy cut paste paste-plain undo redo))
+    delete-to-row-start copy cut paste paste-plain undo redo set-mark swap-ends cancel cut-to-line-end cut-word-forward cut-word-back paste-earlier))
 ;; The words of a password are not shown by where the caret goes, and it is not given away.
 (define (as-obscured name)
   (case name [(word-back) 'text-start] [(word-forward) 'text-end] [(delete-word-back) 'delete-to-row-start] [(delete-word-forward) 'delete-forward]
-    [(copy cut) 'refused] [else name]))
+    [(copy cut) 'refused] [(cut-to-line-end cut-word-forward) 'delete-to-row-end] [(cut-word-back) 'delete-to-row-start] [else name]))
 (define (field-command st name0 #:extend? [extend? #f] #:time [time #f] #:affinity [affinity 'after] #:layout [layout #f] #:obscured? [obscured? #f])
   (define name (if obscured? (as-obscured name0) name0))
   (cond
     [(eq? name 'refused) (values #t affinity)]
+    ;; what is cut from a password is not given away: it only goes
+    [(eq? name 'delete-to-row-end)
+     (define end (editor-state-length st))
+     (values (if (= (field-caret st) end) #t (edited st (view-replace (context st #:time time) "" #:from (field-caret st) #:to end #:event 'delete))) 'before)]
     [(not (memq name line-commands)) (values #f affinity)]
     [else
      (define r ((hash-ref text-commands name) (context st #:affinity affinity #:extend? extend? #:time time #:layout layout)))
      (cond
-       [(text-view-state? r) (values (select st (text-view-state-selection r)) (text-view-state-affinity r))]
+       [(text-view-state? r) (values (select st (text-view-state-selection r) (text-view-state-doing r)) (text-view-state-affinity r))]
        [(transaction? r) (values (edited st r) 'before)]
        [(memq r '(paste paste-plain)) (values 'paste affinity)]     ; a line has no styles, so its paste is plain already
        [else (values r affinity)])]))
@@ -105,11 +113,13 @@
   (define k (key-event-key e))
   (define-values (name extend?) (keymap-lookup (default-text-keymap) k (key-event-mods e)))
   (define-values (r side)
-    (if name
-        (field-command st name #:extend? extend? #:time (event-time e) #:affinity affinity #:layout layout #:obscured? obscured?)
-        (values #f affinity)))
+    (cond
+      [(more-keys? name) (await-more-keys!) (values #t affinity)]
+      [name
+        (field-command st name #:extend? extend? #:time (event-time e) #:affinity affinity #:layout layout #:obscured? obscured?)]
+      [else (values #f affinity)]))
   (cond [r (values r side)]
-        [(and (char? k) (not (char-iso-control? k)) (not (mod? e 'control)) (not (mod? e 'meta))) (values (field-insert st (string k) #:time (event-time e)) 'before)]
+        [(and (eq? (key-event-type e) 'key-down) (char? k) (not (char-iso-control? k)) (not (mod? e 'control)) (not (mod? e 'meta))) (values (field-insert st (string k) #:time (event-time e)) 'before)]
         [else (values #f affinity)]))
 
 ;; ---- by name ----------------------------------------------------------------------------------------

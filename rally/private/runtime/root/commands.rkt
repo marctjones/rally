@@ -7,6 +7,7 @@
 ;; focus and up from it, or to from and up (what a context menu opened at); the action itself runs when none takes it.
 ;; For a door's client nothing is edited where it may only read, whatever menu or button the command came from.
 (define (root-perform! r f #:from [from #f])
+  (end-keys! r)
   (define edit (and (action? f) (action-edit f)))
   (define el (or (still-in r from) (root-focused r)))
   (define (go!)

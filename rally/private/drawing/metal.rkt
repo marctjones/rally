@@ -9,11 +9,13 @@
 ;;   (make-texture w h)         a texture of w x h pixels to draw on, premultiplied BGRA, or #f. What it holds at first is not
 ;;                              said. It goes when nothing holds the pointer, and its memory counts as Racket's until then
 ;;   (surface-texture s w h)    a texture that is an IOSurface's own memory, or #f; (release-texture! t) lets go of it
-;;   (copy-texture! from to rects)   copies rectangles of pixels, #(left top right bottom), all inside both, and waits until
-;;                              the GPU has done it. -> whether it could
+;;   (copy-texture! from to rects)   copies rectangles of pixels, #(left top right bottom), all inside both, and does not wait
+;;                              for the GPU: only until the work is scheduled. From then on the system itself holds back whoever
+;;                              reads a surface that is written to, the window server and IOSurfaceLock alike (rally #432).
+;;                              -> #f when it could not, or when the GPU failed at an earlier copy, which is known only then
 ;;
 ;; Only what runs on macOS may require this: ffi/unsafe/objc needs its library.
-(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/unsafe/objc)
+(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic "../../platform/private/system-objc.rkt")
 (provide
  (contract-out
   [metal (-> (or/c #f (cons/c cpointer? cpointer?)))]
@@ -87,6 +89,9 @@
 ;; passes a struct by value once the registers are used up ("np-expand-hand-coded: unexpected Triv").
 (define copy-selector
   (selector copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:))
+;; The last copy given to the GPU, retained: whether that failed is asked at the next.
+(define last-copy #f)
+(define (failed? work) (= status-error (tell #:type _NSUInteger work status)))
 (define (copy-texture! from to rects)
   (and (metal)
        (with-pool
@@ -112,5 +117,8 @@
                     (tellv copy invokeWithTarget: encoder)))
                 (tellv encoder endEncoding)
                 (tellv work commit)
-                (tellv work waitUntilCompleted)
-                (not (= status-error (tell #:type _NSUInteger work status))))))))
+                (tellv work waitUntilScheduled)
+                (define earlier last-copy)
+                (set! last-copy (tell work retain))
+                (begin0 (not (or (failed? work) (and earlier (failed? earlier))))
+                        (when earlier (tellv earlier release))))))))

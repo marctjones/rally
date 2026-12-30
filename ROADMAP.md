@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. 0.57 makes packaged programs smaller and sooner, and has a table that sorts and is edited. 0.58 changes long lists faster. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. 0.57 makes packaged programs smaller and sooner, and has a table that sorts and is edited. 0.58 changes long lists faster. 0.59 has the shortcuts of Emacs for who wants them. 0.60 corrects slowdowns of the versions before it. 0.62 has names that stay, and commands that say why they are off. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,13 +17,18 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.58
+## After 0.62
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **Key profiles** ([milestone 86](https://github.com/marctjones/rally/milestone/86)): one switch for the keys of a whole program, keys pressed in sequence, and a profile with the shortcuts of Emacs (#691, #573). The usual shortcuts of each system stay the default.
+Marc chose what comes next on 2026-12-30, in this order:
 
-What is left besides are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+1. **Commands declared once** (#706): one declaration for menus, linked things, scripts and the door, and one notion of a kind of thing, such as a client: its name, a test, a label, and the way to a key and back. A change made through the door says who made it (#700).
+2. **Text that recognizes things** (#698): a client's name or a matter's number that is typed anywhere becomes the real thing. It goes out before the first if it is ready sooner.
+3. **An optional framework for applications**, built on the two.
+4. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
+
+After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 Beside the releases, without a number yet:
 
@@ -387,7 +392,7 @@ It breaks almost nothing. The native libraries are new, set 20. The issues are o
 ## In no release
 
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), not waiting for the GPU after each frame (#432).
-- **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
+- **Not planned:** freezing all of the public names (#388; 130 of them are stable since 0.62, #699), a listing in Racket's package catalog (#389).
 - **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.
 - **Will not be made:** live reloading as a library for code with no view (#417), a public name for the key of a decoration source (#535), Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
 - **Waits for a program that needs it:** shortcuts of two keys in a row (#573), and a style for each level of heading (#572).
@@ -412,3 +417,26 @@ The issues are on the milestone [85](https://github.com/marctjones/rally/milesto
 - **A change in one row of a scrolled list** lays out and paints that row, and no other (#686).
 - **Boxes on half a pixel** keep their width (#688), and what is drawn in a box too narrow for it stays inside.
 - Looked at and left: the filter of a large table. Its time is the program's own comparison of texts.
+
+## 0.59: key profiles (released)
+
+The issues are on the milestone [86](https://github.com/marctjones/rally/milestone/86).
+
+One switch gives a whole program the shortcuts of Emacs in place of the system's, and a shortcut can be keys pressed in sequence, such as Ctrl-X Ctrl-S. The system's stay the default (#691, #573). On macOS a frame no longer waits for the graphics card (#432).
+
+## 0.60: slowdowns corrected (released)
+
+The issues are on the milestone [88](https://github.com/marctjones/rally/milestone/88).
+
+- **A key in a cell of a long table** no longer reads the whole table (#694).
+- **Many rows of a scrolled list that change at once** take as long as before 0.58 (#704).
+- **A rare crash on Linux**, while a window's frame is copied (#696).
+- **On macOS no library is taken from the folder a program is started in.** The changelog says who has to do what.
+- A test of what a scrolled grid paints (#695).
+
+## 0.62: stable names, and why a command is off (released)
+
+The issues are on the milestones [91](https://github.com/marctjones/rally/milestone/91) and [89](https://github.com/marctjones/rally/milestone/89). The two were ready together and went out as one.
+
+- **130 names are stable**: a program that uses only these keeps working with later versions (#699).
+- **A command that is off can say why**, in the program's words, and offer the step that would allow it (#697).

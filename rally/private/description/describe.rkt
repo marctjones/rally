@@ -15,7 +15,7 @@
 ;; The keywords are read from the elements' property tables (description/view-kinds.rkt) while this module
 ;; compiles. When it runs no element module is instantiated, so a place that only describes views
 ;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
-(require racket/contract/base (only-in racket/list flatten) "../tree/action.rkt" (only-in "../drawing/icon.rkt" icon-name?) "../tree/view-values.rkt"
+(require racket/contract/base (only-in racket/list flatten) "../tree/action.rkt" (only-in "../tree/keys.rkt" shortcut/c) (only-in "../drawing/icon.rkt" icon-name?) "../tree/view-values.rkt"
          "../tree/text-sides.rkt" "../mechanisms/cell-look.rkt" (only-in "../mechanisms/grid-source.rkt" cell-style?)      ; neither draws
          (for-syntax racket/base racket/syntax "view-kinds.rkt" "../tree/property.rkt"))
 (define event-id/c (or/c #f symbol?))

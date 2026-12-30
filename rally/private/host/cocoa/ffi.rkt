@@ -22,8 +22,8 @@
 ;;   first, and gives it up again after; without it Racket code runs while the collector takes the thread for one that is out
 ;;   of the way. Unlike define-objc-class, objc-block does not add it by itself.
 ;;   (call-block block type arg ...)   calls a block that AppKit gave; type: a _fun type whose first argument is the block
-(require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
-(provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
+(require ffi/unsafe ffi/unsafe/atomic (except-in "../../../platform/private/system-objc.rkt" _NSString with-autorelease call-with-autorelease objc-loaded) ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
+(provide (except-out (all-from-out "../../../platform/private/system-objc.rkt") define-objc-class objc-block)
          guarded define-callback-class completion-block file-block consent-block call-block
          define-appkit define-foundation define-cf define-cg define-carbon
          _CGFloat _NSInteger _NSUInteger
