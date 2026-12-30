@@ -1,10 +1,10 @@
-# From 0.71 to 0.72
+# From 0.72 to 0.73
 
 A program without a door, a web page window or full-text search needs no change.
 
 ## A door gives the program's own requests, and its windows only when told to (#736)
 
-Until 0.71 every door let a client read all the windows' contents and use what is in them, unless the program switched that off. Now it is off until the program turns it on, with `#:window-access`.
+Until 0.72 every door let a client read all the windows' contents and use what is in them, unless the program switched that off. Now it is off until the program turns it on, with `#:window-access`.
 
 | Was | Is now |
 | --- | --- |

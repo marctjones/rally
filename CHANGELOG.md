@@ -5,7 +5,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-## 0.72, beta (30 December 2026)
+## 0.73, beta (30 December 2026)
 
 **An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
 
@@ -27,7 +27,7 @@ A program with a web page window or full-text search adds a package. [docs/MIGRA
 
 The native libraries are those of 0.56, set 20.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.72"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.72"`. From 0.13 or earlier with
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.73"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.73"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
 @RUN@
