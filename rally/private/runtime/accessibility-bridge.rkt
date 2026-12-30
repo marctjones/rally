@@ -11,7 +11,8 @@
 ;;       then no tree is made: that walks every element, after each frame, for nobody (#399)
 ;;   #:later? to attach: a procedure that is asked after a frame in which the tree changed whether it may wait. When it says yes, whoever attached the session calls
 ;;       (accessibility-session-tell! s) as soon as the frame is on the screen, so that nobody waits for the tree to see what they typed (rally #735). It waits
-;;       for one frame at most: the next one tells it with what that changed. (accessibility-session-owes? s): whether it waits
+;;       for one frame at most: the next one tells it with what that changed. (accessibility-session-owes? s): whether it waits. Where the focus is and what is
+;;       open never waits: a menu on the screen that VoiceOver has not been told of, it reads by itself, and says a word twice
 ;;   (detach-accessibility! s)
 ;;   (accessibility-action! s id action [arg]) -> #t when the node supports it, else #f
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
@@ -54,10 +55,14 @@
   (define s (accessibility-session r adapter #f #f void #f))
   ;; the tree tells every session that has started, whichever hook has it read; before a start there is none, and it tells it all.
   ;; Each session has a procedure of its own, as the root takes a hook away by eq?
+  (define at #f)   ; the focus and the overlays as they were last told
   (define (hook r)
+    (define now (cons (root-focused r) (root-overlays r)))
+    (define stayed? (equal? now at))
+    (set! at now)
     (cond
       [(accessibility-session-owes? s) (accessibility-session-tell! s)]
-      [(and (accessibility-session-started? s) (root-accessibility-dirty? r) (later?))
+      [(and (accessibility-session-started? s) (root-accessibility-dirty? r) stayed? (later?))
        (set-root-accessibility-dirty?! r #f)      ; or it would ask for a frame
        (set-accessibility-session-owes?! s #t)]
       [else (read-changes! r)]))

@@ -7862,7 +7862,7 @@ each frame only what changed.
 window that no screen reader asks costs nothing. Called again, it does nothing.
 
 After a frame in which the tree changed, @racket[later?] is asked whether that may be told once the frame is on the screen, so that nobody waits for it to
-see what they typed. If so, whoever started the session calls @racket[accessibility-session-tell!] then. The next frame tells it otherwise.}
+see what they typed. A frame that moves the focus, or opens or closes a menu or another overlay, tells at once and does not ask. If @racket[later?] says yes, whoever started the session calls @racket[accessibility-session-tell!] then. The next frame tells it otherwise.}
 @deftogether[(@defproc[(accessibility-session-owes? [s accessibility-session?]) boolean?]
               @defproc[(accessibility-session-tell! [s accessibility-session?]) void?])]{Whether something waits to be told, as @racket[#:later?]
 lets it, and tells it. With nothing to tell it does nothing.}

@@ -151,7 +151,13 @@
   (check-equal? (value-told) "abc")
   (define at-rest (told))
   (for ([_ 3]) (one-turn!))
-  (check-equal? (told) at-rest "and nothing is told twice"))
+  (check-equal? (told) at-rest "and nothing is told twice")
+  ;; where the focus is does not wait
+  (define seen (shown))
+  (root-focus! (native-window-root nw) ok)
+  (turns-until! (lambda () (> (shown) seen)))
+  (check-equal? (told) (add1 at-rest))
+  (check-equal? (accessibility-update-focus (car (ctl 'accessibility h))) (element-id ok)))
 
 (test-case "the theme follows the desktop's appearance"
   (define-values (b ctl nw ok field pressed) (fixture #:follow? #t))
