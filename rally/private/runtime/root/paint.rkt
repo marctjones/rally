@@ -3,7 +3,7 @@
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/layout.rkt" "../../drawing/theme.rkt"
          "../../drawing/on-the-way.rkt"
          (only-in "../../drawing/gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect!)
-         (submod "../../drawing/gfx.rkt" recording) "../../drawing/effect.rkt" "../../drawing/display-difference.rkt"
+         (submod "../../drawing/gfx.rkt" recording) "../../drawing/effect.rkt" "../../drawing/display-difference.rkt" "../../drawing/covered-ground.rkt"
          "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "glass.rkt")
 (provide start-work! count-work! end-work! root-paint! root-paint-popup! record-element keep-painted! current-replay-check paint-element root-paint-element!)
 
@@ -84,8 +84,11 @@
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
-                      (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
-                      (paint! (root-element r) g clip)
+                      (define own (recording-gfx g))
+                      (paint! (root-element r) own clip)
+                      (define ops (recorded own))
+                      (for ([q (in-list (ground-to-fill ops clip))]) (fill-rect! g ground (rect-x q) (rect-y q) (rect-w q) (rect-h q)))
+                      (draw-list! g ops 0 0)
                       (for ([o (in-list (reverse (root-overlays r)))] #:unless (memq (overlay-element o) (root-surfaced r)))
                         (paint! (overlay-element o) g clip))
                       (paint-watcher! r g))))
