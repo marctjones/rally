@@ -20,6 +20,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - `choice` and `radio-group` of the language show the options there are now, when those change.
 - `in-files` takes `#:file-name`, what the first Save proposes, and `opened-change!` takes `#:author`.
 - A read-only field of the language may show a derived value.
+- `rally/app`'s `#:menus` may give a whole `menu-bar` in place of all menus, or `#f` for the menu Commands.
 - **Fieldbook has rules in plain words, and Cardstock a card with blanks** (#738). A rule says why it is so, why not, and what would make it so, which opens as a what-if. Fieldbook plans a week of records, and an
   assistant that a person lets in can propose rules from the names of the fields alone. In Cardstock a card with blanks asks for the cards that fit, and an assistant can propose what a loose slip says. They are
   samples; nothing in the toolkit has changed for them.
@@ -35,7 +36,15 @@ The native libraries are those of 0.75, set 21.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.76"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.76"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN76@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. It ran twice. The first found that `rally/app` refused the menus that the language gives when the internal checks are on, and a test on Windows that most likely took another program's port for its own; the context menu of #754 also stayed open once more on Racket 9.0. In the second everything passed but one clean-up on Windows, where a test's folder was deleted before the web view had let go of it. That clean-up waits longer now, and Windows ran its whole part again and passed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.75. It ran before the corrections above.
+- **Speed and memory** beside 0.75, on Linux without a window: going to a card with many controls takes 18% less time, and typing and the start are as they were. In the card file, Undo takes 5.7 ms where it took 4.9, and memory is 2 to 11 MB more, as each place that changes is an element of its own. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **The tests of the three samples** passed on all three systems.
+- **The gallery's page of the language**, looked at in pictures, light and dark.
+
+Not tried: the samples in real windows, by a person. Why a context menu stays open once in a while on Racket 9.0 is not known (#754). Then all that 0.75 and the versions before it list as not tried.
 
 ## 0.75, beta (30 December 2026)
 
