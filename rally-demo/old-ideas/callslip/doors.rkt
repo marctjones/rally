@@ -218,6 +218,7 @@
        (define-values (place form)
          (match address
            ["/llms.txt" (values "/" 'md)] [(regexp #rx"^(/.+)/llms.txt$" (list _ p)) (values p 'md)]
+           [(regexp #px"^(/[^.].*)[.]md(@\\d{1,9})$" (list _ p v)) (values (string-append p v) 'md)]      ; where a reader puts the version behind the .md
            [(regexp #rx"^(/[^.].*)[.]md$" (list _ p)) #:when (not (library-newest lib address)) (values p 'md)] [_ (values address (if page? 'html 'md))]))
        (define (show of-md of-html args more [status "200 OK"])
          (if (eq? form 'html) (reply status "text/html; charset=utf-8" (apply of-html args) more #:head? head?) (reply status "text/markdown; charset=utf-8" (apply of-md args) more #:head? head?)))

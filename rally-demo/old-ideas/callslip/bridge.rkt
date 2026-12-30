@@ -15,16 +15,29 @@
   (define (line i) (format "~a  ~a (~a, version ~a, ~a)~a\n    ~a" (item-path i) (item-field i "Title") (item-type i) (item-version i) (substring (item-field i "Date") 0 10)
                            (string-append (if (third-party? i) " [SOMEBODY ELSE'S WORDS]" "") (if (item-field i "Full") " [PAID]" "")) (item-field i "Abstract")))
   (define (third-party? i) (equal? "third-party" (item-field i "Origin")))
+  ;; the two lists that a site has of itself, made here from the signed items, so that nothing in them has to be believed
+  (define (listing title before?)
+    (list (format "~a. Made here from the signed items that you may see." title)
+          (string-join (map line (sort (filter (lambda (i) (inside? (item-path i))) (get-items s)) before?)) "\n")))
   (define (look h)
+    (case (hash-ref h 'path #f)
+      [("/.changes") (listing "Everything here, what changed last first" (lambda (a b) (string>? (item-field a "Date") (item-field b "Date"))))]
+      [("/.index") (listing "Everything here, by address" (lambda (a b) (string<? (item-path a) (item-path b))))]
+      [else (look-at h)]))
+  (define (look-at h)
     (define path (path-of h))
     (define version (hash-ref h 'version #f))
     ;; a menu comes with all that it names in one request. What is no menu, or is asked for in an older version, is got by itself
     (define all (or (and (not version) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (get-items s path))) (list (get-item s path version))))
     (define i (car all))
+    (define newest (if version (get-item s path) i))
     (define says
       (string-join (append (list (format "~a, version ~a, ~a. ~a" (item-field i "Item") (item-version i) (item-field i "Date") (item-field i "Title")) (item-field i "Abstract")
                                  (format "Author: ~a. License: ~a. Usage: ~a. State: ~a." (item-field i "Author") (item-field i "License") (item-field i "Usage" "not said") (item-field i "State"))
                                  (format "Signature: checked. To cite: ~a@~a ~a" (item-field i "Item") (item-version i) (item-digest i)))
+                           (if (= (item-version newest) (item-version i)) '()
+                               (list (format "THIS IS AN OLD VERSION. Version ~a took its place on ~a.~a" (item-version newest) (substring (item-field newest "Date") 0 10)
+                                             (if (item-field newest "Correction") (string-append " Corrected: " (item-field newest "Correction")) ""))))
                            (for/list ([n '("Source" "Correction" "Effect" "Goes-to" "Undo")] #:when (item-field i n)) (format "~a: ~a" n (item-field i n)))
                            (if (item-field i "Full") (list (format "PAID. This is only the beginning; the whole is ~a bytes, for: ~a." (item-field i "Full-size") (item-field i "Offer"))) '())) "\n"))
     (define body
@@ -63,7 +76,7 @@
   (define reads (hasheq 'readOnlyHint #t))
   (append (if pass (list (tool "read" "Read a paid text" "Gets the whole of one paid text with the subscriber's pass. Each use takes one from the pass." (schema (cons 'path (words "a paid text's path"))) (hasheq 'readOnlyHint #f 'destructiveHint #f) (lambda (h _) (read-whole h)))) '())
    (list (tool "look" "Look" (format "Reads one item, or lists a menu. You may look below: ~a" (string-join tops ", "))
-              (schema (cons 'path (words "such as /licenses; leave it out for the start")) (cons 'version (hasheq 'type "integer" 'description "an older version"))) reads (lambda (h _) (look h)))
+              (schema (cons 'path (words "such as /licenses; leave it out for the start. /.index is everything here, and /.changes the same with the latest first")) (cons 'version (hasheq 'type "integer" 'description "an older version"))) reads (lambda (h _) (look h)))
         (tool "find" "Find" "Finds items with all of some words. It searches here; the site is not told the words." (schema (cons 'words (words "one or more words"))) reads (lambda (h _) (find h)))
         (tool "plan" "Plan" "Asks what an action would do, with its answers. Nothing is done: a person sees the plan and decides."
               (schema (cons 'path (words "an action's path")) (cons 'answers (hasheq 'type "object" 'description "an answer for each question, by its name")))

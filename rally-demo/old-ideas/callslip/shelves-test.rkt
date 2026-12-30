@@ -95,6 +95,10 @@
 (define waiting (make-temporary-directory))
 (define (tools p) (bridge-tools (shelf-at (hash-ref (shelves-with p) 'company)) '("/open-source") waiting))
 (define (run p name . args) (define r ((tool-run (findf (lambda (t) (equal? name (tool-name t))) (tools p))) (apply hasheq args) #f)) (if (list? r) (string-join r "\n") r))
+(test-case "an assistant that reads an old version is told so, and why"
+  (define look (tool-run (findf (lambda (t) (equal? "look" (tool-name t))) (bridge-tools (shelf-at (hash-ref (shelves-with #f) 'table)) '("/") waiting))))
+  (check-regexp-match #rx"OLD VERSION. Version 2 took its place on 2026-12-04. Corrected: It said" (string-join (look (hasheq 'path "/licenses/apache-2.0" 'version 1) #f)))
+  (check-false (regexp-match? #rx"OLD VERSION" (string-join (look (hasheq 'path "/licenses/apache-2.0") #f)))))
 (define (approvals) (send "GET" "/open-source/approvals" #:cookie tomas))
 (define (buttons cookie) (regexp-match #rx"name=\"plan\" value=\"([^\"]+)\"><input type=\"hidden\" name=\"token\" value=\"([^\"]+)\"" (send "GET" "/.waiting" #:cookie cookie)))
 

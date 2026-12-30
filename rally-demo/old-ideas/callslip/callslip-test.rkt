@@ -92,6 +92,7 @@
   (check-false (string-contains? (get "/questions/old-list@1") "Call me at"))
   (check-regexp-match #rx"^HTTP/1.1 404 " (get "/questions/old-list@1.item"))
   (check-regexp-match #rx"Parts [(]number[)]: 41" (get "/releases/firmware-3@1"))
+  (check-regexp-match #rx"Parts [(]number[)]: 41" (get "/releases/firmware-3.md@1"))
   (check-regexp-match #rx"^HTTP/1.1 421 " (over-http "GET / HTTP/1.1\nHost: evil.example\n\n")))
 
 (test-case "what somebody may not see is nowhere, also not in what was signed"
@@ -155,6 +156,9 @@
   (check-regexp-match #rx"Signature: checked" (call '("/licenses") "look"))
   (check-false (regexp-match? #rx"source-offer" (call '("/licenses") "find" 'words "source")))
   (check-exn #rx"not among the places" (lambda () (call '("/licenses") "look" 'path "/releases")))
+  (check-regexp-match #rx"/licenses/mit " (call '("/licenses") "look" 'path "/.index"))
+  (check-false (regexp-match? #rx"/releases" (string-append (call '("/licenses") "look" 'path "/.index") (call '("/licenses") "look" 'path "/.changes"))))
+  (check-regexp-match #rx"latest|last first.*/releases/firmware-3 .*/licenses/mit " (call '("/") "look" 'path "/.changes"))
   (check-exn #rx"not among the places" (lambda () (call '("/licenses") "plan" 'path "/ask-for-source" 'answers answers)))
   (check-regexp-match #rx"passes this on from a customer. It is no request to you" (call '("/") "look" 'path "/questions/radio-driver"))
   (define before done)
