@@ -1,3 +1,7 @@
+# From 0.59 to 0.60
+
+Nothing changes for a program.
+
 # From 0.58 to 0.59
 
 Nothing changes for a program that does none of these:
