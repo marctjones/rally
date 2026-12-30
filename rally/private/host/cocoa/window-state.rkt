@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A window and a popup as the Cocoa host has them (layer 3, macOS only), which of them a view is of, and where a point of it is.
 (require "ffi.rkt" "present.rkt")
-(provide (struct-out window) (struct-out popup) popup-left popup-top popup-presented-argb windows keep-window! forget-window!
+(provide (struct-out window) (struct-out popup) popup-left popup-top popup-presented-argb windows used-windows keep-window! note-used! forget-window!
          window-presented-argb window-present-path scale-of size-of owner-of window-of-view event-point over-window?)
 
 (struct window (ns-window ns-view presenter
@@ -25,8 +25,10 @@
 (define (popup-presented-argb p x y) (presented-argb (popup-presenter p) x y))
 
 (define windows '())       ; the open ones, newest first
+(define used-windows '())  ; those of them that had the keyboard, the one that had it last first
 (define (keep-window! w) (set! windows (cons w windows)))
-(define (forget-window! w) (set! windows (remq w windows)))
+(define (note-used! w) (set! used-windows (cons w (remq w used-windows))))
+(define (forget-window! w) (set! windows (remq w windows)) (set! used-windows (remq w used-windows)))
 
 (define (window-presented-argb h x y) (presented-argb (window-presenter h) x y))
 (define (window-present-path h) (presenter-path (window-presenter h)))

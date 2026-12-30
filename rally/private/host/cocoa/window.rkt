@@ -55,7 +55,7 @@
           (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t))
         ;; it is out of full screen only now, after the last of its new sizes was told
         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w)))))]
-  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #t) (queue-event! (host-focus w #t)))))]
+  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (note-used! w) (secure-input-key! secure w #t) (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #f) (queue-event! (host-focus w #f)))))])
 
 (define (dismiss-popups! nswin) (let ([w (owner-of nswin)]) (when w (queue-event! (host-popups-dismissed w)))))
@@ -140,19 +140,11 @@
                               (tellv (window-ns-window w) performSelectorOnMainThread: #:type _SEL (selector release)
                                      withObject: #f waitUntilDone: #:type _BOOL #f))))))
 
-;; The keyboard goes from a window that closed to its owner, or else to the program's window used last, which is the foremost: AppKit gives it to
-;; none (rally #723). parent: the owner's NSWindow, or #f
+;; The keyboard goes from a window that closed to its owner, or else to the program's window used last: AppKit gives it to none (rally #723).
+;; parent: the owner's NSWindow, or #f
 (define (hand-keyboard-on! parent)
   (define (there? nswin) (and (tell #:type _BOOL nswin isVisible) (not (tell #:type _BOOL nswin isMiniaturized))))
-  (define ours (map window-ns-window windows))
-  (define in-front (tell app orderedWindows))
-  (define next
-    (if (and parent (there? parent))
-        parent
-        (for*/first ([i (in-range (tell #:type _NSUInteger in-front count))]
-                     [nswin (in-value (tell in-front objectAtIndex: #:type _NSUInteger i))]
-                     #:when (and (for/or ([o (in-list ours)]) (ptr-equal? o nswin)) (there? nswin)))
-          nswin)))
+  (define next (findf there? (append (if parent (list parent) '()) (map window-ns-window used-windows))))
   (when next (use! next)))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.

@@ -21,7 +21,7 @@
   (define last (open "Rally last"))
   (use! notes) (use! plan) (use! last)
   (window-close! last)
-  (check-true (until-key? plan) "the one used last")
+  (check-true (until-key? plan) (format "the one used last, and not ~a" (for/list ([w (list notes plan)] [name '(notes plan)] #:when (key? w)) name)))
   (define aside (open "Rally aside"))
   (use! notes)
   (window-close! aside)
