@@ -3614,7 +3614,8 @@ is not seen, as the caret is not when it goes there. Where a table has
 no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
 table it hears how large the table is, and then the row and column of each cell that the caret goes to. Of a line with @racket['heading] or
-@racket['list-level] it hears "Heading 2", or the item's number or "Bullet". A document that cannot have merged cells says why in
+@racket['list-level] it hears "Heading 2", or the item's number or "Bullet", as it stands before the line: where a
+@racket[line-decoration] puts another prefix there, that is what it hears. Of a prefix before any other line it hears nothing. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart.
 

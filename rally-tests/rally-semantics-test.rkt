@@ -8,7 +8,8 @@
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/scroll-area.rkt"
          "../rally/private/elements/signal-view.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/mechanisms/tooltip.rkt"
          "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/elements/text-view.rkt"
-         (only-in "../rally/text.rkt" apply-transaction rich-text-extension insert-table table-text state-rich-text rich-text-transaction rich-text-change property-step changes-empty)
+         (only-in "../rally/private/tree/text-decoration.rkt" line-decoration) (only-in racket/string string-join)
+         (only-in "../rally/text.rkt" decoration-set apply-transaction rich-text-extension insert-table table-text state-rich-text rich-text-transaction rich-text-change property-step changes-empty)
          (only-in "../rally/private/mechanisms/dock-layout.rkt" dock-layout dock-tabs))
 
 (define (nodes-with el #:role [role #f] #:name [name #f])
@@ -149,6 +150,26 @@
   (check-equal? (key! 'down) '("Heading 2") "another one of the same level")
   (check-equal? (key! 'down) '())
   (check-equal? (key! 'down) '("Bullet") "the last but one line")
+  (check-equal? (key! 'down) '()))
+
+(test-case "of an item it is what is shown before it that is said, a program's own prefix too (#727)"
+  ;; the prefixes of the program, none of them on the first item: what the text says of the markers is said nowhere
+  (define prefixes '(#f "2. " "o" "\u2022" "(iv)" ""))
+  (define words (string-join (for/list ([i (in-range 6)]) (format "Item ~a" i)) "\n" #:after-last "\nEnd"))
+  (define ends (map car (regexp-match-positions* #rx"\n" words)))
+  (define d0 (text-document words #:extensions (list (rich-text-extension))))
+  (define steps (append (for/list ([e (in-list ends)]) (property-step e (add1 e) 'list-level 1)) (list (property-step (first ends) (add1 (first ends)) 'list-marker 'decimal))))
+  (define d (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty (string-length words)) steps) #f)))
+  (define own (decoration-set (for/list ([p (in-list prefixes)] [i (in-naturals)] #:when p) (line-decoration (* 7 i) #:prefix p))))
+  (define view (text-view d #:name "Letter" #:decorations (list own)))
+  (define hl (show (column view)))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+  (root-focus! (headless-root hl) view) (headless-frame! hl)
+  (define (key! k) (set! said '()) (headless-key! hl k) (headless-frame! hl) said)
+  (key! 'down)
+  (check-equal? (key! 'up) '("1."))
+  (check-equal? (for/list ([_ 5]) (key! 'down)) '(("2.") ("Bullet") ("Bullet") ("(iv)") ("Bullet")))
   (check-equal? (key! 'down) '()))
 
 (test-case "a list, a grid and a dock's tabs say what a person sees of them (#718)"
