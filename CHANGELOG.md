@@ -23,7 +23,16 @@ The native libraries are new, set 21, in the release `rally-native-0.75`. Their 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.75"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.75"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. Linux ran twice: with the internal checks on, a function that tells assistive technology broke its own contract, by what it returned. After that correction macOS and Windows ran the tests of that part again.
+- **The new native libraries** on all six kinds of computer that they are built for: they load and draw. About 1,240 texts are shaped as by Skia's paragraph, letter by letter and pixel by pixel.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.74, with the new native libraries.
+- **Speed** beside 0.74 on macOS, Windows and Linux, and **memory** on Linux: jumps are faster, everything else is as it was.
+- **The gallery's pictures**, light and dark, scrolled, resized and with the other theme: each pixel is as in 0.74. The page of the language could not be compared.
+- **Screen readers**: VoiceOver and NVDA on GitHub's machines and Orca on Linux say what they said before.
+
+Not tried: jumps in a real window with a graphics card, and by a person. Then all that 0.74 and the versions before it list as not tried.
 
 ## 0.74, beta (30 December 2026)
 
