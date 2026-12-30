@@ -1926,10 +1926,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
   on, which in wrapped text read from the right is the right (#418). With a view's `#:zoom` the lengths grow as the letters do (#477).
 - **Lists** (#435). An item is a paragraph with a level, a marker and a format, and no list is kept as a thing of its own: `rally-text/lists.rkt` counts, in one pass over the breaks
-  that say something, and keeps the result for the last texts. So a number can't be wrong after an edit, an undo or a merge of two people's edits, and needs no step of its own.
+  that say something, and keeps the result for the last texts, with the counts that each item was given. After an edit it counts again only from there to the first item
+  that is given the counts it had (#728). So a number can't be wrong after an edit, an undo or a merge of two people's edits, and needs no step of its own.
   Other text ends a list, so its first item needs no mark that would go with it; an item that goes on after other text says so. `flow-heights.rkt` asks which items show something
   else after an edit, for only their lines are laid out again. The marker is a line's prefix, so it is in no text and no selection. On a cloud machine a key and its frame
-  took 2.6 ms (median) in 100,000 words without items, 4.1 with every tenth of 2,000 paragraphs an item and 11 with all of them.
+  took 2.6 ms (median) in 100,000 words without items, 4.1 with every tenth of 2,000 paragraphs an item and 11 with all of them. Since #728, with 2,400
+  items in 180,000 words on pages, Enter and its frame take 5 ms, 13 before.
 - **Tab stops, borders and line spacing** (#477). The library lays a tab out to stops that are all as far apart, so a tab with a stop of its own is a box in the line, as wide as takes the
   text there (`tab-stops.rkt`); it is reckoned before the line is laid out, from the widths of what is between the tabs. A row knows whether its paragraph's box goes on above
   and below it, so boxes are drawn row by row, also where a page ends; when an edit changes what a paragraph says of its box, its neighbours are laid out again.

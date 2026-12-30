@@ -191,12 +191,12 @@
     (check-true (styled-text? (html s)) s)
     (check-true (list? (markers (doc-of (html s)))) s)))
 
-(test-case "the items after an edit are those of before, moved, or counted again (rally #710)"
+(test-case "the items after an edit are those of before, moved, or counted again (rally #710, #728)"
   ;; as a text nobody has asked about, so that nothing is known of it
   (define (fresh d) (rich-text (string->rope (string-of d)) (rich-text-properties d)))
   (define (by-place items) (sort (hash->list items) < #:key car))
   (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
-    (for ([seed 40])
+    (for ([seed 150])
       (random-seed seed)
       (define start
         (doc-of (apply lines (for/list ([i 12])
@@ -206,26 +206,31 @@
         (list-items d)
         (define len (size d))
         (define-values (from to) (let ([a (random (add1 len))] [b (random (add1 len))]) (if (zero? (random 3)) (values a (min len (+ a (random 4)))) (values a a))))
-        (define c (changes len (list (list from to (vector-ref (vector "x" "xy" "" "\n" "a\nb") (random 5))))))
+        (define one (list from to (vector-ref (vector "x" "xy" "" "\n" "a\nb") (random 5))))
+        ;; now and then two edits at once
+        (define c (changes len (if (and (< (+ to 2) len) (zero? (random 4))) (list one (list (+ to 2) (min len (+ to 2 (random 3))) "\n")) (list one))))
         (define-values (typed _back) (change-apply (rich-text-change c '()) d))
         ;; now and then a property changes with it, of lists or not
         (define new
           (let* ([len (size typed)] [at (random (max 1 len))])
             (if (zero? len) typed
-                (case (random 4)
+                (case (random 6)
+                  [(2) (rich-text (rich-text-rope typed) (property-set-put (rich-text-properties typed) at (add1 at) 'ends (vector-ref (vector 'cell 'row 'table) (random 3))))]
                   [(0) (rich-text (rich-text-rope typed) (property-set-put (rich-text-properties typed) at (add1 at) 'list-level (add1 (random 2))))]
                   [(1) (rich-text (rich-text-rope typed) (property-set-put (rich-text-properties typed) at (add1 at) 'bold #t))]
                   [else typed]))))
         (define moved? (list-items-moved? d new c))
         (define right (list-items (fresh new)))
         (check-equal? (by-place (list-items new)) (by-place right) (format "seed ~a" seed))
-        (when moved? (check-equal? (hash-count (list-items d)) (hash-count right)))
+        (check-equal? (list-items-moved? d new c) moved? "asked again, it says the same")
+        (when moved?
+          (check-equal? (for/hasheqv ([(at item) (list-items d)]) (values (changes-map-pos c at #:side 'after) item)) right (format "seed ~a" seed)))
         new)))
-  ;; a letter in an item, and a word made bold, count nothing again; a new line and another level do
+  ;; a letter in an item, and a word made bold, leave all items as they were; another level does not, nor a new line that ends the list
   (define d (doc-of (lines (n "one") (n "two") "text")))
   (list-items d)
   (define (after from to s) (let ([c (changes (size d) (list (list from to s)))]) (define-values (new _back) (change-apply (rich-text-change c '()) d)) (list-items-moved? d new c)))
   (check-true (after 1 1 "x")) (check-true (after 3 3 "x") "at the end of an item") (check-true (after 0 3 "") "all of its text")
-  (check-false (after 1 1 "\n")) (check-false (after 2 5 ""))
+  (check-true (after 1 1 "\n") "the first item goes on as the first") (check-false (after 5 5 "\n") "but the second, after text that is no item, is the first") (check-false (after 2 5 ""))
   (define (with key value) (list-items-moved? d (rich-text (rich-text-rope d) (property-set-put (rich-text-properties d) 7 8 key value)) (changes-empty (size d))))
   (check-true (with 'bold #t)) (check-false (with 'list-level 2)))

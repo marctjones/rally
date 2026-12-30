@@ -6,6 +6,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 ## Unreleased
 
 - **With assistive technology switched on, a letter shows sooner** (#735, #729). A window told a screen reader about each change before it drew it. It now draws first and tells right after. In Rackmac with the same file, on Linux, the usual letter took 21 to 22 ms and takes 16 to 17, as without assistive technology. In a plain text of 180,000 characters it took 22 ms and takes 8.
+- **Enter is faster in a long text with many list items** (#728). A new line, or one taken away, counted all items of the text again. Now they are counted from the edit to where
+  the numbers are as they were. With 2,400 items in 4,000 paragraphs on pages, Enter and its frame take 5 ms, 13 before (Linux, without a window). Another level or marker for an item gains in the same way.
 
 ## 0.74, beta (30 December 2026)
 
