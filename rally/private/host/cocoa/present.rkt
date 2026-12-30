@@ -244,12 +244,21 @@
 (define (refresh-layer! p)
   (when (presenter-contents p) (set-contents! p (presenter-contents p) (presenter-scale p))))
 
+;; A lock can be refused while the GPU still writes the surface, and then its address is not to be read.
+(define (lock-for-reading! surface)
+  (let again ([tries 200])
+    (define answer (IOSurfaceLock surface 1 #f)) ; read-only
+    (unless (zero? answer)
+      (eprintf "AGAIN lock ~x base ~s tries left ~a\n" (bitwise-and answer #xffffffff) (IOSurfaceGetBaseAddress surface) tries)
+      (when (zero? tries) (error 'presented-argb "the surface cannot be locked: ~a" answer))
+      (sleep 0.01)
+      (again (sub1 tries)))))
 (define (presented-argb p x y)
   (define c (presenter-contents p))
   (cond
     [(not c) #f]
     [(not (presenter-image p))
-     (IOSurfaceLock c 1 #f) ; read-only
+     (lock-for-reading! c)
      (define base (IOSurfaceGetBaseAddress c))
      (define off (+ (* y (IOSurfaceGetBytesPerRow c)) (* 4 x)))
      (define bgra (for/list ([i 4]) (ptr-ref base _uint8 (+ off i))))
