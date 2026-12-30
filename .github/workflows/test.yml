@@ -51,6 +51,11 @@ jobs:
         run: |
           for n in $(seq 1 $ROUNDS); do echo "round $n"; ONLY=small,grid,gallery,work,rich python3 rally-tools/release-speed/round.py $((n + ${{ matrix.machine }} * 10)) "$PWD/logs/figures.jsonl" /tmp/v $VERSIONS; done
           grep failed logs/figures.jsonl | cut -c1-400 || true
+      - name: A small window at rest, for longer
+        if: ${{ !cancelled() }}
+        run: |
+          for n in 1 2 3; do for stay in 4 20 45; do for v in $VERSIONS; do
+            echo "STAY $stay $v $(rally-tools/release-speed/one.sh /tmp/v/$v $stay zz/small.rkt | tail -n 1)"; done; done; done
       - name: The figures, in the log, which can be read from where artifacts can't
         if: ${{ !cancelled() }}
         run: sed 's/^/FIGURE /' logs/figures.jsonl
