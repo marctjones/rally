@@ -12,6 +12,12 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
   `curl gopher://127.0.0.1:7070/` shows the same cards, and port 7071 the records. Sharing is off at first, listens on this computer only and changes
   nothing. There is no password: while it is on, every program on this computer can read what is shared. A card marked Private is left out,
   with every line that is about it or names it, but its name still shows where another card's note has it.
+- **`signed-menus/`**: Gopher's idea for people and AI agents: menus of a few kinds of thing, each item with its author, version, license and signature.
+  `racket rally-demo/old-ideas/signed-menus/serve.rkt` serves an invented firm's site to this computer at four kinds of door, Gopher with Gopher+,
+  Gemini and HTTP, and prints the site's key. An agent gets it over MCP:
+  `racket rally-demo/old-ideas/signed-menus/bridge.rkt --key KEY --under /licenses http://127.0.0.1:7080`. It can read and make plans; only a person, with
+  `approve.rkt`, has one carried out. `minisign` checks what was signed. No window, and nothing of Rally but its MCP server. The two tokens
+  that `serve.rkt` prints are there to be tried and protect nothing.
 - **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; and putting two copies together. No window.
 - **`rules/`**: rules over confirmed facts with Racket's Datalog, and the reasons for each answer.
 
