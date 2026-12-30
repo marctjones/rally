@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What a text view tells assistive technology.
-(require racket/list racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
+(require racket/list racket/promise racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
          "../../tree/text-decoration.rkt" "../../mechanisms/accessibility.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "edges.rkt" "floats.rkt" "completions.rkt" "change.rkt" "margin.rkt")
 (provide shown-nodes text-view-semantics)
@@ -149,6 +149,9 @@
   (define d (text-view-document el)) (define t (editor-state-text d))
   (define (inside p) (max 0 (min p (editor-state-length (text-view-document el)))))
   (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
+  ;; AccessKit's bridge asks where each character of an edited line is, so the lines in view are found once for all of them (rally #725). What is
+  ;; read here is of this one reading: whatever moves the text has it read again
+  (define bounds (delay (ranges-bounds el)))
   (semantics
    #:role 'text-input #:text (lambda () (rope->string t))
    #:states (append (if (property el 'read-only?) '(multiline read-only) '(multiline))
@@ -167,7 +170,7 @@
                                (zoomed-rect el (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r)))))
                    (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n
                    (for/list ([r (in-list (ranges-of (view el)))]) (cons (min n (sel-range-from r)) (min n (sel-range-to r))))))
-   #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) (range-bounds el from to)))
+   #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) ((force bounds) from to)))
    #:actions
    (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! s)))
