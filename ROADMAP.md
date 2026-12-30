@@ -492,6 +492,11 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **`rally/app`**: one function that joins a program's data with undo, its files, its commands and its view, and hands every part back (#734). No class to start from, and no layout.
 - **A menu bar for each window**, so that Save and Undo are those of the window they are chosen in.
 
+## 0.72: no freeze after opening something large (released)
+
+- **A letter typed soon after a very long document was opened** does not wait while what the opening left is collected (#745).
+- **That memory goes back** a second after the program rests, unless somebody has typed since.
+
 ## 0.73: a narrower door, and two optional packages (released)
 
 - **A door gives the requests that a program declares** (#736). Its windows can be read, or used, only where the program turns that on.

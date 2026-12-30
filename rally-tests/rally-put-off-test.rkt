@@ -65,6 +65,53 @@
         (check-true (< (+ first-half then) 600) said)
         ;; on Windows a block has room for one small thing beside the large one, which keeps some 2 in 100 blocks
         (unless (eq? (system-type) 'windows) (check-true (< then 100) said))))
+    ;; Not by Racket's log: what put-off.rkt collects itself isn't in it. Every letter is timed, against a full collection on the same machine
+    (define a-document '(define document '()))
+    (define (open-it! pairs) `(set! document (for/fold ([v '()]) ([i ,pairs]) (when (= 0 (modulo i 50)) (make-vector 30 i)) (cons (cons i (number->string i)) v))))
+    (test-case "whoever types into something large that was just opened waits for no large collection (#745)"
+      (for ([pairs '(1200000 3000000)])
+        (tried rally `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) a-document
+               `(define (input! typed?) (,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6) typed?))
+               '(define recent (make-vector 3000 #f))
+               '(define (clock) (current-inexact-monotonic-milliseconds))
+               '(define (letter! i)
+                  (define from (clock))
+                  (input! #t)
+                  (for ([j 400]) (vector-set! recent (modulo (+ j (* i 400)) 3000) (make-vector 100 j)))
+                  (for ([j 1500]) (make-vector 250 j))
+                  (- (clock) from))
+               '(input! #f) (open-it! pairs)
+               '(define times (for/list ([i 1000]) (letter! i)))
+               '(define grown (current-memory-use))
+               '(for ([i 1000]) (letter! i))
+               '(define more (- (current-memory-use) grown))
+               '(define full (let ([from (clock)]) (collect-garbage) (- (clock) from)))
+               '(void (length document))
+               ;; the third longest: another program may hold up the machine once
+               '(define long (caddr (sort times >)))
+               '(unless (< long (* 0.4 full)) (error "a letter waited" long full))
+               '(unless (< more 100000000) (error "what is in use grows" more)))))
+    (test-case "what opening something large leaves is collected as soon as the program rests, unless somebody types (#745)"
+      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
+      (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
+      (define (collected-after typed?)
+        (car (apply tried `(,rally ((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) (void ,open)
+                 (let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n))))
+                 (sleep 2.5) ,count-full ,a-document
+                 (define (input! typed?) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works))) typed?))))
+                 (input! #f) (sleep 0.1)
+                 (,(from 'call-soon) (lambda () ,(open-it! 3000000)))
+                 (let wait () (when (null? document) (sleep 0.05) (wait)))
+                 (void (count!)) (when ,typed? (input! #t)) (sleep 0.1)
+                 (define from (current-inexact-milliseconds))
+                 (define (after) (- (current-inexact-milliseconds) from))
+                 ;; who types makes the program allocate something all the time; without that it rests
+                 (let wait () (when (and (zero? (count!)) (< (after) ,(if typed? 4000 7500))) (when ,typed? (void (make-vector 100000 0))) (sleep 0.05) (wait)))
+                 (writeln (list (after)))
+                 (void (length document))))))
+      ;; a full collection takes some 200 ms there, so 8 s of pause, and more on a machine that is busy, which is late too with the one second of the other
+      (check-true (< (collected-after #f) 7500))
+      (check-true (>= (collected-after #t) 4000)))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
@@ -73,7 +120,7 @@
              '(define many (for/list ([i 6000000]) (cons i i)))      ; slow to go over, unlike large things
              `(,(of memory 'give-back-memory!)) '(sleep 0.5) count-full
              `(define takes (,(of memory 'full-collection-takes)))
-             `(define (input!) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works)))))))
+             `(define (input!) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works))) #t))))
              '(input!) '(sleep 0.1) '(grow! 1.2) '(input!)
              '(define from (current-inexact-milliseconds))
              '(let wait ([i 1200]) (cond [(positive? (count!)) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))
