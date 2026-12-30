@@ -9,8 +9,9 @@
 (define test-temp-dir (make-temporary-directory "rally-test~a"))
 ;; TMP and TEMP are Windows'
 (for ([name (in-list '("TMPDIR" "TMP" "TEMP"))]) (putenv name (path->string test-temp-dir)))
-;; Windows may hold a program for a moment after it ended, and does not delete it then.
-(define (delete-all! [tries 20])
+;; Windows does not delete what a program still has open, and one may be ending yet: WebView2's processes end a while after the
+;; program that showed the page, longer on a busy machine. Half a minute is enough, or it is a fault.
+(define (delete-all! [tries 300])
   (with-handlers ([(lambda (e) (and (exn:fail:filesystem? e) (positive? tries))) (lambda (_) (sleep 0.1) (delete-all! (sub1 tries)))])
     (delete-directory/files test-temp-dir #:must-exist? #f)))
 (void (plumber-add-flush! (current-plumber) (lambda (_) (delete-all!))))
