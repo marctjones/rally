@@ -12,7 +12,7 @@
 ;;   (worth-giving-back?)  whether half as much has been allocated since then as is in use, and 64 MB at least (rally #676). What a large file leaves
 ;;       behind is then collected, and a small program at rest stays so. The time that goes into collecting follows what is allocated, as Racket's own does
 ;;   (allocated)           what has been allocated since the program began, in bytes
-;;   (last-gave-back-in)   how many ms the last time took, 0 before the first
+;;   (full-collection-takes)   about how many ms the next time takes: as long as the last one for what is in use, or 1 ms for each MB before the first
 ;;
 ;; What is loaded could be put where no later collection looks at it (Chez Scheme's static generation): some 15 MB less at rest, and a full collection of 1 ms in
 ;; place of 80. It is not done, since what is dead there goes on holding all that it points to. A queue in use at that moment, a program's own or
@@ -21,11 +21,10 @@
 (provide (contract-out [give-back-memory! (-> void?)]
                        [worth-giving-back? (-> boolean?)]
                        [allocated (-> exact-nonnegative-integer?)]
-                       [last-gave-back-in (-> (>=/c 0))]))
+                       [full-collection-takes (-> (>=/c 0))]))
 
 (define chez? (eq? (system-type 'vm) 'chez-scheme))
-(define heap-reserve-ratio (and chez? (vm-primitive 'heap-reserve-ratio)))         ; the empty memory kept, to that in use
-(define kept-empty 0.25)
+(define heap-reserve-ratio (and chez? (vm-primitive 'heap-reserve-ratio)))
 
 (define (give-back-memory!)
   (end-start!)
@@ -33,13 +32,13 @@
     (heap-reserve-ratio kept-empty)
     (define from (current-inexact-monotonic-milliseconds))
     (collect-garbage)
-    (set! took (- (current-inexact-monotonic-milliseconds) from))
+    (set! took-each (/ (- (current-inexact-monotonic-milliseconds) from) (max 1 (current-memory-use))))
     (all-collected!)
     (set! allocated-then (allocated))))
 
-(define took 0)
+(define took-each 1e-6)          ; ms for each byte in use
 (define allocated-then 0)
 (define least-worth (* 64 1024 1024))
-(define (last-gave-back-in) took)
+(define (full-collection-takes) (if chez? (* took-each (current-memory-use)) 0))
 (define (allocated) (current-memory-use 'cumulative))
 (define (worth-giving-back?) (and chez? (>= (- (allocated) allocated-then) (max least-worth (quotient (current-memory-use) 2)))))

@@ -1532,23 +1532,25 @@ their folders' format and where answers are kept are the application's. Things o
   In the next pause the driver does it a second time (#702). Racket gives back to the system only blocks that are wholly empty, and after a start the first collection leaves many
   that are nearly so: a small window at rest on a Mac held 215 to 221 MB for the 147 in use, and 198 to 202 after a second one.
   On Linux the gallery holds 277 for 310, with 219 in use.
-  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
-  twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
+  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or longer
+  where the collection would take long (below); never while a file is read or an animation runs (#676). Racket would wait until twice as much is
   in use. A document that is closed allocates nothing, so what it held goes with the next such collection.
-- Racket's own full collection does not come while somebody types (`base/put-off.rkt`, #712). Racket collects everything when what is in use, or what is held with the empty memory in it, has
+- Racket's own full collection does not come while somebody types (`base/put-off.rkt`, #712, #733). Racket collects everything when what is in use, or what is held with the empty memory in it, has
   grown since the last time by 8192 times its square root (`rumble/memory.ss`, the same in 9.0 to 9.4), and typing is what makes it grow: with a long document open, some letters took half a
-  second. After the first full collection a collect request handler of Rally's reckons the same. For 1.5 seconds after an input it collects only the newer things instead, and the driver takes the
-  full collection in the next pause of one second, or of two when it is only near. **The bound:** when what is in use has grown by twice that, or what is held by three times, Racket collects everything, whoever is typing.
-  With 500 MB held that is some 550 MB more. Without a single pause of a second it was reached after 1,000 letters or more in the largest document tried.
+  second. From the first input on, once the start is over, a collect request handler of Rally's reckons the same, and after each input it collects only the newer things. The driver takes the
+  full collection in the next pause. That is the longer, the longer the collection is going to take: a second for 50 ms, 2 for 100, 8 for 200, and 30 at most. Whoever goes on typing at just that moment waits for it, and the longer somebody has been
+  away, the less likely that is. **The bound:** when what is in use has grown by three times what Racket lets it, or what is held by four times, Racket collects everything, whoever is typing. With 350 MB in use that is some 460 MB more.
+  - What is held must not grow for good meanwhile. A large thing takes a block of just its size from the system, and once that is empty Chez Scheme puts only smaller things into it (`S_find_segments` in its `segment.c`), so the next large thing takes a new block.
+    It gives back only blocks that are wholly empty, only in a collection of a generation that it is told to do so for (`release-minimum-generation`), and only what is more than its reserve (`heap-reserve-ratio`). So from the first input on the reserve is a quarter of what is in use, each collection of older things gives back at once what it empties, beyond the reserve, and when what is held has grown by twice what Racket lets it each of them
+    takes all but the oldest generation. What survives the third generation stays in it while that is under 32 MB: moved to the oldest, which nothing collects meanwhile, one small thing would hold the 16 MB of a block, and whether it does goes by the address the system happened to give, in one run of eight on Linux and in all on Windows. In the test of that pattern Rally held up to 546 MB more, and holds 60 to 300, by where the system puts the blocks, which stays level.
   - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
-    next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`.
-    With the older two of them, the memory that they empty goes back to the system at once (`release-minimum-generation`), beyond a quarter of what is in use.
+    next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`, but for the third as said above: `(collect 3 1 3)`, as Racket has it for its incremental mode.
   - This is sound since a collect request handler is where Chez Scheme's manual has a program call `collect`: every other thread is stopped then, and interrupts are off. What Racket does
     around its own collections it does in the collection of new things that follows in the same request: the size of the table of hash codes, finalizers of foreign things, the log, and the callbacks of
     `unsafe-add-collect-callbacks`. These callbacks are not called for the collection of the older ones; they are there to show that memory is collected. What only a full collection does, the memory of each custodian and the count
     toward the next, does not go by the generations between. Racket 9.0 to 9.4 have the same handler but for a message's wording.
   - Where Chez Scheme lacks `collect`, `collect-request-handler`, `bytes-allocated` or `current-memory-bytes`, or Racket is not on Chez Scheme, nothing is changed and Racket collects as it does by itself. With another rule in a later Racket the full collection
-    comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-memory-test.rkt` would tell.
+    comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-put-off-test.rkt` would tell.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
 - A window's last frame is there as strips across it, 64 pixels high or a little more, each a node of Cairo's kind in what GTK draws (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
@@ -2579,7 +2581,8 @@ Change first what is expensive to change later.
 | 0.67 | Correction: of an item a screen reader hears the prefix that is shown (#727) | A program that announces the numbers of its items itself stops |
 | 0.68 | A letter leaves the items of a text's lists as they are (#710); the places of an edited line's characters are found together for assistive technology (#725); what a start leaves is collected in two pauses (#702) | Nothing |
 | 0.69 | A program's own data with undo and who did what: `rally/work`; `document-save-copy!`; `rally/platform/earlier-copies` (#730) | Nothing |
-| 0.70 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
+| 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
+| 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

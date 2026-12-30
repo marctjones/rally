@@ -17,13 +17,14 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.70
+## After 0.71
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
 Marc chose what comes next on 2026-12-30:
 
-1. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
+1. **Every ordinary letter within one refresh of the screen**, 17 ms, also in a long styled text on pages (#735).
+2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
@@ -480,7 +481,11 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **`rally/work`**: a program's own value with the steps that led to it, who made each, and Undo for any one of them (#730). The steps go into the program's file only when the program asks for it.
 - **Earlier copies of a file**, for a program that saves by itself.
 
-## 0.70: an application from its parts (released)
+## 0.70: no freezes while typing (released)
+
+- **A letter does not wait for Racket's full collection** (#733): not when somebody types at once and without a pause, and hardly ever when they go on after one.
+
+## 0.71: an application from its parts (released)
 
 - **`rally/app`**: one function that joins a program's data with undo, its files, its commands and its view, and hands every part back (#734). No class to start from, and no layout.
 - **A menu bar for each window**, so that Save and Undo are those of the window they are chosen in.

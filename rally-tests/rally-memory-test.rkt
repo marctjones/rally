@@ -1,16 +1,9 @@
 #lang racket/base
-;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685, #712; base/start-collector.rkt, base/memory.rkt, base/put-off.rkt): on what is new alone while it
+;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
 ;; starts; on everything once when its first window has been left alone; and again when enough has been allocated since to be worth it. In processes of their own, as
 ;; each start happens once in one.
-(require rackunit racket/port racket/runtime-path racket/system compiler/find-exe)
+(require rackunit racket/runtime-path "collector-runs.rkt")
 (define-runtime-path here "rally-memory-test.rkt")
-(define-runtime-path main "../rally/main.rkt")
-(define-runtime-path startup "../rally/startup.rkt")
-(define-runtime-path window "../rally/private/windows/window.rkt")
-(define-runtime-path memory "../rally/private/base/memory.rkt")
-(define-runtime-path put-off "../rally/private/base/put-off.rkt")
-(define-runtime-path collector "../rally/private/base/start-collector.rkt")
-(define-runtime-path work "../rally/private/host/native/driver/work.rkt")
 ;; what the places of the test below run: all of Rally, a start that ends when it is told to, and garbage
 (module in-place racket/base
   (require racket/place)
@@ -24,16 +17,6 @@
     (for ([_ 100]) (make-bytes 1000000))
     (place-channel-put channel 'over)))
 (module+ test
-  (define (tried . program)
-    (define out (open-output-string))
-    (define said (open-output-string))
-    (define ok? (parameterize ([current-output-port out] [current-error-port said] [current-input-port (open-input-string "")]
-                               [current-environment-variables (environment-variables-copy (current-environment-variables))])
-                  (putenv "RALLY_HOST" "headless")
-                  (system* (find-exe) "-l" "racket/base" "-l" "ffi/unsafe/vm" "-e"
-                           (format "~s" `(begin (define (now name) ((vm-primitive name))) ,@program (writeln (list (now 'collect-trip-bytes) (now 'heap-reserve-ratio))))))))
-    (check-true ok? (get-output-string said))
-    (read (open-input-string (get-output-string out))))
   (when (eq? (system-type 'vm) 'chez-scheme)
     (define usual (tried '(void)))
     (define rally `(dynamic-require (string->path ,(path->string main)) #f))
@@ -108,39 +91,6 @@
               '(define given? (let wait ([n 60]) (cond [(not (worth?)) #t] [(zero? n) #f] [else (sleep 1) (wait (sub1 n))])))
               '(writeln (list first? rested? then? kept? given?)))
        '(#t #t #t #t #t)))
-    ;; what is kept grows memory for good, by some 100 MB until Racket collects everything of its own accord, where 150 are in use
-    (define count-full '(begin (define full (make-log-receiver (current-logger) 'debug 'GC))
-                               (define (count!) (let loop ([n 0]) (define v (sync/timeout 0 full)) (cond [(not v) n] [(regexp-match? #rx"MAJ" (vector-ref v 1)) (loop (add1 n))] [else (loop n)])))
-                               (define kept '())
-                               (define start (current-memory-use))
-                               (define limit (* 8192 (sqrt start)))
-                               ;; until memory has grown by so much of what Racket lets it
-                               (define (grow! part) (let loop () (when (< (- (current-memory-use) start) (* part limit)) (set! kept (cons (make-bytes 1000000 1) kept)) (loop))))))
-    (define (of-put-off name) `(dynamic-require (string->path ,(path->string put-off)) ',name))
-    (test-case "while somebody is at the program a full collection is put off, up to a bound (#712)"
-      (define begin-it `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)))
-      (define (at-it? yes?) `(,(of-put-off 'put-off-until!) ,(if yes? '(+ (current-inexact-milliseconds) 1e6) 0.0)))
-      (define is `(,(of-put-off 'full-collection-is)))
-      (define (said . program) (void (apply tried `(,rally ,begin-it ,count-full ,@program))))
-      (said (at-it? #t) `(unless (eq? ,is 'far) (error "not far at first"))
-            '(grow! 0.8) `(let ([is ,is]) (unless (memq is '(near due)) (error "not near" is)))      ; what is held grows a little faster
-            '(grow! 1.5) `(unless (eq? ,is 'due) (error "not due"))
-            '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
-            '(grow! 2.3) '(define m (count!)) '(unless (= m 1) (error "not once at the bound" m))
-            `(unless (eq? ,is 'far) (error "not far after it")))
-      (said (at-it? #f) '(grow! 1.2) '(define n (count!)) '(unless (= n 1) (error "Racket did not collect everything when nobody typed" n)))
-      ;; what the program asks for itself it gets
-      (said (at-it? #t) '(grow! 1.2) '(collect-garbage) '(define n (count!)) '(unless (= n 1) (error "collect-garbage was put off" n))))
-    (test-case "what was put off is collected in the next pause (#712)"
-      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
-      (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) `(void ,open)
-             '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n))))
-             '(sleep 0.5) count-full
-             `(define (input!) (,(from 'call-soon) (lambda () ((dynamic-require (string->path ,(path->string work)) 'note-last-input!) (car ((dynamic-require (string->path ,(path->string work)) 'all-works)))))))
-             '(input!) '(sleep 0.1)
-             '(for ([i 25]) (input!) (grow! (* 0.05 (add1 i))) (sleep 0.08))
-             '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
-             '(let wait ([i 100]) (define m (count!)) (cond [(positive? m) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))))
     (test-case "a program that turns the loop itself has its collector as it was"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (check-equal? (cadr (tried rally `(void ,open) '(sleep 1.5))) (cadr usual)))))

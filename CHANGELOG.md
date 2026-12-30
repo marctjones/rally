@@ -5,7 +5,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-## 0.70, beta (30 December 2026)
+## 0.71, beta (30 December 2026)
 
 **A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.
 
@@ -14,10 +14,35 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 The native libraries are those of 0.56, set 20.
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.70"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.70"`. From 0.13 or earlier with
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.71"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.71"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
 @RUN@
+
+## 0.70, beta (30 December 2026)
+
+**No freezes while typing in a long document.** No program has to change anything.
+
+- **A letter no longer waits while Racket collects all memory** (#733). 0.65 put that off, but in a program with 350 MB or more in use a letter could still take 0.3 to 0.6 s:
+  - when somebody opened a long document and typed on without a pause. Rally put the collection off only after the first pause; now it does from the first input on.
+  - when memory held from the system had grown to a limit. Racket's memory manager takes a new block for nearly every large thing, and one small thing can hold the whole block. Now empty blocks go back while somebody types, and small things are kept from holding them. Rally made such a large thing itself, 16 MB each time it read a small file of settings; it no longer does.
+  - when somebody went on typing just as a pause of 1 or 2 s was over, which Rally had taken for the collection. A long one now waits for a longer pause, up to 30 s. A short one, as in a small program, still takes a pause of a second.
+- **What it costs:** a large program holds what a closed document left for longer, up to 30 s after the last input. Memory may grow by three times what Racket allows, where it was twice, before everything is collected in spite of somebody typing.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.70"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.70"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.69.
+- **From key to screen on Linux**, in Rackmac on Rally, beside 0.68. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Speed and memory** beside 0.69, headless on Linux: the same.
+
+Not tried: freezes on macOS and Windows with a long document, in a real window. A pause of 12 to 30 s followed by typing at the very moment of the collection. A program that makes a new large thing every few letters can still
+reach the limit after minutes of typing without a pause, and then has one such letter. Then all that 0.69 and the versions before it list as not tried.
 
 ## 0.69, beta (30 December 2026)
 
