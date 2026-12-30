@@ -56,6 +56,7 @@
     (define r (signal-peek (desk-current d)))
     (when r (edit! d (thing-id r) (signal-peek now) v #:whole? whole?)))
   (case (field-type f)
+    [("formula") (text (computed (lambda () (define r (signal-ref (desk-current d))) (if r (record-text (signal-ref (desk-store d)) r (signal-ref now)) ""))) #:wrap? #t)]
     [("yes-no") (checkbox name #:checked? (signal-map (lambda (v) (eq? v #t)) value) #:on-change (lambda (v) (put! v #:whole? #t)))]
     [("long") (text-area words #:name name #:height (signal-map (lambda (p) (- (* (part-lines p) (+ line-height gap)) gap 22)) p) #:on-change put!)]
     [("choice" "link")
@@ -190,7 +191,7 @@
   (column #:gap 12 #:align 'stretch
           (labelled "Name" (text-field (signal-map field-label f) #:name "Name of the box" #:on-change (lambda (t) (set-field-part! d (signal-peek f) 'label t "Name a Box"))))
           (labelled "What it holds"
-                    (choice (map car types) #:label (lambda (t) (cdr (assoc t types))) #:name "What it holds" #:selected (signal-map field-type f)
+                    (choice (remove "formula" (map car types)) #:label (lambda (t) (cdr (assoc t types))) #:name "What it holds" #:selected (signal-map field-type f)
                             #:on-change (lambda (t)
                                           (when (and (equal? t "link") (not (field-to (signal-peek f)))) (set-field-part! d (signal-peek f) 'to (first others) "Link a Box"))
                                           (set-field-part! d (signal-peek f) 'type t "Change What a Box Holds"))))

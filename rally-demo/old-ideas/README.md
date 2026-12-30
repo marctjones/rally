@@ -12,7 +12,10 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
   `curl gopher://127.0.0.1:7070/` shows the same cards, and port 7071 the records. Sharing is off at first, listens on this computer only and changes
   nothing. There is no password: while it is on, every program on this computer can read what is shared. A card marked Private is left out,
   with every line that is about it or names it, but its name still shows where another card's note has it.
-- **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; and putting two copies together. No window.
+- **`fieldbook/`**: a small FileMaker on paths that FileMaker didn't take: a typed name makes the relation, the form is changed where it is
+  used, a result says how it came about, the whole file can be seen as it was, other programs can change the file ([FORMAT.md](fieldbook/FORMAT.md)), and
+  an assistant only proposes. `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`. The assistant is a stand-in that counts and compares; no service is called.
+- **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; formulas that keep their reasons; and putting two copies together. No window.
 - **`rules/`**: rules over confirmed facts with Racket's Datalog, and the reasons for each answer.
 
 From a checkout, compile first, or the first start takes a minute: `raco make rally-demo/old-ideas/*/*.rkt`.

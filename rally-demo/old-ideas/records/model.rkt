@@ -3,23 +3,23 @@
 ;; things, so that tables, fields and forms have authors, can be undone and travel between copies just as the records do:
 ;;
 ;;   table    name
-;;   field    table, key, label, type, choices, to (the table whose records a link leads to)
+;;   field    table, key, label, type, choices, to (the table whose records a link leads to), formula (of one that is worked out)
 ;;   layout   table, name
 ;;   part     layout, field, row, column, width, lines: a box on a form that shows a field
 ;;   record   table, and a value under the key of each field
 ;;
 ;; A box that is taken off a form leaves the field and what was typed in it; both are there again when it is put back.
-(require racket/contract/base racket/list racket/match racket/string "../base/store.rkt")
+(require racket/contract/base racket/list racket/match racket/string "../base/store.rkt" "../base/formula.rkt")
 (provide
  grid-columns
  (contract-out
-  [struct field ([id string?] [key symbol?] [label string?] [type type/c] [choices (listof string?)] [to (or/c #f string?)])]
+  [struct field ([id string?] [key symbol?] [label string?] [type type/c] [choices (listof string?)] [to (or/c #f string?)] [formula list?])]
   [struct part ([id string?] [field field?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?] [width exact-positive-integer?] [lines exact-positive-integer?])]
   [type/c contract?]
   [types (listof (cons/c string? string?))]
   ;; ---- making
   [add-table (-> store? string? (values store? string? string?))]
-  [add-field (->* (store? string? string? type/c) (#:key (or/c #f symbol?) #:choices (listof string?) #:to (or/c #f string?)) (values store? string?))]
+  [add-field (->* (store? string? string? type/c) (#:key (or/c #f symbol?) #:choices (listof string?) #:to (or/c #f string?) #:formula string?) (values store? string?))]
   [add-part (->* (store? string? string? natural/c natural/c) (#:width exact-positive-integer? #:lines exact-positive-integer?) (values store? string?))]
   [add-record (->* (store? string?) ((hash/c symbol? any/c)) (values store? string?))]
   ;; ---- asking
@@ -34,6 +34,11 @@
   [value-text (-> store? field? any/c string?)]
   [text-problem (-> field? string? (or/c #f string?))]
   [text->value (-> store? field? string? any/c)]
+  ;; ---- fields that are worked out
+  [record-how (-> store? string? field? how?)]
+  [formula->text (-> store? list? string?)]
+  [text->formula (-> store? string? string? list?)]
+  [set-formula (-> store? string? string? store?)]
   [leading-here (-> store? string? (listof (cons/c field? (listof thing?))))]
   ;; ---- finding and sorting
   [find-records (-> store? (listof thing?) (hash/c string? string?) (listof thing?))]
@@ -49,9 +54,9 @@
 
 (define natural/c exact-nonnegative-integer?)
 (define grid-columns 12)          ; a form has as many columns, and a box lies on some of them
-(define types '(("text" . "Text") ("long" . "Several lines") ("number" . "Number") ("date" . "Date") ("yes-no" . "Yes or no") ("choice" . "One of a list") ("link" . "Another record")))
+(define types '(("text" . "Text") ("long" . "Several lines") ("number" . "Number") ("date" . "Date") ("yes-no" . "Yes or no") ("choice" . "One of a list") ("link" . "Another record") ("formula" . "Worked out")))
 (define type/c (lambda (v) (and (string? v) (assoc v types) #t)))
-(struct field (id key label type choices to) #:transparent)
+(struct field (id key label type choices to formula) #:transparent)
 (struct part (id field row column width lines) #:transparent)
 
 ;; ---- making -----------------------------------------------------------------------------------------
@@ -62,9 +67,10 @@
   (define-values (s2 layout) (add-thing s1 'layout (hasheq 'table table 'name "Form")))
   (values s2 table layout))
 ;; Without a key its own id is the key, so that two fields made apart are never taken for one
-(define (add-field s table label type #:key [key #f] #:choices [choices '()] #:to [to #f])
+(define (add-field s table label type #:key [key #f] #:choices [choices '()] #:to [to #f] #:formula [formula ""])
   (define-values (s1 id) (add-thing s 'field (hasheq 'table table 'label label 'type type 'choices choices 'to (or to #f))))
-  (values (set-field s1 id 'key (if key (symbol->string key) id)) id))
+  (define s2 (set-field s1 id 'key (if key (symbol->string key) id)))
+  (values (if (equal? type "formula") (set-formula s2 id formula) s2) id))
 (define (add-part s layout field-id row column #:width [width 4] #:lines [lines 1])
   (add-thing s 'part (hasheq 'layout layout 'field field-id 'row row 'column column 'width width 'lines lines)))
 (define (add-record s table [values-of (hasheq)])
@@ -72,11 +78,18 @@
 
 ;; ---- asking -----------------------------------------------------------------------------------------
 
-(define (of s kind owner id) (filter (lambda (t) (equal? id (thing-field t owner))) (store-things s kind)))
-(define (tables s) (store-things s 'table))
+;; What was asked of a store is kept as long as the store is: a store never changes, and a table asks the same for every cell
+(define asked (make-weak-hasheq))
+(define-syntax-rule (once s key e) (let ([h (hash-ref! asked s make-hash)] [k key]) (hash-ref h k (lambda () (define v e) (hash-set! h k v) v))))
+(define (of s kind owner id)
+  (hash-ref (once s (list kind owner) (for/fold ([h (hash)] #:result (for/hash ([(k v) (in-hash h)]) (values k (reverse v)))) ([t (in-list (store-things s kind))])
+                                        (hash-update h (thing-field t owner) (lambda (l) (cons t l)) '())))
+            id '()))
+(define (tables s) (once s 'tables (store-things s 'table)))
 (define (thing->field t)
-  (field (thing-id t) (string->symbol (thing-field t 'key (thing-id t))) (thing-field t 'label) (thing-field t 'type "text") (thing-field t 'choices '()) (thing-field t 'to #f)))
-(define (table-fields s table) (map thing->field (of s 'field 'table table)))
+  (field (thing-id t) (string->symbol (thing-field t 'key (thing-id t))) (thing-field t 'label) (thing-field t 'type "text") (thing-field t 'choices '()) (thing-field t 'to #f)
+         (let ([f (thing-field t 'formula '())]) (if (list? f) f '()))))
+(define (table-fields s table) (once s (list 'fields table) (map thing->field (of s 'field 'table table))))
 (define (table-layout s table) (thing-id (first (of s 'layout 'table table))))
 (define (layout-parts s layout)
   (define fields (for/hash ([t (in-list (store-things s 'field))]) (values (thing-id t) (thing->field t))))
@@ -99,7 +112,9 @@
         [(number? v) (number->string v)]
         [(string? v) v]
         [else ""]))
-(define (record-text s r f) (value-text s f (thing-field r (field-key f) (if (equal? "yes-no" (field-type f)) #f ""))))
+(define (record-text s r f)
+  (if (equal? "formula" (field-type f)) (value->words (how-value (record-how s (thing-id r) f))) (typed-text s r f)))
+(define (typed-text s r f) (value-text s f (thing-field r (field-key f) (if (equal? "yes-no" (field-type f)) #f ""))))
 (define (text-problem f t)
   (cond [(string=? (string-trim t) "") #f]
         [else
@@ -132,6 +147,67 @@
               [there (in-value (filter (lambda (r) (equal? id (thing-field r (field-key f)))) (table-records s (thing-id t))))] #:when (pair? there))
     (cons f there)))
 
+;; ---- fields that are worked out ---------------------------------------------------------------------
+
+;; A formula is kept as pieces: words of it, and (list id) where a field or a table is named, so that it still holds after one got
+;; another name. What a name means goes by where it stands: in Name of Customer, Name is a field of the customers.
+(define (named-here s table name)
+  (define (same? label) (string-ci=? label name))
+  (or (findf (lambda (f) (same? (field-label f))) (table-fields s table))
+      (findf (lambda (t) (and (same? (thing-field t 'name)) (pair? (ways-here s (thing-id t) table)))) (tables s))))
+(define (ways-here s from to) (filter (lambda (f) (and (equal? "link" (field-type f)) (equal? to (field-to f)))) (table-fields s from)))
+(define (text->formula s table text)
+  (define read (parse-formula text))
+  (define named
+    (if (wrong? read) '()
+        (append*
+         (for/list ([path (in-list (formula-paths read))])
+           (let loop ([left (reverse path)] [table table])
+             (define there (and table (pair? left) (named-here s table (name-at-name (car left)))))
+             (cond [(not there) '()]
+                   [(field? there) (cons (cons (car left) (field-id there)) (loop (cdr left) (and (equal? "link" (field-type there)) (field-to there))))]
+                   [else (cons (cons (car left) (thing-id there)) (loop (cdr left) (thing-id there)))]))))))
+  (define-values (pieces end)
+    (for/fold ([pieces '()] [at 0]) ([n (in-list (sort named < #:key (lambda (n) (name-at-start (car n)))))])
+      (values (list* (list (cdr n)) (substring text at (name-at-start (car n))) pieces) (name-at-end (car n)))))
+  (filter (lambda (p) (not (equal? p ""))) (reverse (cons (substring text end) pieces))))
+(define (formula->text s pieces)
+  (string-append*
+   (for/list ([p (in-list pieces)])
+     (match p
+       [(? string?) p]
+       [(list (? string? id)) (define t (store-thing s id)) (if t (name->text (thing-field t (if (eq? 'table (thing-kind t)) 'name 'label))) "[a field that was removed]")]
+       [_ ""]))))
+(define (set-formula s id text) (set-field s id 'formula (text->formula s (store-value s id 'table) text)))
+
+(define (record-how s id f) (work-out s id f '()))
+(define (work-out s id f under)
+  (define me (cons id (field-id f)))
+  (once s (list 'how me)
+    (let ([read (parse-formula (formula->text s (field-formula f)))])
+      (define (failed words) (how (field-label f) (problem words) '() #f id))
+      (cond [(member me under) (failed (format "~a would need its own result to work it out." (field-label f)))]
+            [(wrong? read) (failed (wrong-words read))]
+            [else (evaluate read (lambda (name from) (look-up s (or from id) name (cons me under))))]))))
+(define (look-up s id name under)
+  (define r (store-thing s id))
+  (define there (named-here s (thing-field r 'table) name))
+  (define (->item r) (item (thing-id r) (record-title s (thing-id r))))
+  (cond
+    [(field? there)
+     (define v (thing-field r (field-key there)))
+     (case (field-type there)
+       [("formula") (work-out s id there under)]
+       [("link") (define to (and (string? v) (store-thing s v))) (if to (->item to) 'empty)]
+       [("yes-no") (eq? v #t)]
+       [("number") (if (real? v) (exact v) 'empty)]
+       [else (if (and (string? v) (not (string=? "" (string-trim v)))) v 'empty)])]
+    [there
+     (define ways (ways-here s (thing-id there) (thing-field r 'table)))
+     (for/list ([t (in-list (table-records s (thing-id there)))] #:when (ormap (lambda (w) (equal? id (thing-field t (field-key w)))) ways)) (->item t))]
+    [(string-ci=? name "today") (let ([d (seconds->date ((current-clock)))]) (days->date (+ (date->days (format "~a-01-01" (date-year d))) (date-year-day d))))]
+    [else 'unknown]))
+
 ;; ---- finding and sorting ----------------------------------------------------------------------------
 
 ;; wanted: from the id of a field to what was typed in its box on the empty form. A record is found when it fits all of them.
@@ -142,7 +218,7 @@
 ;; =  nothing there    *  anything there    <5  >5  2..5  by size, dates and texts too    otherwise every word is in it, in any case
 (define (fits? s r f wanted)
   (define text (record-text s r f))
-  (define (number-of t) (if (equal? "number" (field-type f)) (plain-number t) #f))
+  (define (number-of t) (and (member (field-type f) '("number" "formula")) (plain-number t)))
   (define (before? a b) (let ([x (number-of a)] [y (number-of b)]) (if (and x y) (< x y) (string-ci<? a b))))
   (match wanted
     ["=" (string=? text "")]
@@ -160,7 +236,7 @@
     (define-values (m n) (values (order-of a) (order-of b)))
     (cond [(string=? x y) #f] [(string=? x "") #f] [(string=? y "") #t]
           [(and m n (not (= m n))) (< m n)]
-          [else (let ([p (plain-number x)] [q (plain-number y)]) (if (and p q (equal? "number" (field-type f))) (< p q) (string-ci<? x y)))]))
+          [else (let ([p (plain-number x)] [q (plain-number y)]) (if (and p q (member (field-type f) '("number" "formula"))) (< p q) (string-ci<? x y)))]))
   (sort records before?))
 ;; The records by what is in one field, as the views of Notes show documents. Those with nothing there come last.
 (define (categories s records f)
