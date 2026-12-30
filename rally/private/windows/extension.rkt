@@ -350,7 +350,8 @@
     (define (heard v)
       (when (hash-ref (question-ids (let ([d (signal-peek (surface-described s))]) (if (checked? d) (checked-view d) d))) (view-event-id v) #f) (prompted! e))
       (tell-event! e 'event name v))
-    (pass description-view #:enabled? (signal-map (lambda (s) (not (eq? s 'ended))) (extension-state e)) #:kept-keys (hash-ref opts '#:kept-keys) #:on-event heard (surface-described s))))
+    ;; the program's recognizers don't look into its texts, unless the program gives them to this view
+    (pass description-view #:recognizers '() #:enabled? (signal-map (lambda (s) (not (eq? s 'ended))) (extension-state e)) #:kept-keys (hash-ref opts '#:kept-keys) #:on-event heard (surface-described s))))
 
 ;; ---- what it is ------------------------------------------------------------------------------------------------
 

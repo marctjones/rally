@@ -113,6 +113,9 @@
          [commands '() accessibility #:undescribed #:contract (listof command?)]
          ;; what the element shows of the program's own things, for a text or a canvas: (el) -> a list of object-marks (tree/semantics.rkt)
          [objects #f accessibility #:undescribed #:contract (or/c #f (takes/c (-> element? list?)))]
+         ;; what to find in the texts that the element is or holds: a list of recognizers (tree/semantics.rkt), which hold in place of those
+         ;; of an element around it; '() for none; #f: those around it
+         [recognizers #f accessibility #:undescribed #:contract (or/c #f (listof recognizer?))]
          ;; control: the element style that styles the element, when not its type's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it
          ;; ('parent) or one part (a checkbox's mark draws the checkbox's 'box part), so content

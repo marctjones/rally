@@ -125,7 +125,7 @@
                                  (define s (cdr p))
                                  (define style (span-style el s))
                                  (styled-run (car p) (span-font el s) (span-ink el s (and (element-enabled? el) (not (memq s off))))
-                                             #:underline (let ([line (text-style-underline style)]) (and (memq line '(line wavy)) line))
+                                             #:underline (let ([line (text-style-underline style)]) (case line [(line wavy) line] [(dotted) 'line] [else #f]))
                                              #:underline-ink (let ([color (text-style-underline-color style)]) (and color (element-enabled? el) (role-ink el color)))
                                              #:strike? (eq? (text-style-strike style) 'line))))))))
 

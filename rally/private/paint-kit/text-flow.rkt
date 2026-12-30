@@ -12,7 +12,7 @@
 (require "../base/contract.rkt" racket/match racket/math racket/string "../base/geom.rkt" "../base/rich-text.rkt"
          (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt"
          "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../mechanisms/text-flow/flow.rkt"
-         "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt" (only-in "base.rkt" draw-wave!))
+         "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt" (only-in "base.rkt" draw-wave! draw-dots!))
 (provide
  (contract-out
   [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any) #:zoom (and/c rational? positive?)) void?)]
@@ -195,6 +195,7 @@
   (define under-y (+ (round baseline) 2))
   (each-span (line-ink 'line) (lambda (ink sx w) (fill-rect! g ink sx under-y w 1)))
   (each-span (line-ink 'wavy) (lambda (ink sx w) (draw-wave! g ink sx under-y w)))
+  (each-span (line-ink 'dotted) (lambda (ink sx w) (draw-dots! g ink sx under-y w)))
   (each-span (lambda (pt) (and (eq? (text-style-strike (paint-style pt)) 'line) (paint-ink pt)))
              (lambda (ink sx w) (fill-rect! g ink sx (round (- baseline (* 0.28 (layout-line-height ln)))) w 1))))
 ;; Dots or a line from `from` on, `width` long, in a row at x. The dots of all rows stand one below another.

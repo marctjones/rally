@@ -26,6 +26,7 @@
 ;;              'paste (ask for the clipboard's text and insert it),
 ;;              'paste-plain (the same without its styles, where 'paste would bring them),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
+;;              'dont-link, 'link-again (the name at the caret that a recognizer found is no link here, or is one after all),
 ;;              'page-break (start a new page here, where the view has pages),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or

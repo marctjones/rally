@@ -67,6 +67,7 @@
         (case (text-style-underline text)
           [(line) (fill-rect! g line-ink left (+ (floor base) 2) w 1)]
           [(wavy) (draw-wave! g line-ink left (+ (floor base) 2) w)]
+          [(dotted) (draw-dots! g line-ink left (+ (floor base) 2) w)]
           [else (void)])
         (when (eq? (text-style-strike text) 'line) (fill-rect! g ink left (floor (- base (* 0.25 (layout-line-height ln)))) w 1)))
       (+ top (text-layout-height l)))

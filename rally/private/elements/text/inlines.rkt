@@ -3,6 +3,8 @@
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt" "document.rkt" "sheets.rkt" "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
          "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt" "floats.rkt" "margin.rkt")
+(require racket/runtime-path (for-syntax racket/base) "../../base/late.rkt" (only-in "../../runtime/element-services.rkt" element-after-layout!)
+         (for-label (only-in "recognition.rkt")))
 (provide natural-size lay-out as-high-as-text?)
 
 (define inlines-kept 500)
@@ -101,9 +103,22 @@
      (unless (heights-known? hs) (heights-measure! hs (lambda () #f)))
      (+ (* 2 pad) (exact-ceiling (heights-total hs)))]))
 
+;; What the program's recognizers find in what is in sight is looked for once the layout is done (rally #698). Views without any load none of that.
+(define-runtime-module-path-index recognition.rkt "recognition.rkt")
+(define look! #f)
+(define (look-for-names! el)
+  (define data (element-data el))
+  (unless (hash-has-key? data 'recognizers-changed)
+    (define wb (make-weak-box el))
+    (hash-set! data 'recognizers-changed (lambda () (define el (weak-box-value wb)) (when el (invalidate! el '(arrange))))))
+  (when (or (text-state-recognition (state el)) (recognizers-of el))
+    (unless look! (set! look! (load-late recognition.rkt 'look-for-names!)))
+    (element-after-layout! el (lambda () (look! el)))))
+
 (define (lay-out el c)
   (watch-document! el)
   (define (lay-at! s) (set-text-state-laying! (state el) s))
+  (look-for-names! el)
   (define (settle!) (settle-scroll! el) (settle-zoom! el) (settle-margin! el) (lay-inlines! el) (lay-margin! el))
   (define wide (size-w (constraints-clamp c (size 200 0))))
   (define (as-high) (constraints-clamp c (size wide (text-height el))))

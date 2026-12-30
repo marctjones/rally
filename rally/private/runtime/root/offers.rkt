@@ -26,7 +26,8 @@
                    (define f (root-focused* r))
                    ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others
                    (define on (and f (or (eq? f target) (memq target (element-ancestors f))) (object-focused f (lambda (v) (command-fits? c v)))))
-                   (cond [on (command-on c r (list (shown-object-value on)))]
+                   (cond [(and on (written-object? on) (null? (remq 'shift mods))) #f]
+                         [on (command-on c r (list (shown-object-value on)))]
                          [(pair? (remq 'shift mods)) (command-on c r '())]
                          [else #f])]))))))
 (define (root-focused* r) (still-in r (root-focus r)))

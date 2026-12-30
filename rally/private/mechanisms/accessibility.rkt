@@ -104,12 +104,12 @@
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
-               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f])
+               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f] #:written? [written? #f])
   (define merged (let ([rows (or row-span 1)] [columns (or column-span 1)]) (and (or (> rows 1) (> columns 1)) (word 'merged-cell rows columns))))
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text #:live live
-                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
+                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (written . ,written?)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)

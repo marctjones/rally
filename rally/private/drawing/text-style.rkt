@@ -13,7 +13,7 @@
 (define weight/c (or/c #f font-weight/c))
 (define slant/c (or/c #f font-slant/c))
 (define ink/c (or/c #f symbol? color/c))
-(define underline/c (or/c #f 'none 'line 'wavy))
+(define underline/c (or/c #f 'none 'line 'wavy 'dotted))
 (provide
  (contract-out
   [text-style (->* () (#:color ink/c #:background ink/c #:weight weight/c #:slant slant/c #:underline underline/c #:underline-color ink/c

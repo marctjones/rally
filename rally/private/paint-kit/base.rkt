@@ -33,6 +33,7 @@
   [draw-focus-ring! box-drawer/c]
   [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [draw-wave! (-> gfx? color/c real? real? real? void?)]
+  [draw-dots! (-> gfx? color/c real? real? real? void?)]
   [focused? (-> element? boolean?)]
   [ring-overflow (-> element? real?)]
   [ring-reach (-> element? real?)]
@@ -42,6 +43,10 @@
 (define (draw-wave! g ink x y w)
   (for ([i (in-range 0 (ceiling (/ w 2)))])
     (fill-rect! g ink (+ x (* 2 i)) (+ y (if (even? i) 0 1)) (min 2 (- w (* 2 i))) 1)))
+
+;; Dots under text, w wide, from its left end on, each a pixel wide and two apart
+(define (draw-dots! g ink x y w)
+  (for ([i (in-range 0 w 3)]) (fill-rect! g ink (+ x i) y (min 1 (- w i)) 1)))
 
 (define look-names (map property-spec-name look-properties))
 

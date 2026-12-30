@@ -134,6 +134,7 @@
           'comment (text-style #:color 'text-2 #:slant 'italic) 'dim (text-style #:color 'text-2)
           'hint (text-style #:color 'text-2 #:size 0.9) 'line-number (text-style #:color 'text-2 #:size 0.9)
           'match (text-style #:background 'match) 'error (text-style #:underline 'wavy #:underline-color 'error)
+          'recognized (text-style #:underline 'dotted #:underline-color 'text-2)
           'composition (text-style #:underline 'line)))
 
 (define (bold-of f) (font-with f #:weight 'bold))
