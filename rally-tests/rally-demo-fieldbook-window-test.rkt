@@ -289,3 +289,9 @@
   (wait-until w (lambda () (not (signal-peek planning?))) #:what "the answer" #:timeout 30)
   (check-regexp-match #rx"^There is no such plan. New frets needs 5.25 hours, and a day has 4" (signal-peek (book-news plan)))
   (check-regexp-match #rx"nothing is called Hurry" (off-because-why (plan-week! ws (week-of b #:first "Hurry")))))
+
+(test-case "Undo goes back past the making of the fields that are seen"
+  (define-values (b h) (open))
+  (parameterize ([current-invoker direct-invoker])
+    (for ([_ 25]) (undo! b) (headless-frame! h)))
+  (check-false (work? (work-undo (signal-peek (book-state b))))))

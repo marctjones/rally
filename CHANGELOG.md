@@ -12,7 +12,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - A place that is computed is not made again when only a control inside it follows what changed, so what is typed there stays.
 - `choice` and `radio-group` of the language show the options there are now, when those change.
 - `in-files` takes `#:file-name`, what the first Save proposes, and `opened-change!` takes `#:author`.
-- The card file and Cardstock of the old ideas are written in the language.
+- A read-only field of the language may show a derived value.
+- The windows of the three samples after old ideas, the card file, Cardstock and Fieldbook, are written in the language. In Fieldbook, Undo no longer fails when it goes back past the making of a field that is seen.
 - Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
   was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
 - Corrected: what a derived value's code starts for later, such as a timer, may set state (#750).
