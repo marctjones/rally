@@ -11,14 +11,23 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 - **A letter in a text with many list items no longer goes over all of them** (#710). With 720 items in 237,000 characters, the work for a key falls from 3.9 to 1.9 ms on pages, and from 3.3 to 1.5 without. A new line still counts them all (#728).
 - **On Linux with assistive technology switched on, a letter shows sooner** (#725). In a window of 1270 x 1000 pixels it takes 7.7 ms in a text of 390 KB, and took 10.3; in one of 180 KB it takes 16, and took 19. The shorter text is slower because all of it is told to the screen reader (#729).
-- A program at rest takes less memory: a small window 205 MB for 217 on Linux and some 20 MB less on macOS, where it had taken more since 0.54, and the gallery 295 for 330 on Linux. What a start leaves behind is now collected twice, in two pauses (#702).
+- A program at rest takes less memory: a small window 205 MB for 217 on Linux and 216 for 236 on a Mac, where it had taken more since 0.54, and the gallery 295 for 330 on Linux. What a start leaves behind is now collected twice, in two pauses (#702).
 
 The native libraries are those of 0.56, set 20.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.68"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.68"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@@RUN@@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.67.
+- **From key to screen on Linux** with assistive technology on and off, beside 0.66, three rounds each.
+- **Memory at rest** beside 0.66: six launches each on a Mac, four and two on Linux.
+- **3,000 letters without a pause**, started before the second collection and after it: no full collection came while typing.
+- **Speed and memory** beside 0.67, headless on Linux. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: the memory on Windows, and a very large program, where the second collection is one more pause as long as the first. Then all that 0.67 and the versions before it list as not tried.
 
 ## 0.67, beta (30 December 2026)
 

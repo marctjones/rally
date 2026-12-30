@@ -92,6 +92,23 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.68 beside 0.67, 30 December 2026
+
+On cloud machines. The letter in a list is of a text of 237,000 characters with 720 items, headless; the letters with assistive technology on are from the key to the pixels, in our notepad in a window of 1270 x 1000 on X11; the memory is private, at rest, and was compared with 0.66.
+
+| | before | 0.68 |
+| --- | --- | --- |
+| a letter in a list, on pages, the key's own work, ms | 3.9 | 1.9 |
+| the same without pages, ms | 3.3 | 1.5 |
+| a letter with assistive technology on, 390 KB, ms | 10.3 | 7.7 |
+| the same, 180 KB, ms | 19 | 16 |
+| a small window on a Mac, MB | 236 | 216 |
+| the gallery on a Mac, MB | 317 | 306 |
+| a small window on Linux, MB | 217 | 205 |
+| the gallery on Linux, MB | 330 | 295 |
+
+Headless, three rounds of five runs in turn: 354.2 MB allocated until the first frame, 0.6 more; 135.8 MB held by Racket at rest and 520 module files in both. Typing in nine kinds of text, in turn: slower in none of them in every round.
+
 ## 0.65 beside 0.64, 30 December 2026
 
 On one Linux machine in the cloud with four processors, in turn. From key to screen: the notepad with a text of 390 KB on X11 without a graphics card, three rounds of 60 letters, by `rally-tools/key-to-screen.rkt` with windows of a given size, looking at the upper left of the window only; the
