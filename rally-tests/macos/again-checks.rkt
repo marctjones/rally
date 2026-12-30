@@ -4,8 +4,9 @@
   (require rackunit racket/list ffi/unsafe)
   (define v (current-command-line-arguments))
   (define old (current-test-case-around))
+  (define done 0)   ; the second is the one that fails
   ;; the system takes the fault instead of Racket, and writes a report
-  (when (equal? (vector-ref v 1) "now")
+  (when #t
     (define signal (get-ffi-obj "signal" #f (_fun _int _intptr -> _intptr)))
     (void (signal 11 0) (signal 10 0)))
   (define (where e)
@@ -16,7 +17,7 @@
     e)
   (when (equal? (vector-ref v 1) "collect")
     (void (thread (lambda () (let loop () (sleep 0.003) (collect-garbage 'minor) (loop))))))
-  (parameterize ([current-test-case-around (lambda (thunk) (old (lambda () (call-with-exception-handler where thunk))))])
+  (parameterize ([current-test-case-around (lambda (thunk) (old (lambda () (call-with-exception-handler where thunk))) (set! done (add1 done)) (when (= done 2) (exit 0)))])
     (dynamic-require (string->path (vector-ref v 0)) #f))
   (exit 0))
 (module test racket/base
@@ -26,7 +27,7 @@
   (module config info (define timeout 1600))
   (when (eq? (system-type 'os) 'macosx)
     (putenv "RALLY_HOST" "cocoa") (putenv "RALLY_NO_ACTIVATE" "1")
-    (define end (+ (current-inexact-milliseconds) (* 900 1000)))
+    (define end (+ (current-inexact-milliseconds) (* 960 1000)))
     (putenv "RALLY_SKIA_LIB" (path->string library-file))
     (define counts (make-hash))
     (define old-tree "/tmp/rally-0.69")
@@ -52,8 +53,8 @@
                (define last-lines (if (> (length lines) 45) (list-tail lines (- (length lines) 45)) lines))
                (printf "==== ~a ok ~a\n~a\n" mode ok? (string-join (filter (lambda (l) (or (not (equal? mode "now")) #t)) last-lines) "\n"))
                (flush-output))
-             (loop (add1 i)))))))
-    (for-each thread-wait (for/list ([n 3]) (worker n)))
+             (loop (+ i 1)))))))
+    (for-each thread-wait (for/list ([n 4]) (worker n)))
     (sleep 30)
     (system* (find-executable-path "python3") "-I" (path->string (build-path root "rally-tests/macos/again.py")))
     (printf "AGAIN counts ~s\n" counts)))

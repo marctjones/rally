@@ -17,7 +17,6 @@
 ;; Only what runs on macOS may require this: ffi/unsafe/objc needs its library.
 (require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic "../../platform/private/system-objc.rkt")
 (provide
- crumb
  (contract-out
   [metal (-> (or/c #f (cons/c cpointer? cpointer?)))]
   [lose-metal! (-> void?)]
@@ -27,9 +26,6 @@
   [copy-texture! (-> cpointer? cpointer? (listof (vector/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
                      boolean?)]))
 
-;; TEMPORARY
-(define c-write (get-ffi-obj "write" #f (_fun _int _bytes _size f:-> _long)))
-(define (crumb fmt . args) (define b (string->bytes/utf-8 (string-append "CRUMB " (apply format fmt args) "\n"))) (c-write 2 b (bytes-length b)))
 (define metal-lib (ffi-lib "/System/Library/Frameworks/Metal.framework/Metal" #:fail (lambda () #f)))
 (define create-device (and metal-lib (get-ffi-obj "MTLCreateSystemDefaultDevice" metal-lib (_fun f:-> _id) (lambda () #f))))
 (import-class MTLTextureDescriptor NSInvocation)   ; once the framework is there
@@ -83,7 +79,7 @@
   (when t
     ;; the collector sees a pointer and not the pixels behind it: a window that is resized makes a texture for each size
     (define weight (make-phantom-bytes (* 4 w h)))
-    (register-finalizer t (lambda (t) (crumb "texture goes") (void/reference-sink weight) (release-texture! t) (crumb "gone"))))
+    (register-finalizer t (lambda (t) (void/reference-sink weight) (release-texture! t))))
   t)
 (define (surface-texture surface w h)
   (texture w h for-reading
@@ -99,7 +95,6 @@
 (define (copy-texture! from to rects)
   (and (metal)
        (with-pool
-         (crumb "copy")
          (define work (tell (cdr (metal)) commandBuffer))
          (define encoder (and work (tell work blitCommandEncoder)))
          (and encoder
@@ -120,14 +115,10 @@
                   (when (and (> w 0) (> h 0))
                     (numbers! 3 l t 0) (numbers! 4 w h 1) (numbers! 8 l t 0)
                     (tellv copy invokeWithTarget: encoder)))
-                (crumb "end")
                 (tellv encoder endEncoding)
-                (crumb "commit")
                 (tellv work commit)
-                (crumb "wait")
                 (tellv work waitUntilScheduled)
-                (crumb "scheduled")
                 (define earlier last-copy)
                 (set! last-copy (tell work retain))
                 (begin0 (not (or (failed? work) (and earlier (failed? earlier))))
-                        (when earlier (tellv earlier release)) (crumb "copied")))))))
+                        (when earlier (tellv earlier release))))))))
