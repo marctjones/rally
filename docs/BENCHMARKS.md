@@ -104,6 +104,15 @@ On one Linux machine in the cloud with four processors. A program makes a list o
 | Rackmac, a Word file of 141 pages: the longest collection while typing | 31 ms | 13 ms |
 | Rackmac with that file open, nobody typing, after 24 s | 710 MB | 525 MB |
 
+A real window on X11 that opens a formatted text of 590,000 letters, 2 s later 1,500 letters without a pause from the X server, three runs of each in turn (`pauses.sh` of the speed measurements, which times from outside the program):
+
+| | 0.71 | 0.72 |
+|---|---|---|
+| longest letter, ms | 305, 309, 313 | 42, 42, 46 |
+| letters of 100 ms or more | 3, 3, 3 | 0, 0, 0 |
+| letters of 40 ms or more | 10, 5, 5 | 2, 2, 3 |
+| the most memory held, MB | 856, 855, 853 | 689, 689, 688 |
+
 A start, headless, three rounds of five in turn: 645, 691 and 720 ms of processor time for 0.71, 664, 882 and 693 for 0.72, whose spread is the machine's; 353.9 MB allocated until the first frame and 354.5; 135.9 MB held at rest and 520 module files in both.
 
 ## 0.71 beside 0.70, 30 December 2026
