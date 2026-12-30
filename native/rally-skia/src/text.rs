@@ -15,7 +15,8 @@
 //! wraps where the same text does at its start. Skia can justify too, but it leaves out the spaces a line starts with, takes a
 //! tab for a space, and tells only some of its callers where the letters went.
 use skia_safe::{font_style, textlayout::*, Data, Font, FontMgr, FontStyle, Path, PathBuilder, Point, Rect, TextBlob, TextBlobBuilder};
-use std::{collections::HashMap, ops::Range, panic};
+use skia_safe::shaper::{run_handler::{Buffer, RunInfo}, Feature, RunHandler, Shaper};
+use std::{cell::RefCell, collections::HashMap, ops::Range, panic, rc::Rc};
 
 pub const RUN: usize = 11;
 /// Fonts for characters that ask for their colour form.
@@ -45,7 +46,14 @@ const TEXT_SIGNS: &[(u32, u32)] = &[
 ];
 
 /// system: the manager of the fonts that are installed, made once, since that takes most of the time that registering a font does.
-pub struct Fonts { all: FontCollection, own: TypefaceFontProvider, system: FontMgr }
+/// looks: what short labels are shaped with (Look), by family and features, size, weight and flags; None for a look that takes a paragraph.
+pub struct Fonts { all: FontCollection, own: TypefaceFontProvider, system: FontMgr, shaper: Option<Shaper>, looks: RefCell<HashMap<LookKey, Option<Rc<Look>>>> }
+type LookKey = (String, u64, u64, u64);
+/// The one font that a look has every printable ASCII character in, with its features, how high a line of it is, where its baseline is told
+/// to be, and where its glyphs are drawn, which is not always the same.
+struct Look { font: Font, features: Vec<Feature>, height: f64, baseline: f64, drawn: f32 }
+/// So many looks are kept: a size that is animated makes a new one each frame.
+const MOST_LOOKS: usize = 256;
 impl Fonts {
     pub fn new() -> Fonts {
         let mut all = FontCollection::new();
@@ -53,7 +61,7 @@ impl Fonts {
         all.set_default_font_manager(system.clone(), None);
         let own = TypefaceFontProvider::new();
         all.set_asset_font_manager(Some(own.clone().into()));
-        Fonts { all, own, system }
+        Fonts { all, own, system, shaper: skia_safe::shapers::hb::shape_dont_wrap_or_reorder(None), looks: RefCell::default() }
     }
     pub fn names(&self) -> Vec<String> {
         let mut all: Vec<String> = self.system.family_names().chain(self.own.family_names()).collect();
@@ -65,7 +73,34 @@ impl Fonts {
         let face = self.system.new_from_data(Data::new_copy(bytes), None).ok_or("not a font Skia reads")?;
         self.own.register_typeface(face, Some(family));
         self.all.clear_caches();
+        self.looks.borrow_mut().clear();
         Ok(())
+    }
+}
+
+impl Fonts {
+    /// What a run's labels are shaped with, asked of a paragraph that holds every printable ASCII character.
+    fn look(&self, run: &[f64], families: &str) -> Option<Rc<Look>> {
+        let key = (families.to_string(), run[1].to_bits(), run[2].to_bits(), run[4].to_bits());
+        if let Some(look) = self.looks.borrow().get(&key) { return look.clone() }
+        let look = self.find_look(run, families).map(Rc::new);
+        let mut looks = self.looks.borrow_mut();
+        if looks.len() >= MOST_LOOKS { looks.clear() }
+        looks.insert(key, look.clone());
+        look
+    }
+    fn find_look(&self, run: &[f64], families: &str) -> Option<Look> {
+        let all: String = (b'!'..=b'~').map(char::from).collect();
+        let mut run = run.to_vec();
+        run[0] = all.len() as f64;
+        let mut sample = Shaped::long(self, all.as_bytes(), &run, families.as_bytes(), -1.0, 0.0, 0, false).ok()?;
+        let [Piece { mark: Mark::Glyphs(glyphs), .. }] = &sample.glyph_pieces(self).ok()?[..] else { return None };
+        if glyphs.ids.contains(&0) || glyphs.font.unichar_to_glyph(' ' as i32) == 0 { return None }
+        let features = families.split_once('\0').map_or("", |f| f.1).split(',').filter_map(|f| f.rsplit_once('='))
+            .map(|(tag, value)| { let t: [u8; 4] = tag.as_bytes().try_into().ok()?; Some(Feature { tag: u32::from_be_bytes(t), value: value.parse().unwrap_or(0), start: 0, end: usize::MAX }) })
+            .collect::<Option<Vec<_>>>()?;
+        let line = sample.lines.first()?;
+        Some(Look { font: glyphs.font.clone(), features, height: line.height, baseline: line.baseline, drawn: glyphs.places.first()?.y })
     }
 }
 
@@ -108,8 +143,60 @@ struct Asked { runs: Vec<f64>, families: String, width: f64, indent: f64, direct
 /// What the lines of justified text hold, and for a line and the byte a cluster starts at how far it was moved and how much it was widened.
 struct Justified { clusters: Vec<Cluster>, moves: HashMap<(usize, usize), (f64, f64)> }
 
+/// Takes the glyphs of a text that is one run, as Skia's shaper tells them.
+#[derive(Default)]
+struct Label { ids: Vec<u16>, places: Vec<Point>, starts: Vec<u32>, runs: usize, width: f32 }
+impl RunHandler for Label {
+    fn begin_line(&mut self) {}
+    fn run_info(&mut self, _: &RunInfo) {}
+    fn commit_run_info(&mut self) {}
+    fn run_buffer(&mut self, i: &RunInfo) -> Buffer<'_> {
+        let n = i.glyph_count;
+        (self.ids, self.places, self.starts) = (vec![0; n], vec![Point::default(); n], vec![0; n]);
+        self.runs += 1;
+        self.width += i.advance.x;
+        let mut to = Buffer::new(&mut self.ids, &mut self.places, None);
+        to.clusters = Some(&mut self.starts);
+        to
+    }
+    fn commit_run_buffer(&mut self, _: &RunInfo) {}
+    fn commit_line(&mut self) {}
+}
+
 impl Shaped {
+    /// A label, or any other text (long). A paragraph finds out about directions, places to break and fonts, which takes three times as
+    /// long as the shaping: one line of plain ASCII in a font that has all of it needs none of that, and the same shaper gives the same glyphs.
     pub fn new(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32, justify: bool) -> Result<Shaped, String> {
+        match Shaped::label(fonts, bytes, runs, families, width, indent, direction) {
+            Some(label) => Ok(label),
+            None => Shaped::long(fonts, bytes, runs, families, width, indent, direction, justify),
+        }
+    }
+    /// -> None for a text that takes a paragraph
+    fn label(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32) -> Option<Shaped> {
+        let simple = runs.len() == RUN && runs[0] as usize == bytes.len() && (runs[4] as u32) & !2 == 0 && runs[9] == 0.0
+            && width < 0.0 && indent == 0.0 && direction != 1
+            && bytes.last().is_some_and(|b| *b != b' ') && bytes.len() <= MOST_GLYPHS / 2 && bytes.iter().all(|b| (b' '..=b'~').contains(b));
+        if !simple { return None }
+        let (text, families) = (std::str::from_utf8(bytes).ok()?, std::str::from_utf8(families).ok()?);
+        let look = fonts.look(runs, families)?;
+        let n = text.len();
+        let mut label = Label::default();
+        fonts.shaper.as_ref()?.shape_with_iterators_and_features(
+            text, &mut Shaper::new_trivial_font_run_iterator(&look.font, n), &mut skia_safe::shapers::primitive::trivial_bidi_run_iterator(0, n),
+            &mut Shaper::new_hb_icu_script_run_iterator(text), &mut Shaper::new_trivial_language_run_iterator("en", n), &look.features, f32::INFINITY, &mut label);
+        if label.runs != 1 { return None }
+        let ink = (runs[5] >= 0.0).then_some(runs[5] as u32);
+        for p in &mut label.places { p.y += look.drawn }
+        let glyphs = Glyphs { font: look.font.clone(), ids: label.ids, places: label.places, starts: label.starts.iter().map(|s| *s as usize).collect(), text: text.to_string() };
+        let line = Line { from: 0, to: n, x: 0.0, top: 0.0, width: label.width as f64, height: look.height, baseline: look.baseline, spaces: Vec::new(), shift: 0.0 };
+        Some(Shaped {
+            parts: Vec::new(), text: text.to_string(), styles: vec![Style { bytes: 0..n, flags: runs[4] as u32, ink, raised: 0.0, under: None }], boxes: Vec::new(), rtl: false, lines: vec![line],
+            pieces: Some(glyphs.blob().map(|b| Piece { line: 0, ink, mark: Mark::Glyphs(b) }).into_iter().collect()), justified: None,
+            asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }),
+        })
+    }
+    fn long(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32, justify: bool) -> Result<Shaped, String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.to_string();
         let families = std::str::from_utf8(families).map_err(|e| e.to_string())?;
         // the direction of the first letter that has one, as Pango finds it
@@ -278,7 +365,7 @@ impl Shaped {
     /// Skia's paragraphs again, if they were let go of.
     fn lay_again(&mut self, fonts: &Fonts) -> Result<(), String> {
         if let (true, Some(a)) = (self.parts.is_empty(), &self.asked) {
-            self.parts = Shaped::new(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction, false)?.parts;
+            self.parts = Shaped::long(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction, false)?.parts;
         }
         Ok(())
     }

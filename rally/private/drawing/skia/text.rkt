@@ -6,7 +6,7 @@
 ;;   (shape runs width direction indent justify?)   the backend's shape (drawing/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
-(require "../../base/contract.rkt" racket/list racket/string ffi/vector
+(require "../../base/contract.rkt" racket/list racket/string (only-in racket/math exact-round) (only-in racket/flonum ->fl) ffi/vector
          "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
          (only-in "../../base/text-lib.rkt" grapheme-floor))
 (provide engine
@@ -19,7 +19,8 @@
 
 (define (color-word color)
   (define c (parse-color color))
-  (exact->inexact (+ (* 16777216 (inexact->exact (round (* 255 (rgba-alpha c))))) (* 65536 (rgba-red c)) (* 256 (rgba-green c)) (rgba-blue c))))
+  (define alpha (rgba-alpha c))
+  (->fl (+ (* 16777216 (if (eqv? alpha 1.0) 255 (exact-round (* 255 alpha)))) (* 65536 (rgba-red c)) (* 256 (rgba-green c)) (rgba-blue c))))
 
 ;; ---- fonts ----------------------------------------------------------------------------------------
 
@@ -46,16 +47,19 @@
 ;; ---- shaping --------------------------------------------------------------------------------------
 
 (define underlined 1) (define slanted 2) (define struck 4) (define box 8) (define waved 16)
-(define (run-words r names)
+;; the words of a run, in v from `at` on
+(define run-length 11)
+(define (put-run! v at r names)
   (define font (styled-run-font r))
   (define-values (size raised) (styled-run-place r))
   (define-values (w ascent descent) (if (box-run? r) (values (box-run-width r) (box-run-ascent r) (box-run-descent r)) (values 0 0 0)))
-  (map real->double-flonum
-       (list (string-utf-8-length (styled-run-text r)) size (font-weight font) (bytes-length names)
+  (for ([w (in-list (list (string-utf-8-length (styled-run-text r)) size (font-weight font) (bytes-length names)
              (+ (case (styled-run-underline r) [(line) underlined] [(wavy) (+ underlined waved)] [else 0]) (if (styled-run-strike? r) struck 0) (if (eq? (font-slant font) 'normal) 0 slanted) (if (box-run? r) box 0))
              (if (styled-run-ink r) (color-word (styled-run-ink r)) -1)
              w ascent descent raised
-             (if (styled-run-underline-ink r) (color-word (styled-run-underline-ink r)) -1))))
+             (if (styled-run-underline-ink r) (color-word (styled-run-underline-ink r)) -1)))]
+        [i (in-naturals at)])
+    (f64vector-set! v i (real->double-flonum w))))
 
 ;; Skia counts the glyphs of one run in 16 bits, and one of more than 32,767 ends the process when its clusters are asked for (#504). An
 ;; unwrapped line of one look is one run, however many it was given as. So a long paragraph goes to the library in pieces, and every other piece is
@@ -97,10 +101,12 @@
 (define (shape given width direction indent justify?)
   (define runs (short-runs given))
   (define names (map (lambda (r) (font-names (styled-run-font r))) runs))
+  (define words-of-runs (make-f64vector (* run-length (length runs))))
+  (for ([r (in-list runs)] [n (in-list names)] [i (in-naturals)]) (put-run! words-of-runs (* i run-length) r n))
   (define out (make-f64vector room))
   (define id
     (rs-shape (string->bytes/utf-8 (apply string-append (map styled-run-text runs)))
-              (list->f64vector (append-map run-words runs names)) (length runs) (apply bytes-append names)
+              words-of-runs (length runs) (apply bytes-append names)
               (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) justify? out))
   (define handle (keep id))
   (define (whole v i) (inexact->exact (f64vector-ref v i)))
