@@ -120,9 +120,16 @@
   (door-close! shown)
   (door-close! shown)
   (check-false (file-exists? (door-file shown)))
+  (define token (hash-ref (call-with-input-file (door-file door) read-json) 'token))
   (door-close! door)
   (check-equal? (door-addresses #:directory dir) '())
-  (check-exn exn:fail:network? (lambda () (tcp-connect "127.0.0.1" (door-port door)))))
+  ;; the system may give the port to another program at once, such as a test beside this one: nobody there knows this door's token
+  (define answer
+    (with-handlers ([exn:fail? (lambda (_) #f)])
+      (define-values (in out) (tcp-connect "127.0.0.1" (door-port door)))
+      (write-string (jsexpr->string (hasheq 'op "hello" 'version 1 'token token)) out) (newline out) (flush-output out)
+      (begin0 (sync/timeout 5 (read-line-evt in 'any)) (close-input-port in) (close-output-port out))))
+  (check-false (and (string? answer) (regexp-match? #rx"\"ok\": *true" answer)) (format "~s" answer)))
 
 (window-close! window)
 

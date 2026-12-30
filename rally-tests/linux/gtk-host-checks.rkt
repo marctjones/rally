@@ -551,6 +551,8 @@
       (test-case "context menus opened and closed 300 times leave nothing behind"
         ;; the alerts before this left the focus to the root window, where a key goes to whatever is under the pointer just then
         (sh "xdotool windowfocus ~a" wid) (run 300)
+        (define (focused) (string-trim (sh "xdotool getwindowfocus")))
+        (define home (focused))
         (define-values (mx my) (centre target))
         (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)
                             (sh "xdotool key Escape") (run 15)))
@@ -560,6 +562,13 @@
         (cycle 300)
         ;; the last Escape may take longer than its turn on a slow machine
         (for ([_ 300] #:unless (null? (root-overlays r))) (run 100))
+        ;; #754: a late window of an alert may take the keyboard, and then Escape goes there. With the keyboard still here, an open menu is Rally's fault.
+        (unless (null? (root-overlays r))
+          (define now (focused))
+          (printf "a menu is open after the last Escape; the keyboard is with window ~a, and was with ~a\n" now home)
+          (check-not-equal? now home "the menu had the keyboard and did not close")
+          (sh "xdotool windowfocus ~a" wid) (run 300)
+          (sh "xdotool key Escape") (run 1000))
         (check-equal? (root-overlays r) '())
         (define grown (- (heap) m0))
         (printf "Racket heap after 300 menus: ~a KiB\n" (quotient grown 1024))

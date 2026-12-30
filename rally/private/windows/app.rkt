@@ -22,7 +22,7 @@
  (contract-out
   [app (->* (app-name? #:id app-name? #:view (-> opened? element?))
             (#:start (or/c #f (-> any/c)) #:keep (or/c #f store?) #:commands (or/c (listof command?) (-> opened? (listof command?)))
-             #:menus (or/c #f (-> opened? (listof bar-menu*?))) #:width (and/c real? positive?) #:height (and/c real? positive?))
+             #:menus (or/c #f (-> opened? (or/c #f (listof bar-menu*?) menu-bar*?))) #:width (and/c real? positive?) #:height (and/c real? positive?))
             app?)]
   [app? (-> any/c boolean?)]
   [app-open (->* (app?) ((or/c #f path-string?)) opened?)]

@@ -53,14 +53,14 @@ suits a program where a file is one value, and a window shows one file. One that
               [#:start start (or/c #f (-> any/c)) #f]
               [#:keep keep (or/c #f store?) #f]
               [#:commands commands (or/c (listof command?) (-> opened? (listof command?))) '()]
-              [#:menus menus (or/c #f (-> opened? list?)) #f]
+              [#:menus menus (or/c #f (-> opened? (or/c #f list? menu-bar?))) #f]
               [#:width width real? 640] [#:height height real? 440]) app?]{An application, as a value. @racket[name] and @racket[id] are as for @racket[run-application].
 
 @racket[start] gives the value of a new window, immutable, as @racket[work] takes it, or a @racket[work] that the program made, with a @racket[#:check] or an @racket[#:undo-wants] of its own. Without
 @racket[start] there is no value and no Undo. @racket[keep] says where the value is kept.
 
 @racket[view] is called once for each window and gives what it shows. @racket[commands] are those of the window: its menu Commands has them, their keys work, and so do right-clicks on the things that they take. A procedure
-makes them for each window. @racket[menus] gives the menus after File and Edit instead of the menu Commands, each made by @racket[bar-menu].}
+makes them for each window. @racket[menus] gives the menus after File and Edit instead of the menu Commands, each made by @racket[bar-menu], or a whole @racket[menu-bar] in place of all, or @racket[#f] for the menu Commands.}
 @defproc[(app? [v any/c]) boolean?]{Recognizes one.}
 @defproc[(app-run [app app?] [files (listof path-string?) '()] [#:settings settings (or/c #f action?) #f] [#:about about (or/c #f action?) #f]) boolean?]{Runs it as an
 application of the desktop, as @racket[run-application] does, with a window for each file or a new one. Settings are kept from then on (@racket[keep-settings!]).}

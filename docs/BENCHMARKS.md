@@ -92,6 +92,25 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.76: many new controls at once beside 0.75, 30 December 2026
+
+The card file of `rally-demo/old-ideas`, in plain Racket on 0.75 and in the Rally language on 0.76, on Linux without a window, the least of six rounds in turn (#683). "Large" has 150 more cards, and a card with 150 lines, some 750 buttons.
+
+| | 0.75 | 0.76 |
+| --- | --- | --- |
+| Open the program's window | 31.1 ms | 27.7 ms |
+| Go to a card and to another, sample | 17.4 ms | 14.5 ms |
+| The same, large | 188.8 ms | 155.2 ms |
+| A letter in a card's note, large | 23.7 ms | 24.4 ms |
+| Write a line, large | 89.3 ms | 92.5 ms |
+| Undo, sample | 4.9 ms | 5.7 ms |
+| Memory, sample and large | 219 and 243 MB | 221 and 254 MB |
+
+A window in the language has more elements, since each place that changes is one: 4,630 for the large card, where the plain program has 3,724. That costs the memory. It cost time too, until a new element no longer asked all its ancestors where it
+shows, and what a person did was matched to the new controls in one pass; both help plain programs as much. Undo in the sample is the one action that is slower.
+
+An ordinary window until its first frame allocates 354.6 MB for 355.0, loads 522 module files as before and holds 136.2 MB at rest as before. A letter in a formatted text takes 2.0 ms of work with either, and in a table's cell 3.9 for 3.7, which is less than two rounds differ by.
+
 ## 0.75: a jump through a table beside 0.74, 30 December 2026
 
 A table of 100,000 rows and 200 columns, a different number in every cell, jumps by 768 points at a time, so that nearly every cell in view is new: some 740 texts in a window of 1440 x 900 points at scale 2 (#748). Without
