@@ -57,7 +57,6 @@
   [action-ready? (-> action? edits/c boolean?)]
   [edits/c flat-contract?]
   [edit/c flat-contract?]
-  [shortcut/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?)) #:rest list? any)]))
 
 ;; owner: whose code made it (owner.rkt), which run then is, wherever the action is put
