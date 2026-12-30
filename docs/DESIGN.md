@@ -1529,6 +1529,9 @@ their folders' format and where answers are kept are the application's. Things o
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
+  In the next pause the driver does it a second time (#702). Racket gives back to the system only blocks that are wholly empty, and after a start the first collection leaves many
+  that are nearly so: a small window at rest on a Mac held 215 to 221 MB for the 147 in use, and 198 to 202 after a second one.
+  On Linux the gallery holds 277 for 310, with 219 in use.
   The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
   twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
   in use. A document that is closed allocates nothing, so what it held goes with the next such collection.

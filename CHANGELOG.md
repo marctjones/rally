@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- A program at rest takes less memory: a small window 205 MB for 217 on Linux and some 20 MB less on macOS, where it had taken more since 0.54, and the gallery 295 for 330 on Linux. What a start leaves behind is now collected twice, in two pauses (#702).
+
 ## 0.66, beta (30 December 2026)
 
 **Corrections for people who use a screen reader, the keyboard alone or larger text.** No program has to change anything.
