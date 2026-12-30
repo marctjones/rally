@@ -16,6 +16,9 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - `choice` and `radio-group` of the language show the options there are now, when those change.
 - `in-files` takes `#:file-name`, what the first Save proposes, and `opened-change!` takes `#:author`.
 - A read-only field of the language may show a derived value.
+- **Fieldbook has rules in plain words, and Cardstock a card with blanks** (#738). A rule says why it is so, why not, and what would make it so, which opens as a what-if. Fieldbook plans a week of records, and an
+  assistant that a person lets in can propose rules from the names of the fields alone. In Cardstock a card with blanks asks for the cards that fit, and an assistant can propose what a loose slip says. They are
+  samples; nothing in the toolkit has changed for them.
 - The windows of the three samples after old ideas, the card file, Cardstock and Fieldbook, are written in the language. In Fieldbook, Undo no longer fails when it goes back past the making of a field that is seen.
 - Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
   was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
