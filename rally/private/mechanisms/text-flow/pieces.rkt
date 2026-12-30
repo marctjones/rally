@@ -2,7 +2,7 @@
 ;; A piece of a line laid out in its rows: how far it reaches, the margins, the prefixes and the box that its line's looks ask for, and its
 ;; tabs, spacing and alignment.
 (require racket/list "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt"
-         "../../tree/text-decoration.rkt" racket/lazy-require "flow.rkt" "tables.rkt" "shown.rkt" "beside.rkt")
+         "../../tree/text-decoration.rkt" racket/lazy-require "flow.rkt" "tables.rkt" "shown.rkt" "beside.rkt" "carried.rkt")
 (provide walk-start piece-at prefix-width)
 
 (lazy-require ["../tab-stops.rkt" (tabs-set)])      ; few texts have any
@@ -46,7 +46,8 @@
 
 ;; Where the pieces that lead to pos start: the start of its line, or of the line a fold that hides that line's break
 ;; begins on, or the last cut before pos.
-(define (walk-start f pos)
+(define (walk-start f pos) (hash-ref! (text-flow-starts f) pos (lambda () (find-walk-start f pos))))
+(define (find-walk-start f pos)
   (define t (text-flow-text f))
   ;; behind a table with which the text ends, where that line does not show, the table is what there is
   (define at-end (and (not (text-flow-line-after-table? f)) (> pos 0) (= pos (rope-length t)) (table-over f (sub1 pos))))
@@ -59,7 +60,7 @@
 
 (define (piece-at f start)
   (hash-ref! (text-flow-pieces f) start
-             (lambda () (let ([table (table-over f start)]) (if table (table-layout-block table) (make-piece f start))))))
+             (lambda () (or (carried-piece f start) (let ([table (table-over f start)]) (if table (table-layout-block table) (make-piece f start)))))))
 
 ;; How far the piece that starts there reaches: its line's end, or a fold's line's end, a cut, or piece-size characters. -> its end, and whether
 ;; the line, or what a cut leaves of it, ends there

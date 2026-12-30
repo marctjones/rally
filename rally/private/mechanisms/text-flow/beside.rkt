@@ -129,7 +129,7 @@
 ;; How high the text from a to b is without any box, or as much of that as shows that it is `most`
 (define (plain-high f a b most piece-at)
   (define kept (floats-plain (text-flow-floats f)))
-  (define plain (or (unbox kept) (let ([g (struct-copy text-flow f [floats #f] [pieces (make-hasheqv)] [line (box #f)])]) (set-box! kept g) g)))
+  (define plain (or (unbox kept) (let ([g (struct-copy text-flow f [floats #f] [carry #f] [pieces (make-hasheqv)] [starts (make-hasheqv)] [line (box #f)])]) (set-box! kept g) g)))
   (let loop ([s a] [high 0])
     (cond
       [(or (>= s b) (>= high most)) high]

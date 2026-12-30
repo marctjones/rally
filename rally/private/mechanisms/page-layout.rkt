@@ -368,8 +368,8 @@
   (define (look)
     (define t (flow-table-at f pos))
     (when t
-      (define row (list-ref (text-table-rows t) (min (text-table-heading-rows t) (sub1 (text-table-row-count t)))))
-      (define known? (heights-known-in? h (text-table-from t) (add1 (or (text-table-row-break row) (text-table-to t)))))
+      (define-values (_start end) (text-table-row-place t (min (text-table-heading-rows t) (sub1 (text-table-row-count t)))))
+      (define known? (heights-known-in? h (text-table-from t) (add1 end)))
       (set-box! heads (cons (list (text-table-from t) (text-table-to t) known?) (unbox heads))))
     (or (not t) (third (car (unbox heads)))))
   (cond
