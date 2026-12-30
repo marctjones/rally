@@ -90,6 +90,21 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 | Key in a cell of a table of 500 rows | 5.1 ms | 5.3 ms |
 
 A start took 533 to 884 ms of processor time over both, with no difference beyond that spread. The two new module files are those of kinds, and of who asks for something and where.
+## 0.63 beside 0.62, 29 December 2026
+
+On one Linux machine in the cloud with four processors, headless, in turn: three rounds of three starts, and of 600 keys in each text. The least of the medians.
+
+| | 0.62 | 0.63 |
+| --- | --- | --- |
+| Allocated until the first frame | 351.8 MB | 352.2 MB |
+| Held by Racket at rest | 135.0 MB | 135.2 MB |
+| Module files | 517 | 517 |
+| First frame | 697 ms | 702 ms |
+| Key in 20,000 lines | 2.1 ms | 2.1 ms |
+| Key in one paragraph of 110,000 characters | 2.7 ms | 2.7 ms |
+
+That is with nothing to recognize; what it takes otherwise is loaded with the first text that has recognizers. With 20,000 names to look for and some 100 of them in sight a key takes twice as long, 5 ms in the lines and 8 in the paragraph, measured on a slower
+hour of the machine, and so it does when a program marks the same places by its own decorations: the time is that of drawing the marks.
 
 ## 0.62 beside 0.60, 29 December 2026
 
