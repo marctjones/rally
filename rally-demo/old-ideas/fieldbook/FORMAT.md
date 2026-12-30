@@ -24,7 +24,7 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
 - **`format`** is `"fieldbook 2"`. Another value is refused.
 - **`tables`** has everything as it is now, by the names that a person sees.
   - A field has a `name` and a `kind`: `text`, `long` (longer text), `number`, `date`, `yes-no`, `choice` (with its `list`), `link` (with `to`, the
-    name of a table) or `formula` (with its `formula`).
+    name of a table), `formula` (with its `formula`) or `rule` (a yes or no by rules, with its `rule`, a line for each way in which it is so).
   - A record has an `id`, which stays the same for as long as the record is there, and a value for each field, by the field's name. Numbers and yes or no are
     JSON's own, dates are `"2027-03-18"`, a link is the name of the record that it leads to, and `null` is empty. The first field of a table is what
     its records are called.
@@ -45,9 +45,9 @@ one step of it, with that name as its author. It is in the list of what was done
 - A record without an `id` is new. A record that is left out is deleted.
 - A name that no field has yet makes a new field. Its kind is guessed from the values, unless `fields` says it.
 - A name in a link that no record has yet makes a new record in the table that it leads to.
-- A new entry in `tables` is a new table, and a changed `formula` is taken over.
+- A new entry in `tables` is a new table, and a changed `formula` or `rule` is taken over.
 
-**Not taken from outside**: the result of a formula, since it is worked out again; a table or field that is left out, which stays; and another `kind`
+**Not taken from outside**: the result of a formula or a rule, since it is worked out again; a table or field that is left out, which stays; and another `kind`
 for a field that is there. A value that doesn't fit its field, such as a word in a number, refuses the whole file with a message that names it.
 
 A file without `inside` is read as a new file. So a program can write a fieldbook from nothing with `format` and `tables`.

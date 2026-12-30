@@ -9,6 +9,7 @@
 (struct category (name records))
 (define (navigator b)
   (define by-field (signal-map (lambda (fs id) (findf (lambda (f) (equal? id (field-id f))) fs)) (book-fields b) (book-by b)))
+  (define by-shown (signal-map (lambda (f) (and f (field-id f))) by-field))          ; a field of a what-if isn't in the file
   (define roots
     (computed (lambda ()
                 (define s (signal-ref (book-value b))) (define f (signal-ref by-field)) (define rs (signal-ref (book-found b)))
@@ -21,7 +22,7 @@
                (text "By" #:style-class 'secondary)
                (signal-view (signal-map (lambda (fs) (map (lambda (f) (cons (field-id f) (field-label f))) (filter (lambda (f) (not (equal? "long" (field-type f)))) fs))) (book-fields b)) #:grow 1
                             (lambda (fs)
-                              (choice (cons #f (map car fs)) #:name "Categories by" #:selected (book-by b) #:label (lambda (id) (cond [(assoc id fs) => cdr] [else "Name only"]))
+                              (choice (cons #f (map car fs)) #:name "Categories by" #:selected by-shown #:label (lambda (id) (cond [(assoc id fs) => cdr] [else "Name only"]))
                                       #:on-change (lambda (id) (signal-set! (book-by b) id))))))
           (tree roots (lambda (v) (if (category? v) (category-records v) '())) #:key 'records #:grow 1 #:name "Records" #:item-key key-of #:leaf? thing?
                 #:label (lambda (v) (if (category? v) (format "~a (~a)" (category-name v) (length (category-records v))) (record-title (now b) (thing-id v))))

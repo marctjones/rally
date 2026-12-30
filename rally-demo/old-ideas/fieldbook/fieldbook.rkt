@@ -12,7 +12,7 @@
 (require racket/contract/base racket/file racket/list racket/string compiler/find-exe racket/runtime-path
          (except-in "../../../rally/main.rkt" step-number) "../../../rally/documents.rkt" "../../../rally/door.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/info-bar.rkt"
          "../../../rally/work.rkt" "../../../rally/objects.rkt" "../base/things.rkt" "../base/past.rkt" "model.rkt"
-         "sample.rkt" "open-file.rkt" "making.rkt" "book.rkt" "commands.rkt" "worlds.rkt" "page.rkt" "lists.rkt" "panel.rkt" "tools.rkt")
+         "sample.rkt" "open-file.rkt" "making.rkt" "book.rkt" "commands.rkt" "worlds.rkt" "planning.rkt" "page.rkt" "lists.rkt" "panel.rkt" "tools.rkt")
 (provide (contract-out
           [book-view (-> worlds? (hash/c symbol? action?) element?)]
           [book-actions (->* (worlds?) ((-> any/c)) (hash/c symbol? action?))]
@@ -134,7 +134,7 @@
 
 (define (book-view ws as)
   (define (a id) (hash-ref as id))
-  (define commands (world-commands ws))
+  (define commands (append (planning-commands ws) (world-commands ws)))
   (column #:align 'stretch #:commands commands
     (toolbar #:name "Records" (a 'new) (a 'delete) menu-separator (a 'find) (a 'all) menu-separator (a 'undo) (a 'redo) menu-separator (a 'rows) (a 'ask) menu-separator (command-called commands 'what-if))
     (worlds-bar ws)
@@ -241,10 +241,10 @@
   (define as (book-actions ws (lambda () w)))
   (define (a id) (hash-ref as id))
   (set! w (open-document-window file (book-view ws as) #:width 1360 #:height 860))
-  (define tries (world-commands ws))
+  (define tries (append (planning-commands ws) (world-commands ws)))
   (set-menu-bar! (menu-bar (bar-menu "&File" (document-menu file) menu-separator (a 'without-history)) (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (edit-menu #:commands '(cut copy paste select-all)))
                            (bar-menu "&Record" (a 'new) (a 'delete) menu-separator (a 'find) (a 'all))
-                           (bar-menu "&Try" (for/list ([id '(what-if compare-what-if keep-what-if drop-what-if)]) (command-called tries id)))
+                           (bar-menu "&Try" (for/list ([id '(what-if compare-what-if keep-what-if drop-what-if)]) (command-called tries id)) menu-separator (command-called tries 'plan-week) (command-called tries 'stop-planning))
                            (bar-menu "&Bring In" (a 'rows) (a 'paste-rows) (a 'sample-rows) menu-separator (a 'copy))
                            (bar-menu "&Assistant" (a 'ask) menu-separator (a 'let-in) (a 'let-records))))
   (when path (document-open! file path))

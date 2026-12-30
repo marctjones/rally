@@ -37,8 +37,19 @@ No sample calls a service. The assistants that come with them are stand-ins that
   one, or say once that the hours always give way. It works through conditions, dates and other tables. What had to be rounded is said.
 - **What if.** Split the whole file in two, raise the rates in one (`Hourly rate * 1.1` for all records at once), and see both side by side, with what it comes to for each customer.
   Keep it as one step, or throw it away. What changes in the file meanwhile shows in the what-if too. What-ifs are saved with the file, but their steps are not.
+- **Rules in plain words.** Type `Late if Due is before 2027-03-18 and Status is not Done` as a new field. A rule may name what other rules say, and itself: a repair is urgent if one that
+  waits for it is urgent. "Why" goes down to what was typed. "What would make it so" finds the changes that would, each to be done or seen as a what-if.
+  - What a rule means is Datalog, the small relative of Prolog that always comes to an end, with "not" added in stages. A rule that would go by its own opposite is refused, in words.
+  - Racket's own `datalog` checks the answers in the tests, and isn't used here: it has no "not", gives no reasons, and took 26 s where this takes 0.2 s (2,000 records, one run on Linux).
+- **Plan a week** (*Try, Plan a Week*): each open repair gets a day before it is due, after what it waits for, and no day is too full. It says whether it found a plan, showed that there is
+  none and why, or stopped at two million steps without knowing. Each plan opens as a what-if. `plan-racklog.rkt` has the same search in Racklog, Racket's Prolog:
+  the same answers in the same steps, 150 to 1,000 times slower.
 - **Proposals show what they would do** before you say yes: those of the assistant, and what another copy of the file has changed differently.
 - **Other programs can read and change the file.** [FORMAT.md](fieldbook/FORMAT.md) says how. What they change is a step with their name.
+
+- **An assistant of your own can come in** (*Assistant, Let an Assistant In*): for Claude Code, `claude mcp add fieldbook -- racket /full/path/to/fieldbook/let-in.rkt`. It gets the names of tables and
+  fields, and the records only if you turn that on. It can ask you what a word means, and propose a field, a rule or a change. A rule that can't be read goes back to it with the reason. Even
+  without the records it is told for how many of them a rule is so. What it reads goes to whoever runs it.
 
 ## Cardstock
 

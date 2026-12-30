@@ -2,7 +2,7 @@
 ;; The window of a fieldbook, without a screen: what a person presses and types, and what comes of it.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string (except-in "../rally/main.rkt" step-number) (except-in "../rally/test.rkt" state/c)
-         "../rally/work.rkt" "../rally/objects.rkt" "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt" "../rally-demo/old-ideas/fieldbook/worlds.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt" "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/fieldbook.rkt")
+         "../rally/work.rkt" "../rally/objects.rkt" "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt" "../rally-demo/old-ideas/fieldbook/worlds.rkt" "../rally-demo/old-ideas/fieldbook/week.rkt" "../rally-demo/old-ideas/fieldbook/planning.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt" "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/fieldbook.rkt")
 
 (define (open)
   (define b (make-book (sample-fieldbook) #:author "Ines Hollis" #:by "Status"))
@@ -270,3 +270,22 @@
   (check-equal? (value b "Repairs" "New frets" "On hold") kept)
   (press! h "Leave It as It Was")
   (check-false (shown? h #rx"nothing is called Hourr")))
+
+(define (week-of b #:room [room "6"] #:first [first "Customer is Dana Whitlock"])
+  (wish (table-called (now b) "Repairs") "2027-03-15" room "Status is not Done" first "Hours" "2" "Due" "Waits for" "Planned for"))
+(test-case "a week is planned beside the window, and each plan opens as a what-if"
+  (define-values (ws w) (open-fieldbook (sample-fieldbook)))
+  (define b (worlds-file ws))
+  (define before (now b))
+  (plan-week! ws (week-of b) #:plans 2)
+  (wait-until w (lambda () (not (signal-peek planning?))) #:what "the plan" #:timeout 30)
+  (check-regexp-match #rx"^These are 2 plans" (or (signal-peek (book-news (signal-peek (shown-book ws)))) "nothing said"))
+  (check-eq? (now b) before)
+  (check-false (signal-peek (book-news b)))
+  (check-equal? (map world-name (signal-peek (worlds-others ws))) '("Week of 2027-03-15, plan 2" "Week of 2027-03-15, plan 1"))
+  (define plan (world-book (second (signal-peek (worlds-others ws)))))
+  (check-equal? (for/list ([r '("New frets" "New pegs" "Crack in the top" "Loose neck")]) (value plan "Repairs" r "Planned for")) '("2027-03-15" "2027-03-16" "2027-03-16" ""))
+  (plan-week! ws (week-of b #:room "4"))
+  (wait-until w (lambda () (not (signal-peek planning?))) #:what "the answer" #:timeout 30)
+  (check-regexp-match #rx"^There is no such plan. New frets needs 5.25 hours, and a day has 4" (signal-peek (book-news plan)))
+  (check-regexp-match #rx"nothing is called Hurry" (off-because-why (plan-week! ws (week-of b #:first "Hurry")))))
