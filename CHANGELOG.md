@@ -5,6 +5,9 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **A whole application from its parts** (#734). `rally/app` has one function, `app`, that joins what a program has: its data with undo, its files or one file of its own, its commands and its view. New, Open, Save, recovery after a crash, the menus, keys and several windows come with it. There is no class to start from, and each part is handed back for what `app` doesn't do. A change is a function from the old value to the new, declared as a command, so a menu, a script and an assistant have it too. The example is `rally-demo/apps/matters.rkt`, and the gallery's page "An application from its parts".
+- **A window can have a menu bar of its own**, by `open-window`'s `#:menu-bar`, so that Save and Undo are those of the window they are chosen in. `document` takes `#:recent? #f` for a file that the person doesn't know of.
+
 ## 0.69, beta (30 December 2026)
 
 **Undo for a program's own data, with who did what.** It is the first half of the application framework in the roadmap, and useful alone. No program has to change anything.
