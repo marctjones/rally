@@ -705,7 +705,7 @@
     (case seen-as
       [(table) (let ([t table-here]) (and t (table-view (car t))))]
       [(desk) (desk-view)]
-      [(ask) (ask-view (signal-of stack) (signal-of asked) today #:on-keep (lambda (q words) (change! "Keep a question" (lambda (s) (keep-question s words q)))) #:on-forget (lambda (id) (change! "Forget a question" (lambda (s) (remove-thing s id)))))]
+      [(ask) (ask-view stack asked today #:on-keep (lambda (q words) (change! "Keep a question" (lambda (s) (keep-question s words q)))) #:on-forget (lambda (id) (change! "Forget a question" (lambda (s) (remove-thing s id)))))]
       [(calendar) (let ([id sort-here]) (and id (calendar-view id)))]
       [else
        (match face

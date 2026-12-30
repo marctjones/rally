@@ -22,7 +22,6 @@
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
-         (for-label (only-in "../../objects.rkt" [command o:command]))      ; to tell it from this one, not to load it
          "live.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
          (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each snapshot signal-of this-window
@@ -163,11 +162,15 @@
   (define (option-of name names)
     (define asked (string->symbol (format "~a?" name)))
     (if (and names (not (memq name names)) (memq asked names)) asked name))
+  ;; Whether a name comes by a require of rally/objects. Asked of the binding, since a require for-label would load it with each program
+  (define (from-objects? id)
+    (define b (identifier-binding id))
+    (and (list? b) (equal? (resolved-module-path-name (module-path-index-resolve (list-ref b 2))) (resolved-module-path-name (module-path-index-resolve (module-path-index-join "../../objects.rkt" (syntax-source-module #'here)))))))
   ;; The forms of a body, whose definitions of plain values are looked at
   (define (checked-body forms)
     (for/list ([f (in-list forms)])
       (define h (head-of f))
-      (when (and h (eq? (syntax-e h) 'command) (free-identifier=? h #'o:command (syntax-local-phase-level) #f))
+      (when (and h (eq? (syntax-e h) 'command) (from-objects? h))
         (syntax-case f ()
           [(_ (name . _) . _) (identifier? #'name)
                               (raise-syntax-error 'command "here it is the procedure of rally/objects, which hides the language's own: (require (except-in rally/objects command)) leaves that" f)]
