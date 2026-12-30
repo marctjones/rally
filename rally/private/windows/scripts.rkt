@@ -38,7 +38,7 @@
   [script-problems (-> script? (listof command?) (listof (cons/c exact-nonnegative-integer? string?)))]
   [rename script-run* script-run (->* (script? (listof command?) any/c) (#:with given/c #:work work/c #:author any/c) any)]
   [script->command (->* (script? (or/c (listof command?) (-> (listof command?))))
-                        (#:id symbol? #:title string? #:keys (listof shortcut/c) #:icon (or/c #f icon-name?) #:help string? #:work work/c)
+                        (#:id symbol? #:title string? #:keys (listof shortcut/c) #:icon (or/c #f icon-name?) #:help string? #:work work/c #:author (-> any/c))
                         command?)]
   [script-result (->* (script? (listof command?) opened?) (#:with given/c) any)]
   [script->data (-> script? hash?)]
@@ -91,7 +91,7 @@
        (and field (asked p (value-need name (part-prompt p) k #:default (and last (lambda () (unbox last)))) (lambda (v) (as-said k v))))]
       [else #f])))
 
-(define (script->command s commands #:id [id (script-id s)] #:title [title #f] #:keys [keys '()] #:icon [icon #f] #:help [help ""] #:work [w work-at])
+(define (script->command s commands #:id [id (script-id s)] #:title [title #f] #:keys [keys '()] #:icon [icon #f] #:help [help ""] #:work [w work-at] #:author [who current-author])
   (define (known) (if (procedure? commands) (commands) commands))
   (define now (known))
   (define problems (script-problems s now))
@@ -107,7 +107,7 @@
               #:enabled? (if begins (lambda (thing) (or (command-off-because begins thing) (command-ready? begins thing))) #t)
               #:run (procedure-reduce-arity
                      (lambda things
-                       (script-run* s (known) (current-place) #:work w
+                       (script-run* s (known) (current-place) #:work w #:author (who)
                                     #:with (for/hasheq ([a (in-list asks)] [v (in-list things)]) (values (part-name (asked-part a)) ((asked-to-data a) v)))))
                      (length needs)))]))
 ;; The command of the first step, when it works on the first thing that is asked for: it knows whether it can

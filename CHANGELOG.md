@@ -10,6 +10,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
   What was typed by hand is listed as that. `rally-kit/script-maker` is the control for it, and shows the script as the scripting prompt would have it.
 - **An assistant's proposal is the same thing** (#741): a list of commands as JSON, looked at with `data->script`, tried with `script-result` and done with `script-run`, under the assistant's name. `commands->data` tells the assistant what there is, and a kind can say what its keys look like, with `#:key-help`.
 - `command` takes `#:recorded? #f`, for one that takes a password. `call-as-command` says which command a change of the program's own is, such as typing in a field. The function of a `change-command` with `#:gives` gives what it made as a second value.
+- **A `check-list` shows an empty box** before what is not checked. Only a check mark showed before, so nothing said that a row can be checked. The icon `'checkbox-unchecked` is new.
+- Corrected: a `keyed-view` made in a `computed` signal or in a computed place of the language was made anew, with what was typed or picked in it, whenever its list changed (#741).
 
 - **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. Nothing in the toolkit has changed for it.
 

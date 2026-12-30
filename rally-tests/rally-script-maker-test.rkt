@@ -1,7 +1,7 @@
 #lang racket/base
 ;; rally-kit/script-maker: a script made by a person of what was done, and its text, which the prompt runs (#741)
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/list racket/string "../rally/main.rkt" "../rally/app.rkt" "../rally/objects.rkt" "../rally/scripts.rkt" "../rally/forms.rkt" (only-in "../rally/test.rkt" find find-all click! type! wait-until window-run-frame! run-host-step!)
+(require "temp.rkt" rackunit racket/list racket/string "../rally/main.rkt" "../rally/app.rkt" (only-in "../rally/work.rkt" work-undo) "../rally/objects.rkt" "../rally/scripts.rkt" "../rally/forms.rkt" (only-in "../rally/test.rkt" find find-all click! type! press! handle-node accessibility-node-bounds wait-until window-run-frame! run-host-step!)
          "../rally-kit/script-maker.rkt" "../rally-kit/scripting.rkt" "../rally-kit/console.rkt" (only-in "../rally-kit/private/script-text.rkt" words-of-language) (only-in "../rally-kit/private/script.rkt" reserved-name?))
 
 (struct note (id words done?) #:transparent)
@@ -15,7 +15,7 @@
 (define commands (list add tick words))
 (define scripts '())
 (define notes (app "Notes" #:id "org.example.notes" #:start (lambda () (put (hash) (note '("n" 0) "Milk" #f))) #:commands commands #:height 700
-                   #:view (lambda (o) (script-maker (steps-done o) commands #:on-make (lambda (s) (set! scripts (cons s scripts)))))))
+                   #:view (lambda (o) (script-maker (steps-done o) commands #:on-make (lambda (s) (if (equal? (script-name s) "Tick") (off-because "There is a Tick already") (set! scripts (cons s scripts))))))))
 (define o (app-open notes))
 (define w (opened-window o))
 (define (value) (signal-peek (opened-value o)))
@@ -30,6 +30,30 @@
 
 (test-case "the words that are no names are those of the language"
   (check-true (andmap reserved-name? words-of-language)))
+
+(test-case "a name that is refused leaves everything as it was picked, and the list stands still"
+  (void (run add 'words "First"))
+  (window-run-frame! w)
+  (define (at) (accessibility-node-bounds (handle-node (find w #:role (quote text-input) #:name "The script"))))
+  (define before (at))
+  (check-equal? (length (find-all w #:name #rx"^Pick the steps")) 1)
+  (click! (find w #:role 'list-item #:name #rx"Add: First"))
+  (window-run-frame! w)
+  (check-equal? (at) before)
+  (check-true (pair? (find-all w #:name #rx"^Which words")) "a value is called by its question")
+  (define field (find w #:role 'text-input #:name "Name of the script"))
+  (click! field)
+  (type! w "Tick")
+  (click! (find w #:role 'button #:name "Make Script"))
+  (window-run-frame! w)
+  (check-equal? (length (find-all w #:name "There is a Tick already")) 1)
+  (check-equal? scripts '())
+  (click! field)
+  (for ([_ 4]) (press! w 'backspace))
+  (click! (find w #:role 'list-item #:name #rx"Add: First"))
+  (window-run-frame! w)
+  (check-equal? (length (find-all w #:name "There is a Tick already")) 0)
+  (signal-update! (opened-work o) work-undo))
 
 (test-case "a person picks steps, says what is asked, and gives it a name"
   (void (run add 'words "Say \"hi\"\nand go") (run words 'note '("n" 1) 'words "Bread") (run tick 'note '("n" 0)))

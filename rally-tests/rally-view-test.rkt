@@ -192,6 +192,15 @@
   (check-true (row? lst))
   (check-true (column? (keyed-view items (lambda (s) (button s)) #:key values))))
 
+(test-case "a keyed-view follows its list by itself, and what makes one does not follow it too (#741)"
+  (define items (signal '(1)))
+  (define made 0)
+  (define place (computed (lambda () (set! made (add1 made)) (keyed-view items (lambda (i) (text (number->string i))) #:key values))))
+  (define first-one (signal-peek place))
+  (signal-set! items '(1 2))
+  (check-eq? (signal-peek place) first-one)
+  (check-equal? made 1))
+
 (test-case "the accessibility tree: roles, names, values, states; plain containers flattened"
   (define tree (column (text "Settings")
                       (row (checkbox "Wrap lines" #:checked? #t)

@@ -132,6 +132,21 @@
     (define only (script->command (script-ask (steps->script "Shut" (list (second (done o)))) 'matter #t) commands))
     (check-equal? (off-because-why (command-run-with only o (hasheq 'matter 2))) "It is closed already" "it knows beforehand")))
 
+(test-case "whose step it is, where a program has names of its own for people"
+  (with-app o
+    (run close o 'matter 1)
+    (define s (script-ask (steps->script "Shut" (done o)) 'matter #t))
+    (define (by) (work-step-author (first (work-steps (signal-peek (opened-work o))))))
+    (define who "Ines Hollis")
+    (void (command-run-with (script->command s commands #:author (lambda () who)) o (hasheq 'matter 2)))
+    (check-equal? (list (by) (done-step-author (last (done o)))) (list who who))
+    (signal-update! (opened-work o) work-undo)
+    (void (script-run s commands o #:with (hasheq 'matter 2) #:author who))
+    (check-equal? (by) who)
+    (signal-update! (opened-work o) work-undo)
+    (void (call-as-author (author 'client "Helper") (lambda () (command-run-with (script->command s commands) o (hasheq 'matter 2)))))
+    (check-equal? (by) (author 'client "Helper"))))
+
 (test-case "a change by hand can say which command it is, and typing comes to the last"
   (with-app o
     (define (typed! s) (define m (hash-ref (value o) 1)) (call-as-command rename (list m s) (lambda () (opened-change! o "Rename" #:group 'title (lambda (all) (put all (struct-copy matter (hash-ref all 1) [title s])))))))

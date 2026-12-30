@@ -20,7 +20,7 @@
 (define chosen
   '("Add" "Add Circle" "Alert" "Apps List" "Archive" "Arrow Clockwise" "Arrow Down" "Arrow Download"
     "Arrow Left" "Arrow Maximize" "Arrow Redo" "Arrow Right" "Arrow Sort" "Arrow Sync" "Arrow Undo"
-    "Arrow Up" "Arrow Upload" "Attach" "Bookmark" "Calendar" "Camera" "Chat" "Checkbox Checked"
+    "Arrow Up" "Arrow Upload" "Attach" "Bookmark" "Calendar" "Camera" "Chat" "Checkbox Checked" "Checkbox Unchecked"
     "Checkmark" "Checkmark Circle" "Chevron Down" "Chevron Left" "Chevron Right" "Chevron Up"
     "Clipboard Paste" "Clock" "Cloud" "Code" "Copy" "Cut" "Database" "Delete" "Dismiss"
     "Dismiss Circle" "Document" "Document Add" "Edit" "Error Circle" "Eye" "Eye Off" "Filter" "Flag"

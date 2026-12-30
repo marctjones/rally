@@ -31,6 +31,7 @@
           #:source (computed (lambda ()
                                (define now (signal-ref current))
                                (list-source (signal-ref all) #:label label
+                                            #:icon (lambda (item) (if (set-member? now item) 'checkbox-checked 'checkbox-unchecked))
                                             #:checked? (lambda (item) (if (set-member? now item) 'on 'off)))))
           #:on-select (lambda (item) (set! at (box item)))
           #:on-activate toggle! #:activate-on 'click
