@@ -22,6 +22,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A `recognizer` takes a `kind`** (#714), which already says how a thing is found and what it is called: `(recognizer #rx"#[0-9]+" matter-kind #:key (lambda (letters) (string->number (substring letters 1))))`.
 - **Enter is faster in a long text with many list items** (#728). A new line, or one taken away, counted all items of the text again. Now they are counted from the edit to where
   the numbers are as they were. With 2,400 items in 4,000 paragraphs on pages, Enter and its frame take 5 ms, 13 before (Linux, without a window); moving an item a level in or out takes 6, 31 before.
+- **A small window needs less memory for a moment after it opened** (#753). The clean-up a second after the start copied what was in use. Now it stays where it is. The most that a small
+  window holds is 225 MB on macOS, 264 before, 219 on Windows, 271 before, and 231 on Linux, 260 before. At rest it holds 13 MB less on Windows and 9 less on Linux.
 - The windows of the three samples after old ideas, the card file, Cardstock and Fieldbook, are written in the language. In Fieldbook, Undo no longer fails when it goes back past the making of a field that is seen.
 
 ## 0.75, beta (30 December 2026)
