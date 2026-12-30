@@ -1,3 +1,11 @@
+# From 0.75 to 0.76
+
+No program has to change. Two things to know:
+
+- **A `computed` signal that makes a control** no longer runs again when a signal that only the control was given changes; the control follows that one by itself (#683).
+- **In `#lang rally`** the names `kept`, `command`, `step`, `this-work` and `this-document` are the language's. A program's own definition of one of them takes its place. One that comes from another module, such as `command` of `rally/objects`,
+  has to be left out or renamed where it is required.
+
 # From 0.74 to 0.75
 
 Nothing changes for a program that does none of these:

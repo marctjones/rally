@@ -202,7 +202,7 @@ What still takes plain Racket:
 
 ## 10. A whole application: what is kept, and what a person can do (#683)
 
-Not released yet; its names are settled (Marc, 2026-12-30). A program in the language gets undo, files, recovery and its menus over `rally/work` and `rally/app`, by three words more. The whole of
+Released in 0.76. A program in the language gets undo, files, recovery and its menus over `rally/work` and `rally/app`, by three words more. The whole of
 `rally-demo/language/matters.rkt`, but for what a matter is:
 
 ```racket

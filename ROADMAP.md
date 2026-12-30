@@ -17,7 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.75
+## After 0.76
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
@@ -514,3 +514,10 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **A jump through a large table** takes half the time of a frame or less, with new native libraries (#748).
 - **With assistive technology switched on**, a letter is drawn first and told right after (#735, its second part, and #729).
 - **Changes made later** by a timer, a thread or a window's events reach everybody who listens (#750), and count as the person's (#751).
+
+## 0.76: whole applications in the Rally language (released)
+
+- **Undo, files, recovery and commands in `#lang rally`** (#683): `kept`, `command` and `step`. What was left over is in #752.
+- **The three samples after old ideas** are written in it, with the same tests, and Fieldbook and Cardstock have rules, a week's plan and questions with blanks (#738).
+- **Showing many new controls at once** is faster in every program (#683).
+- **A recognizer takes a kind** (#714), and **Enter in a text with thousands of list items** is faster (#728).

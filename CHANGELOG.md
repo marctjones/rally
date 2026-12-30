@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.76, beta (30 December 2026)
+
+**A whole application can be written in the Rally language**, with undo, files, recovery after a crash and commands. No program has to change; [docs/MIGRATION.md](docs/MIGRATION.md) has two things to know.
+
 - **The language can say a whole application** (#683). In `#lang rally` a window keeps something with `kept` in place of `state`, and it has undo by name; with `#:files` it has New, Open, Save and recovery after a crash as well. `command` says what a person can do, and it is in the menus, on its keys and at the door. The example is `rally-demo/language/matters.rkt`, 32 lines beside the 58 in plain Racket.
 - **A window with places that come and go no longer keeps all it has shown.** In a program of the language, where such places stood beside each other, everything that had been shown before stayed in memory for as long as the program ran. The same could happen while a program was changed as it ran.
 - An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
@@ -19,12 +23,19 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **Fieldbook has rules in plain words, and Cardstock a card with blanks** (#738). A rule says why it is so, why not, and what would make it so, which opens as a what-if. Fieldbook plans a week of records, and an
   assistant that a person lets in can propose rules from the names of the fields alone. In Cardstock a card with blanks asks for the cards that fit, and an assistant can propose what a loose slip says. They are
   samples; nothing in the toolkit has changed for them.
-- **A `recognizer` takes a `kind`** (#714), which already says how a thing is found and what it is called: `(recognizer #rx"#[0-9]+" matter-kind #:key (lambda (letters) (string->number (substring letters 1))))`.
+- **A recognizer takes a kind** (#714). `(recognizer #rx"#[0-9]+" matter-kind #:key number-of)`: what is found in a text gets the kind's label, look-up and commands, and only the way from the letters to a key is left to say. Without `#:key` the letters are the key. Recognizers with procedures work as before.
 - **Enter is faster in a long text with many list items** (#728). A new line, or one taken away, counted all items of the text again. Now they are counted from the edit to where
   the numbers are as they were. With 2,400 items in 4,000 paragraphs on pages, Enter and its frame take 5 ms, 13 before (Linux, without a window); moving an item a level in or out takes 6, 31 before.
 - **A small window needs less memory for a moment after it opened** (#753). The clean-up a second after the start copied what was in use. Now it stays where it is. The most that a small
   window holds is 225 MB on macOS, 264 before, 219 on Windows, 271 before, and 231 on Linux, 260 before. At rest it holds 13 MB less on Windows and 9 less on Linux.
 - The windows of the three samples after old ideas, the card file, Cardstock and Fieldbook, are written in the language. In Fieldbook, Undo no longer fails when it goes back past the making of a field that is seen.
+
+The native libraries are those of 0.75, set 21.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.76"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.76"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN76@
 
 ## 0.75, beta (30 December 2026)
 

@@ -2,9 +2,9 @@
 ;; What rally/platform/search needs besides Rally: SQLite with FTS5 (#737). The modules are the package rally's; a program that uses them names this
 ;; package in its dependencies, by this folder's address. rally-tests/rally-native-packages-test.rkt compares the addresses with the published set.
 (define collection 'multi)
-(define version "0.75")
+(define version "0.76")
 (define deps '("base"
-               ("https://github.com/marctjones/rally.git#v0.75" #:version "0.75")
+               ("https://github.com/marctjones/rally.git#v0.76" #:version "0.76")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-platform-sqlite-aarch64-macosx-21.zip" #:platform "aarch64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-platform-sqlite-x86_64-macosx-21.zip" #:platform "x86_64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-platform-sqlite-x86_64-linux-21.zip" #:platform "x86_64-linux")
