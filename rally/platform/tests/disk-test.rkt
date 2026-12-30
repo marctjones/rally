@@ -39,7 +39,11 @@
   (check-equal? (read-kept-value kept size) '(a "b" 3))
   (check-exn #rx"more than" (lambda () (read-kept-value kept (sub1 size))))
   (display-to-file "" kept #:exists 'truncate)
-  (check-pred eof-object? (read-kept-value kept 10)))
+  (check-pred eof-object? (read-kept-value kept 10))
+  ;; and makes no room for more than is there (rally #733)
+  (define before (current-memory-use 'cumulative))
+  (read-kept-value kept 16000000)
+  (check-true (< (- (current-memory-use 'cumulative) before) 1000000)))
 
 (test-case "the system flushes a file and a folder, and other threads go on"
   (check-not-exn (lambda () (write-whole-file! file (say "five"))))
