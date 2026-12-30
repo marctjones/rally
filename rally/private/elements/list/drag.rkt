@@ -13,10 +13,10 @@
   (define r (rows-ref (list-view-rows el) i))
   (define x0 (+ inset (* indent (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
-  (define beside (max 4 (/ (- (theme-metric (element-theme el) 'touch-size) chevron) 2)))       ; more for a finger
+  (define beside (max 4 (/ (- (theme-metric (element-theme el) 'touch-size) (chevron-of el)) 2)))       ; more for a finger
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
-       (<= (- x0 beside) sx (+ x0 chevron beside))))
+       (<= (- x0 beside) sx (+ x0 (chevron-of el) beside))))
 
 ;;
 ;;   #:drag-row (item -> drag or #f)    what the row a press began on drags, once the press moves (drag.rkt)

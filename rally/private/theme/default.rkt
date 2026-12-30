@@ -93,7 +93,10 @@
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
   ;; Apple's default control is 28 points; compact elsewhere is 24, which is still in Apple's range (#437)
   (define compact-height (if (and (eq? os 'macos) (eq? density 'compact)) 28 (hash-ref (hash-ref density-metrics density) 'control-height)))
-  (define density-set (hash-set (hash-ref density-metrics density) 'control-height (round (* compact-height text-scale))))
+  (define density-set   ; what stands beside text is as many times as large as the text
+    (let ([of (hash-ref density-metrics density)])
+      (hash-set* of 'control-height (round (* compact-height text-scale)) 'mark-size (round (* (hash-ref of 'mark-size) text-scale))
+                 'icon-size (round (* 16 text-scale)))))
   (define shape (hash-union (radii os) (if own (theme-family-metrics own) (hasheq))))
   (make-theme
    #:font (hash-ref ramp 'body)

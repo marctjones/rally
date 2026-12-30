@@ -19,7 +19,7 @@
 ;; with #:on-pointer still opens a context menu (rally #486).
 (require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt"
          "../tree/element.rkt" "../tree/action.rkt" "../drawing/icon.rkt" "../drawing/picture.rkt"
-         "../paint-kit/base.rkt")
+         "../paint-kit/base.rkt" (only-in "../drawing/theme.rkt" theme-metric) (only-in "../runtime/element-services.rkt" element-theme))
 (define picture/c (or/c #f icon-name? picture?))
 (provide image image-type icon canvas canvas-type
          (contract-out
@@ -34,14 +34,16 @@
     [(symbol? picture) (draw-icon! g picture x y s (look-ref look 'foreground) #:direction direction)]
     [else (draw-image! g picture x y)]))
 
+;; An icon of no size of its own is as large as the theme's metric icon-size, which grows with the text.
+(define (size-of el) (or (property el 'size) (theme-metric (element-theme el) 'icon-size)))
 (define-element image
   #:properties (append look-properties
                   (properties [picture #f paint accessibility #:contract picture/c]
-                         [size 16 measure paint #:contract (>/c 0)]))
+                         [size #f measure paint #:contract (or/c #f (>/c 0))]))
   #:content 'picture
-  #:intrinsic (lambda (el) (size (property el 'size) (property el 'size)))
+  #:intrinsic (lambda (el) (size (size-of el) (size-of el)))
   #:paint (lambda (el g w h)
-            (draw-picture! g w h (property el 'picture) (property el 'size) (element-look el)
+            (draw-picture! g w h (property el 'picture) (size-of el) (element-look el)
                          #:direction (property el 'direction)))
   #:hit (lambda (el x y) (and (property el 'tooltip) #t))
   #:role 'image)

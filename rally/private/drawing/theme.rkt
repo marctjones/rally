@@ -107,6 +107,7 @@
           'list-indent 16      ; per tree level
           'list-marker 2       ; the selected row's accent marker
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
+          'icon-size 16        ; an icon that is given no size: a button's, a list's row's, a tab's
           'thumb-reach 0       ; how far beside a slider's thumb it is still hit
           'stepper-reach 4     ; beside a stepper's chevrons
           'divider-reach 3     ; on each side of a split pane's or a dock divider's line, which is 1 wide

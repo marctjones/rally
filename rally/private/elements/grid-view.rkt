@@ -132,7 +132,7 @@
                               [column-width 100 measure paint accessibility #:contract (>/c 0)]
                               [column-widths (hash) measure paint accessibility
                                              #:contract (and/c immutable? (hash/c exact-nonnegative-integer? (>/c 0) #:flat? #t))]
-                              [empty #f paint #:contract (or/c #f string?)]
+                              [empty #f paint accessibility #:contract (or/c #f string?)]
                               [on-select #f #:event ((lambda (el s) (list (grid-selection-row s) (grid-selection-column s) (grid-selection-end-row s) (grid-selection-end-column s))) selection)
                                          #:contract (or/c #f (takes/c (-> grid-selection? any)))]
                               [on-edit #f #:event #t #:contract (or/c #f (takes/c (-> cell-edit? any)))]
@@ -175,12 +175,13 @@
                 (semantics #:role 'grid
                            #:states (if (or (property el 'on-edit) (property el 'on-row-add)) '(multiselectable) '(multiselectable read-only))
                            #:actions (hasheq 'select (lambda (key) (grid-view-select! el key)))
-                           #:extras (let ([rs (shown-rows el)] [cs (map car (shown-columns el))])
-                                      (list (cons 'row-count (nrows el)) (cons 'column-count (ncols el))
+                           #:extras (let ([rs (shown-rows el)] [cs (map car (shown-columns el))] [nothing (and (zero? (nrows el)) (property el 'empty))])
+                                      (list* (cons 'row-count (nrows el)) (cons 'column-count (ncols el))
                                             (cons 'visible-row-index (if (pair? rs) (apply min rs) 0))
                                             (cons 'visible-row-count (length rs))
                                             (cons 'visible-column-index (if (pair? cs) (apply min cs) 0))
-                                            (cons 'visible-column-count (length cs))))))
+                                            (cons 'visible-column-count (length cs))
+                                             (if nothing (list (cons 'description nothing)) '())))))
   #:rows a11y-rows
   #:row-texts texts-of
   #:active-row (lambda (el)
