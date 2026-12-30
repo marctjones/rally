@@ -53,8 +53,13 @@
           (for*/fold ([h (hasheq)]) ([n (in-list (needs-of c))])
             (if (asked-need? n)
                 (for/fold ([h h]) ([(k s) (in-hash (hash-ref (record-schema (asked-need-declaration n)) 'properties))]) (hash-set h k s))
-                (hash-set h (kind-need-name n) (hasheq 'title (label-of n)))))
+                (hash-set h (kind-need-name n) (thing-schema n))))
           'required (for/list ([i (in-list all)] #:unless (command-input-optional? i)) (symbol->string (command-input-name i)))))
+
+(define (thing-schema n)
+  (define s (hasheq 'title (label-of n)))
+  (define help (kind-key-help (kind-need-kind n)))
+  (if help (hash-set s 'description help) s))
 
 (define (command-run-with c place h)
   (define inputs (command-inputs c))

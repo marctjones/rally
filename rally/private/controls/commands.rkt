@@ -21,11 +21,12 @@
  command? command-id command-title command-help command-takes command-press command-gives need? need-prompt (rename-out [need-kind* need-kind]) conversion? current-place
  (contract-out
   [command (->* (symbol? string? #:run procedure?)
-                (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal? (procedure-arity-includes/c 1)) #:press (or/c #f press/c) #:icon (or/c #f icon-name?) #:help string? #:gives (or/c #f kind?))
+                (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal? (procedure-arity-includes/c 1)) #:press (or/c #f press/c) #:icon (or/c #f icon-name?) #:help string? #:gives (or/c #f kind?) #:recorded? boolean?)
                 command?)]
   [need (->* ((or/c accepts/c kind?) (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?) #:name symbol?) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]
-  [command-action (-> command? (-> root?) action?)]))
+  [command-action (-> command? (-> root?) action?)]
+  [call-as-command (-> command? list? (-> any) any)]))
 
 (define (need accepts? prompt #:conversions [conversions '()] #:more [more #f] #:name [name #f])
   (define test (if (kind? accepts?) (kind-test accepts?) accepts?))
@@ -37,7 +38,7 @@
   (check-program 'conversion)
   (conversion* title from? to))
 
-(define (command id title #:takes [takes '()] #:keys [keys '()] #:enabled? [enabled? #t] #:press [press #f] #:icon [icon #f] #:help [help ""] #:gives [gives #f] #:run run)
+(define (command id title #:takes [takes '()] #:keys [keys '()] #:enabled? [enabled? #t] #:press [press #f] #:icon [icon #f] #:help [help ""] #:gives [gives #f] #:recorded? [recorded? #t] #:run run)
   (unless (procedure-arity-includes? run (length takes))
     (raise-arguments-error 'command "#:run has to take as many things as the command does" "command" id "things" (length takes) "run" run))
   (when (and press (or (null? takes) (asked-need? (first takes))))
@@ -68,7 +69,7 @@
   (define self
    (command* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (if (and (procedure? enabled?) (not (signal? enabled?))) #t enabled?)
              (lambda () (let ([place (current-place)]) (go self (root-at place) place))) 'none icon #f (current-owner)
-             takes press help enabled? start run gives))
+             takes press help enabled? start run gives recorded?))
   self)
 ;; The root that a place is in, or #f
 (define (root-at place) (cond [(root? place) place] [(element? place) (element-root-of place)] [else #f]))

@@ -8,6 +8,7 @@
 ;;       label   what a person reads for a thing
 ;;       key     plain data that says which thing it is, and find gives the thing back for it, or #f when it is gone. Both or neither: without
 ;;               them a thing is known on the screen alone
+;;       key-help  a sentence for who writes a key without having seen one, as an assistant: "A table and a name, as [\"Repairs\", \"New frets\"]"
 ;;   (kind-find k key place)     place: where it is asked from, an element, a window or a value of a framework's, as several documents may be open.
 ;;                               On the interface thread. What it gives is of the kind, or it is the program's mistake
 ;;
@@ -16,7 +17,7 @@
 (provide
  (contract-out
   [kind (->i ([name symbol?] [test (procedure-arity-includes/c 1)])
-             (#:label [label (procedure-arity-includes/c 1)] #:key [key (procedure-arity-includes/c 1)] #:find [find (procedure-arity-includes/c 2)])
+             (#:label [label (procedure-arity-includes/c 1)] #:key [key (procedure-arity-includes/c 1)] #:find [find (procedure-arity-includes/c 2)] #:key-help [key-help string?])
              #:pre/name (key find) "#:key and #:find come together" (eq? (unsupplied-arg? key) (unsupplied-arg? find))
              [_ kind?])]
   [kind? (-> any/c boolean?)]
@@ -26,14 +27,16 @@
   [kind-label (-> kind? any/c string?)]
   [kind-keyed? (-> kind? boolean?)]
   [keyed/c flat-contract?]
+  [kind-key-help (-> kind? (or/c #f string?))]
   [kind-key (-> keyed/c any/c key-data?)]
   [kind-find (-> keyed/c key-data? any/c any)]
   [key-data? (-> any/c boolean?)]))
 
-(struct thing-kind (name test label key find owner)
+(struct thing-kind (name test label key find owner key-help)
   #:property prop:custom-write (lambda (k out mode) (fprintf out "#<kind: ~a>" (thing-kind-name k))))
-(define (kind name test #:label [label (lambda (v) (format "~a" v))] #:key [key #f] #:find [find #f])
-  (thing-kind name test label key find (current-owner)))
+(define (kind name test #:label [label (lambda (v) (format "~a" v))] #:key [key #f] #:find [find #f] #:key-help [key-help #f])
+  (thing-kind name test label key find (current-owner) key-help))
+(define kind-key-help thing-kind-key-help)
 (define kind? thing-kind?)
 (define kind-name thing-kind-name)
 (define kind-test thing-kind-test)

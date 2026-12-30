@@ -15,8 +15,10 @@
 ;;
 ;; The steps are not in the program's file unless it puts them there: whoever gets the file could read what was deleted, and by whom.
 ;; (work->steps-data w) is what it would put there, plain data for `write` or for JSON, and (work-restart w v #:steps data) begins with them.
+;; Each step also knows the runs of commands that made it (command-run.rkt), so that a script can be made of steps afterwards. A step that no
+;; command made, or that something else changed too, has none.
 ;; They are written as what each did to the value after it, so the value itself is not in them, and steps that don't lead to v are left out.
-(require "../base/contract.rkt" racket/list racket/match "../base/text-lib.rkt" "../base/words.rkt" "action.rkt" "request.rkt" "signal.rkt")
+(require "../base/contract.rkt" racket/list racket/match "../base/text-lib.rkt" "../base/words.rkt" "action.rkt" "request.rkt" "command-run.rkt" "signal.rkt")
 (define off/c (flat-named-contract 'off-because? (lambda (v) (off-because? v))))
 (provide
  (contract-out
@@ -33,15 +35,17 @@
   [work-redo (-> work? (or/c work? off/c))]
   [work-take-back (->* (work? exact-nonnegative-integer?) (#:dependents (or/c 'refuse 'with)) (or/c work? off/c))]
   [work-steps (-> work? (listof work-step?))]
-  [struct work-step ([id exact-nonnegative-integer?] [label string?] [author any/c] [time real?])]
+  [struct work-step ([id exact-nonnegative-integer?] [label string?] [author any/c] [time real?] [number exact-nonnegative-integer?] [runs (listof done?)])]
+  [work-runs-ever (-> work? (listof done?))]
   [work-differences (-> any/c any/c (listof (cons/c (or/c 'add 'remove 'change) list?)))]
   [work-undo-action (->* (signal?) (#:move (-> (-> work? work?) any)) action?)]
   [work-redo-action (->* (signal?) (#:move (-> (-> work? work?) any)) action?)]))
 
 ;; group: for a next change of the same thing to join the last one: (list what mark before), before the work without that step; or #f
-(struct work* (value history group queue check limit)
+;; made: a step's id -> (cons number runs), what command-run.rkt has of it
+(struct work* (value history group queue check limit made)
   #:property prop:custom-write (lambda (w out _mode) (let ([n (length (history-steps (work*-history w)))]) (fprintf out "#<work: ~a step~a>" n (if (= n 1) "" "s")))))
-(struct work-step (id label author time) #:transparent)
+(struct work-step (id label author time number runs) #:transparent)
 (define (work? v) (work*? v))
 (define (work-value w) (work*-value w))
 (define (work-history w) (work*-history w))
@@ -51,10 +55,10 @@
 (define (new-history queue limit) (make-history #:queues (list queue everyone) #:limit limit))
 (define (work v #:undo-wants [wants? (lambda (_) #t)] #:check [check #f] #:limit [limit 10000])
   (define queue (undo-queue 'undo wants?))
-  (work* v (new-history queue limit) #f queue check limit))
+  (work* v (new-history queue limit) #f queue check limit (hasheqv)))
 ;; Another value altogether, as when a file was opened: nothing of the old one can be undone.
 (define (work-restart w v #:steps [data #f] #:data->value [data->value #f])
-  (define fresh (struct-copy work* w [value v] [history (new-history (work*-queue w) (work*-limit w))] [group #f]))
+  (define fresh (struct-copy work* w [value v] [history (new-history (work*-queue w) (work*-limit w))] [group #f] [made (hasheqv)]))
   (if data (with-steps fresh data data->value) fresh))
 (define (work-forget-steps w) (work-restart w (work*-value w)))
 
@@ -77,8 +81,31 @@
        ;; back where the step began, as when a field undid its own typing: then it is no step
        [(and last (change-empty? (difference (work*-value before) new))) (struct-copy work* before [group g])]
        [else
-        (struct-copy work* w [value new] [group g]
-                     [history (history-record (work*-history w) c old #:source author #:author author #:label label #:group mark #:time (current-seconds))])])]))
+        (define h (history-record (work*-history w) c old #:source author #:author author #:label label #:group mark #:time (current-seconds)))
+        (struct-copy work* w [value new] [group g] [history h] [made (made-by (work*-made w) h (or (current-runs) '()))])])]))
+;; made, with who made the last step of h. A step that goes on, as typing does, has what made the parts of it, and nothing when one of them was no command
+(define (made-by made h runs)
+  (define id (history-current h))
+  (define known (hash-ref made id #f))
+  (define now
+    (cond [(not known) (cons (if (pair? runs) (done-number (first runs)) (next-number)) runs)]
+          [(or (null? runs) (null? (cdr known))) (cons (car known) '())]
+          [else (cons (car known) (for/fold ([all (cdr known)]) ([r (in-list runs)]) (one-more all r)))]))
+  (define kept (if (and (history-limit h) (> (hash-count made) (* 2 (history-limit h)))) (without-old made h) made))
+  (hash-set kept id now))
+;; The history lets go of its oldest steps, whose numbers are the lowest
+(define (without-old made h)
+  (define first-kept (apply min (history-steps h)))
+  (for/hasheqv ([(id m) (in-hash made)] #:when (>= id first-kept)) (values id m)))
+;; Setting one field of one thing again and again, as letters are typed, comes to the last time
+(define (one-more all r)
+  (define before (last all))
+  (define (things d) (for/list ([u (in-list (done-uses d))] #:when (use-kind u)) (cons (use-name u) (use-value u))))
+  (cond [(memq r all) all]
+        [(and (done-typed? r) (done-typed? before) (eq? (done-command before) (done-command r)) (equal? (things before) (things r))) (append (drop-right all 1) (list r))]
+        [else (append all (list r))]))
+;; Every run that made a step of w, also of one that was taken back
+(define (work-runs-ever w) (append-map cdr (hash-values (work*-made w))))
 (define (work-pause w) (if (work*-group w) (struct-copy work* w [group #f]) w))
 
 ;; What was changed, as a kind of change that can say of two whether they have to do with one another.
@@ -170,11 +197,12 @@
 (define (work-steps w)
   (define h (work*-history w))
   (for/list ([id (in-list (history-steps h))])
-    (work-step id (history-node-label h id) (history-node-author h id) (history-node-time h id))))
+    (define m (hash-ref (work*-made w) id '(0)))
+    (work-step id (history-node-label h id) (history-node-author h id) (history-node-time h id) (car m) (cdr m))))
 
 ;; ---- the steps as data --------------------------------------------------------------------------------
 
-;; The newest first, each as (list label author time what-changed). They are the steps that stand, each as it would be had those that were
+;; The newest first, each as (list label author time what-changed), and then, where commands made it, what they were. They are the steps that stand, each as it would be had those that were
 ;; taken back never been: nothing of these is left in them. They end early at one that can't be told from what came later.
 (define (work->steps-data w #:value->data [value->data #f])
   (define h (work*-history w))
@@ -182,8 +210,10 @@
   (define (stands? m) (hash-has-key? standing (history-moment-step m)))
   (define (data m before v d)
     (define id (history-moment-step m))
-    (list (history-node-label h id) (author->data (history-node-author h id)) (history-node-time h id)
-          (map-parts (or d (compared before v)) (lambda (x) (value->plain x value->data)))))
+    (define runs (cdr (hash-ref (work*-made w) id '(0))))
+    (list* (history-node-label h id) (author->data (history-node-author h id)) (history-node-time h id)
+          (map-parts (or d (compared before v)) (lambda (x) (value->plain x value->data)))
+          (if (null? runs) '() (list (value->plain (map done->data runs) #f)))))
   ;; from the oldest on. without: what leaves out, of the value the history had there, all that was taken back in the end, or #f for nothing.
   ;; before: the value so left. Where that can't be worked out, only the steps after the last one that was taken back count.
   (let loop ([ms (reverse (for/list ([m (history-past h (work*-value w))]) m))] [without #f] [before #f] [found '()])
@@ -227,18 +257,20 @@
   (with-handlers ([exn:fail? (lambda (e) (log-rally-work-warning "the steps are left out: ~a" (exn-message e)) w)])
     (define-values (start steps)           ; the steps oldest first, with what changed
       (for/fold ([v v] [steps '()]) ([x (in-list data)])
-        (match-define (list (? string? label) author (? exact-nonnegative-integer? time) what) x)
+        (match-define (list* (? string? label) author (? exact-nonnegative-integer? time) what (and more (or '() (list _)))) x)
         (define d (parts->compared what read))
         (define before (went-back d v))
-        (values before (cons (list label (data->author author) time d) steps))))
-    (define-values (h end)
-      (for/fold ([h (work*-history w)] [v start]) ([x (in-list steps)])
-        (match-define (list label author time d) x)
+        (values before (cons (list label (data->author author) time d (if (null? more) '() (plain->value (car more) #f))) steps))))
+    (define-values (h end made)
+      (for/fold ([h (work*-history w)] [v start] [made (hasheqv)]) ([x (in-list steps)])
+        (match-define (list label author time d runs) x)
         (define c (change-of d v))
         (define-values (after _) (change-apply c v))
-        (values (history-record h c v #:source author #:author author #:label label #:time time) after)))
+        (define next (history-record h c v #:source author #:author author #:label label #:time time))
+        (define by (map (lambda (d) (data->done d author time)) runs))
+        (values next after (hash-set made (history-current next) (cons (if (pair? by) (done-number (first by)) (next-number)) by)))))
     (unless (equal? end v) (error "they lead to another value"))
-    (struct-copy work* w [history h])))
+    (struct-copy work* w [history h] [made made])))
 (define (parts->compared what read)
   (define (or-none x) (if (equal? x '("none")) none (read x)))
   (match what

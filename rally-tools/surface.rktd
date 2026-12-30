@@ -19,6 +19,7 @@
   (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
   (rally/app "rally/app.rkt" "a whole application from its parts: its data with undo, where they are kept, its commands and its view, joined by one function")
+  (rally/scripts "rally/scripts.rkt" "a program whose commands can be done again: what was done as a script, and what an assistant proposes")
   (rally/work "rally/work.rkt" "a program whose own value has a history: undo, who did what, and taking back one step, for any data")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
@@ -69,7 +70,7 @@
     allow-asking-for!))
   ("rally/private/controls/commands.rkt"   ; #653, #654: new
    ((rally/objects)
-    command command-gives command-help command-id command-press command-takes command-title command? conversion conversion? current-place need need-kind need-prompt need?))
+    call-as-command command command-gives command-help command-id command-press command-takes command-title command? conversion conversion? current-place need need-kind need-prompt need?))
   ("rally/private/tree/kind.rkt"   ; #706: new
    ((rally/objects)
     key-data? kind kind-find kind-key kind-keyed? kind-label kind-name kind-of? kind?))
@@ -763,6 +764,11 @@
    ((rally/app)
     app app-open app-opened app-run app? change-command change-command-result find-in-work in-files in-own-file opened-at opened-change! opened-commands
     opened-document opened-value opened-window opened-work opened? store?))
+  ("rally/private/windows/scripts.rkt"   ; the recorder (#741): new
+   ((rally/scripts)
+    command-log command-log-clear! command-log? commands->data data->script done-step-author done-step-command done-step-shown done-step-time done-step-title
+    done-step? script->command script->data script-ask script-id script-name script-part-ask? script-part-name script-part-prompt script-part-shown
+    script-part? script-parts script-problems script-result script-run script? steps->script steps-done))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents)
     document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!

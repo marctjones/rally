@@ -33,6 +33,12 @@
    ;; why a step of a program's work can't be taken back (tree/work.rkt)
    'nothing-to-undo "Nothing to undo" 'nothing-to-redo "Nothing to redo" 'step-gone "This was taken back already" 'change-of "Change ~a" 'not-its-file "This is not a file of ~a."
    'built-on "Something later was built on it: ~a" 'built-on-by "Something later was built on it: ~a, by ~a" 'cannot-tell-apart "Something later can\u2019t be told apart from it"
+   ;; why a script of commands can't be run, or stopped (tree/script.rkt)
+   'script-step-off "Step ~a, ~a: ~a" 'script-by-hand "This was done by hand, and no command does it." 'script-no-key "It was done to something that only the screen shows, which can\u2019t be written down."
+   'script-kept-out "This can\u2019t be done again by a script." 'script-no-command "There is no such command here." 'script-gave-nothing "Step ~a gave nothing to go on with."
+   'script-taken-back "What the steps before it changed was taken back." 'script-stays-done "What the steps before it did stays done."
+   'script-work-taken-back "What the steps before it changed here was taken back." 'script-taken-back-but "What the steps before it changed here was taken back. This stays done: ~a."
+   'script-no-part "there is nothing called ~a" 'script-part-missing "~a is missing"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"

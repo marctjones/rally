@@ -5,7 +5,7 @@
 (require
  (only-in (submod "private/controls/ask-object.rkt" checked) allow-asking-for!)
  (only-in "private/controls/commands.rkt" command-gives command-help command-id command-press command-takes command-title command? conversion? current-place need-kind need-prompt need?)
- (only-in (submod "private/controls/commands.rkt" checked) command conversion need)
+ (only-in (submod "private/controls/commands.rkt" checked) call-as-command command conversion need)
  (only-in "private/elements/hint-line.rkt" hint-line)
  (only-in (submod "private/runtime/shown-objects.rkt" checked) shown-object-bounds shown-object-name shown-object-value shown-object?)
  (only-in "private/tree/command-data.rkt" command-gave command-input-kind command-input-label command-input-name command-input-optional? command-input? command-inputs command-run-with command-schema command-thing-key command-thing-kind command-thing-label command-thing-value command-thing? exn:fail:command-input exn:fail:command-input?)
@@ -16,6 +16,7 @@
  allow-asking-for!
  ask-for-object!
  asking-for-object?
+ call-as-command
  command
  command-action
  command-gave

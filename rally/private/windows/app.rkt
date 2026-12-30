@@ -13,12 +13,13 @@
 ;; It is a function and no class: each part is one that a program can use by itself, and `opened` has them all, for what `app` does not do.
 ;; A program that outgrows it writes the lines of app-open itself.
 (require "../base/contract.rkt" racket/list racket/file racket/path
-         "window.rkt" "application.rkt" "documents.rkt" "../tree/work.rkt" "../tree/signal.rkt" "../tree/action.rkt" "../tree/settings.rkt" "../tree/request.rkt"
+         "window.rkt" "application.rkt" "documents.rkt" "../tree/work.rkt" "../tree/command-run.rkt" "../tree/signal.rkt" "../tree/action.rkt" "../tree/settings.rkt" "../tree/request.rkt"
          "../base/words.rkt" "../mechanisms/menu-bar.rkt" "../mechanisms/edit-menu.rkt" "../controls/commands.rkt"
          (only-in "../tree/element-author.rkt" element? property set-property!) (only-in "../runtime/root.rkt" root? element-root-of)
          (only-in "../base/platform-lib.rkt" app-name? app-paths app-dirs-data) "../base/earlier-copies-lib.rkt")
 (provide
  change-command
+ change-command? opened-on-trial opened-log
  (contract-out
   [app (->* (app-name? #:id app-name? #:view (-> opened? element?))
             (#:start (or/c #f (-> any/c)) #:keep (or/c #f store?) #:commands (or/c (listof command?) (-> opened? (listof command?)))
@@ -55,7 +56,8 @@
 (define app? app*?)
 (define (app-opened a) (app*-opened a))
 ;; One window: everything that was made for it. The window comes last, so view and commands get the rest before there is one.
-(struct opened (app work value document [commands #:mutable] [window #:mutable])
+;; log: the runs of its commands (command-run.rkt)
+(struct opened (app work value document [commands #:mutable] [window #:mutable] log)
   #:property prop:custom-write (lambda (o out _mode) (fprintf out "#<opened ~s>" (app*-name (opened-app o)))))
 
 (define (app name #:id id #:view view #:start [start #f] #:keep [keep #f] #:commands [commands '()] #:menus [menus #f] #:width [width 640] #:height [height 440])
@@ -109,15 +111,24 @@
      (unless (and (procedure? f) (procedure-arity-includes? f (add1 n)))
        (raise-arguments-error 'change-command "the function has to take the value and as many things as the command does" "command" id "things" n "function" f))
      (define label (regexp-replace* #rx"\u2026" (menu-label-text title) ""))
+     ;; one that gives something makes it too: its function gives the new value and what it made
+     (define makes? (for/or ([k (in-list keywords)] [a (in-list arguments)]) (and (eq? k '#:gives) a)))
      (define (run . things)
        (define o (or (opened-at (current-place)) (raise-arguments-error 'change-command "it was run where no app has a window" "command" id "place" (current-place))))
-       (opened-change! o label (lambda (v) (apply f v things))))
+       (define made (void))
+       (opened-change! o label (lambda (v) (if makes? (let-values ([(new it) (apply f v things)]) (set! made it) new) (apply f v things))))
+       made)
      (define-values (ks as)
        (let ([all (sort (cons (cons '#:run (procedure-reduce-arity run n)) (map cons keywords arguments)) keyword<? #:key car)])
          (values (map car all) (map cdr all))))
      (define c (keyword-apply command ks as (list id title)))
-     (hash-set! functions c f)
+     (hash-set! functions c (if makes? (lambda args (let-values ([(new _it) (apply f args)]) new)) f))
      c)))
+(define (change-command? c) (hash-has-key? functions c))
+;; o with another signal of its work and no window: commands and kinds that find what they work on by the place work on that
+(define (opened-on-trial o)
+  (define state (signal (signal-peek (opened-work o)) #:equal? eq?))
+  (opened (opened-app o) state (signal-map work-value state) (opened-document o) (opened-commands o) #f (opened-log o)))
 (define (change-command-result c v . things)
   (define f (hash-ref functions c (lambda () (raise-argument-error 'change-command-result "a command that change-command made" c))))
   (apply f v things))
@@ -158,8 +169,9 @@
     (and (app*-start a)
          (let ([v ((app*-start a))]) (signal (if (work? v) v (work v)) #:equal? eq?))))
   (define o* (box #f))
-  (define d (and keep (document-for a keep state (lambda () (when (unbox o*) ((app*-loaded a) (unbox o*)))))))
-  (define o (opened a state (and state (signal-map work-value state)) d '() #f))
+  (define log (command-log #:here? (lambda (place) (let ([o (opened-at place)]) (and o (eq? o (unbox o*)))))))
+  (define d (and keep (document-for a keep state (lambda () (command-log-clear! log) (when (unbox o*) ((app*-loaded a) (unbox o*)))))))
+  (define o (opened a state (and state (signal-map work-value state)) d '() #f log))
   (define commands (let ([cs (app*-commands a)]) (if (procedure? cs) (cs o) cs)))
   (set-opened-commands! o commands)
   (define bar (menus-of a o))
