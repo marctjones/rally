@@ -41,6 +41,7 @@
   [add-fact (->* (store? id/c symbol? object/c) (#:state state/c #:why string? #:author string? #:places (listof passage?)) (values store? id/c))]
   [set-fact-state (-> store? id/c state/c store?)]
   [remove-entry (-> store? id/c store?)]
+  [store-settle (->* (store? string? id/c symbol? value/c) (#:author string?) store?)]
   ;; ---- going back
   [store-next-undo (-> store? (or/c #f step?))]
   [store-next-redo (-> store? (or/c #f step?))]
@@ -214,6 +215,9 @@
     [(and last (eq? 'change (step-role last)) (equal? group (step-group last)) (equal? author (step-author last)) (equal? (store-copy s) (step-copy last)))
      (struct-copy store after [steps (cons (struct-copy step last [changes (joined (step-changes last) changes)]) (cdr (store-steps s)))])]
     [else (add-step after label author changes 'change #f group)]))
+;; States a field anew, also with the value that it has: a step that chooses between what two copies made of it (merge.rkt)
+(define (store-settle s label id field value #:author [author "you"])
+  (add-step (put s id field value) label author (list (change id field (store-value s id field) value)) 'change #f #f))
 (define (joined first then)
   (define (key c) (cons (change-id c) (change-field c)))
   (define later (for/hash ([c (in-list then)]) (values (key c) c)))
