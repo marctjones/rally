@@ -753,7 +753,7 @@
      (define all (* 4 wide high))
      (define trip-bytes (vm-eval 'collect-trip-bytes))
      (define usual (trip-bytes))
-     (define st (new-strips #t))
+     (define st (new-strips #f))
      (g_object_ref_sink (strips-area st))
      (for ([k (in-range 1 100)])
        (define pixels (malloc all 'atomic-interior))
