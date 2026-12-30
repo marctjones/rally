@@ -1535,14 +1535,16 @@ their folders' format and where answers are kept are the application's. Things o
 - Racket's own full collection does not come while somebody types (`base/put-off.rkt`, #712). Racket collects everything when what is in use, or what is held with the empty memory in it, has
   grown since the last time by 8192 times its square root (`rumble/memory.ss`, the same in 9.0 to 9.4), and typing is what makes it grow: with a long document open, some letters took half a
   second. After the first full collection a collect request handler of Rally's reckons the same. For 1.5 seconds after an input it collects only the newer things instead, and the driver takes the
-  full collection in the next pause of one second, or of two when it is only near. **The bound:** at twice the growth Racket collects everything, whoever is typing.
+  full collection in the next pause of one second, or of two when it is only near. **The bound:** when what is in use has grown by twice that, or what is held by three times, Racket collects everything, whoever is typing.
+  With 500 MB held that is some 550 MB more. Without a single pause of a second it was reached after 1,000 letters or more in the largest document tried.
   - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
-    next two generations, every 4th and 16th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`.
+    next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`.
+    With the older two of them, the memory that they empty goes back to the system at once (`release-minimum-generation`), beyond a quarter of what is in use.
   - This is sound since a collect request handler is where Chez Scheme's manual has a program call `collect`: every other thread is stopped then, and interrupts are off. What Racket does
     around its own collections it does in the collection of new things that follows in the same request: the size of the table of hash codes, finalizers of foreign things, the log, and the callbacks of
     `unsafe-add-collect-callbacks`. These callbacks are not called for the collection of the older ones; they are there to show that memory is collected. What only a full collection does, the memory of each custodian and the count
     toward the next, does not go by the generations between. Racket 9.0 to 9.4 have the same handler but for a message's wording.
-  - Where one of the four parameters is missing, or Racket is not on Chez Scheme, nothing is changed and Racket collects as it does by itself. With another rule in a later Racket the full collection
+  - Where Chez Scheme lacks `collect`, `collect-request-handler`, `bytes-allocated` or `current-memory-bytes`, or Racket is not on Chez Scheme, nothing is changed and Racket collects as it does by itself. With another rule in a later Racket the full collection
     comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-memory-test.rkt` would tell.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
