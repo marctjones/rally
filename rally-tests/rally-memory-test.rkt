@@ -93,7 +93,8 @@
               '(define then? (worth?))
               ;; an input every tenth of a second keeps it off
               '(define kept? (for/and ([_ 25]) (input!) (sleep 0.1) (worth?)))
-              '(define given? (within? 60 (lambda () (not (worth?)))))
+              ;; asked once a second: a sleep of 50 ms allocates over 100 KB in Racket 9.0 and 9.1, so asking more often is a program at work
+              '(define given? (let wait ([n 60]) (cond [(not (worth?)) #t] [(zero? n) #f] [else (sleep 1) (wait (sub1 n))])))
               '(writeln (list first? rested? then? kept? given?)))
        '(#t #t #t #t #t)))
     ;; what is kept grows memory for good, by some 100 MB until Racket collects everything of its own accord, where 150 are in use

@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.63, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.64, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -17,7 +17,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
   `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper, with headers and footers that are edited on the page, notes at its foot, sections that have paper of their own, pictures and boxes that the text goes round, and a zoom; and the same text model for a program with no window.
-- **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, a command that needs one lets the person point at it, and each command is declared once.
+- **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, and a command that needs one lets the person point at it. Each command is declared once, for menus, buttons, the things themselves, scripts and assistants.
 - **Text that recognizes things**: a client's name or a matter's number that somebody types, pastes or opens becomes the real thing, with its commands on a right-click. The program says what to recognize, and nothing of it is saved in the text.
 - **Commands that say why they are off**, such as "This invoice is already sent", with a button for the step that would allow them: in menus, buttons, shortcuts, the command palette and to a screen reader.
 - **Looks**: a look of Rally's own and six more themes, each light and dark, and high contrast; a theme of your own from a few colours. They follow some of each system's ways. Effects, transitions and glass.
@@ -38,7 +38,7 @@ for each version what was not tried.
 
 ## Install
 
-Rally needs Racket 9.0 or later. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
+Rally needs Racket 9.0 or later. Each release is tested with 9.4 on all three systems, and with 9.0 on Linux. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
 install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). A program that shows web pages (`rally/web-page`) needs WebKitGTK there too, `libwebkit2gtk-4.1-0` on Debian and Ubuntu. macOS and
 Windows need nothing more.
 

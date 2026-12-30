@@ -105,7 +105,7 @@ A view that is malformed or not allowed is noted in the log, and the last good o
 @defproc[(extension-commands [e extension?]) signal?]{A signal of a list of @racket[command]s, for the @racket[#:commands] of the elements round the things. Each is on things of one shared kind, and its title says whose it is.}
 @deftogether[(@defproc[(shared-kind [name symbol?] [of? (-> any/c any/c)] [to-data (-> any/c plain-data?)]) shared-kind?]
               @defproc[(shared-kind? [v any/c]) boolean?])]{Things that extensions may add commands for. @racket[of?] tells one, and @racket[to-data] makes what the extension gets when the person chooses a command
-for it: give a number or a name, and no more than it needs.}
+for it: give a number or a name, and no more than it needs. A @racket[kind] with keys does as well: the extension gets the key.}
 @deftogether[(@defproc[(extension-state [e extension?]) signal?]
               @defproc[(extension-ending [e extension?]) signal?])]{Signals. The state is @racket['starting], @racket['running], @racket['slow] or @racket['ended]. The ending is why it ended, in words for a
 person, or @racket[#f] while it runs and when it was stopped.}

@@ -27,7 +27,7 @@
              decoration-provider? editor-state-length editor-state-properties editor-state-selection editor-state-string editor-state-text
              editor-state? effect effect-map effect-of? effect-type effect-type? effect-value effect? group-annotation history-boundary-transaction
              history-extension history-field label-annotation make-editor-state make-transaction redo-transaction relies-on-annotation
-             remove-property-effect set-property-effect source-annotation state-decorations state-decorations-in state-dispatch
+             remove-property-effect set-property-effect source-annotation author-annotation state-decorations state-decorations-in state-dispatch
              state-dispatch/filtered state-field state-field-name state-field-ref state-field? state-filter state-history state-past state-reconfigure
              state-undo-plan time-annotation transaction-annotation transaction-changes transaction-doc-changed? transaction-effects
              transaction-filter transaction-filter? transaction-listener transaction-listener? transaction-new-selection transaction-selection
@@ -200,6 +200,7 @@
   [remove-property-effect effect-type?]
   [set-property-effect effect-type?]
   [source-annotation annotation-type?]
+  [author-annotation annotation-type?]
   [state-decorations (-> editor-state? list?)]
   [state-decorations-in (-> editor-state? at/c at/c list?)]
   [state-dispatch (-> editor-state? transaction? (or/c editor-state? #f))]

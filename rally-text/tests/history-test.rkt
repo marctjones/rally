@@ -367,6 +367,15 @@
   (check-false (undo-transaction (undo-state d)))
   (check-equal? (history-limit (state-history (state "" (history-extension #:limit 5)))) 5))
 
+(test-case "an author is told beside the source, chooses no queue and keeps typing of two apart (rally #700)"
+  (define (by a) (cons author-annotation a))
+  (define (type s at str time . more) (apply change-state s (list (list at at str)) (cons user-event-annotation 'typing) (cons time-annotation time) more))
+  (define s (type (type (type (state "" history-field) 0 "a" 0) 1 "b" 10 (by 'robot)) 2 "c" 20 (by 'robot)))
+  (define h (state-history s))
+  (check-equal? (map (lambda (i) (history-node-author h i)) (history-steps h)) '(robot #f))
+  (check-equal? (editor-state-string (undo-state s)) "a")
+  (check-equal? (editor-state-string (redo-state (undo-state s))) "abc"))
+
 (test-case "typing is one step also when a program writes between the letters"
   (define s (for/fold ([s (state "")]) ([c (in-string "hello")] [i (in-naturals)])
               (change-state (typed s i (string c) (* i 100)) (list (let ([end (+ i i 1)]) (list end end ".")))

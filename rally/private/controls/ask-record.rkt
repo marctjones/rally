@@ -5,6 +5,7 @@
 ;;       (on-answer record), or (on-answer #f) after Escape or Cancel. start: a record, or a hash of the parts that are known; the others
 ;;       are their defaults, or empty until they are filled in. check: a record -> what is wrong with it as a whole, or #f
 ;;   (record-need declaration title #:done s #:check proc)      a command's need (tree/command.rkt) that is met so
+;;   (value-need name title kind #:default thunk #:done s)      the same for one value, as (value-need 'days "For how many days?" (number-value #:min 1))
 ;;
 ;; What the person types is a draft, a hash from each part's key to its value, and becomes a record when it is right and they are done.
 (require "../base/contract.rkt" racket/list "../base/record.rkt" "../base/words.rkt" "../base/geom.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../tree/action.rkt"
@@ -14,7 +15,8 @@
 (provide
  (contract-out
   [ask-for-record! (->* (root? record-declaration? #:title string? #:on-answer (-> any/c any)) (#:start start/c #:done string? #:check check/c) void?)]
-  [record-need (->* (record-declaration? (or/c string? procedure?)) (#:done string? #:check check/c) need?)]))
+  [record-need (->* (record-declaration? (or/c string? procedure?)) (#:done string? #:check check/c) need?)]
+  [value-need (->* (symbol? (or/c string? procedure?) value-kind?) (#:default (or/c #f (-> any/c)) #:done string?) need?)]))
 
 (define (draft-of d start)
   (define given
@@ -55,7 +57,15 @@
 
 (define (record-need d title #:done [done (word 'ok)] #:check [check #f])
   (check-program 'record-need)
+  (need-of d title done check (record-declaration-of? d) values))
+(define (need-of d title done check right? value)
   ;; no record that is shown stands for it: a command that makes a new one is no command on those there are
   (asked-need (lambda (v) #f) title '() #f
-              (lambda (r title answer!) (ask-for-record! r d #:title title #:done done #:check check #:on-answer answer!))
-              (record-declaration-of? d)))
+              (lambda (r title answer!) (ask-for-record! r d #:title title #:done done #:check check #:on-answer (lambda (v) (when v (answer! (value v))))))
+              right? d check value))
+;; One value: a record of one part, of which the command gets the part
+(define (value-need name title kind #:default [default #f] #:done [done (word 'ok)])
+  (check-program 'value-need)
+  (define part (record-part name (string-titlecase (regexp-replace* #rx"-" (symbol->string name) " ")) kind default #f #f))
+  (need-of (record-declaration name (list part) one one?) title done #f (lambda (v) (not (field-problem part v))) one-value))
+(struct one (value) #:transparent)

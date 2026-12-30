@@ -31,7 +31,7 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" shortcut/c) (only-in "key-profile.rkt" keys-now) (only-in "../drawing/icon.rkt" icon-name?))
+(require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "request.rkt" "signal.rkt" (only-in "keys.rkt" shortcut/c) (only-in "key-profile.rkt" keys-now) (only-in "../drawing/icon.rkt" icon-name?))
 (define reason/c (flat-named-contract "a string that says why" (lambda (v) (and (string? v) (regexp-match? #px"\\S" v)))))
 ;; Whether a value of an #:enabled? means on
 (define (enabled-value? v) (and v (not (off-because? v)) #t))
@@ -39,6 +39,7 @@
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
+ (struct-out action*)      ; for command.rkt, whose commands are actions
  (contract-out
   [off-because (->* (reason/c) (#:offer (or/c #f action?)) off-because?)]
   [off-because? (-> any/c boolean?)]
@@ -145,7 +146,7 @@
   (cond
     [(not (action*? f)) (invoke (lambda () (apply f args)) default kind name owner element f)]
     [(action-enabled-now? f)
-     (invoke (action*-run f) default 'callback (or name (action*-id f)) (action*-owner f) element)]
+     (invoke (if element (lambda () (call-at element (action*-run f))) (action*-run f)) default 'callback (or name (action*-id f)) (action*-owner f) element)]
     [else default]))
 
 (module+ test
