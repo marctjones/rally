@@ -23,7 +23,15 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.64"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.64"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version is added here before it is released.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. In its first run one check failed on Linux with Racket 9.0: Escape did not close the last of 300 menus. The test had left the
+  keyboard to no window of its own. It now takes the keyboard first, and all of Linux passed when it ran again. That this was the cause is likely but not proven: the failure could not be brought about on another machine, in over 2,700 tries.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.63.
+- **One command in a menu, on a thing, in a script and at the door**, with the thing gone, a wrong one and a command that is off, on all three systems, by the tests.
+- **Speed and memory** beside 0.63 on one Linux machine: typing goes as fast, and 0.5 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: an assistant that a person really works with, using a command at the door. Then all that 0.63, 0.62, 0.60, 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.63, beta (29 December 2026)
 
