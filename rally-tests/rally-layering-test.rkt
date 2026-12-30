@@ -44,7 +44,7 @@
 (test-case "a module requires only its own layer and lower ones"
   (for* ([m (in-list (in "rally/private/"))] #:when (layer-of m) [r (in-list (required-by m))])
     (cond [(layer-of r) => (lambda (l) (check-true (<= l (layer-of m)) (format "~a requires ~a" m r)))]
-          [(equal? (folder-of m) "language") (check-equal? r "rally/main.rkt")]
+          [(equal? (folder-of m) "language") (check-not-false (member r '("rally/main.rkt" "rally/objects.rkt")) (format "~a requires ~a" m r))]     ; objects: only for-label
           ;; beside the layers there are the text model and the services, under all of them
           [else (check-regexp-match #rx"^(rally-text|rally/platform)/" r (format "~a requires ~a" m r))])))
 

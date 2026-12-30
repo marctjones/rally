@@ -216,6 +216,7 @@
       (when (problem? script) (text (format "Line ~a: ~a" (problem-line script) (problem-what script)) #:style-class 'error #:wrap? #t))))
 
   ;; ---- lines: each with the fact that puts it there, or #f, as (cons fact line)
+  (derived line-facts (for/hash ([g (in-list (group-by fact-subject (store-facts cards)))]) (values (fact-subject (car g)) g)))     ; for all the rows at once
   (define (line-key p) (cons (and (car p) (fact-id (car p))) (thing-id (cdr p))))
   (part (lines-part pairs none)
     (column #:gap 4
@@ -231,7 +232,7 @@
   (part (line-row p)
     (derived f (car p))
     (derived line (cdr p))
-    (derived others (filter (lambda (g) (not (and f (equal? (fact-id g) (fact-id f))))) (store-facts cards #:from (thing-id line))))
+    (derived others (filter (lambda (g) (not (and f (equal? (fact-id g) (fact-id f))))) (hash-ref line-facts (thing-id line) '())))
     (column #:gap 2
       (row #:gap 6 #:align 'center
         (checkbox (thing-text line) #:checked? (thing-field line 'done #f) #:grow 1 #:on-change (lambda (on?) (change! (lambda (s) (set-done s (thing-id line) on?)))))
