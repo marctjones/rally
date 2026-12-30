@@ -74,6 +74,7 @@
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in (submod "private/tree/key-profile.rkt" checked) current-key-profile default-text-keymap emacs-key-profile find-key-profile key-profile key-profile-id key-profile-name key-profile? key-profiles set-key-profile! system-key-profile)
  (only-in (submod "private/tree/keys.rkt" checked) current-key-os key-spec/c shortcut/c)
+ (only-in "private/tree/request.rkt" author author-kind author-name author? call-as-author current-author)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" signal-drop with-transaction)
  (only-in (submod "private/tree/signal.rkt" checked) call-with-transaction computed signal signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? writable-signal?)
@@ -103,6 +104,10 @@
  arriving-items-state
  arriving-items?
  ask-choice
+ author
+ author-kind
+ author-name
+ author?
  auto
  bar-menu
  button
@@ -111,6 +116,7 @@
  button-type
  button?
  call-after
+ call-as-author
  call-now
  call-soon
  call-with-theme
@@ -137,6 +143,7 @@
  cubic-bezier
  cubic-bezier?
  current-application
+ current-author
  current-format-locale
  current-key-os
  current-key-profile

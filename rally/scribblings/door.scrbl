@@ -133,6 +133,11 @@ An editing command is refused while it would act on such a part, whatever menu o
 @defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up
 when a client written for the old format would misread the new one.}
 
+@section[#:tag "door-author"]{Who did it}
+
+What a client does in a window, and what comes of its requests, is known as its doing. @racket[(current-author)] says so while the program's own code runs for it, such as an @racket[#:on-change]. In a text's history such an edit has the source @racket['person], so the person's Undo takes it
+back, and the client as its author: @racket[history-node-author] tells it, and the kit's @racketidfont{history-list} shows the client's name.
+
 @section[#:tag "door-own"]{Requests of the program's own: @racketidfont{rally/door-tools}}
 @defmodule[rally/door-tools]
 
@@ -207,11 +212,15 @@ is declared with. What a record cannot say, such as a list, is a JSON schema, an
 
 These are in @racketmodname[rally/door], and in @racketmodname[rally/extensions] for a program that has extensions and no door.
 
-@defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
+@defproc[(door-operation [tool door-tool?] [run (or/c command? (-> any/c door-caller? any))] [#:thread thread (or/c 'interface 'session) 'interface] [#:place place (-> any/c) _none]) door-operation?]{A
 request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
-@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on a thread of its own, where it may take long and must leave elements alone; that thread goes on when the door is closed, until @racket[run] is done. To run a declared command from it, find the things and call
-@racket[command-run-on]. One that asks
-always runs on a thread of its own.}
+@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on a thread of its own, where it may take long and must leave elements alone; that thread goes on when the door is closed, until @racket[run] is done. One that asks
+always runs on a thread of its own.
+
+@racket[run] may be a @racket[command] instead, with a tool that reads or acts. The tool then asks for just what the command takes: the key of a thing, and values (@secref["command-data"]). One that asks for something else is an error when the operation is made. The command runs from what
+@racket[place] gives, on the interface thread, and the person is asked for nothing. While it is off, the client is refused with the code @tt{off} and the reason. A thing that it @racket[#:gives] comes back as @tt{{"key":1042,"label":"Invoice 1042"}}.}
+@defproc[(command-door-tool [c command?] [#:kind kind (or/c 'read 'act)] [#:name name string? _id] [#:description description string? (command-help c)] [#:needs needs (or/c 'read 'ask 'act) kind]) door-tool?]{The tool that a command makes of itself, so that
+@racket[(door-operation (command-door-tool send #:kind 'act) send)] is all there is to say. A model's host reads the tools from a module that loads no window, and never from the running program, so a program that ships such a host's server writes them out there with @racket[door-tool].}
 @deftogether[(@defproc[(door-operation? [v any/c]) boolean?]
               @defproc[(door-operation-tool [operation door-operation?]) door-tool?])]{Whether @racket[v] is one, and what was said of it.}
 @deftogether[(@defproc[(door-caller? [v any/c]) boolean?]

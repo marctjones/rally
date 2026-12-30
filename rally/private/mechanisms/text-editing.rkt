@@ -3,7 +3,7 @@
 ;; menus do. Pure: a state is an immutable value, and a command is a function from where the view is to what comes next. It knows nothing of rows, tables or
 ;; lines but what a geometry (text-geometry.rkt) tells it: that of a text view is the text laid out, a text-flow, and that of a field is one line.
 ;; line-editing.rkt has the case of one line. What the states and the commands are for a program, with contracts, is in text-view-state.rkt.
-(require racket/list racket/string "../tree/keys.rkt" "../tree/cut-history.rkt" (only-in "../tree/paste-check.rkt" may-paste-heard?) "../base/text-lib.rkt" "../base/text-words.rkt" "../base/rich-text.rkt" "../drawing/text-layout.rkt" "text-geometry.rkt"
+(require racket/list racket/string "../tree/keys.rkt" (only-in "../tree/request.rkt" current-author) "../tree/cut-history.rkt" (only-in "../tree/paste-check.rkt" may-paste-heard?) "../base/text-lib.rkt" "../base/text-words.rkt" "../base/rich-text.rkt" "../drawing/text-layout.rkt" "text-geometry.rkt"
          (only-in "../tree/clipboard.rkt" set-clipboard! clip as-html as-rtf as-text))
 (provide (struct-out preedit) (struct-out text-view-state) (struct-out view-context) initial-text-view-state no-others
          text-view-state-anchor text-view-state-caret view-selection-from view-selection-to view-move view-map view-ranges view-singles at-each-caret view-settle
@@ -395,7 +395,9 @@
   (define lines (if (styled-text? text) (styled-text-split text) (string-split text "\n" #:trim? #f)))
   (if (and (pair? lines) (pair? (cdr lines)) (string=? (string-of (last lines)) "")) (drop-right lines 1) lines))
 (define (signed c event)
-  (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c))))
+  (define by (current-author))      ; an assistant's edit is the person's to undo, and known as the assistant's (rally #700)
+  (append (if (eq? by 'person) '() (list (cons author-annotation by)))
+          (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c)))))
 ;; The transaction that puts text in at pos and selects it. moved: the range it was dragged from, which goes in the same
 ;; edit; pos is not inside it.
 (define (view-drop c text0 pos #:moved [moved #f])

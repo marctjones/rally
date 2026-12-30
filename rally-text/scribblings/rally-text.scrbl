@@ -494,6 +494,8 @@ an undo of its own takes a @racket[source-annotation] instead. To load another
 document, make a new editor state, which starts with nothing to undo.}
 @defthing[source-annotation annotation-type?]{Who or what makes the change: any value, @racket['person] when there is
 none. It decides which @tech{undo queue}s can take it back; what no queue of the history wants is no step.}
+@defthing[author-annotation annotation-type?]{Any value that says more of who made the change than its source, such as an assistant that typed for the person. It is told by @racket[history-node-author], and no queue chooses by it, so the person's Undo takes the change back.
+Two authors' typing is never one step.}
 @defthing[label-annotation annotation-type?]{What to call the step, for a menu or a list to show.}
 @defthing[group-annotation annotation-type?]{A value that ties steps of one source together: those with
 @racket[equal?] groups are undone as one, also when others edited between them.}
@@ -638,6 +640,7 @@ A history with only the root. The first of the @racket[queues] is the one undo a
 @defproc[(history-limit [h history?]) (or/c exact-positive-integer? #f)]{The most steps @racket[h] keeps.}
 @defproc[(history-record [h history?] [c change?] [v any/c]
                          [#:source source any/c 'person]
+                         [#:author author any/c #f]
                          [#:label label any/c #f]
                          [#:group group any/c #f]
                          [#:selection-before selection-before any/c #f]
@@ -647,6 +650,8 @@ A history with only the root. The first of the @racket[queues] is the one undo a
                          [#:relies-on relies-on (listof exact-nonnegative-integer?) '()]) history?]{
 @racket[h] with the @tech{change} @racket[c] made to @racket[v], the current value, as a new current node. When none of the
 queues wants @racket[source], this is @racket[history-map]. A change that does nothing to @racket[v] is not recorded.
+
+@racket[author] says more of who did it, for @racket[history-node-author] to tell. Two authors' steps are never one node.
 
 Steps with one source and @racket[equal?] groups are undone together. While nothing comes between them they are one
 node. With a true @racket[group?], @racket[c] joins the current step of its source whatever its group.
@@ -746,6 +751,7 @@ where the step's text is now; of a @racket[history-moment-back], what the step d
 time recorded for node @racket[id].}
 @defproc[(history-node-source [h history?] [id exact-nonnegative-integer? (history-current h)]) any/c]{The source of its
 step; that of an undo or redo is the source of what it undid.}
+@defproc[(history-node-author [h history?] [id exact-nonnegative-integer? (history-current h)]) any/c]{Who did it, where the program told more than the source, else @racket[#f].}
 @defproc[(history-node-label [h history?] [id exact-nonnegative-integer? (history-current h)]) any/c]{What the step was
 recorded as, for a menu or a list to show, or @racket[#f].}
 @defproc[(history-node-undoes [h history?] [id exact-nonnegative-integer? (history-current h)])

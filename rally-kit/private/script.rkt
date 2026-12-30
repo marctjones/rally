@@ -11,6 +11,8 @@
 ;;   (value->text v)            a value as the prompt shows it, cut when it is long
 ;;   (struct command name proc arguments help)
 ;;
+;;   (thing value text)         what a command may give for a thing that has a name
+;;
 ;; Values: numbers, strings, booleans, symbols, lists, void, the script's procedures, and what a command gave that is none of these: a thing. A
 ;; thing can be named, compared with eq and handed to a command, and nothing else.
 ;;
@@ -20,6 +22,7 @@
 (require racket/contract/base racket/list racket/string)
 (provide
  (contract-out
+  [struct thing ([value any/c] [text (or/c #f string?)])]
   [struct command ([name symbol?] [proc procedure?] [arguments (listof string?)] [help string?])]
   [struct (exn:fail:script exn:fail) ([message string?] [continuation-marks continuation-mark-set?] [unfinished? boolean?])]
   [read-script (-> string? list?)]
@@ -113,7 +116,7 @@
 
 ;; A procedure of the script, or one that comes with the language. at-least, at-most: how many arguments (#f: any number more)
 (struct procedure* (name at-least at-most run))
-(struct thing (value))      ; what a command gave and a script cannot look into
+(struct thing (value text))      ; what a command gave and a script cannot look into. text: what the program says it is called, or #f
 
 (define (kind v)
   (cond [(number? v) "a number"] [(string? v) "a text"] [(boolean? v) "true or false"] [(symbol? v) "a symbol"] [(list? v) "a list"]
@@ -146,8 +149,9 @@
       [else (write-string (thing->text v) out)]))
   (show v)
   (get-output-string out))
-;; A thing is shown as #<thing>: a script cannot look into what a command gave (rally #525).
-(define (thing->text v) "#<thing>")
+;; A thing is shown as #<thing>: a script cannot look into what a command gave (rally #525). One of a kind of the program's has the name that
+;; the program gave it, for people to read (rally #706).
+(define (thing->text v) (if (and (thing? v) (thing-text v)) (format "#<~a>" (shorten (thing-text v) 200)) "#<thing>"))
 (define (number->text n)
   (if (> (bits n) 40000) "a number of more than 12,000 digits" (number->string n)))
 
@@ -166,7 +170,8 @@
         [(and (number? v) (real? v)) v]
         [(or (boolean? v) (symbol? v) (null? v) (void? v)) v]
         [(list? v) (map inward v)]
-        [else (thing v)]))
+        [(thing? v) v]
+        [else (thing v #f)]))
 
 ;; ---- what comes with the language -----------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 ;; The gallery's page of what lets other programs and scripts use an application (rally #441, #443): rally-kit's door-control and scripting.
 ;; The door that a person opens there is a real one, to the gallery's own window: `racket -l- rally/door-mcp Gallery` gives it to a model.
 (require racket/contract/base racket/list
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/door.rkt" "../../rally/door-tools.rkt" "../../rally-kit/door-control.rkt" "../../rally-kit/scripting.rkt" "../../rally-kit/console.rkt"
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/objects.rkt" "../../rally/door.rkt" "../../rally/door-tools.rkt" "../../rally-kit/door-control.rkt" "../../rally-kit/scripting.rkt" "../../rally-kit/console.rkt"
          (only-in "../../rally/editor.rkt" editor-state-string text-view? text-view-document) (only-in "../../rally/test.rkt" headless-frame! headless-key!))
 (provide (contract-out [kit-program-pages (listof page?)] [gallery-windows (box/c (listof window?))]))
 
@@ -21,6 +21,33 @@
            (text #:key 'notes (signal-map (lambda (ns) (format "~a notes, the last: ~a" (length ns) (last ns))) notes))
            (column #:key 'console #:height 200 #:align 'stretch (scripting-panel scripting))
            (scripting-switch scripting))))
+
+(define one-command
+  (example
+   (struct bill (number client sent))      ; sent: #f, or who sent it
+   (define bills (signal (list (bill 1042 "Okafor" #f) (bill 1043 "Voss" #f) (bill 1044 "Birch" #f))))
+   (define (with-number n _place) (findf (lambda (b) (eqv? (bill-number b) n)) (signal-peek bills)))
+   (define bill-kind (kind 'bill bill? #:label (lambda (b) (string-append "Bill for " (bill-client b))) #:key bill-number #:find with-number))
+   (define (who) (define a (current-author)) (if (author? a) (format "a script, ~a" (author-name a)) "you"))
+   (define (send! b)
+     (define new (bill (bill-number b) (bill-client b) (who)))
+     (signal-update! bills (lambda (all) (for/list ([other all]) (if (eqv? (bill-number other) (bill-number b)) new other))))
+     new)
+   ;; declared once: for the rows and their menus, the button and scripts. A door would take it too, with command-door-tool
+   (define send
+     (command 'send "Send" #:help "Sends a bill" #:takes (list (need bill-kind "Send which bill?")) #:gives bill-kind
+              #:enabled? (lambda (b) (if (bill-sent b) (off-because "This bill is already sent") #t))
+              #:run send!))
+   (define scripting (make-scripting "Bills" (list send) (lambda () (unbox gallery-windows)) #:on? #t))
+   (column #:gap 10 #:align 'stretch #:commands (list send)
+           (list-view #:key 'bills #:name "Bills" #:height 110
+                      #:source (signal-map (lambda (all)
+                                             (list-source all #:key bill-number #:presents values
+                                                          #:label (lambda (b) (format "~a  ~a" (bill-number b) (bill-client b)))
+                                                          #:detail (lambda (b) (if (bill-sent b) (string-append "Sent by " (bill-sent b)) "Not sent"))))
+                                           bills))
+           (row (button "Send" #:key 'send #:action send))
+           (column #:key 'console #:height 150 #:align 'stretch (scripting-panel scripting)))))
 
 (define door
   (example
@@ -47,6 +74,7 @@
 
 (define entries
   (list (list 'scripts "Scripting" "Try (add-note \"Eggs\"), or (for ([n (range 3)]) (add-note n)). (help) lists the commands." scripts)
+        (list 'one-command "One command, everywhere" "Send a bill by its menu or the button, or type (send 1043). One that is sent says so." one-command)
         (list 'door "Other programs" "Off until you say yes. Then a program of yours, such as an AI assistant's tools, may ask to use this window." door)))
 
 (define programs-page
@@ -64,6 +92,12 @@
                   (for ([ch (in-string "(apply * '(6 7))")]) (headless-key! hl ch))
                   (headless-key! hl 'enter)
                   (wait-for hl "the value" (lambda () (regexp-match? #rx"\n42\n" (editor-state-string (text-view-document console)))))))
+         (check "the button of a command asks which bill, where none is chosen"
+                (lambda (hl el)
+                  (define shown (show-example! hl el entries 'one-command))
+                  (click! hl (part shown 'send))
+                  (expect "a question" (asking-for-object? shown) #t)
+                  (headless-key! hl 'escape)))
          (check "the door is closed until a person opens it"
                 (lambda (hl el)
                   (define shown (show-example! hl el entries 'door))

@@ -5,23 +5,37 @@
 ;;
 ;;   takes      a list of needs, the first for what the command works on. '(): it works on nothing in particular
 ;;   press      #f, or the click that runs it on a thing: 'click, 'double-click, or modifiers ending in 'click, as '(meta click)
-;;   start      (root given) runs it, given a list of the things that are known, and asks for the others
+;;   start      (root place given) runs it from place, given a list of the things that are known, and asks for the others at root
+;;   do         what the program does with the things
+;;   gives      #f, or the kind of the thing, or of the things in the list, that do gives: a script and a door's client get those by it
 ;;   enabled?   as an action's, or a procedure of the thing it works on that gives a boolean or an off-because: "already sent" is true of one
 ;;              invoice and not of another. Before there is a thing, such a command is on, and asks for one
 ;;   owner      whose code declared it (owner.rkt), which is whose code runs
 ;;
-;;   (command-run-on c r given)     runs c on all the things it takes, which are checked first: for who finds them without a person
+;;   (command-run-on c place given)     runs c on all the things it takes, which are checked first: for who finds them without a person. It gives what
+;;                                      the program's procedure gives, or an off-because when it did not run
+;;   (run-command c place given)        the same, for things that are known to fit: the one way in which every command is run
 ;;
-;; An asked-need is no thing on the screen: (ask root title answer!) gets its value from the person, as from a dialog, and right? knows one.
+;; What is shown may be an old copy of a thing. So a thing of a kind that has keys (kind.rkt) is looked up again before a command asks whether it is on, and
+;; before it runs. One that is gone is a reason not to run.
+;;
+;; An asked-need is no thing on the screen: (ask root title answer!) gets its value from the person, as from a dialog, and right? knows one. When
+;; they give none, answer! is not called.
 ;;
 ;; A need's accepts? says which things will do. A conversion leads from another thing to one: (to thing) gives it, or #f.
-(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on) (only-in "key-profile.rkt" keys-now))
-(provide command-keys-now press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
+(require racket/contract/base racket/list racket/match "action.rkt" "kind.rkt" "request.rkt" "../base/words.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on))
+(provide press/c press-is? (struct-out need) (struct-out kind-need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-id command-title command-keys command-icon command-owner command-enabled? run-command command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on gone)
 
 (struct need (accepts? prompt conversions more))
-(struct asked-need need (ask right?))
+(struct kind-need need (kind name))      ; for a thing of a kind (kind.rkt), whose test is accepts?. name: what a script and a request call it
+;; declaration: the record's (base/record.rkt) that is asked for, and check: as record-need's. (value record): what the command gets of it
+(struct asked-need need (ask right? declaration check value))
 (struct conversion (title from? to))
-(struct command (id title takes keys enabled? press icon owner start))
+;; A command is an action (rally #706), so it goes wherever one goes. As one it works on the thing that the keyboard is on where it is run, and asks for
+;; what else it takes. on?: its #:enabled? as it was given, since the action's is asked without a thing. run: the program's
+(struct command action* (takes press help on? start do gives))
+(define command-id action*-id) (define command-title action*-title) (define command-keys action*-keys)
+(define command-icon action*-icon) (define command-owner action*-owner) (define command-enabled? command-on?)
 
 (define press/c
   (flat-named-contract "'click or 'double-click, or a list of modifiers that ends in one"
@@ -34,19 +48,26 @@
   (define (on-this-system ms) (key-mods-on ms (current-key-os)))
   (and (eq? (last all) kind) (equal? (on-this-system (drop-right all 1)) (on-this-system mods))))
 
-;; The keys that run c under the key profile in use, as action-keys-now has an action's
-(define (command-keys-now c) (keys-now (and (not (command-owner c)) (command-id c)) #f (command-keys c)))
 ;; Whether c can run now, on a thing where there is one, and why it can't, where the program says
-(define (command-ready? c [thing #f]) (enabled-value? (command-now c thing)))
-(define (command-off-because c [thing #f]) (let ([v (command-now c thing)]) (and (off-because? v) v)))
-(define (command-now c thing)
+(define (command-ready? c [thing #f] [place (current-place)]) (enabled-value? (command-now c thing place)))
+(define (command-off-because c [thing #f] [place (current-place)]) (let ([v (command-now c thing place)]) (and (off-because? v) v)))
+(define (command-now c thing place)
   (define e (command-enabled? c))
   (cond [(signal? e) (signal-ref e)]
         [(not (procedure? e)) e]
-        [thing (or (perform #:default #f #:owner #f #:name 'enabled? e thing) #f)]
+        [thing (define now (thing-now c thing place))
+               (if now (or (call-at place (lambda () (perform #:default #f #:owner #f #:name 'enabled? e now))) #f) (gone))]
         [else #t]))
+;; The first thing that c works on, as it is now, or #f when it is no more
+(define (thing-now c thing place) (fresh (first (command-takes c)) thing place))
+(define (fresh n thing place)
+  (define k (and (kind-need? n) (kind-need-kind n)))
+  ;; what a conversion led to is of the kind too
+  (if (and k (kind-keyed? k) (kind-of? k thing)) (kind-find k (kind-key k thing) place) thing))
+(define (gone) (off-because (word 'no-longer-there)))
 ;; The same as what an action's #:enabled? takes
-(define (command-enabled c thing) (if (procedure? (command-enabled? c)) (command-now c thing) (command-enabled? c)))
+(define (command-enabled c thing place) (if (procedure-of-thing? (command-enabled? c)) (command-now c thing place) (command-enabled? c)))
+(define (procedure-of-thing? e) (and (procedure? e) (not (signal? e))))
 ;; Whether c works on a thing that is shown, and not on nothing in particular
 (define (command-on-things? c) (and (pair? (command-takes c)) (not (asked-need? (first (command-takes c))))))
 ;; Whether c works on this thing. The tests are asked as the program: an owner's command can only have one that the program let it use.
@@ -54,21 +75,32 @@
   (and thing (command-on-things? c)
        (perform #:default #f #:owner #f #:name 'accepts? (need-accepts? (first (command-takes c))) thing) #t))
 ;; c as an action that runs it at the root r with the things given
-(define (command-on c r given)
+(define (command-on c r place given)
   (run-as (command-owner c)
           (lambda ()
-            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled c (and (pair? given) (first given)))
-                    #:run (lambda () ((command-start c) r given))))))
-;; Raises when c is not to run now, or one of the things is not what it takes there. A conversion is a person's choice, so none is used.
-(define (command-run-on c r given)
+            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled c (and (pair? given) (first given)) place)
+                    #:run (lambda () ((command-start c) r place given))))))
+;; What the program's procedure gives for the things, or an off-because. raise?: what the procedure raises is for the caller, who tells it to whoever
+;; asked, and not for the invoker
+(define (run-command c place given #:raise? [raise? #f])
+  (define takes (command-takes c))
+  (define things (for/list ([n (in-list takes)] [v (in-list given)]) (fresh n v place)))
+  (define thing (and (command-on-things? c) (first things)))
+  (cond
+    [(for/or ([n (in-list takes)] [v (in-list things)]) (and (not v) (not (asked-need? n)))) (gone)]
+    [(not (command-ready? c thing place)) (or (command-off-because c thing place) (off-because (word 'off-now)))]
+    [else
+     (define raised #f)
+     (define (do) (apply (command-do c) things))
+     (define (tell) (with-handlers ([exn:fail? (lambda (e) (set! raised e) #f)]) (do)))
+     (begin0 (call-at place (lambda () (perform #:owner (command-owner c) #:name (command-id c) (if raise? tell do))))
+             (when raised (raise raised)))]))
+;; Raises when one of the things is not what c takes there. A conversion is a person's choice, so none is used.
+(define (command-run-on c place given)
   (define takes (command-takes c))
   (define (refuse what . more) (apply raise-arguments-error 'command-run-on what "command" (command-id c) more))
   (unless (= (length given) (length takes)) (refuse "it takes another number of things" "takes" (length takes) "given" (length given)))
   (for ([n (in-list takes)] [v (in-list given)])
     (define ok? (if (asked-need? n) (asked-need-right? n) (need-accepts? n)))
-    (unless (and v (run-as #f (lambda () (ok? v)))) (refuse "it does not take this thing" "given" v)))
-  (define thing (and (pair? given) (first given)))
-  (unless (command-ready? c thing)
-    (define why (command-off-because c thing))
-    (if why (refuse "it is off now" "because" (unquoted-printing-string (off-because-why why))) (refuse "it is not enabled now")))
-  (perform (command-on c r given)))
+    (unless (and (or v (asked-need? n)) (run-as #f (lambda () (ok? v)))) (refuse "it does not take this thing" "given" v)))
+  (run-command c place given))

@@ -5,7 +5,8 @@
 ;;   (start-extension file #:name #:operations #:may #:views #:kinds ...) -> an extension
 ;;       operations   what it may ask for, as at a door (door-operations.rkt's door-operation). may: 'read, 'ask or 'act, as far as the person allowed it
 ;;       views        the names of the views that the application has a place for
-;;       kinds        the application's things that it may add commands for: (shared-kind name of? to-data)
+;;       kinds        the application's things that it may add commands for: (shared-kind name of? to-data),
+;;                    or a kind (tree/kind.rkt), of which the extension gets the key
 ;;   (extension-view e [name])     an element: what it shows
 ;;   (extension-commands e)        a signal: its commands on linked things, for an element's #:commands
 ;;   (extension-state e)           a signal: 'starting, 'running, 'slow (it has not come back from what it was told for #:patience seconds) or 'ended
@@ -22,14 +23,14 @@
          "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt"
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
          "../description/view-kinds.rkt" "../description/extension-views.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
-         "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests door-tool-kind door-tool-name))
+         "../controls/commands.rkt" (only-in "../tree/kind.rkt" kind? kind-keyed? kind-name kind-test kind-key) "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests door-tool-kind door-tool-name))
 ;; so that `raco make` of a program compiles the other one too (#506)
 (module compiled-too racket/base (require (for-label (only-in "../description/extension-start.rkt"))))
 (provide
  extension-view extension-title?
  (contract-out
   [start-extension (->* (path-string? #:name extension-title?)
-                        (#:operations (listof door-operation?) #:may (or/c 'read 'ask 'act) #:views (non-empty-listof symbol?) #:kinds (listof shared-kind?)
+                        (#:operations (listof door-operation?) #:may (or/c 'read 'ask 'act) #:views (non-empty-listof symbol?) #:kinds (listof (or/c shared-kind? (and/c kind? kind-keyed?)))
                          #:read (listof path-string?) #:arguments (listof string?) #:memory-limit exact-positive-integer? #:patience (>/c 0))
                         extension?)]
   [extension? (-> any/c boolean?)]
@@ -44,6 +45,8 @@
   [shared-kind? (-> any/c boolean?)]))
 
 (struct shared-kind (name of? to-data))
+;; A kind of the program's (tree/kind.rkt) is shared by its keys
+(define (as-shared k) (if (kind? k) (shared-kind (kind-name k) (kind-test k) (lambda (v) (kind-key k v))) k))
 
 (define seconds-to-start 30)
 (define most-requests 8)
@@ -106,11 +109,11 @@
   (define table (operations-with operations built-in-requests))
   (define asking       ; the requests that put a question to the person, of those it may make
     (if (eq? may 'read) '() (for*/list ([o (in-list operations)] [t (in-value (door-operation-tool o))] #:when (eq? (door-tool-kind t) 'ask)) (door-tool-name t))))
-  (define visitor (visit served void #:may may #:gone (semaphore-peek-evt gone) #:name name))
+  (define visitor (visit served void #:may may #:gone (semaphore-peek-evt gone) #:name name #:kind (quote extension)))
   (define e
     (extension name (signal 'starting) (signal #f) (signal '())
                (for/hasheq ([v (in-list views)]) (values v (make-surface)))
-               (for/hasheq ([k (in-list kinds)]) (values (shared-kind-name k) k))
+               (for/hasheq ([k (in-list (map as-shared kinds))]) (values (shared-kind-name k) k))
                patience (make-custodian) gone (make-semaphore 1) (make-hasheq) (make-semaphore 0) (signal 0) #f #f 0 (hasheqv) 0 #f #f 0 #f))
   (signal-observe! (extension-turn e) (lambda (n) (set-extension-drawn! e n) (semaphore-post (extension-turned e))))
   (define-values (command before its-files) (extension-starter))
