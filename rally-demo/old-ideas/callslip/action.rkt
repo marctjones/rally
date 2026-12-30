@@ -10,7 +10,7 @@
   [struct plan ([text string?] [digest string?] [token string?] [expires exact-integer?])]
   [desk? (-> any/c boolean?)]
   [new-desk (->* ((-> string? string?)) (#:seconds exact-positive-integer?) desk?)]     ; what carries out a plan's text, and says what it did
-  [prepare (-> desk? item? string? (hash/c string? string?) (or/c plan? string?))]        ; the digest of the action that was read. A string: what is wrong
+  [prepare (->* (desk? item? string? (hash/c string? string?)) (#:for (or/c #f string?)) (or/c plan? string?))]        ; the digest of the action that was read. A string: what is wrong
   [commit (-> desk? string? string? (or/c (cons/c 'done string?) (cons/c 'refused string?)))]))
 (struct question (name kind words) #:transparent)
 (struct plan (text digest token expires))
@@ -25,7 +25,7 @@
       [(list _ name kind words) (question name kind words)]
       [_ (raise-user-error 'action "this is no question: ~a" l)])))
 
-(define (prepare d i digest answers)
+(define (prepare d i digest answers #:for [who #f])
   (define questions (action-questions i))
   (define (answer q) (hash-ref answers (question-name q) #f))
   (define extra (remove* (map question-name questions) (hash-keys answers)))
@@ -41,6 +41,7 @@
        (string-append*
         (format "Plan for: ~a~a version ~a\nAction: ~a\n" (item-site i) (item-path i) (item-version i) digest)
         (append (for/list ([n '("Effect" "Goes-to" "Undo")]) (format "~a: ~a\n" n (item-field i n)))
+                (if who (list (format "Asked by: ~a\n" who)) '())
                 (list (format "Number: ~a\n\n" (bytes->hex-string (crypto-random-bytes 4))))
                 (for/list ([q (in-list questions)]) (format "~a: ~a\n" (question-name q) (answer q))))))
      (define p (plan text (digest-of (string->bytes/utf-8 text)) token expires))

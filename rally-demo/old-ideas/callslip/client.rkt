@@ -63,7 +63,7 @@
   (define-values (n b _h) (send s "POST" path "application/json" (alist->form-urlencoded (cons (cons '|.action| digest) (hash->list answers)))))
   (define r (with-handlers ([exn:fail? (lambda (_) (hasheq))]) (bytes->jsexpr b)))
   (match r
-    [(hash 'plan (? string? text) 'digest digest 'token (? string?) #:open)
+    [(hash 'plan (? string? text) 'digest digest #:open)
      (unless (equal? digest (digest-of (string->bytes/utf-8 text))) (raise-user-error "The plan's digest is wrong."))
      r]
     [_ (hash-ref r 'refused (format "It was refused: ~a" n))]))

@@ -8,6 +8,7 @@
   [list-gemtext (-> string? string? (listof item?) string?)] [list-markdown (-> string? string? (listof item?) string?)] [list-html (-> string? string? (listof item?) string?)]
   [gopher-menu (-> library? item? port/c string?)] [gopher-list (-> (listof item?) port/c string?)] [gopher-text (-> item? string?)]
   [gopher-attributes (-> item? port/c string?)] [gopher-all-attributes (-> library? item? port/c string?)]
+  [page-links (parameter/c (listof (cons/c string? string?)))]                               ; address and words, at the top of each page beside Start
   [full-html (-> item? bytes? string?)] [page (-> string? string? string?)] [escape (-> string? string?)]
   [size-words (-> item? string?)]))
 (define port/c (integer-in 1 65535))
@@ -26,16 +27,24 @@
 (define (about i)
   (append (list (cons "Author" (field i "Author")) (cons "Origin" (if (equal? "operator" (field i "Origin")) "this site" "somebody else; this site only passes it on"))
                 (cons "Version" (format "~a, ~a" (item-version i) (field i "Date"))) (cons "License" (field i "License")))
-          (for/list ([n '("Usage" "Quote" "Offer" "Full" "Previous" "Effect" "Goes-to" "Undo")] #:when (field i n)) (cons n (field i n)))
+          (for/list ([n '("Usage" "Quote" "Offer" "Full" "Source" "Previous" "Correction" "Effect" "Goes-to" "Undo")] #:when (field i n)) (cons n (field i n)))
           (if (equal? "current" (field i "State")) '() (list (cons "State" (string-upcase (field i "State")))))
           (list (cons "Digest" (item-digest i)))))
+(define page-links (make-parameter '()))
+;; an older version says so, wherever it is read, and what was wrong with it
+(define (newer lib i)
+  (define n (library-newest lib (item-path i)))
+  (and n (> (item-version (edition-item n)) (item-version i))
+       (format "THIS IS AN OLD VERSION. Version ~a took its place on ~a.~a" (item-version (edition-item n)) (day (edition-item n))
+               (string-append* (for/list ([e (in-list (reverse (library-history lib (item-path i))))] #:when (and (> (item-version (edition-item e)) (item-version i)) (field (edition-item e) "Correction")))
+                                 (format " Corrected: ~a" (field (edition-item e) "Correction")))))))
 (define (body i) (show-hidden (item-body i)))
 (define (exact i) (format "~a@~a" (item-path i) (item-version i)))
 
 ;; ---- gemtext and Markdown. A menu in Markdown is an llms.txt
 (define ((lined title-of entry-of) lib i)
   (string-join
-   (append (list (title-of (field i "Title") (field i "Abstract")))
+   (append (list (title-of (field i "Title") (field i "Abstract"))) (cond [(newer lib i) => list] [else '()])
            (if (equal? "menu" (item-type i))
                (append* (for/list ([l (in-list (menu-lines lib i))])
                           (match l [(heading w) (list "" (format "## ~a" w) "")] [(note w) (list w)] [(entry e) (list (entry-of e))] [(outside a w) (list (entry-of l))])))
@@ -58,7 +67,7 @@
 (define (page title inside)
   (format "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>~a</title>\n<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem}li{margin:.6rem 0}small,dl{opacity:.8;font-size:.85rem}pre{white-space:pre-wrap;font:inherit}dt{float:left;margin-right:.5rem}dd{overflow-wrap:anywhere}th{text-align:left;padding-right:1rem}label{display:block;margin:.6rem 0}</style></head><body>\n~a\n</body></html>\n" (escape title) inside))
 (define (html-entry i) (format "<li><a href=\"~a\">~a</a> <small>~a</small><br>~a</li>" (item-path i) (escape (field i "Title")) (escape (what i)) (escape (field i "Abstract"))))
-(define (html-head t a) (format "<form action=\"/.find\"><input name=\"q\" aria-label=\"Search\"> <button>Search</button> <a href=\"/\">Start</a></form>\n<h1>~a</h1>\n<p>~a</p>" (escape t) (escape a)))
+(define (html-head t a) (format "<form action=\"/.find\"><input name=\"q\" aria-label=\"Search\"> <button>Search</button> <a href=\"/\">Start</a>~a</form>\n<h1>~a</h1>\n<p>~a</p>" (string-append* (for/list ([l (in-list (page-links))]) (format " <a href=\"~a\">~a</a>" (car l) (escape (cdr l))))) (escape t) (escape a)))
 (define (list-html title a items) (page title (string-append (html-head title a) "<ul>" (string-append* (map html-entry items)) "</ul>")))
 (define (html lib i)
   (define inside
@@ -87,8 +96,9 @@
                              (item-path i) (escape (field i "Offer")))
                      ""))]))
   (page (field i "Title")
-        (string-append (html-head (field i "Title") (field i "Abstract")) inside
+        (string-append (html-head (field i "Title") (field i "Abstract")) (cond [(newer lib i) => (lambda (w) (format "<p><b>~a</b> <a href=\"~a\">Read the newest</a></p>" (escape w) (item-path i)))] [else ""]) inside
           "\n<hr><dl>" (string-append* (for/list ([p (in-list (about i))]) (format "<dt>~a</dt><dd>~a</dd>\n" (car p) (escape (cdr p)))))
+          (if (= 1 (item-version i)) "" (format "<dt>Earlier</dt><dd>~a</dd>" (string-join (for/list ([v (in-range (sub1 (item-version i)) 0 -1)]) (format "<a href=\"~a@~a\">version ~a</a>" (item-path i) v v)) ", ")))
           (format "<dt>Check it</dt><dd><a href=\"~a.item\">what was signed</a>, <a href=\"~a.minisig\">its signature</a></dd></dl>" (exact i) (exact i)))))
 
 (define (full-html i full)

@@ -25,7 +25,7 @@
       (string-join (append (list (format "~a, version ~a, ~a. ~a" (item-field i "Item") (item-version i) (item-field i "Date") (item-field i "Title")) (item-field i "Abstract")
                                  (format "Author: ~a. License: ~a. Usage: ~a. State: ~a." (item-field i "Author") (item-field i "License") (item-field i "Usage" "not said") (item-field i "State"))
                                  (format "Signature: checked. To cite: ~a@~a ~a" (item-field i "Item") (item-version i) (item-digest i)))
-                           (for/list ([n '("Effect" "Goes-to" "Undo")] #:when (item-field i n)) (format "~a: ~a" n (item-field i n)))
+                           (for/list ([n '("Source" "Correction" "Effect" "Goes-to" "Undo")] #:when (item-field i n)) (format "~a: ~a" n (item-field i n)))
                            (if (item-field i "Full") (list (format "PAID. This is only the beginning; the whole is ~a bytes, for: ~a." (item-field i "Full-size") (item-field i "Offer"))) '())) "\n"))
     (define body
       (if (equal? "menu" (item-type i))
@@ -52,6 +52,7 @@
     (define i (get-item s p))
     (define r (if (equal? "action" (item-type i)) (ask-plan s p (item-digest i) (hash-ref h 'answers (hasheq))) "That is no action."))
     (cond [(string? r) (raise-user-error r)]
+          [(not (hash-ref r 'token #f)) (string-append "Nothing has been done. This waits for the person, who signs in and decides at " (site-base s) (hash-ref r 'waits "/.waiting") ":\n\n" (hash-ref r 'plan))]
           [else
            (make-directory* waiting)
            (define file (build-path waiting (string-append (substring (hash-ref r 'digest) 7 23) ".json")))
@@ -70,7 +71,8 @@
 
 (module+ main
   (define key #f) (define token #f) (define pass #f) (define tops '()) (define waiting (build-path (find-system-path 'temp-dir) "callslip-waiting"))
-  (define base (command-line #:program "bridge" #:once-each [("--key") k "The site's key, got from somewhere else than the site" (set! key k)] [("--token") t "What you were given to see more" (set! token t)] [("--waiting") f "Where plans wait" (set! waiting f)]
+  (define base (command-line #:program "bridge" #:once-each [("--key") k "The site's key, got from somewhere else than the site" (set! key k)] [("--token") t "What you were given to see more" (set! token t)] [("--token-file") f "A file with it, or with a pass of yours to your own site" (set! token (string-trim (file->string f)))]
+                             [("--waiting") f "Where plans wait" (set! waiting f)]
                              [("--pass-file") f "A file with a subscriber's pass to paid texts" (set! pass (string-trim (file->string f)))]
                              #:multi [("--under") p "Only this place and what is below it" (set! tops (cons p tops))] #:args (address) address))
   (unless key (raise-user-error "Say the site's key with --key."))

@@ -12,6 +12,7 @@
   [passes-of (-> passes? string? (listof (cons/c string? pass?)))]                ; each with a short name to end it by
   [end-pass! (-> passes? string? string? void?)]
   [pass-good? (-> passes? string? boolean?)]
+  [find-pass (-> passes? string? (or/c #f pass?))]                                 ; what it is good for, where it still is
   [use-pass! (-> passes? string? path/c (or/c exact-nonnegative-integer? string?))]))   ; how many are left, or why not
 
 (struct passes (sign-in all lock))                    ; all: a pass's digest -> pass
@@ -32,6 +33,7 @@
 (define (end-pass! ps reader name)
   (locked ps (for ([(k p) (in-hash (hash-copy (passes-all ps)))] #:when (and (equal? reader (pass-reader p)) (equal? name (name-of k)))) (hash-remove! (passes-all ps) k))))
 (define (good ps token) (define p (hash-ref (passes-all ps) (key-of token) #f)) (and p (not (over? p)) p))
+(define (find-pass ps token) (locked ps (good ps token)))
 (define (pass-good? ps token) (locked ps (and (good ps token) #t)))
 (define (use-pass! ps token path)
   (locked ps

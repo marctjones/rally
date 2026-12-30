@@ -14,6 +14,7 @@
 ;;   Readers: staff                           only where not everybody may read it
 ;;   Effect: send   Undo: none   Goes-to: ... an action's, all three
 ;;   Full: sha256:...   Full-size: 5210   Offer: ...   a paid text's: here is only its beginning. The whole is given out by itself, and is checked by this digest
+;;   Correction: ...   Source: ...           what was wrong in the version before, and what this was made from
 ;;   Quote: 100                               how many words in a row the author agrees to have quoted
 ;;
 ;; A name that is not known here is kept and shown, and means nothing.

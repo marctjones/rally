@@ -4,15 +4,17 @@
 ;; At each:  /PATH   /PATH@2   /PATH@2.item (what was signed)   /PATH@2.minisig   /.find   /.changes   /.index   /.key
 ;;           /.items/PATH, a menu and all that it names, as they were signed, in one answer. /.items is everything. That is what Gopher+ had, and can be checked
 ;; and over HTTP  /PATH@2.full, the whole of a paid text for who has a pass, and /.passes, where a subscriber makes and ends passes
+;; A site for its own people alone, such as a company's, is opened with #:seen-by: what each of them may see. They sign in at /.sign-in, with a
+;; cookie; a program gets a pass, which shows it what its maker sees below one place. What a program asks for waits at /.waiting for that person.
 ;; Only HTTP can ask for something to be done, and shows what is not for everybody, to who has a token. Reading is always GET.
-(require racket/contract/base racket/list racket/match racket/port racket/string racket/tcp openssl json net/uri-codec
+(require racket/contract/base racket/list racket/match racket/port racket/string racket/tcp openssl json net/uri-codec racket/random file/sha1
          "item.rkt" "library.rkt" "action.rkt" "passes.rkt" "faces.rkt")
 (provide
  (contract-out
   [struct door ([port port/c] [close! (-> any)])]
   [open-gopher (->* (library?) ((or/c 0 port/c)) door?)]
   [open-gemini (->* (library? path-string? path-string?) ((or/c 0 port/c)) door?)]           ; the certificate and its key
-  [open-http (->* ((-> (or/c #f string?) (or/c #f library?)) desk?) ((or/c 0 port/c) #:passes passes?) door?)]))     ; a token, or #f for none, to what its holder sees
+  [open-http (->* ((-> (or/c #f string?) (or/c #f library?)) desk?) ((or/c 0 port/c) #:passes passes? #:seen-by (or/c #f (-> string? library?))) door?)]))     ; a token, or #f for none, to what its holder sees
 (define port/c (integer-in 1 65535))
 (struct door (port close!))
 
@@ -110,7 +112,10 @@
    port))
 
 ;; ---- HTTP
-(define (open-http library-of desk [port 0] #:passes [passes (new-passes (lambda (_) #f))])
+(define (open-http library-of desk [port 0] #:passes [passes (new-passes (lambda (_) #f))] #:seen-by [seen-by #f])
+  (define sessions (make-hash))        ; digest of a cookie -> (cons reader when it is over)
+  (define waiting (make-hash))         ; a plan's digest -> (list reader plan done?). Done ones are kept, so that a second click gets the same receipt
+  (define (now) (current-seconds))
   (define (answer in out port)
     (define asked (regexp-match #px"^([A-Z]+) (/[^ ?#]*)(?:[?]([^ #]*))? HTTP/1[.][01]$" (line-of in)))
     (define headers
@@ -120,12 +125,12 @@
           [(regexp #px"^([^:\\s]+):\\s*(.*?)\\s*$" (list _ k v)) #:when (< n 60) (loop (hash-set h (string-downcase k) v) (add1 n))]
           [_ (hash-set h "bad" "1")])))
     (define (header k) (hash-ref headers k ""))
-    (define (reply status type s [more '()] #:head? [head? #f] #:private? [private? #f])
+    (define (reply status type s [more '()] #:head? [head? #f] #:private? [private? (and seen-by #t)])
       (define b (if (bytes? s) s (string->bytes/utf-8 s)))
       (define tag (format "\"~a\"" (substring (digest-of b) 7 39)))
       (define same? (and (equal? status "200 OK") (equal? tag (header "if-none-match"))))
       (write-string (format "HTTP/1.1 ~a\r\n" (if same? "304 Not Modified" status)) out)
-      (for ([p (in-list (append (list (cons "Content-Type" type) (cons "ETag" tag) (cons "Vary" "Accept, Authorization") (cons "Cache-Control" (if private? "no-store" "no-cache"))
+      (for ([p (in-list (append (list (cons "Content-Type" type) (cons "ETag" tag) (cons "Vary" "Accept, Authorization, Cookie") (cons "Cache-Control" (if private? "no-store" "no-cache"))
                                       (cons "Content-Security-Policy" "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
                                       (cons "Referrer-Policy" "same-origin")   ; with no-referrer a browser sends even this page's own form with Origin: null
                                       (cons "X-Content-Type-Options" "nosniff") (cons "Connection" "close"))
@@ -134,8 +139,14 @@
       (write-string "\r\n" out)
       (unless (or same? head?) (write-bytes b out)))
     (define token (match (header "authorization") [(regexp #px"^Bearer (\\S+)$" (list _ t)) t] [_ #f]))
-    (define pass? (and token (pass-good? passes token)))
-    (define lib (library-of (if pass? #f token)))      ; a pass opens paid texts, and shows nothing else that others do not see
+    (define pass (and token (find-pass passes token)))
+    (define pass? (and pass #t))
+    (define cookie (and seen-by (not token) (match (regexp-match (pregexp (format "(?:^|; )callslip-~a=([0-9a-f]+)(?:;|$)" port)) (header "cookie")) [(list _ c) (digest-of (string->bytes/utf-8 c))] [_ #f])))
+    (define person (match (hash-ref sessions cookie #f) [(cons who end) #:when (< (now) end) who] [_ #f]))
+    (define lib
+      (cond [person (seen-by person)]
+            [(and seen-by pass) (library-only (seen-by (pass-reader pass)) (list (pass-under pass)))]
+            [else (library-of (if pass? #f token))]))      ; elsewhere a pass opens paid texts, and shows nothing else that others do not see
     ;; a page of another site that has its own name lead here, or that sends a form here, is refused
     (define here (list (format "127.0.0.1:~a" port) (format "localhost:~a" port)))
     (define strange? (or (not (member (header "host") here)) (and (hash-ref headers "origin" #f) (not (member (header "origin") (map (lambda (h) (string-append "http://" h)) here))))))
@@ -147,29 +158,59 @@
                      (and (bytes? b) (for/hash ([p (in-list (form-urlencoded->alist (bytes->string/utf-8 b)))]) (values (symbol->string (car p)) (or (cdr p) ""))))))
     (define (whole-number s low high) (define n (and (regexp-match? #px"^\\d{1,3}$" s) (string->number s))) (and n (<= low n high) n))
     (define (passes-page sent)
-      (define reader (and sent (passes-reader passes (hash-ref sent "reader" ""))))
+      (define reader (or person (and sent (passes-reader passes (hash-ref sent "reader" "")))))
       (define made
-        (match (and reader (hash-ref sent "do" ""))
+        (match (and reader sent (hash-ref sent "do" ""))
           ["make" (match* ((hash-ref sent "under" "") (whole-number (hash-ref sent "texts" "") 1 100) (whole-number (hash-ref sent "days" "") 1 90))
                     [((? path/c under) (? values texts) (? values days)) (format "<p>Your pass, shown only this once. Put it into the program's settings, and never into a chat:</p><pre>~a</pre>" (make-pass! passes reader under texts days))]
                     [(_ _ _) "<p>It was not made: a place begins with /, there are 1 to 100 texts and 1 to 90 days.</p>"])]
           ["end" (end-pass! passes reader (hash-ref sent "pass" "")) "<p>That pass is ended.</p>"]
           [_ ""]))
-      (define sign-in "<label>Your sign-in<br><input type=\"password\" name=\"reader\" required></label>")
+      (define sign-in (if person "" "<label>Your sign-in<br><input type=\"password\" name=\"reader\" required></label>"))
       (reply (if (and sent (not reader)) "403 Forbidden" "200 OK") "text/html; charset=utf-8" #:private? #t
              (page "Passes"
-               (string-append "<p><a href=\"/\">Start</a></p><h1>Passes</h1><p>A pass lets a program, such as an assistant, read some paid texts for you. It never gets your sign-in. We count what a pass is used for and don't keep which texts it were.</p>"
+               (string-append "<p><a href=\"/\">Start</a></p><h1>Passes</h1><p>"
+                 (if seen-by "A pass lets a program, such as an assistant, see what you see below one place, and nothing else. What it asks for waits until you say yes. It never gets your sign-in."
+                     "A pass lets a program, such as an assistant, read some paid texts for you. It never gets your sign-in. We count what a pass is used for and don't keep which texts it were.") "</p>"
                  (if (and sent (not reader)) "<p>That sign-in is not known.</p>" made)
                  (if reader
                      (string-append "<ul>" (string-append* (for/list ([p (in-list (passes-of passes reader))])
-                       (format "<li>~a: below ~a, ~a left, ~a days</li>" (car p) (escape (pass-under (cdr p))) (pass-left (cdr p)) (quotient (+ 86399 (- (pass-expires (cdr p)) (current-seconds))) 86400)))) "</ul>")
+                       (format "<li>~a: below ~a, ~a~a days</li>" (car p) (escape (pass-under (cdr p))) (if seen-by "" (format "~a left, " (pass-left (cdr p)))) (quotient (+ 86399 (- (pass-expires (cdr p)) (current-seconds))) 86400)))) "</ul>")
                      "")
-                 (format "<h2>Make one, or see yours</h2><form method=\"post\">~a<label>Only below<br><input name=\"under\" value=\"/letter\"></label><label>How many texts<br><input name=\"texts\" value=\"10\"></label><label>For how many days<br><input name=\"days\" value=\"30\"></label><button name=\"do\" value=\"make\">Make a pass</button> <button name=\"do\" value=\"see\">Only show mine</button></form>" sign-in)
+                 (format "<h2>Make one, or see yours</h2><form method=\"post\">~a<label>Only below<br><input name=\"under\" value=\"~a\"></label>~a<label>For how many days<br><input name=\"days\" value=\"30\"></label><button name=\"do\" value=\"make\">Make a pass</button> <button name=\"do\" value=\"see\">Only show mine</button></form>" sign-in (if seen-by "/open-source" "/letter")
+                   (if seen-by "<input type=\"hidden\" name=\"texts\" value=\"1\">" "<label>How many texts<br><input name=\"texts\" value=\"10\"></label>"))
                  (format "<h2>End one</h2><form method=\"post\">~a<label>Which<br><input name=\"pass\" required></label><button name=\"do\" value=\"end\">End it</button></form>" sign-in)))))
+    (define page-type "text/html; charset=utf-8")
+    (define (sign-in-page status [said ""])
+      (reply status page-type (page "Sign in" (format "<h1>Sign in</h1>~a<p>This is for the people of ~a.</p><form method=\"post\" action=\"/.sign-in\"><label>Your sign-in<br><input type=\"password\" name=\"reader\" required></label><button>Sign in</button></form>" said (library-site (seen-by ""))))))
+    (define (waiting-page)
+      (define mine (for/list ([(k v) (in-hash (hash-copy waiting))] #:when (and (equal? person (first v)) (not (third v)) (< (now) (plan-expires (second v))))) (second v)))
+      (reply "200 OK" page-type
+             (page "Waiting for you"
+               (string-append "<p><a href=\"/\">Start</a></p><h1>Waiting for you</h1><p>Programs that have a pass of yours asked for this. Nothing of it has been done. If you say yes, exactly this will be.</p>"
+                 (if (null? mine) "<p>Nothing waits.</p>"
+                     (string-append* (for/list ([p (in-list mine)])
+                       (format "<hr><pre>~a</pre><form method=\"post\" action=\"/.do\"><input type=\"hidden\" name=\"plan\" value=\"~a\"><input type=\"hidden\" name=\"token\" value=\"~a\"><button>Yes, do it</button> <button formaction=\"/.waiting\">No, drop it</button></form>" (escape (plan-text p)) (plan-digest p) (plan-token p)))))))))
+    (define (mine? digest) (match (hash-ref waiting digest #f) [(list who _ _) (equal? who person)] [_ #f]))
+    (parameterize ([page-links (if person '(("/.waiting" . "Waiting") ("/.passes" . "Passes")) '())])
     (match asked
       [_ #:when (or (not asked) (hash-ref headers "bad" #f)) (reply "400 Bad Request" "text/plain" "This is no request.\n")]
       [_ #:when strange? (reply "421 Misdirected Request" "text/plain" "This is not served here.\n")]
+      [(list _ "GET" "/.sign-in" _) #:when seen-by (sign-in-page "200 OK")]
+      [(list _ "POST" "/.sign-in" _) #:when seen-by
+       (define who (passes-reader passes (hash-ref (or (form) (hash)) "reader" "")))
+       (cond [who (define c (bytes->hex-string (crypto-random-bytes 24)))
+                  (hash-set! sessions (digest-of (string->bytes/utf-8 c)) (cons who (+ (now) 28800)))
+                  (reply "303 See Other" page-type "" (list (cons "Location" "/") (cons "Set-Cookie" (format "callslip-~a=~a; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800" port c))))]
+             [else (sign-in-page "403 Forbidden" "<p>That sign-in is not known.</p>")])]
+      [_ #:when (and seen-by page? (not token) (not person)) (sign-in-page "401 Unauthorized")]
       [_ #:when (not lib) (reply "401 Unauthorized" "text/plain" "This token or pass is not known, or is over.\n" '(("WWW-Authenticate" . "Bearer")))]
+      [(list _ (or "GET" "POST") (or "/.passes" "/.waiting" "/.do") _) #:when (and seen-by (not person)) (reply "403 Forbidden" "text/plain; charset=utf-8" "Only a person who is signed in can do this, and no program.\n")]
+      [(list _ "GET" "/.waiting" _) #:when seen-by (waiting-page)]
+      [(list _ "POST" "/.waiting" _) #:when seen-by
+       (define digest (hash-ref (or (form) (hash)) "plan" ""))
+       (when (mine? digest) (hash-remove! waiting digest))
+       (waiting-page)]
       [(list _ "GET" "/.passes" _) (passes-page #f)]
       [(list _ "POST" "/.passes" _) (passes-page (or (form) (hash)))]
       [(list _ (and method (or "GET" "HEAD")) address query)
@@ -198,8 +239,11 @@
          [_ (gone)])]
       [(list _ "POST" "/.do" _)
        (define sent (or (form) (hash)))
-       (match (commit desk (hash-ref sent "plan" "") (hash-ref sent "token" ""))
-         [(cons 'done s) (if page? (reply "200 OK" "text/html; charset=utf-8" (page "Done" (format "<h1>Done</h1><p>~a</p><p><a href=\"/\">Start</a></p>" (escape s)))) (reply "200 OK" "application/json" (jsexpr->bytes (hasheq 'done s))))]
+       (define digest (hash-ref sent "plan" ""))
+       (match (if (and seen-by (not (mine? digest))) (cons 'refused "This does not wait for you.") (commit desk digest (hash-ref sent "token" "")))
+         [(cons 'done s)
+          (when seen-by (hash-set! waiting digest (list person (second (hash-ref waiting digest)) #t)))
+          (if page? (reply "200 OK" "text/html; charset=utf-8" (page "Done" (format "<h1>Done</h1><p>~a</p><p><a href=\"/\">Start</a></p>" (escape s)))) (reply "200 OK" "application/json" (jsexpr->bytes (hasheq 'done s))))]
          [(cons 'refused s) (reply "409 Conflict" "application/json" (jsexpr->bytes (hasheq 'refused s)))])]
       [(list _ "POST" address _)
        (define answers (form))
@@ -209,13 +253,16 @@
               (reply "200 OK" "text/html; charset=utf-8" (full-html i (edition-full e)) #:private? #t)
               (reply "403 Forbidden" "text/plain; charset=utf-8" "That sign-in is not known.\n"))]
          [(cons 'edition (app edition-item i)) #:when (and answers (equal? "action" (item-type i)) (equal? address (item-path i)))
-          (match (prepare desk i (hash-ref answers ".action" "") (hash-remove answers ".action"))
+          (match (prepare desk i (hash-ref answers ".action" "") (hash-remove answers ".action") #:for (or person (and seen-by pass (format "a program with a pass of ~a" (pass-reader pass)))))
             [(? string? why) (reply "422 Unprocessable Content" (if page? "text/plain; charset=utf-8" "application/json") (if page? why (jsexpr->bytes (hasheq 'refused why))))]
-            [(plan text digest token expires)
-             (if page?
+            [(and p (plan text digest token expires))
+             (when seen-by
+               (for ([(k v) (in-hash (hash-copy waiting))] #:when (< (plan-expires (second v)) (now))) (hash-remove! waiting k))
+               (hash-set! waiting digest (list (or person (pass-reader pass)) p #f)))
+             (if (and page? (or person (not seen-by)))
                  (reply "200 OK" "text/html; charset=utf-8"
                         (page "Is this right?" (format "<h1>Is this right?</h1><p>Nothing has been done yet. This is exactly what will be.</p><pre>~a</pre><form method=\"post\" action=\"/.do\"><input type=\"hidden\" name=\"plan\" value=\"~a\"><input type=\"hidden\" name=\"token\" value=\"~a\"><button>Do it</button> <a href=\"~a\">No</a></form>" (escape text) digest token address)))
-                 (reply "200 OK" "application/json" (jsexpr->bytes (hasheq 'plan text 'digest digest 'token token 'expires expires))))])]
+                 (reply "200 OK" "application/json" (jsexpr->bytes (if seen-by (hasheq 'plan text 'digest digest 'waits "/.waiting" 'expires expires) (hasheq 'plan text 'digest digest 'token token 'expires expires)))))])]
          [_ (gone)])]
-      [_ (reply "405 Method Not Allowed" "text/plain" "Only GET, HEAD and POST.\n")]))
+      [_ (reply "405 Method Not Allowed" "text/plain" "Only GET, HEAD and POST.\n")])))
   (listen (lambda (in out port) (answer in out port) (close-output-port out)) port))
