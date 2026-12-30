@@ -41,7 +41,13 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.74"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.74"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. Linux ran twice, since a new test did not compile with the internal checks on; only that test changed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.73. New in it: the web page window and the search say what is missing without their packages, and work with them.
+- **Speed and memory** beside 0.73 on Linux, without a screen: the usual letter in a formatted text takes 2.1 ms of work for 3.1, and everything else is as it was.
+
+Not tried: how soon a letter shows on macOS and Windows (#735), where only the tests ran; a door used by a real assistant with the new setting, and the samples in a real window on macOS and Windows. Then all that 0.73 and the versions before it list as not tried.
 
 ## 0.73, beta (30 December 2026)
 
