@@ -115,9 +115,11 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; While a computed signal's thunk runs, what it has read: signal -> version, and the order.
-(struct tracker (versions [order #:mutable]))
+;; While a computed signal's thunk runs, what it has read: signal -> version, and the order. What the thunk starts for later, such
+;; as a timer or a window's events, runs with its parameters: by then versions is #f, and nothing is being read.
+(struct tracker ([versions #:mutable] [order #:mutable]))
 (define reading (make-parameter #f))
+(define (reading-now) (let ([t (reading)]) (and t (tracker-versions t) t)))
 (define (keep-reading thunk)
   (define t (reading))
   (lambda () (parameterize ([reading t]) (thunk))))
@@ -129,13 +131,13 @@
 ;;                        else. from is Rally's own: it reads no signal and does not raise
 (module* language #f (provide without-reading reads-nothing? being-read? pick))
 (define (without-reading thunk) (if (reading) (parameterize ([reading #f]) (thunk)) (thunk)))
-(define (being-read?) (and (reading) #t))
+(define (being-read?) (and (reading-now) #t))
 ;; Whether a computed signal read no signal when it last ran, and so will never have another value
 (define (reads-nothing? s) (null? (or (derived-reads s) '(#f))))
 
 (define (signal-ref s)
   (refresh! s)
-  (define t (reading))
+  (define t (reading-now))
   (when (and t (not (hash-ref (tracker-versions t) s #f)))
     (hash-set! (tracker-versions t) s (sig-version s))
     (set-tracker-order! t (cons s (tracker-order t))))
@@ -172,7 +174,8 @@
   (not (= (cdr read) (sig-version (car read)))))
 
 (define (recompute! s)
-  (define t (tracker (make-hasheq) '()))
+  (define versions (make-hasheq))
+  (define t (tracker versions '()))
   (define done? #f)
   (define-values (v failure)
     (dynamic-wind
@@ -185,10 +188,10 @@
            (values (parameterize ([reading t]) (interruptible (lambda () (run-as (derived-owner s) (derived-thunk s))))) #f))
          (set! done? #t)))
      ;; a break or a jump out leaves it to be computed again
-     (lambda () (set-derived-running?! s #f) (unless done? (set-derived-stale?! s #t)))))
+     (lambda () (set-derived-running?! s #f) (set-tracker-versions! t #f) (unless done? (set-derived-stale?! s #t)))))
   (define first-run? (not (derived-reads s)))
   (define had-failed? (derived-failure s))
-  (follow! s (for/list ([r (in-list (reverse (tracker-order t)))]) (cons r (hash-ref (tracker-versions t) r))))
+  (follow! s (for/list ([r (in-list (reverse (tracker-order t)))]) (cons r (hash-ref versions r))))
   (set-derived-failure! s failure)
   (when (or failure first-run? had-failed? (not ((sig-same? s) (sig-value s) v)))
     (set-sig-value! s v)
@@ -228,12 +231,11 @@
 
 ;; ---- changing ---------------------------------------------------------------------------------------
 
-;; The transaction in progress: the observed signals that changed, or may have -> the order in which
-;; they did.
-;; It is in a box, which is emptied when the transaction ends: a thread that began in it, or a parameterization that was kept, as for the answer of
-;; slow work, still has the parameter, and what is set there later would be told to nobody (#683).
-(define in-transaction (make-parameter #f))
-(define (pending) (define b (in-transaction)) (and b (unbox b)))
+;; The transaction in progress, or #f: a box of the observed signals that changed, or may have -> the order in which they did.
+;; What its body starts for later, such as a timer, a thread or a window's events, runs with its parameters: the box is empty (#f)
+;; from the moment the transaction ends, and changes are told at once again (#750).
+(define pending (make-parameter #f))
+(define (pending-changes) (let ([b (pending)]) (and b (unbox b))))
 
 (define (signal-set! s v)
   (check-interface-thread 'signal-set!)
@@ -244,7 +246,7 @@
       (set-sig-value! s v)
       (bump! s)
       (note-signal! s before v)
-      (define p (pending))
+      (define p (pending-changes))
       (cond [p (mark! s p)]
             [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))]))))
   v)
@@ -262,8 +264,22 @@
 ;; Tells the observers of what changed. An observer may set signals: that change settles inside it.
 (define (settle! p)
   (define-values (computeds writables) (partition derived? (hash-keys p)))
-  (for ([s (in-list (append (sort writables < #:key (lambda (s) (hash-ref p s))) (sort computeds < #:key sig-id)))])
-    (notify! s)))
+  (tell-all! (append (sort writables < #:key (lambda (s) (hash-ref p s))) (sort computeds < #:key sig-id))))
+
+;; An observer that jumps out, or raises where the invoker lets it, ends the change that called it, but not what is still to be told:
+;; a signal left out here would stay stale, and later changes would pass it by.
+(define (tell-all! ss)
+  (cond [(null? ss) (void)]
+        [(null? (cdr ss)) (notify! (car ss))]
+        [else
+         (define left ss)
+         (define (tell!)
+           (unless (null? left)
+             (define s (car left))
+             (set! left (cdr left))
+             (notify! s)
+             (tell!)))
+         (dynamic-wind void tell! (lambda () (tell-all! left)))]))
 
 (define (notify! s)
   (refresh! s)
@@ -289,17 +305,16 @@
 
 (define (call-with-transaction thunk)
   (cond
-    [(pending) (thunk)]
+    [(pending-changes) (thunk)]
     [else
      (define p (make-hasheq))
      (define b (box p))
-     (define (end!) (set-box! b #f) (settle! p))
+     (define (end!) (when (unbox b) (set-box! b #f) (unbroken (settle! p))))
+     ;; a body that raises, or jumps out, has still changed what it set before that: the observers hear of it
      (in-step
-      ;; a body that raises has still changed what it set before that: the observers hear of it
-      (begin0
-        (with-handlers ([void (lambda (e) (unbroken (end!)) (raise e #t))])
-          (parameterize ([in-transaction b]) (thunk)))
-        (unbroken (end!))))]))
+      (dynamic-wind void
+                    (lambda () (begin0 (parameterize ([pending b]) (thunk)) (end!)))
+                    end!))]))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
 ;; ---- observing --------------------------------------------------------------------------------------
@@ -366,7 +381,7 @@
   (void))
 
 (module+ test
-  (require rackunit)
+  (require rackunit (submod ".." language))
   ;; Runs body with invoker.rkt's direct invoker, so a check that fails in an observer fails the test.
   (define-syntax-rule (direct body ...) (parameterize ([current-invoker direct-invoker]) body ...))
 
@@ -421,14 +436,6 @@
     (signal-set! s (list 2))
     (check-equal? told 3))
 
-  (test-case "what is set after a transaction in the parameters that it had is told (#683)"
-    (define a (signal 1))
-    (define heard '())
-    (signal-observe! a (lambda (v) (set! heard (cons v heard))))
-    (define kept (with-transaction (signal-set! a 2) (current-parameterization)))
-    (check-equal? heard '(2))
-    (call-with-parameterization kept (lambda () (signal-set! a 3) (with-transaction (signal-set! a 4))))
-    (check-equal? heard '(4 3 2)))
   (test-case "signal-peek reads without depending"
     (define runs 0)
     (define a (signal 1)) (define b (signal 10))
@@ -465,6 +472,71 @@
     (check-exn #rx"half way" (lambda () (with-transaction (signal-set! s 1) (error "half way"))))
     (check-equal? told '(1))
     (check-equal? (call-with-values (lambda () (with-transaction (values 1 2))) list) '(1 2)))
+
+  ;; What a body or a thunk starts for later, as a host does it, with the parameters of who asked
+  (define (for-later thunk)
+    (define settings (current-parameterization))
+    (lambda () (call-with-parameterization settings thunk)))
+  (define (on-thread thunk)
+    (define go (make-semaphore 0))
+    (define t (thread (lambda () (semaphore-wait go) (thunk))))
+    (lambda () (semaphore-post go) (thread-wait t)))
+
+  (test-case "what a transaction's body started for later is told of its changes, and so is what comes after (#750)"
+    (for ([later (list for-later on-thread)])
+      (define told '())
+      (define a (signal 0)) (define b (signal 0))
+      (signal-observe! (signal-map add1 b) (lambda (v) (set! told (cons v told))))
+      (define run! #f)
+      (with-transaction
+        (with-transaction (signal-set! a 1) (set! run! (later (lambda () (signal-set! b 1) (with-transaction (signal-set! b 2) (signal-set! b 3)))))))
+      (run!)
+      (signal-set! b 5)
+      (check-equal? (reverse told) '(2 4 6))))
+
+  (test-case "what is set after a transaction in the parameters that it had is told (#683)"
+    (define a (signal 1))
+    (define heard '())
+    (signal-observe! a (lambda (v) (set! heard (cons v heard))))
+    (define kept (with-transaction (signal-set! a 2) (current-parameterization)))
+    (check-equal? heard '(2))
+    (call-with-parameterization kept (lambda () (signal-set! a 3) (with-transaction (signal-set! a 4))))
+    (check-equal? heard '(4 3 2)))
+
+  (test-case "a transaction that is left by a jump tells what it changed, once"
+    (define told '())
+    (define s (signal 0))
+    (signal-observe! (signal-map add1 s) (lambda (v) (set! told (cons v told))))
+    (let/ec leave (with-transaction (signal-set! s 1) (signal-set! s 2) (leave)))
+    (signal-set! s 5)
+    (check-equal? (reverse told) '(3 6)))
+
+  (test-case "an observer that jumps out or raises leaves nothing stale"
+    (define (heard leave)
+      (define told '()) (define out #f)
+      (define s (signal 0))
+      (define stop (signal-observe! (signal-map add1 s) (lambda (_) (leave out))))
+      (for ([i 2]) (signal-observe! (signal-map (lambda (v) (+ i v)) s) (lambda (v) (set! told (cons v told)))))
+      (direct (let/ec k (set! out k) (with-handlers ([void void]) (signal-set! s 1))))
+      (stop)
+      (signal-set! s 5)
+      (reverse told))
+    (check-equal? (heard (lambda (out) (out))) '(1 2 5 6))
+    (check-equal? (heard (lambda (_) (error "the observer fails"))) '(1 2 5 6)))
+
+  (test-case "what a thunk started for later reads for nobody"
+    (define a (signal 1)) (define b (signal 1))
+    (define run! #f) (define while-made #f) (define runs 0)
+    (define c (computed (lambda ()
+                          (set! runs (add1 runs))
+                          (set! while-made (being-read?))
+                          (set! run! (for-later (lambda () (signal-ref b) (being-read?))))
+                          (signal-ref a))))
+    (check-equal? (signal-ref c) 1)
+    (check-true while-made)
+    (check-false (run!))
+    (signal-set! b 2)
+    (check-equal? (list (signal-ref c) runs) '(1 1)))
 
   (test-case "what a thunk raises reaches each reader, and a later change recovers"
     (define a (signal 0))

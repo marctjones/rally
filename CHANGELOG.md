@@ -8,12 +8,14 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **The language can say a whole application** (#683). In `#lang rally` a window keeps something with `kept` in place of `state`, and it has undo by name; with `#:files` it has New, Open, Save and recovery after a crash as well. `command` says what a person can do, and it is in the menus, on its keys and at the door. The example is `rally-demo/language/matters.rkt`, 32 lines beside the 58 in plain Racket.
 - **A window with places that come and go no longer keeps all it has shown.** In a program of the language, where such places stood beside each other, everything that had been shown before stayed in memory for as long as the program ran. The same could happen while a program was changed as it ran.
 - An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
-- **A change made after slow work is always shown** (#683). When a command or a transaction began the work, on a thread or through a parameterization that it kept, what was set when it ended was told to nobody, and the window went on showing what was before.
 - **A program in the language opens about 30 ms sooner**: it no longer loads `rally/objects`, which only its compiler needed.
 - A place that is computed is not made again when only a control inside it follows what changed, so what is typed there stays.
 - `choice` and `radio-group` of the language show the options there are now, when those change.
 - `in-files` takes `#:file-name`, what the first Save proposes, and `opened-change!` takes `#:author`.
 - The card file and Cardstock of the old ideas are written in the language.
+- Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
+  was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
+- Corrected: what a derived value's code starts for later, such as a timer, may set state (#750).
 
 ## 0.73, beta (30 December 2026)
 
@@ -57,9 +59,9 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. An older test of 300 menus failed in one Linux part (Racket 9.0), with one menu still open, and passed when that part ran again (#523). Tests alone changed while the round ran.
 - **The install trial** on macOS and Linux: installed as the README says, and updated from 0.71.
-- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. Then in a real window on Linux with a formatted text of 590,000 letters: 0.71 had three letters of 100 ms or more in each of three runs, the longest 313 ms, and this version none in 4,500 letters, the longest 46. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 Not tried: Rackmac's own packaged program, where the freeze was found: here the document had aged differently, and the longest such collection took 31 ms before and 13 now. Rackmac on macOS and Windows. Then all that 0.71 and the versions before it list as not tried.
 

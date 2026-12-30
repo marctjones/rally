@@ -340,7 +340,9 @@ theme differs, and elements in one state share one merged style map.
 | `(signal-observe! s proc)` | observe, until the result is called |
 | `with-transaction`, `call-with-transaction` | changes inside notify once, after the outermost ends |
 
-A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo.
+A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo. It is over when its body returns,
+raises or jumps out. What the body started for later, such as a timer, a thread or a window with its events, keeps the parameters of
+its maker but not the transaction: its changes are told at once (#750). The same holds for a computed signal's thunk and what it reads.
 
 A change marks what depends on it; a computed signal recomputes only when something reads it, at most once for a
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
