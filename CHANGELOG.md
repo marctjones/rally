@@ -10,7 +10,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
 - **A program in the language opens about 30 ms sooner**: it no longer loads `rally/objects`, which only its compiler needed.
 - A place that is computed is not made again when only a control inside it follows what changed, so what is typed there stays.
-- **Showing many new controls at once is faster, in every program.** A card with some 750 buttons on it opens in 157 ms where it took 192 (Linux, without a window): a control that has no place yet
+- **Showing many new controls at once is faster, in every program.** Going to a card with some 750 buttons and back to a small one takes 157 ms where it took 192 (the card file, on Linux without a window): a control that has no place yet
   no longer asks each of its ancestors where it shows, and what a person did to the controls before is matched to those that take their place without going through all of them for each one.
 - The same goes for plain Racket: a `computed` signal whose procedure makes a control no longer runs again for a signal that only the control was given.
 - `choice` and `radio-group` of the language show the options there are now, when those change.
