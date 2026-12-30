@@ -28,7 +28,7 @@
 (test-case "links from the other end"
   (check-equal? (for/list ([l (leading-here s (record-named s "MPL-2.0"))]) (cons (field-label (car l)) (titles (cdr l)))) '(("License" "Mosaic" "Mosaic for Ledger"))))
 (test-case "what a box takes"
-  (define f (field "x" 'x "X" "date" '() #f))
+  (define f (field "x" (quote x) "X" "date" (quote ()) #f (quote ())))
   (check-false (text-problem f "2028-02-29"))
   (check-not-false (text-problem f "2027-02-29"))
   (check-false (text-problem f "")))

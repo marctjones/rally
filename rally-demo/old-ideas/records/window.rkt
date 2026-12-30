@@ -4,7 +4,8 @@
 (require racket/contract/base racket/list racket/string
          "../../../rally/main.rkt" "../../../rally/element.rkt" "../../../rally/grid.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/info-bar.rkt"
          (only-in "../base/store.rkt" set-field store-thing thing-field thing-id thing?) "model.rkt" "desk.rkt" "form.rkt")
-(provide (contract-out
+(provide records-list records-table navigator
+         (contract-out
           [desk-view (->* (desk?) (#:aside (or/c #f element?) #:more (listof action?)) element?)]
           [desk-actions (-> desk? (hash/c symbol? action?))]
           [desk-menus (-> desk? (hash/c symbol? action?) list?)]
@@ -41,7 +42,7 @@
   (define closed (signal (hash)))
   (define expanded (signal-map (lambda (roots closed) (for/hash ([r (in-list roots)] #:when (category? r)) (values (key-of r) (not (hash-ref closed (key-of r) #f))))) roots closed))
   (define (key-of v) (if (category? v) (list 'category (category-name v)) (thing-id v)))
-  (column #:padding 12 #:gap 8 #:align 'stretch
+  (column #:grow 1 #:padding 12 #:gap 8 #:align 'stretch
           (row #:gap 8 #:align 'center
                (text "By" #:style-class 'secondary)
                (signal-view (signal-map (lambda (fs) (map (lambda (f) (cons (field-id f) (field-label f))) (filter (lambda (f) (not (equal? "long" (field-type f)))) fs))) (desk-fields d)) #:grow 1
@@ -73,7 +74,7 @@
                                 (text (line long) #:font 'caption #:foreground faint))))
                     (desk-store d) (desk-fields d))))
 
-(define (records-table d)
+(define (records-table d #:editable? [editable? #t])
   (define sorted (signal #f))         ; #f, or a field's id and a direction
   (define rows
     (computed (lambda ()
@@ -92,18 +93,18 @@
       [else #f]))
   (define (edit-cells! range t)
     (define ids (for/list ([r (in-inclusive-range (grid-range-top range) (min (grid-range-bottom range) (sub1 (vector-length (signal-peek rows)))))]) (thing-id (record-at r))))
-    (define fs (for/list ([c (in-inclusive-range (grid-range-left range) (grid-range-right range))]) (field-at c)))
+    (define fs (for/list ([c (in-inclusive-range (grid-range-left range) (grid-range-right range))] #:unless (equal? "formula" (field-type (field-at c)))) (field-at c)))
     (change! d (if (= 1 (length fs)) (format "Edit ~a" (field-label (first fs))) "Edit Cells")
              (lambda (s) (for*/fold ([s s]) ([id (in-list ids)] [f (in-list fs)]) (set-field s id (field-key f) (text->value s f t))))))
   (grid-view #:name "Table" #:grow 1
              #:column-widths (for/hash ([f (in-list (signal-peek (desk-fields d)))] [i (in-naturals)]) (values i (case (field-type f) [("yes-no") 110] [("long") 320] [else 130])))
              #:source (grid-source #:rows (lambda () (vector-length (signal-ref rows))) #:columns (lambda () (length (signal-ref (desk-fields d)))) #:cell cell
                                    #:column-label (lambda (c) (field-label (field-at c)))
-                                   #:align (lambda (r c) (if (equal? "number" (field-type (field-at c))) 'end 'start))
+                                   #:align (lambda (r c) (if (member (field-type (field-at c)) '("number" "formula")) 'end 'start))
                                    #:revision (signal-map list rows (desk-fields d) (desk-store d)))
-             #:choices choices #:check-edit (lambda (r c t) (text-problem (field-at c) t))
-             #:on-edit (lambda (e) (edit-cells! (cell-edit-range e) (cell-edit-text e)))
-             #:on-clear (lambda (selection) (edit-cells! (grid-selection-range selection) ""))
+             #:choices (and editable? choices) #:check-edit (lambda (r c t) (if (equal? "formula" (field-type (field-at c))) "This is worked out from other fields" (text-problem (field-at c) t)))
+             #:on-edit (and editable? (lambda (e) (edit-cells! (cell-edit-range e) (cell-edit-text e))))
+             #:on-clear (and editable? (lambda (selection) (edit-cells! (grid-selection-range selection) "")))
              #:sorted (signal-map (lambda (by fs) (define at (and by (index-where fs (lambda (f) (equal? (car by) (field-id f)))))) (and at (cons at (cdr by)))) sorted (desk-fields d))
              #:on-sort (lambda (c direction) (signal-set! sorted (cons (field-id (field-at c)) direction)))
              #:on-select (lambda (selection)

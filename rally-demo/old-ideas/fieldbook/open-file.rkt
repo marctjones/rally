@@ -1,0 +1,141 @@
+#lang racket/base
+;; The file of a fieldbook, which other programs can read and change (FORMAT.md says how): JSON, first the tables as anybody would write
+;; them, with names and plain values, a record on each line, and then the history, from which this program works. When the tables say
+;; something else than the history does, another program or a person with a text editor changed them. That becomes a step like any
+;; other: it has an author, it is in the list, and it can be taken back.
+(require racket/contract/base racket/file racket/list racket/string json "../base/store.rkt" "../base/file.rkt" "../records/model.rkt" "making.rkt" "importing.rkt")
+(provide (contract-out [write-fieldbook! (->* (store? path-string?) (#:history? boolean?) void?)]
+                       [read-fieldbook (-> path-string? store?)]
+                       [tables->jsexpr (-> store? (listof jsexpr?))]
+                       [jsexpr->fieldbook (-> any/c store?)]))
+
+(define format-name "fieldbook 1")
+(define (bad what . more) (raise-user-error (format "This file can't be used: ~a." (apply format what more))))
+
+;; ---- writing ----------------------------------------------------------------------------------------
+
+;; Each field with the name that it has in the file. JSON has a name once in a record, and `id` is the record's own.
+(define (names-in s table)
+  (for/fold ([done '()] #:result (reverse done)) ([f (in-list (table-fields s table))])
+    (define taken (cons "id" (map car done)))
+    (define label (if (string=? "" (field-label f)) "Untitled" (field-label f)))
+    (cons (cons (if (member label taken) (for/first ([i (in-naturals 2)] #:unless (member (format "~a (~a)" label i) taken)) (format "~a (~a)" label i)) label) f) done)))
+(define (value-in s r f)
+  (define v (thing-field r (field-key f)))
+  (cond [(and (member (field-type f) '("number" "yes-no")) (or (real? v) (boolean? v))) v]
+        [else (let ([t (record-text s r f)]) (if (string=? t "") (if (equal? "yes-no" (field-type f)) #f 'null) t))]))
+;; pairs in order, since a person reads them
+(define (field-pairs s name f)
+  (append (list (cons 'name name) (cons 'kind (field-type f)))
+          (case (field-type f)
+            [("link") (list (cons 'to (if (field-to f) (table-name s (field-to f)) 'null)))]
+            [("choice") (list (cons 'list (field-choices f)))]
+            [("formula") (list (cons 'formula (formula->text s (field-formula f))))]
+            [else '()])))
+(define (record-pairs s r names) (cons (cons 'id (thing-id r)) (for/list ([n (in-list names)]) (cons (string->symbol (car n)) (value-in s r (cdr n))))))
+(define (tables->jsexpr s)
+  (for/list ([t (in-list (tables s))])
+    (define names (names-in s (thing-id t)))
+    (hasheq 'name (thing-field t 'name) 'fields (for/list ([n (in-list names)]) (make-hasheq* (field-pairs s (car n) (cdr n))))
+            'records (for/list ([r (in-list (table-records s (thing-id t)))]) (make-hasheq* (record-pairs s r names))))))
+(define (make-hasheq* pairs) (for/hasheq ([p (in-list pairs)]) (values (car p) (cdr p))))
+
+;; Without the history there is nothing in the file of what was there before, nor of who did what
+(define (write-fieldbook! s path #:history? [history? #t])
+  (call-with-atomic-output-file path
+    (lambda (out _)
+      (define (say . words) (for ([w (in-list words)]) (write-string w out)))
+      (define (json v) (jsexpr->string v))
+      (define (object pairs) (format "{~a}" (string-join (for/list ([p (in-list pairs)]) (format "~a: ~a" (json (symbol->string (car p))) (json (cdr p)))) ", ")))
+      (define (lines xs indent) (for ([x (in-list xs)] [i (in-naturals 1)]) (say indent x (if (= i (length xs)) "\n" ",\n"))))
+      (say "{\n\"format\": " (json format-name) ",\n\"tables\": [\n")
+      (for ([t (in-list (tables s))] [i (in-naturals 1)])
+        (define names (names-in s (thing-id t)))
+        (say "  {\"name\": " (json (thing-field t 'name)) ",\n   \"fields\": [\n")
+        (lines (for/list ([n (in-list names)]) (object (field-pairs s (car n) (cdr n)))) "    ")
+        (say "   ],\n   \"records\": [\n")
+        (lines (for/list ([r (in-list (table-records s (thing-id t)))]) (object (record-pairs s r names))) "    ")
+        (say "   ]}" (if (= i (length (tables s))) "\n" ",\n")))
+      (say "],\n\"history\": [\n")
+      (when history? (lines (map json (hash-ref (store->jsexpr s) 'steps)) "  "))
+      (say "]\n}\n"))))
+
+;; ---- reading ----------------------------------------------------------------------------------------
+
+(define (read-fieldbook path)
+  (jsexpr->fieldbook (with-handlers ([exn:fail:read? (lambda (e) (bad "it is not written as JSON (~a)" (exn-message e)))]) (call-with-input-file path read-json))))
+
+(define (jsexpr->fieldbook j)
+  (unless (and (hash? j) (equal? format-name (hash-ref j 'format #f))) (bad "it does not say that it is a fieldbook"))
+  (define history (hash-ref j 'history '()))
+  (define s (if (null? history) (empty-store) (jsexpr->store (hash-set (store->jsexpr (empty-store)) 'steps history))))
+  (define told (hash-ref j 'tables '()))
+  (define who (hash-ref j 'changed-by "Another program"))
+  (unless (string? who) (bad "changed-by is no name"))
+  (unless (and (list? told) (andmap hash? told)) (bad "the tables are not right"))
+  (store-change s (if (null? history) "Begin the file" "Change the file from outside") (lambda (s) (take-in-tables s told)) #:author who))
+
+(define (get h k ok? what) (define v (hash-ref h k #f)) (if (ok? v) v (bad "~a is not right" what)))
+(define (take-in-tables s told)
+  (define names (for/list ([t (in-list told)]) (get t 'name string? "a table's name")))
+  (define with-tables (for/fold ([s s]) ([n (in-list names)] #:unless (table-called s n)) (define-values (s1 id _layout) (add-table s n)) s1))
+  (define with-fields (for/fold ([s with-tables]) ([t (in-list told)] [n (in-list names)]) (take-in-fields s (table-called s n) t)))
+  (define with-formulas (for/fold ([s with-fields]) ([t (in-list told)] [n (in-list names)]) (take-in-formulas s (table-called s n) t)))
+  (for/fold ([now with-formulas]) ([t (in-list told)] [n (in-list names)]) (take-in-records now (table-called now n) t s)))
+(define (objects t k n) (get t k (lambda (v) (and (list? v) (andmap hash? v))) (format "~a of ~a" k n)))
+(define (known? s table name) (assoc name (names-in s table)))
+
+(define (take-in-fields s table t)
+  (for/fold ([s s]) ([f (in-list (if (hash-has-key? t 'fields) (objects t 'fields (hash-ref t 'name)) '()))])
+    (define name (get f 'name string? "a field's name"))
+    (cond [(known? s table name) s]
+          [else
+           (define kind (get f 'kind (lambda (k) (type/c k)) (format "the kind of ~a" name)))
+           (define to (and (equal? kind "link") (or (table-called s (get f 'to string? (format "the table of ~a" name))) (bad "~a leads to a table that is not there" name))))
+           (define-values (s1 _) (new-field s table name kind #:to to #:choices (let ([l (hash-ref f 'list '())]) (if (and (list? l) (andmap string? l)) l (bad "the list of ~a is not right" name)))))
+           s1])))
+;; when all fields are there, since a formula may name any of them
+(define (take-in-formulas s table t)
+  (for/fold ([s s]) ([f (in-list (hash-ref t 'fields '()))] #:when (equal? "formula" (hash-ref f 'kind)))
+    (define text (get f 'formula string? (format "the formula of ~a" (hash-ref f 'name))))
+    (define there (cdr (known? s table (hash-ref f 'name))))
+    (if (or (not (equal? "formula" (field-type there))) (string=? text (formula->text s (field-formula there)))) s (set-formula s (field-id there) text))))
+
+(define (words-of v name)
+  (cond [(string? v) v] [(eq? v 'null) ""] [(boolean? v) (if v "Yes" "No")] [(rational? v) (number->string v)] [else (bad "a value of ~a is not right" name)]))
+;; before: the file as its history tells it. Only what was there can have been taken out.
+(define (take-in-records s table t before)
+  (define rows (objects t 'records (hash-ref t 'name)))
+  ;; a name that no field has yet: its kind is guessed from what there is
+  (define s1
+    (for/fold ([s s]) ([name (in-list (remove-duplicates (append-map (lambda (r) (sort (map symbol->string (hash-keys r)) string<?)) rows)))] #:unless (or (string=? name "id") (known? s table name)))
+      (define-values (kind to) (guess-kind s name (for/list ([r (in-list rows)]) (words-of (hash-ref r (string->symbol name) 'null) name)) table))
+      (define-values (s1 _) (new-field s table name kind #:to to))
+      s1))
+  (define names (names-in s1 table))
+  ;; A link that was read before may have made this very record already, with nothing but its name
+  (define title (car (rassoc-field (title-field s1 table) names)))
+  (define (made-by-link s row used)
+    (define id (record-called s table (words-of (hash-ref row (string->symbol title) 'null) title)))
+    (and id (not (store-thing before id)) (not (hash-ref used id #f)) id))
+  (define-values (s2 _used)
+    (for/fold ([s s1] [used (hash)]) ([row (in-list rows)])
+      (define said (hash-ref row 'id #f))
+      (define old (and (string? said) (equal? table (record-table-id before said)) (store-thing before said)))
+      (define there (if old said (made-by-link s row used)))
+      (define-values (s1 id) (if there (values s there) (add-record s table)))
+      (values
+       (for/fold ([s s1]) ([n (in-list names)])
+         (define f (cdr n))
+         (define v (hash-ref row (string->symbol (car n)) (lambda () (if old (value-in before old f) 'null))))
+         (cond [(or (equal? "formula" (field-type f)) (and old (same? v (value-in before old f)))) s]
+               [else
+                (define words (words-of v (car n)))
+                (define wrong (text-problem f words))
+                (when wrong (bad "~a can't be ~s. It needs: ~a" (car n) words wrong))
+                (put-text s id f words)]))
+       (hash-set used id #t))))
+  (define kept (for/hash ([r (in-list rows)]) (values (hash-ref r 'id #f) #t)))
+  (for/fold ([s s2]) ([r (in-list (table-records before table))] #:unless (hash-ref kept (thing-id r) #f)) (remove-entry s (thing-id r))))
+(define (rassoc-field f names) (findf (lambda (n) (equal? (field-id f) (field-id (cdr n)))) names))
+(define (same? a b) (or (equal? a b) (and (real? a) (real? b) (= a b)) (and (member a '("" null #f)) (member b '("" null #f)) #t)))

@@ -3,7 +3,7 @@
 ;;
 ;;   Hours * Hourly rate + sum of Price of Parts
 ;;   if Paid then "Done" else "Owes " & Total
-;;   Name of Customer        Due - Received        count of Repairs
+;;   Name of Customer        Due - Received        count of Repairs        Due is not empty
 ;;
 ;; A name may have several words. `of` goes from one thing to another: Name of Customer is the name of what Customer leads to. Names
 ;; that are no plain words stand in brackets: [Paid?]. What a name means is asked of the caller, so this knows neither records nor
@@ -71,7 +71,7 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-(define keywords '("if" "then" "else" "and" "or" "not" "is" "of" "sum" "count" "average" "largest" "smallest" "yes" "no"))
+(define keywords '("if" "then" "else" "and" "or" "not" "is" "of" "sum" "count" "average" "largest" "smallest" "yes" "no" "empty"))
 (define totals '("sum" "count" "average" "largest" "smallest"))
 (struct token (kind value start end))
 (define (stop! words at) (raise (wrong words at)))
@@ -156,6 +156,7 @@
                [else (stop! (format "A name or a number is expected before ~a." (token-value k)) (token-start k))])]
         [(word)
          (cond [(is? 'word "yes" "no") (next!) (node 'value (token-start k) (token-end k) (list (string=? "yes" (token-value k))))]
+               [(is? 'word "empty") (next!) (node 'value (token-start k) (token-end k) (list 'empty))]
                [(member (token-value k) totals)
                 (next!)
                 (need! 'word "of" (format "`of` is expected here, as in ~a of Price of Parts." (token-value k)))
@@ -213,7 +214,8 @@
       [('sign (list (and s (or "=" "<>")) a b))
        (define hs (list (work a) (work b)))
        (define-values (x y) (values (how-value (first hs)) (how-value (second hs))))
-       (define same? (or (equal? x y) (and (string? x) (string? y) (string-ci=? x y)) (and (item? x) (string? y) (string-ci=? (item-name x) y)) (and (equal? y "") (eq? x 'empty))))
+       (define (none? v) (or (memq v '(empty ())) (equal? v "")))
+       (define same? (or (equal? x y) (and (none? x) (none? y) #t) (and (string? x) (string? y) (string-ci=? x y)) (and (item? x) (string? y) (string-ci=? (item-name x) y))))
        (result (or (findf problem? (list x y)) (if (string=? s "=") same? (not same?))) hs)]
       [('sign (list "&" a b))
        (define hs (list (work a) (work b)))

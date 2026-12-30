@@ -16,6 +16,7 @@
           [struct copy ([desk desk?] [file document?] [news signal?] [window any/c])]
           [open-copy (->* (store? string?) (#:by (or/c #f string?) #:file (or/c #f path-string?)) copy?)]
           [copy-view (-> desk? signal? (listof action?) element?)]
+          [disagreements (-> desk? element?)]
           [bring-together! (-> copy? copy? any)]
           [bring-in! (-> copy? store? string? any)]))
 
