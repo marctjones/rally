@@ -75,6 +75,22 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.64 beside 0.63, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, three rounds in turn, each of five starts and of typing. The least of the medians.
+
+| | 0.63 | 0.64 |
+| --- | --- | --- |
+| Allocated until the first frame | 352.3 MB | 353.7 MB |
+| Held by Racket at rest | 135.2 MB | 135.7 MB |
+| Module files | 517 | 519 |
+| Key in a note | 2.7 ms | 2.6 ms |
+| Key in a program's text | 5.8 ms | 5.9 ms |
+| Key in a long line | 4.2 ms | 4.3 ms |
+| Key in a cell of a table of 500 rows | 5.1 ms | 5.3 ms |
+
+A start took 533 to 884 ms of processor time over both, with no difference beyond that spread. The two new module files are those of kinds, and of who asks for something and where.
+
 ## 0.62 beside 0.60, 29 December 2026
 
 On one Linux machine in the cloud with four processors, headless, in turn: three rounds of five starts, and two rounds of typing. The least of the medians.

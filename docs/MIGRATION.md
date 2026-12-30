@@ -1,4 +1,4 @@
-# From 0.62 to 0.64: commands and kinds
+# From 0.63 to 0.64
 
 A program that declares its commands with `action` or `command` needs no change (#706, #700).
 

@@ -5,11 +5,24 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.64, beta (30 December 2026)
+
+**A command is declared once, and menus, linked things, scripts and assistants all use that one declaration.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
 - **A command is declared once and works everywhere** (#706). What `command` makes goes in menus, buttons, toolbars and palettes, on things that are shown, in the scripting prompt and at the door. `#:help` says what it does and `#:gives` of which kind its result is. A script calls it with keys, as `(send 1042)`, and a door's client gets a tool from `command-door-tool`.
 - **Kinds of things** (#706): `kind` says once how to tell an invoice, what to call it, and how to write one down and find it again. A command looks its things up again before it runs, so it never works on an old copy, and says so when one is gone.
 - `value-need` asks for one value, as `record-need` does for a record. `command-inputs` and `command-run-with` reach a command by keys and values.
 - **Who made a change is known** (#700): `(current-author)` in the program's code, `history-node-author` in a text's history, and the client's name in `history-list`. The person's Undo takes such a change back, as before.
 - Changed: `command-run-on` answers an `off-because` where a command is off, and raised before (#706).
+
+`action` stays the short way for what works on nothing in particular. A recognizer takes procedures and no kind yet (#714).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.64"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.64"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version is added here before it is released.
 
 ## 0.63, beta (29 December 2026)
 

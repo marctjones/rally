@@ -2540,6 +2540,7 @@ Change first what is expensive to change later.
 | 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696), Racket's module for Objective-C is loaded from the root folder | None |
 | 0.62 | 130 stable names (#699); a command that is off says why, and offers the step that would allow it (#697) | `choice`, `radio-group` and `segmented` take values; `rally-theme` and `window-picture` are new names; `text-view-refusal` answers an `off-because` |
 | 0.63 | Names in a text become the things they stand for: `#:recognizers` and `recognizer` (#698) | Nothing |
+| 0.64 | A command is declared once for menus, things, scripts and the door, and kinds of things (#706); who asked for a change is known (#700) | `command-run-on` answers an `off-because` where a command is off |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
