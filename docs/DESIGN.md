@@ -2507,6 +2507,7 @@ Change first what is expensive to change later.
 | 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
 | 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
 | 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696) | None |
+| 0.62 | 130 stable names (#699); a command that is off says why, and offers the step that would allow it (#697) | `choice`, `radio-group` and `segmented` take values; `rally-theme` and `window-picture` are new names; `text-view-refusal` answers an `off-because` |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

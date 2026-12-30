@@ -5,13 +5,39 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.62, beta (29 December 2026)
+
+**The names that nearly every program uses are now stable, and a command that is off can say why.** There is no 0.61: its stable names came out with this version. Three changes may need a change in a program; [docs/MIGRATION.md](docs/MIGRATION.md) has them.
+
+### Stable names
+
 **130 names are now stable: a program that uses only these, as the manual describes them, keeps working with later versions** (#699). They are signals, windows, layout, the usual controls, lists, drawing and tests. The manual has the list under
 "Stable names", with the options that are promised, and says in each section which names are stable. One is taken back only when Rally's owner decides so for that name, and the old way then works for at least a year; a fault in security is the one exception.
-Everything else may still change. Nothing is called "settled" any more. Three things are put right before the promise begins, so a program that uses them has to change once; [docs/MIGRATION.md](docs/MIGRATION.md) says how:
+Everything else may still change. Nothing is called "settled" any more. Three things are put right before the promise begins, so a program that uses them has to change once:
 
 - `choice` and `radio-group` take any values, with `#:label` for what each is shown as, and tell the value that was chosen and not its position. `#:selection` is now `#:selected`. So choices can be put in another order without a program taking the wrong one. `segmented`, of rally-kit, does the same (#699).
 - `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
 - A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
+
+### Commands that say why they are off
+
+- **A command that is off can say why.** `#:enabled?` takes `(off-because "This invoice is already sent" #:offer reopen)` where it took `#f`: on an action, a command on things, any element, a submenu and a row of a list. The reason shows
+  for a resting pointer, at a press, when the keyboard gets there, beside the row of a menu, at the caret for a shortcut, in the command palette, to a screen reader, at the door and in the scripting prompt, with a button for the step
+  that would allow it. The macOS menu bar shows the reason alone, as the item's tooltip. Programs that give only a boolean go on as before. `rally` has `off-because` and its parts, `rally/element` has `element-off-because` (#697).
+- A command's `#:enabled?` may be a procedure of the thing it is asked for (#697).
+- The scripting prompt takes `action`s among its commands (#697).
+- A long tooltip goes on in further lines, and tooltips show in dialogs too (#697).
+- A list row's long detail no longer covers the label (#697).
+- Changed: `text-view-refusal` answers an `off-because`, not a string (#697).
+
+The macOS menu bar can't show the offered step, a tray menu shows no reason, and the arrow keys of a plain list pass over the rows that are off. A shortcut of several keys, such as Ctrl-X Ctrl-S, whose command is off says nothing (#713).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.62"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.62"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version is added here before it is released.
 
 ## 0.60, beta (29 December 2026)
 
