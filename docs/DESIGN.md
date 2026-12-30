@@ -2588,6 +2588,7 @@ Change first what is expensive to change later.
 | 0.69 | A program's own data with undo and who did what: `rally/work`; `document-save-copy!`; `rally/platform/earlier-copies` (#730) | Nothing |
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
+| 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

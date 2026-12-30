@@ -105,7 +105,7 @@
                  (void (count!)) (when ,typed? (input! #t)) (sleep 0.1)
                  (define from (current-inexact-milliseconds))
                  (define (after) (- (current-inexact-milliseconds) from))
-                 (let wait () (when (and (zero? (count!)) (< (after) 4000)) (sleep 0.05) (wait)))
+                 (let wait () (when (and (zero? (count!)) (< (after) 4000)) (void (make-vector 100000 0)) (sleep 0.05) (wait)))   ; a program allocates something all the time
                  (writeln (list (after)))
                  (void (length document))))))
       (check-true (< (collected-after #f) 3000))

@@ -127,15 +127,15 @@
 (define (note-last-input! w [typed? #f])
   (when typed? (set! typed-ever? #t))
   (set! last-input (current-inexact-milliseconds))
-  (when (work-own? w) (put-off-until! (+ last-input (* 1.5 (pause))) typed?))   ; past the look that takes it
+  (when (work-own? w) (put-off-until! (+ last-input (* 1.5 (pause typed?))) typed?))   ; past the look that takes it
   (when (and (zero? of-the-start) (not looking?)) (look-later! w left-alone)))
 (define looking? #f)
 (define of-the-start 2)                                                 ; how often what the start left is still to be collected
 (define left-alone 1000)                                                ; ms
 (define longest-pause 30000)                                            ; ms
-(define (pause)
+(define (pause [typed? #f])         ; typed?: text is being typed at this moment, so that what came before it doesn't count
   (define takes (full-collection-takes))
-  (if (or (and (positive? of-the-start) (not typed-ever?)) (much-came?)) left-alone (min longest-pause (max left-alone (* 20 takes) (/ (* takes takes) 5)))))
+  (if (or (and (positive? of-the-start) (not typed-ever?)) (and (not typed?) (much-came?))) left-alone (min longest-pause (max left-alone (* 20 takes) (/ (* takes takes) 5)))))
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn

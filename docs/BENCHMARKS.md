@@ -92,6 +92,20 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.72 beside 0.71, 30 December 2026
+
+On one Linux machine in the cloud with four processors. A program makes a list of 1.2 to 7 million things and types 1,200 letters at once, each with some 3 MB of garbage.
+
+| | 0.71 | 0.72 |
+| --- | --- | --- |
+| The longest letter after opening 2 million things | 132 ms | 17 ms |
+| after opening 7 million | 200 ms | 9 ms |
+| In use after those letters, 7 million | 698 MB | 695 MB |
+| Rackmac, a Word file of 141 pages: the longest collection while typing | 31 ms | 13 ms |
+| Rackmac with that file open, nobody typing, after 24 s | 710 MB | 525 MB |
+
+START
+
 ## 0.71 beside 0.70, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, three rounds of five starts and of 500 windows opened and closed, in turn. No drawing or typing code changed.
