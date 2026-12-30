@@ -99,21 +99,24 @@
               (text label #:font 'caption #:style-class 'secondary #:height 18))
           (cond [(equal? "formula" (field-type f)) (result-box b d live? id now)]
                 [live? (value-box b d f now p)]
-                [else (past-box d now)])))
+                [else (past-box d p now)])))
 
 (define (record-id d) (let ([r (signal-peek (desk-current d))]) (and r (thing-id r))))
 
-;; What a field held is only read. What was another then than it is now stands out.
-(define (past-box d now)
-  (text (computed (lambda () (define s (signal-ref (desk-store d))) (define r (signal-ref (desk-current d))) (define t (if r (record-text s r (signal-ref now)) "")) (if (string=? t "") "–" t)))
-        #:wrap? #t #:min-height 22))
+;; What a field held is only read. No text in the grid is wrapped, as its columns would then collapse at some widths (rally #731).
+(define (past-box d p now)
+  (define words (computed (lambda () (define s (signal-ref (desk-store d))) (define r (signal-ref (desk-current d))) (define t (if r (record-text s r (signal-ref now)) "")) (if (string=? t "") "–" t))))
+  (if (equal? "long" (field-type (signal-peek now)))
+      (text-area words #:name (signal-map field-label now) #:read-only? #t #:height (long-height p))
+      (text words #:min-height 22)))
+(define (long-height p) (signal-map (lambda (p) (- (* (part-lines p) (+ line-height gap)) gap 21)) p))
 
 ;; A field that is worked out: a press shows how. What is missing, or wrong, is said in the box itself.
 (define (result-box b d live? id now)
   (define result (computed (lambda () (define s (signal-ref (desk-store d))) (define r (signal-ref (desk-current d))) (and r (store-thing s (thing-id r)) (record-how s (thing-id r) (signal-ref now))))))
   (define (words h) (cond [(not h) ""] [(problem? (how-value h)) (problem-words (how-value h))] [(eq? 'empty (how-value h)) (or (how-note h) "Nothing yet")] [else (value->words (how-value h))]))
   (define (ink h) (cond [(not h) 'text] [(problem? (how-value h)) 'error] [(eq? 'empty (how-value h)) 'text-2] [else 'text]))
-  (define shown (text (signal-map words result) #:foreground (signal-map ink result) #:font (signal-map (lambda (h) (if (and h (not (problem? (how-value h))) (not (eq? 'empty (how-value h)))) 'body-strong 'body)) result) #:wrap? #t #:grow 1))
+  (define shown (text (signal-map words result) #:foreground (signal-map ink result) #:font (signal-map (lambda (h) (if (and h (not (problem? (how-value h))) (not (eq? 'empty (how-value h)))) 'body-strong 'body)) result) #:wrap? live? #:grow 1))
   (if live?
       (button #:center? #f #:align-self 'stretch #:min-width 0 #:name (signal-map (lambda (f h) (format "~a, ~a: how it came about" (field-label f) (words h))) now result) #:action (lambda () (choose-field! b id)) shown)
       shown))
@@ -126,7 +129,7 @@
   (define (put! v #:whole? [whole? #f]) (let ([id (record-id d)]) (when id (edit! d id (signal-peek now) v #:whole? whole?))))
   (case (field-type f)
     [("yes-no") (checkbox (signal-map (lambda (v) (if (eq? v #t) "Yes" "No")) value) #:name name #:enabled? any? #:checked? (signal-map (lambda (v) (eq? v #t)) value) #:on-change (lambda (v) (put! v #:whole? #t)))]
-    [("long") (text-area words #:name name #:enabled? any? #:height (signal-map (lambda (p) (- (* (part-lines p) (+ line-height gap)) gap 21)) p) #:on-change put!)]
+    [("long") (text-area words #:name name #:enabled? any? #:height (long-height p) #:on-change put!)]
     [("choice")
      (signal-view (computed (lambda () (define v (signal-ref value)) (remove-duplicates (append '("") (field-choices (signal-ref now)) (if (string? v) (list v) '()))))) #:align-self 'stretch
                   (lambda (options) (choice options #:name name #:enabled? any? #:selected value #:align-self 'stretch #:label (lambda (v) (if (equal? v "") "None" v)) #:on-change (lambda (v) (put! v #:whole? #t)))))]

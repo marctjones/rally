@@ -113,20 +113,29 @@
       (define-values (s1 _) (new-field s table name kind #:to to))
       s1))
   (define names (names-in s1 table))
-  (define s2
-    (for/fold ([s s1]) ([row (in-list rows)])
+  ;; A link that was read before may have made this very record already, with nothing but its name
+  (define title (car (rassoc-field (title-field s1 table) names)))
+  (define (made-by-link s row used)
+    (define id (record-called s table (words-of (hash-ref row (string->symbol title) 'null) title)))
+    (and id (not (store-thing before id)) (not (hash-ref used id #f)) id))
+  (define-values (s2 _used)
+    (for/fold ([s s1] [used (hash)]) ([row (in-list rows)])
       (define said (hash-ref row 'id #f))
       (define old (and (string? said) (equal? table (record-table-id before said)) (store-thing before said)))
-      (define-values (s1 id) (if old (values s said) (add-record s table)))
-      (for/fold ([s s1]) ([n (in-list names)])
-        (define f (cdr n))
-        (define v (hash-ref row (string->symbol (car n)) (lambda () (if old (value-in before old f) 'null))))
-        (cond [(or (equal? "formula" (field-type f)) (and old (same? v (value-in before old f)))) s]
-              [else
-               (define words (words-of v (car n)))
-               (define wrong (text-problem f words))
-               (when wrong (bad "~a can't be ~s. It needs: ~a" (car n) words wrong))
-               (put-text s id f words)]))))
+      (define there (if old said (made-by-link s row used)))
+      (define-values (s1 id) (if there (values s there) (add-record s table)))
+      (values
+       (for/fold ([s s1]) ([n (in-list names)])
+         (define f (cdr n))
+         (define v (hash-ref row (string->symbol (car n)) (lambda () (if old (value-in before old f) 'null))))
+         (cond [(or (equal? "formula" (field-type f)) (and old (same? v (value-in before old f)))) s]
+               [else
+                (define words (words-of v (car n)))
+                (define wrong (text-problem f words))
+                (when wrong (bad "~a can't be ~s. It needs: ~a" (car n) words wrong))
+                (put-text s id f words)]))
+       (hash-set used id #t))))
   (define kept (for/hash ([r (in-list rows)]) (values (hash-ref r 'id #f) #t)))
   (for/fold ([s s2]) ([r (in-list (table-records before table))] #:unless (hash-ref kept (thing-id r) #f)) (remove-entry s (thing-id r))))
+(define (rassoc-field f names) (findf (lambda (n) (equal? (field-id f) (field-id (cdr n)))) names))
 (define (same? a b) (or (equal? a b) (and (real? a) (real? b) (= a b)) (and (member a '("" null #f)) (member b '("" null #f)) #t)))

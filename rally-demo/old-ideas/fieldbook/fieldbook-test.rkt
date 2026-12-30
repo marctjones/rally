@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the fieldbook does, without a window.
-(require "../../../rally-tests/temp.rkt" rackunit racket/file racket/list racket/string json "../base/store.rkt" "../base/formula.rkt" "../records/model.rkt"
+(require "../../../rally-tests/temp.rkt" rackunit racket/file racket/list racket/set racket/string json "../base/store.rkt" "../base/formula.rkt" "../records/model.rkt"
          "sample.rkt" "making.rkt" "changes.rkt" "importing.rkt" "noticing.rkt" "open-file.rkt")
 (define s (sample-fieldbook))
 (define (table name [s s]) (table-called s name))
@@ -152,5 +152,6 @@
   (define again (read-fieldbook path))
   (check-equal? (length (store-steps again)) 1)
   (define (told s) (for/list ([t (in-list (tables->jsexpr s))]) (cons (hash-ref t 'name) (map (lambda (r) (hash-remove r 'id)) (hash-ref t 'records)))))
-  (check-equal? (told again) (told s))
+  ;; the order may be another, since a link can make its record before the table is read
+  (for ([a (in-list (told again))] [b (in-list (told s))]) (check-equal? (car a) (car b)) (check-equal? (list->set (cdr a)) (list->set (cdr b))) (check-equal? (length a) (length b)))
   (delete-file path))
