@@ -2560,6 +2560,7 @@ Change first what is expensive to change later.
 | 0.64 | A command is declared once for menus, things, scripts and the door, and kinds of things (#706); who asked for a change is known (#700) | `command-run-on` answers an `off-because` where a command is off |
 | 0.65 | No full collection of memory while somebody types (#712); GTK draws again only the strips of a window that changed (#709) | Nothing |
 | 0.66 | Corrections: what a screen reader hears of a text's lines, of a changed name and of an empty list (#716, #717, #718); who gets the keyboard on macOS when a window closes (#723); larger text (#719); #715, #720, #722 | `image` and `icon` also take `#:size #f`; the theme's metric `'icon-size` |
+| 0.67 | Correction: of an item a screen reader hears the prefix that is shown (#727) | A program that announces the numbers of its items itself stops |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

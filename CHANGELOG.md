@@ -5,6 +5,28 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.67, beta (30 December 2026)
+
+**One correction of 0.66: a screen reader hears the number or bullet that is shown.** No program has to change anything.
+
+- Where a program puts a prefix of its own before a list's item, with a `line-decoration`, a screen reader hears that prefix. 0.66 told it the marker that the prefix had replaced, so a line that showed "2." was read as "Bullet" (#727). A sign, or a lone "o" as word processors use it, is still read as "Bullet".
+- A prefix before a line that is no item of a list is not read, as before: saying it is up to the program.
+
+A program that announces the numbers of its items itself should stop, or they are heard twice.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.67"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.67"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.66.
+- **Real screen readers**, VoiceOver on macOS, NVDA on Windows and Orca on Linux, on items with Rally's numbers and one with a program's prefix, and on a line that is no item.
+
+Speed and memory were not measured: the correction reads one line that is laid out already, and only in a list. Not tried: all that 0.66 and the versions before it list as not tried.
+
 ## 0.66, beta (30 December 2026)
 
 **Corrections for people who use a screen reader, the keyboard alone or larger text.** No program has to change anything.
