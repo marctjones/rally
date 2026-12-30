@@ -332,7 +332,7 @@
     (unless (signal-peek helping?)
       (define before (length (proposals (now))))
       (define folder (make-temporary-directory "card-file-~a"))
-      (define door (open-door (list window) #:name door-name #:directory folder #:without left-out
+      (define door (open-door (list window) #:name door-name #:directory folder
                               #:operations (list (door-operation read-cards-tool read-cards) (door-operation suggest-tool take-suggestion))))
       (define finished (signal #f))
       (signal-observe! finished

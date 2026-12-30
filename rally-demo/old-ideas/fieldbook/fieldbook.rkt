@@ -78,7 +78,7 @@
   (define before (length (signal-peek (book-proposed b))))
   (define folder (make-temporary-directory "fieldbook-~a"))
   (define door
-    (open-door (filter values (list (window))) #:name door-name #:directory folder #:without left-out
+    (open-door (filter values (list (window))) #:name door-name #:directory folder
                #:operations (list (door-operation read-tables-tool (lambda (_input _caller) (hasheq 'tables (tables->jsexpr (now b)) 'commands (for-assistants (book-commands b)))))
                                   (door-operation suggest-changes-tool (lambda (input _caller) (or (propose! b (runs->proposal (hash-ref input 'title) (hash-ref input 'why) "The assistant" (hash-ref input 'changes))) "The person will be asked."))))))
   (define finished (signal #f))

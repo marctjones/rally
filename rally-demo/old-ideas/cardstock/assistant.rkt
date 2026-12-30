@@ -5,4 +5,4 @@
 ;;
 ;; It finds the program only while "Let an Assistant In" is on there. What it can do is in tools.rkt: read the stack, and propose.
 (require "../../../rally/door-mcp.rkt" "tools.rkt")
-(module+ main (serve-door door-name #:tools (list read-tool part-tool script-tool) #:without (append (remove "watch" left-out) '("wait")) #:server "cardstock" #:instructions instructions))
+(module+ main (serve-door door-name #:tools (list read-tool part-tool script-tool) #:server "cardstock" #:instructions instructions))

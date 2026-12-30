@@ -750,7 +750,7 @@
     (list (door-operation read-tool read-stack)
           (door-operation part-tool (take-proposal "Propose a part" (lambda (s get by) (propose-part s (get 'on) (get 'what) (get 'name) (get 'why) #:author by #:type (get 'type "text") #:choices (get 'choices '()) #:formula (get 'formula) #:script (get 'script)))))
           (door-operation script-tool (take-proposal "Propose a script" (lambda (s get by) (propose-script s (get 'on) (get 'old) (get 'new) (get 'why) #:author by))))))
-  (define (open-to-assistants directory) (open-door (list window) #:name door-name #:directory directory #:without left-out #:operations operations))
+  (define (open-to-assistants directory) (open-door (list window) #:name door-name #:directory directory #:operations operations))
   (define (ask-helper!)
     (cond
       [(signal-peek helping?) (void)]
