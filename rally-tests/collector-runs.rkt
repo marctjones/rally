@@ -13,6 +13,8 @@
 (define-runtime-path put-off "../rally/private/base/put-off.rkt")
 (define-runtime-path collector "../rally/private/base/start-collector.rkt")
 (define-runtime-path work "../rally/private/host/native/driver/work.rkt")
+;; the programs start Rally by its path, which raco make does not see: with this it compiles Rally first, where a test is run alone
+(module compiled racket/base (require (only-in "../rally/main.rkt")))
 (define (tried . program)
   (define out (open-output-string))
   (define said (open-output-string))
