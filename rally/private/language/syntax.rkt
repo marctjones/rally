@@ -148,6 +148,7 @@
     (define its (and target (live-of (bare target))))
     (cond
       [(or (not its) (not (has? event)) (after-keyword args event)) '()]
+      [(let ([only (after-keyword args '#:read-only?)]) (and only (eq? #t (syntax-e (bare only))))) '()]       ; nobody enters anything there
       [(eq? (live-may-set its) 'no)
        (raise-syntax-error (syntax-e who) (format "~a follows from state, so nothing could keep what a person enters here; give a state, or say with ~s what happens" (syntax-e target) event) stx target)]
       [else (list (datum->syntax #f event)
