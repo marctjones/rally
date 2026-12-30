@@ -10,6 +10,13 @@ Nothing yet.
 ## 0.60, beta (29 December 2026)
 
 **Two slowdowns are corrected: a large table whose cells all change at once, since 0.58, and typing in a long table in a text, since 0.55. So is a rare crash on Linux.** Nothing breaks.
+Please update: this version also closes the rest of a gap on macOS, which the next paragraph describes.
+
+**On macOS a program could still load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.59. 0.57 corrected it for the libraries that Rally itself asks the system for, and its text here said too little about macOS: one of Racket's own modules,
+`ffi/unsafe/objc`, which every program made with Rally loads on a Mac, asks for a library by a name that no Mac has, and that is looked for in the current folder too. So someone who could put a file into a folder could have their code run by whoever started a program made with Rally
+from there, in Terminal for example. A program opened from the Finder or the Dock starts in the system's own folder, where nobody can do that. Windows and Linux are not affected. Rally now loads that module from the system's folder, a packaged program does so before anything else, and a
+test on all three systems starts programs in a folder with a library under each name that was not found. What to do: update Rally, and package programs you give to others again. A program that you run from its source and that requires `ffi/unsafe/objc`, `racket/gui` or `racket/draw` itself should
+require `rally` before them.
 
 - Corrected: a key in a cell of a long table read the whole table again, to tell a screen reader where the caret is. The words are the same, and are taken from the table as it is laid out (#694). In a table of 500 rows a key takes 5.2 ms on a Linux machine in the
   cloud, where 0.59 took 7.6.
@@ -27,7 +34,15 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.60"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.60"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version is added here before it is released.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. In its first run three new files of the correction for macOS failed when each was loaded by itself, as no program does; that is corrected, and the whole
+  round passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.59.
+- **The gap on macOS**: on a Mac, Racket's module took a library that was put into the folder. A program run from its source, a packaged one and the program it starts to decode pictures took none.
+- **Speed and memory** beside 0.59 on one Linux machine, before #704 and the correction for macOS were in: a program starts as fast and takes the same memory. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: a packaged program of an earlier version on macOS in such a folder. Then all that 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.59, beta (29 December 2026)
 
@@ -93,7 +108,7 @@ Please update: this version also closes a gap that earlier ones have, which the 
 
 **A program could load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.56. Rally asks the system for libraries such as ICU, Enchant, libsecret and CUPS by name. Racket goes on, where the system has none of that name, to a file of that name in the
 current folder. So someone who could put a file into a folder, such as a shared or a downloaded one, could have their code run by whoever started a program made with Rally from there, in a terminal for example. On Linux this held from 0.6 on for ICU even where it is
-installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. On Windows we know of no such case, since the system's own folder comes
+installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. (Added with 0.60: on macOS it also held for a library that one of Racket's own modules asks for, and 0.57 to 0.59 did not close that.) On Windows we know of no such case, since the system's own folder comes
 first there. Rally now looks only where the system and Racket keep libraries, and a test holds that on all three systems. What to do: update Rally, and package programs you give to others again. `ffi-lib` is documented to do
 this, so a program that calls it itself with a bare name should check that too.
 

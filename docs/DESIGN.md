@@ -148,7 +148,7 @@ library among Racket's own as it is installed (`copy-foreign-libs`), where `host
 `rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder (`rally/platform/private/built-file.rkt`, which a packaged program uses only for a file it carries). They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
 and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
-A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder.
+A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder. Racket's `ffi/unsafe/objc` asks for a library that way itself, so on macOS everything of Rally's requires `rally/platform/private/system-objc.rkt` in its place, which has the process and Racket in the root folder while that module loads. A packaged program goes there before it loads anything, and stays.
 
 A program requires `rally-kit/main` (#362). The layering test holds it to Rally's public modules. Its words are its own
 table (`current-kit-words`).
@@ -2492,7 +2492,7 @@ Change first what is expensive to change later.
 | 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
 | 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
 | 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
-| 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696) | None |
+| 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696), Racket's module for Objective-C is loaded from the root folder | None |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
