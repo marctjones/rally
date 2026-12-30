@@ -2196,6 +2196,12 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   a character; `keyed-set` and `keyed-remove` for hashes by path, where the later of two settings stands; `value-change` for
   anything as a whole, undone in order; `parts-change` for several of these side by side, such as a table's rows and cells.
   A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
+- **A program's own value with its steps** (`rally/work`, `tree/work.rkt`; a trial, in no release). `work` is one immutable value: the program's, and the
+  history that led to it. A change is a function from the old value to the new, and what changed is found by comparing the two, so a program names no
+  kind of change. Each step has a label, an author (`current-author`) and a time. Every step is kept and listed; `#:undo-wants` says whose Undo takes back.
+  A program with a store of its own writes `work-differences` of the two values, which is the same for a change, an Undo and a Redo.
+  A text field that edits a part gives its changes with a `#:group`. A formatted text keeps its own history, and Undo there is the text's.
+  The steps end with the program. One that saves by itself keeps earlier copies of its file (`rally/platform/earlier-copies`).
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
   In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and the gallery has a

@@ -18,6 +18,7 @@
   (rally/diagram "rally/diagram.rkt" "a program that shows things and what joins them: parts laid out as a graph, which a person can move")
   (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
+  (rally/work "rally/work.rkt" "a program whose own value has a history: undo, who did what, and taking back one step, for any data")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
   (rally/records "rally/records.rkt" "what a record holds, declared once: its struct, its checks, and what a form or a request asks for; it loads nothing that draws")
@@ -614,6 +615,10 @@
   ("rally/private/theme/families.rkt"
    ((rally rally/test)
     find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?))
+  ("rally/private/tree/work.rkt"   ; a program's value with its steps: a trial
+   ((rally/work)
+    work work-change work-differences work-history work-pause work-redo work-redo-action work-restart work-step-author work-step-id
+    work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?))
   ("rally/private/tree/request.rkt"   ; who asked (#700): new
    ((rally)
     author author-kind author-name author? call-as-author current-author))

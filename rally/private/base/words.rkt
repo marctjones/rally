@@ -30,6 +30,9 @@
    'dont-link "Don\u2019t Link \u201C~a\u201D" 'link-again "Link \u201C~a\u201D"
    ;; why a command does not run, where the program gives no reason
    'no-longer-there "This is no longer there" 'off-now "This can\u2019t be done now"
+   ;; why a step of a program's work can't be taken back (tree/work.rkt)
+   'nothing-to-undo "Nothing to undo" 'nothing-to-redo "Nothing to redo" 'step-gone "This was taken back already"
+   'built-on "Something later was built on it: ~a" 'built-on-by "Something later was built on it: ~a, by ~a" 'cannot-tell-apart "Something later can\u2019t be told apart from it"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of undo by source: one text that a person and a program both edit, each with an Undo and a Redo.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/editor.rkt" "../../rally/main.rkt" "../../rally/grid.rkt" (only-in "../../rally/test.rkt" headless-key! root-focus! shortcut-mod))
+         "page.rkt" "../../rally/element.rkt" "../../rally/editor.rkt" "../../rally/main.rkt" "../../rally/grid.rkt" "../../rally/work.rkt" (only-in "../../rally-kit/main.rkt" history-list) (only-in "../../rally/test.rkt" find-all [click! press-found!] headless-key! root-focus! shortcut-mod))
 (provide (contract-out [undo-pages (listof page?)]))
 
 (define sample "Dear Ada,\n\nWe recieve your letter, and teh parcel came to the right adress.\nPlease write when teh next one is sent.\n")
@@ -220,4 +220,41 @@
                   (press-on! hl el 'add-row '(helper undo))
                   (expect "the prices are gone, the new row is not" (list (shown 1 2) (said el 'count)) '("" "4 rows, 1 steps")))))))
 
-(define undo-pages (list undo-page table-page))
+;; ---- a program's own value, with the steps that led to it (rally/work) ------------------------------------
+
+(define matters (hash 'lease (hash 'name "Lease" 'state "Open") 'licence (hash 'name "Licence review" 'state "Open")))
+(define assistant (author 'script "Assistant"))
+(define (work-view)
+  (define state (signal (work matters)))
+  (define (change! label id field v)
+    (signal-update! state (lambda (w) (work-change w label (lambda (ms) (hash-set ms id (hash-set (hash-ref ms id) field v))) #:group (and (eq? field 'name) id)))))
+  (define (part-of id field) (signal-map (lambda (w) (hash-ref (hash-ref (work-value w) id) field)) state))
+  (define (matter id)
+    (row #:gap 8 #:align 'center
+         (text-field (part-of id 'name) #:key id #:name "Matter" #:width 200 #:on-change (lambda (s) (change! "Rename a matter" id 'name s)))
+         (text (part-of id 'state) #:key (list id 'state) #:min-width 60)
+         (button "Close" #:key (list id 'close) #:action (lambda () (change! "Close a matter" id 'state "Closed")))
+         (button "Let the assistant close it" #:key (list id 'assistant)
+                 #:action (lambda () (call-as-author assistant (lambda () (change! "Close a matter" id 'state "Closed")))))))
+  (column #:gap 10 #:grow 1 #:padding 4
+          (text "Undo takes back the last step, whoever made it. In the list any step can be taken back by itself." #:style-class 'secondary)
+          (matter 'lease) (matter 'licence)
+          (row #:gap 8 (button #:key 'undo #:action (work-undo-action state)) (button #:key 'redo #:action (work-redo-action state)))
+          (history-list (signal-map (lambda (w) (cons (work-history w) (work-value w))) state) #:key 'steps #:grow 1
+                        #:on-undo (lambda (step) (signal-update! state (lambda (w) (define r (work-take-back w step #:dependents 'with)) (if (work? r) r w)))))))
+(define work-page
+  (page 'undo-work "Undo for a program's data" #:icon 'arrow-undo #:about "A program's own value with every step that led to it: who did what, and taking back any one."
+        #:view work-view
+        #:checks
+        (list
+         (check "one step is taken back from the list, and what came after it stays"
+                (lambda (hl el)
+                  (define (state-of id) (said el (list id 'state)))
+                  (press-on! hl el '(lease close) '(licence assistant))
+                  (press-found! (cadr (find-all hl #:role 'list-item)))
+                  (press-found! (last (find-all hl #:role 'button #:name "Undo")))
+                  (expect "the lease alone is open again" (list (state-of 'lease) (state-of 'licence)) '("Open" "Closed"))
+                  (press-on! hl el 'undo)
+                  (expect "Undo goes on with the assistant's" (state-of 'licence) "Open"))))))
+
+(define undo-pages (list undo-page table-page work-page))
