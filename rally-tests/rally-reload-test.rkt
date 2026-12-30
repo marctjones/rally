@@ -141,7 +141,7 @@
     (reload! hl)
     (check-not-false (member "New" (all-texts el)))
     (check-true (property (get checkbox?) 'checked?))
-    (check-equal? (choice-selection (get choice?)) 1)
+    (check-equal? (choice-selected (get choice?)) "two")
     (check-equal? (tabs-selected (get tabs?)) 1)
     (check-equal? (scroll-area-offset (get scroll-area?)) 50)
     (check-equal? (property (get (lambda (e) (and (list-view? e) (not (eq? (property e 'role) 'tab-list))))) 'selected) 'c)

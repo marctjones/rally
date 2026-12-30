@@ -63,14 +63,14 @@
 
 (define status-bar
   (example
-   (define zoom (signal 1))
+   (define zoom (signal 100))
    (toolbar #:style-class 'status #:name "Status"
             (text "Saved") (toolbar-separator)
             (text "1,204 words")
             (row #:grow 1)
             (icon-button 'warning #:text "2 problems")
-            (choice '("50%" "100%" "200%") #:name "Zoom" #:key 'zoom
-                    #:selection zoom #:on-change (lambda (i) (signal-set! zoom i))))))
+            (choice '(50 100 200) #:label (lambda (z) (format "~a%" z)) #:name "Zoom" #:key 'zoom
+                    #:selected zoom #:on-change (lambda (z) (signal-set! zoom z))))))
 
 (define dialog-box
   (example

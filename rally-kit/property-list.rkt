@@ -37,9 +37,7 @@
   (cond
     [(entry-choices e)
      => (lambda (choices)
-          (choice choices #:name label
-                  #:selection (signal-map (lambda (v) (index-of choices v)) current)
-                  #:on-change (lambda (i) (choose! (list-ref choices i)))))]
+          (choice choices #:name label #:selected current #:on-change choose!))]
     [(boolean? now) (checkbox "" #:name label #:checked? current #:on-change choose!)]
     [(string? now) (text-field current #:name label #:on-change choose!)]
     [(not (real? now)) (raise-argument-error 'property-list "(or/c boolean? string? real?), or #:choices" now)]

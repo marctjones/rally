@@ -1,3 +1,26 @@
+# From 0.60 to 0.61
+
+130 names are stable from this version on; the manual lists them under "Stable names" (#699). Three things changed before that, once:
+
+- **`choice`, `radio-group` and rally-kit's `segmented`** take values and tell the value chosen, not its position. `#:selection` is now `#:selected`, `choice-selection` is `choice-selected` and `radio-group-selection` is `radio-group-selected`. For
+
+  ```racket
+  (choice (map person-name people) #:selection index #:on-change (lambda (i) (signal-set! index i)))
+  ```
+
+  write
+
+  ```racket
+  (choice people #:label person-name #:selected person #:on-change (lambda (p) (signal-set! person p)))
+  ```
+
+  where `person` holds one of `people`, or `#f` for none. Choices that are strings need no `#:label`. An old `#:selection` is an error that names the options there are, but **a procedure given to `#:on-change` alone is not found that way: it now gets the value**.
+  A position that a program saved in its settings has to be read as the value it stood for.
+- **`fluent-theme`** is `rally-theme`, with the same arguments.
+- **`headless-picture`** is `window-picture`.
+- **A program with names of its own like the new ones:** `rally` has `rally-theme`, `choice-selected` and `radio-group-selected`, and `rally/test` has `window-picture`. A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+- **`names.txt` of the plain manual** says `stable` or `may-change` for each name, and no longer `settled`.
+
 # From 0.56 to 0.57
 
 Nothing changes for a program that does none of these:

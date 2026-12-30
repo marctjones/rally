@@ -4,7 +4,8 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.57, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.57, beta.** 130 names that nearly every program uses are stable and stay
+([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 

@@ -43,8 +43,8 @@
 (define fruits (for/list ([i (in-range 20)]) (format "Fruit ~a" i)))
 
 (test-case "a choice longer than the window opens past its edge, whole, and one is chosen there"
-  (define chosen (signal 0))
-  (define c (choice fruits #:selection chosen #:on-change (lambda (i) (signal-set! chosen i)) #:name "Fruit"))
+  (define chosen (signal (car fruits)))
+  (define c (choice fruits #:selected chosen #:on-change (lambda (i) (signal-set! chosen i)) #:name "Fruit"))
   (define-values (b ctl nw h) (fixture (column #:padding 8 #:align 'start c)))
   (define-values (cx cy) (let ([r (element-absolute-bounds c)]) (values (+ (rect-x r) 10) (+ (rect-y r) 10))))
   (click! b ctl h cx cy)
@@ -66,7 +66,7 @@
   (define damage (cadr (car (ctl 'presents p))))
   (for ([d (in-list damage)]) (check-true (and (>= (rect-y d) 0) (<= (rect-bottom d) (cadr (framed ctl p)))) "in the popup's own points"))
   (click! b ctl h rx ry)
-  (check-equal? (signal-ref chosen) 19)
+  (check-equal? (signal-ref chosen) "Fruit 19")
   (check-equal? (ctl 'popups h) '())
   (native-window-close! nw))
 

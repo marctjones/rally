@@ -26,7 +26,7 @@
 (define (frame! p) (headless-frame! (shown-window p)))
 (define (pixel p x y)
   (define bs (make-bytes 4))
-  (get-argb-pixels (headless-picture (shown-window p)) (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 bs)
+  (get-argb-pixels (window-picture (shown-window p)) (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 bs)
   (bytes->list (subbytes bs 1)))
 (define (press! p x y #:button [button 'left]) (for ([type '(pointer-down pointer-up)]) (root-pointer! (headless-root (shown-window p)) type x y #:button button #:clicks 1)) (frame! p))
 (define (key! p key . mods) (root-key! (headless-root (shown-window p)) 'key-down key #:mods mods) (frame! p))

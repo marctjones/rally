@@ -30,7 +30,7 @@
   ;; the columns of the first and the last ink in each band of rows that has any
   (define (ink-edges align wrap? direction)
     (define hl (shown (column (text (if wrap? "wide wide line\nx" "x") #:align align #:wrap? wrap? #:direction direction)) 200))
-    (define bm (headless-picture hl))
+    (define bm (window-picture hl))
     (define w (image-width bm)) (define h (image-height bm))
     (define px (make-bytes (* 4 w h)))
     (get-argb-pixels bm 0 0 w h px)

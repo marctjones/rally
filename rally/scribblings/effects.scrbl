@@ -4,7 +4,6 @@
 
 @title[#:tag "filters"]{Filters}
 @declare-exporting[rally/draw]
-@margin-note{Everything here may still change before the first stable release.}
 
 A filter is a value that says what is done to the picture of an element and all that is in it, before that is laid on what is
 behind. The property @racket[#:effects] of every element takes a list of them, or a name that a theme gives such a list
@@ -49,7 +48,6 @@ such a point.}
 what it was made from.}
 
 @section[#:tag "materials"]{Materials}
-@margin-note{Everything here may still change before the first stable release.}
 
 A material is a ground that lets through, blurred, what is behind it. An element style gives one where it gives a paint, as the
 @racket[background], and a theme may name one among its @racket[#:effects]:

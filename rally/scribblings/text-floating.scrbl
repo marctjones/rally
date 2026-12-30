@@ -6,7 +6,6 @@
 
 @title[#:tag "text-floating"]{Pictures and boxes beside a text}
 @declare-exporting[rally/editor]
-@margin-note{Everything here may still change before the first stable release.}
 
 A picture or an element can stand at a place of its own while the text goes round it, stops above it and goes on below, or runs over or under it. It belongs to a character of the text, which has
 the property @racket['floating], a name that may be any value. The view's @racket[#:floating] is a procedure that answers what stands there for a name: a @racket[floating], or @racket[#f] for
@@ -26,7 +25,7 @@ such a picture selects its character, so that Delete takes the picture away.
 (define walk-view
   (text-view walk #:floating (lambda (name) (and (eq? name 'hill) (floating (inline-image hill #:description "A hill") #:x 'right #:y 4)))))
 (define walk-window (make-headless walk-view #:width 300 #:height 150 #:theme light-theme))
-(headless-picture walk-window)]
+(window-picture walk-window)]
 
 @defproc[(floating [content (or/c inline-image? inline-view?)]
                    [#:stands stands (or/c 'beside 'between 'over 'under) 'beside]

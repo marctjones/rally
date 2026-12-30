@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Families of themes (layer 5; docs/DESIGN.md §6, "Families"): what makes one of Rally's themes look other than another. A
 ;; family is data: a few colours for light and a few for dark, and where it wants them, other corners, effects and rules.
-;; Everything else, the density, the system's touches, the accent a person chose, high contrast, is fluent-theme's (default.rkt).
+;; Everything else, the density, the system's touches, the accent a person chose, high contrast, is rally-theme's (default.rkt).
 ;;
 ;;   (theme-family 'paper "Paper" #:light seeds #:dark seeds #:metrics (hasheq) #:effects (hasheq) #:rules (hasheq))
 ;;       seeds: role -> colour, with 'window, 'surface and 'text at the least. 'accent is the family's own accent, and without

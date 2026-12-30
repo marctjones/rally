@@ -30,7 +30,7 @@
                (it 5 "Changes needed?" #f '(1 "yes" #f) '(4 "no" #f) #:shape 'diamond) (it 6 "Done" #f #:shape 'round)))))
 
 (define (view)
-  (define kind (signal 0))
+  (define kind (signal (car kinds)))
   (define flow (signal 'down))
   (define square? (signal #f))
   (define fit? (signal #f))
@@ -38,7 +38,7 @@
   (define places (signal (hash)))
   (define heard (signal "Drag a part, or right-click one."))
   (define (say! f . args) (signal-set! heard (apply format f args)))
-  (define (show! i) (signal-set! kind i) (signal-set! places (hash)) (signal-set! things (cdr (list-ref kinds i))))
+  (define (show! k) (signal-set! kind k) (signal-set! places (hash)) (signal-set! things (cdr k)))
   (define (source now)
     (define (by-id id) (findf (lambda (t) (equal? (item-id t) id)) now))
     (diagram-source now (lambda (t) (for*/list ([n (in-list (item-next t))] [to (in-value (by-id (first n)))] #:when to)
@@ -57,9 +57,9 @@
                            (say! "~a is gone." (item-name t))))))
   (column #:gap 10 #:padding 4 #:grow 1 #:commands commands
           (row #:gap 10 #:align 'center
-               (choice (map car kinds) #:key 'kind #:name "What it shows" #:selection kind #:on-change show!)
-               (choice '("Down" "Right" "Up" "Left") #:key 'flow #:name "Flows" #:selection 0
-                       #:on-change (lambda (i) (signal-set! places (hash)) (signal-set! flow (list-ref '(down right up left) i))))
+               (choice kinds #:label car #:key 'kind #:name "What it shows" #:selected kind #:on-change show!)
+               (choice '(down right up left) #:label (lambda (way) (string-titlecase (symbol->string way))) #:key 'flow #:name "Flows" #:selected flow
+                       #:on-change (lambda (way) (signal-set! places (hash)) (signal-set! flow way)))
                (checkbox "Square lines" #:key 'square #:checked? square? #:on-change (lambda (v) (signal-set! square? v)))
                (checkbox "Fit" #:key 'fit #:checked? fit? #:on-change (lambda (v) (signal-set! fit? v)))
                (button "Lay out again" #:key 'again #:enabled? (signal-map (lambda (p) (positive? (hash-count p))) places)

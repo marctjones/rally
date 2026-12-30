@@ -4,7 +4,6 @@
 
 @title[#:tag "motion-place"]{Moving, coming and going}
 @declare-exporting[rally/element rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 A @tech{transition} may also cover three names that are no property. Each must be named in @racket[#:of]:
 

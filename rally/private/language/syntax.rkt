@@ -131,7 +131,7 @@
     (cond [(null? args) #f] [(keyword? (syntax-e (car args))) (and (pair? (cdr args)) (first-positional (cddr args)))] [else (car args)]))
 
   ;; What a control shows and a person changes, and the event that tells of it, when the program gave no such event itself
-  (define shown-and-told '((#:checked? . #:on-change) (#:value . #:on-change) (#:selection . #:on-change) (#:selected . #:on-change) (#:selected . #:on-select) (#:position . #:on-change) (#:open? . #:on-dismiss)))
+  (define shown-and-told '((#:checked? . #:on-change) (#:value . #:on-change) (#:selected . #:on-change) (#:selected . #:on-select) (#:position . #:on-change) (#:open? . #:on-dismiss)))
   (define (writes who names args stx)
     (define (has? event) (memq (string->symbol (keyword->string event)) names))
     (define-values (target event)

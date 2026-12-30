@@ -141,7 +141,7 @@
 
 (test-case "damage rectangles that overlap paint a round corner once (#191)"
   (define hl (make-headless (row (button "Save" #:style-class 'accent)) #:width 80 #:height 80 #:theme light-theme))
-  (define (pixels) (bytes-of (headless-picture hl)))
+  (define (pixels) (bytes-of (window-picture hl)))
   (headless-paint-all! hl)
   (define once (pixels))
   (define twice (image-frame (make-image 80 80)))
@@ -173,9 +173,9 @@
 ;; After what was done to hl: the pixels its frames left are those of painting the whole window.
 (define (check-pixels hl what)
   (headless-frame! hl)
-  (define left (bytes-of (headless-picture hl)))
+  (define left (bytes-of (window-picture hl)))
   (headless-paint-all! hl)
-  (check-true (equal? left (bytes-of (headless-picture hl))) what))
+  (check-true (equal? left (bytes-of (window-picture hl))) what))
 
 (test-case "a key repaints the row it is on, a moved caret two of them, and nothing changed repaints nothing"
   (define el (text-view (text-document text) #:grow 1 #:gutter '((numbers . 3)) #:decorations (line-number-source)))

@@ -161,7 +161,7 @@
   (check-equal? (signal-ref current) (settings "main" 8080 #t 'dark))
   (signal-set! current start) (headless-frame! hl)
   (check-equal? (text-field-text (record-form-control form 'port)) "80")
-  (check-equal? (choice-selection (record-form-control form 'theme)) 0)
+  (check-equal? (choice-selected (record-form-control form 'theme)) 'light)
   (check-false (property (record-form-control form 'wrap?) 'checked?)))
 
 (test-case "given a plain record a form keeps its own"

@@ -9,7 +9,7 @@
 
 (define W 420) (define H 300)
 (define (picture hl)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define w (image-width bm)) (define h (image-height bm))
   (define bs (make-bytes (* 4 w h)))
   (get-argb-pixels bm 0 0 w h bs)

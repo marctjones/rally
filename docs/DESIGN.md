@@ -430,7 +430,7 @@ minimum, and so does `wrap-row`, a row that goes on in a new line when a child d
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
-takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
+takes from each system what a person there would miss. A touch is a role or a metric that `rally-theme` sets from `#:os`, so no control
 asks which system it is on. The system itself is a host capability (`host/native/backend.rkt`): when the host starts it sets
 `current-host-os` and `current-key-os`, and a test backend may stand in for another system. `drawing/theme.rkt`, `tree/keys.rkt`,
 `theme/default.rkt` and `elements/menu-strip.rkt` read those, and do not call `system-type`. A painter reads every size from the look
@@ -468,7 +468,7 @@ tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tok
 
 **Families** (`theme/families.rkt`). A theme with another face is data over the same mechanism: a `theme-family` has three or four colours for
 light and as many for dark (`window`, `surface`, `text`, and an `accent` of its own if it wants one), and where it wants them, metrics, effects and
-rules. `fluent-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
+rules. `rally-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
 motion. `theme/colors.rkt` works out the other roles from the few, and moves a text or an outline that could not be read until it can, so a
 family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. Rally's usual look is a family as the others are, `rally-family`. All that come with Rally have an accent of their own; one without has the person's, and `system-theme`'s `#:accent` wins over both.
 High contrast leaves the family out as a whole, since a person who asks for it has asked for its colours. The axis `family` holds the id, which is what a
@@ -2334,14 +2334,21 @@ They are in section 3's table.
 
 ### The first stable release (#29, decided by Marc 2026-12-22; built)
 
-- **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
-  as data and undo queues, are in the release and marked "may still change".
+- **What is promised (#699, decided by Marc 2026-12-30).** 130 names, in the part `stable` of `rally-tools/surface.rktd`, each with the options that are promised.
+  They were chosen by use: the tutorial, the gallery, the demo programs, programs written from the manual alone, and Rackmac.
+  - A program that uses only these, as the manual describes them, keeps working: the name, its module, its arguments, those options, and what it does. A stable name may accept more. Not promised: how a control
+    looks, the words of an error, speed, and options that are not listed. A control made of a button takes all of a button's options, and most mean nothing to it, so only the listed ones count.
+  - One is taken back only on the owner's word, for that name. The old way then works for at least a year and says while compiling what to write instead. A fault in security is the one exception, and the changelog says so first.
+  - One is added after a month in a release, when two programs use it.
+  - `rally-tests/stable-names.rktd` records what each takes, and `rally-stable-names-test.rkt` compares. `racket rally-tools/stable.rkt record` writes it again, which is right only when a name accepts more or is new.
+    `rally-tests/stable-program.rkt` is a program of stable names alone that is never changed. `rally-manual-test.rkt` holds the notes in the manual to the table.
+  - Open on purpose: actions, commands and menus, until a command is declared in one way; documents, forms, records, settings, extensions and the door, until it is decided whether they become a layer of their own; grids, the text editor and new elements, which come next.
   A program requires one or more of twenty-seven modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
-  it goes to and whether it is settled, and the renames. What it does not list is internal, so a new name is public only when somebody
+  it goes to, the stable names, and the renames. What it does not list is internal, so a new name is public only when somebody
   writes it there (#460). `racket rally-tools/surface.rkt check` holds the table against what the modules export today, and
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
@@ -2483,13 +2490,11 @@ change and is small, tests come before moves of code, and moves before the featu
 fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. On 2026-12-29 he chose 0.41, and then the order after it, from a review of what belongs in a toolkit: Rally owns layout, drawing, controls and the services of the system, and what a document means is the program's. 0.42 makes `rally` narrower first, so that new names go into modules of their own. After it two lines of work take turns, and get their numbers one at a time: what is shown linked to the object behind it, and what programs with documents need. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
-release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
+release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
-Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
-`docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
-`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest. 0.42 is the one exception: names that
-are settled move to another module, and some go, in one release and without one in which both work.
+A public name that is not stable changes only to fix a real problem, and each change gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
+can follow. The stable names keep section 13.2's promise (#699). Before 0.61 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,

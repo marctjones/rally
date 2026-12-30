@@ -28,7 +28,7 @@
 (test-case "a plot is painted"
   (define hl (make-headless (plot-view (function sin -5 5) #:grow 1 #:name "A sine wave") #:width 200 #:height 150))
   (headless-paint-all! hl)
-  (check-true (picture? (headless-picture hl))))
+  (check-true (picture? (window-picture hl))))
 
 ;; ---- coloured code ----------------------------------------------------------------------------------
 

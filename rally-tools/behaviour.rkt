@@ -202,10 +202,10 @@
 ;; no time passes by itself: what is due is due by at least half a second.
 (define (at-driver el backend)
   (define-values (b control) (make-test-backend))
-  (define w (open-native-window b el #:width wide #:height high #:theme (fluent-theme #:reduced-motion? #t)))
+  (define w (open-native-window b el #:width wide #:height high #:theme (rally-theme #:reduced-motion? #t)))
   (define h (native-window-handle w))
   (define (post! e) (control 'post! e))
-  (drive (native-window-root w) (fluent-theme #:scheme 'dark #:reduced-motion? #t)
+  (drive (native-window-root w) (rally-theme #:scheme 'dark #:reduced-motion? #t)
          (lambda (type x y button mods device) (post! (make-host-pointer h type x y #:button button #:mods mods #:device device)))
          (lambda (x y dx dy phase) (post! (make-host-wheel h x y #:dx dx #:dy dy #:phase phase)))
          (lambda (type x y phase scale angle direction) (post! (make-host-gesture h type x y #:phase phase #:scale scale #:angle angle #:direction direction)))

@@ -5,7 +5,13 @@
           [->signal (-> any/c signal?)]
           [choosing (-> any/c (or/c #f procedure?) (values signal? (-> any/c any)))]
           [ground (->* (#:fill (or/c #f symbol?)) (#:line (or/c #f symbol?) #:radius (or/c symbol? (>=/c 0)))
-                       (-> element? gfx? real? real? any))]))
+                       (-> element? gfx? real? real? any))])
+         the-first first-if-none label-text)
+
+;; For a control that offers one of some values, as rally's choice does: the first is chosen unless #:selected is given, and a value is shown as it is written
+(define the-first (string->uninterned-symbol "the-first"))
+(define (first-if-none given choices) (cond [(not (eq? given the-first)) given] [(pair? choices) (car choices)] [else #f]))
+(define (label-text v) (if (string? v) v (format "~a" v)))
 
 ;; What a keyword was given, as a signal: a value that is none gets a signal of the control's own.
 (define (->signal v) (if (signal? v) v (signal v)))

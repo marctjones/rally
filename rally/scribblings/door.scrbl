@@ -10,7 +10,6 @@ windows mean and to do in them what a person could. A door serves the tree that 
 one @racket[find] searches in a test, and runs the actions that tree offers. So a client sees and does what a person
 with a screen reader can, and nothing else.
 
-@margin-note{Everything here may still change before the first stable release.}
 
 @section[#:tag "door-safety"]{What a client can do, and who can be one}
 
@@ -78,7 +77,6 @@ with the system's own alert before it does what cannot be undone: an alert is no
 
 @section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
 @defmodule[rally/door]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program that lets scripts and models read its windows and act in them.
 
@@ -137,7 +135,6 @@ when a client written for the old format would misread the new one.}
 
 @section[#:tag "door-own"]{Requests of the program's own: @racketidfont{rally/door-tools}}
 @defmodule[rally/door-tools]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program can offer a client more than its windows: a document whole, or a change that the person is asked about (rally #649). It says what there is in a
 module of its own, as plain data. This module loads no window, so the same declarations serve the program and the tools that a model gets.
@@ -207,7 +204,6 @@ is declared with. What a record cannot say, such as a list, is a JSON schema, an
 
 @subsection{What the program does for them}
 @declare-exporting[rally/door rally/extensions]
-@margin-note{Everything here may still change before the first stable release.}
 
 These are in @racketmodname[rally/door], and in @racketmodname[rally/extensions] for a program that has extensions and no door.
 
@@ -237,7 +233,6 @@ client has gone or cancelled, or the door was closed: take the question away the
 
 @section[#:tag "module-rally-door-client"]{A script's side: @racketidfont{rally/door-client}}
 @defmodule[rally/door-client]
-@margin-note{Everything here may still change before the first stable release.}
 
 A script outside the program: it finds a door, reads the windows and acts in them. The module loads nothing of
 Rally's windows or drawing, so a script starts as fast as Racket does.
@@ -346,7 +341,6 @@ One request as the format has it, and its reply: for what no function here does,
 
 @section[#:tag "door-mcp"]{Tools for a model: @racketidfont{rally/door-mcp}}
 @defmodule[rally/door-mcp]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program that gives a door to a model as tools, in the @hyperlink["https://modelcontextprotocol.io"]{Model Context Protocol}, which Claude Code and other
 assistants speak. The assistant starts it and talks to it over its standard input and output; it sends nothing anywhere else. What the model

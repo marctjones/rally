@@ -123,7 +123,7 @@
 
 ;; The picture as bytes, to compare.
 (define (pixels hl)
-  (define-values (w h bytes) (picture-pixels (headless-picture hl)))
+  (define-values (w h bytes) (picture-pixels (window-picture hl)))
   bytes)
 
 ;; ---- timing -----------------------------------------------------------------------------------------

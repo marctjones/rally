@@ -6,7 +6,7 @@
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
 
 (define (ground-of color) (lambda (el g w h) (fill-rect! g color 0 0 w h)))
-(define (pixel hl x y) (let ([px (make-bytes 4)]) (get-argb-pixels (headless-picture hl) x y 1 1 px) (cdr (bytes->list px))))
+(define (pixel hl x y) (let ([px (make-bytes 4)]) (get-argb-pixels (window-picture hl) x y 1 1 px) (cdr (bytes->list px))))
 (define (themed m) (theme-refine light-theme 'pane (element-style [background m])))
 
 ;; ---- glass ------------------------------------------------------------------------------------------
@@ -77,7 +77,7 @@
 ;; ---- the host's popups ------------------------------------------------------------------------------
 
 (test-case "a popup of the host's is painted once where the rectangles to paint overlap"
-  (define hl (make-headless (column) #:width 100 #:height 60 #:theme (fluent-theme #:reduced-motion? #t)))
+  (define hl (make-headless (column) #:width 100 #:height 60 #:theme (rally-theme #:reduced-motion? #t)))
   (define r (headless-root hl))
   (root-set-popup-host! r (popup-host (lambda () (values 400 400)) (lambda (el anchor w h placement direction margins) (values 0 60)) void))
   ;; what lets half of what is below it through would be darker where it is laid twice

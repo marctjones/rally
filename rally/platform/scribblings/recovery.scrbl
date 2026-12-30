@@ -5,7 +5,6 @@
 
 @title[#:tag "recovery"]{Copies of Unsaved Work}
 @defmodule[rally/platform/recovery]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program that edits files keeps a copy of what is not saved yet, and finds it again when it ended without saving. This needs no
 window. A program that uses @tt{rally}'s @tt{document} has it already.

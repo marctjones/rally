@@ -27,7 +27,7 @@
             (fill-rect! g (property el 'color) 0 0 w h)))
 
 (define (pixels hl)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define w (image-width bm)) (define h (image-height bm))
   (define bs (make-bytes (* 4 w h)))
   (get-argb-pixels bm 0 0 w h bs)
@@ -92,7 +92,7 @@
   (headless-frame! hl)
   (check-equal? ran '(a) "its ancestors lie under the damage and are replayed")
   (define probe (make-bytes 4))
-  (get-argb-pixels (headless-picture hl) 5 5 1 1 probe)
+  (get-argb-pixels (window-picture hl) 5 5 1 1 probe)
   (check-equal? (bytes->list probe) '(255 0 255 0) "and the change shows"))
 
 (test-case "an element under one whose painter ran is painted again: it may draw by what is above it"
@@ -238,5 +238,5 @@
   (check-= (rect-y (element-bounds b)) 30 0)
   (check-true (element-replayed? top))
   (define probe (make-bytes 4))
-  (get-argb-pixels (headless-picture hl) 5 35 1 1 probe)
+  (get-argb-pixels (window-picture hl) 5 35 1 1 probe)
   (check-equal? (bytes->list probe) '(255 0 0 255) "b's pixels are where b is now"))

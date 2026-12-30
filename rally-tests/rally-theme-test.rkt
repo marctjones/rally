@@ -10,7 +10,7 @@
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)
-                      (cons 'high-contrast (fluent-theme #:scheme 'high-contrast-light))))
+                      (cons 'high-contrast (rally-theme #:scheme 'high-contrast-light))))
 ;; macOS's accents and Windows' and GNOME's default ones, and the two colours that leave no room on one side.
 (define accents '("#007AFF" "#A550A7" "#F74F9E" "#FF5257" "#F7821B" "#FFC600" "#62BA46" "#8C8C8C" "#0078D4" "#3584E4" "#000000" "#FFFFFF"))
 ;; every family that comes with Rally, and one whose author chose colours that can hardly be read
@@ -19,7 +19,7 @@
                 #:dark (hasheq 'window "#202020" 'surface "#303030" 'text "#E0E0E0" 'accent "#202060")))
 (define of-families
   (for*/list ([f (in-list (cons poor (remq rally-family theme-families)))] [scheme '(light dark)])
-    (cons (format "~a ~a" (theme-family-id f) scheme) (fluent-theme #:scheme scheme #:family f))))
+    (cons (format "~a ~a" (theme-family-id f) scheme) (rally-theme #:scheme scheme #:family f))))
 (define followed
   (append of-families (for*/list ([scheme '(light dark)] [accent (in-list accents)])
     (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme) #:accent accent)))))
@@ -46,11 +46,11 @@
   (check-equal? (color->hex (theme-color light-theme 'accent)) (hash-ref (theme-family-colors rally-family 'light) 'accent))
   ;; the steps were derived from the default accent's shades, so applied to it they land within a
   ;; rounding step of them
-  (define computed (fluent-theme #:accent "#0078D8"))
+  (define computed (rally-theme #:accent "#0078D8"))
   (define (channels c) (let ([c (parse-color c)]) (list (rgba-red c) (rgba-green c) (rgba-blue c))))
   (for ([a (channels (theme-color computed 'accent))] [b (channels (hash-ref fluent-default-accent-shades 'dark1))])
     (check-true (<= (abs (- a b)) 3)))
-  (define green (fluent-theme #:accent "#107C10"))
+  (define green (rally-theme #:accent "#107C10"))
   (check-not-equal? (color->hex (theme-color green 'accent)) (color->hex (theme-color light-theme 'accent)))
   (check-true (>= (contrast-ratio (theme-color green 'on-accent) (theme-color green 'accent)) 4.5)))
 
@@ -147,14 +147,14 @@
                 "a theme with no shadow role draws none"))
 
 (test-case "high contrast has flat lines and no shadows"
-  (for* ([t (in-list (list high-contrast-theme (fluent-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (rgba? v)) (format "~a" name)))
+  (for* ([t (in-list (list high-contrast-theme (rally-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (rgba? v)) (format "~a" name)))
   (check-equal? (rgba-alpha (theme-value light-theme 'control-line)) 0.0 "elsewhere a button is told by its fill")
-  (check-true (gradient? (theme-value (fluent-theme #:family (find-theme-family 'classic)) 'control-line)) "but where a family has edges"))
+  (check-true (gradient? (theme-value (rally-theme #:family (find-theme-family 'classic)) 'control-line)) "but where a family has edges"))
 
 ;; ---- the theme switch ---------------------------------------------------------------------------------
 
 (define (pixel hl x y)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define px (make-bytes 4))
   (get-argb-pixels bm x y 1 1 px)
   (format "#~a~a~a" (h2 (bytes-ref px 1)) (h2 (bytes-ref px 2)) (h2 (bytes-ref px 3))))
@@ -189,7 +189,7 @@
   (check-equal? (pixel hl bx by) (hex (theme-color dark-theme 'control)))
   ;; a denser or looser theme changes sizes, so the switch lays out again
   (define h0 (rect-h (element-bounds ok)))
-  (root-set-theme! r (fluent-theme #:density 'touch))
+  (root-set-theme! r (rally-theme #:density 'touch))
   (headless-frame! hl)
   (check-equal? (- (rect-h (element-bounds ok)) h0) (- 40 (theme-metric light-theme 'control-height))
                 "touch controls are 40 px, compact this system's"))
@@ -204,16 +204,16 @@
 ;; ---- axes: density, the system, type, motion ------------------------------------------------------------
 
 (test-case "density sets control heights"
-  (define compact (theme-metric (fluent-theme #:density 'compact) 'control-height))
+  (define compact (theme-metric (rally-theme #:density 'compact) 'control-height))
   (for ([d '(compact normal touch)] [h (list compact 32 40)])
-    (define t (fluent-theme #:density d))
+    (define t (rally-theme #:density d))
     (check-equal? (theme-metric t 'control-height) h)
     (define b (button "OK"))
     (make-headless b #:theme t)
     (check-equal? (hash-ref (element-look b) 'control-height) h)))
 
 (test-case "the system axis is data: button order, the primary modifier, scrollbars"
-  (define mac (fluent-theme #:os 'macos)) (define win (fluent-theme #:os 'windows)) (define gnome (fluent-theme #:os 'linux))
+  (define mac (rally-theme #:os 'macos)) (define win (rally-theme #:os 'windows)) (define gnome (rally-theme #:os 'linux))
   (check-equal? (theme-axis mac 'dialog-buttons) '(cancel ok))
   (check-equal? (theme-axis win 'dialog-buttons) '(ok cancel))
   (check-equal? (theme-axis gnome 'dialog-buttons) '(cancel ok))
@@ -224,32 +224,32 @@
   (check-equal? (theme-axis high-contrast-theme 'scheme) 'high-contrast))
 
 (test-case "menus and dialogs are rounder than controls, and Windows has a focus ring of two lines that show on any ground"
-  (define (corners os) (map (lambda (m) (theme-metric (fluent-theme #:os os) m)) '(radius-md radius-overlay)))
+  (define (corners os) (map (lambda (m) (theme-metric (rally-theme #:os os) m)) '(radius-md radius-overlay)))
   (for ([os (in-list '(windows linux macos))]) (check-equal? (corners os) '(8 12) (format "~a" os)))
   (define (ring t) (map (lambda (role) (theme-color t role)) '(focus-ring focus-ring-inner)))
   (for ([scheme (in-list '(light dark))])
-    (define t (fluent-theme #:os 'windows #:scheme scheme))
+    (define t (rally-theme #:os 'windows #:scheme scheme))
     (check-true (>= (apply contrast-ratio (ring t)) 7) "the two lines on each other")
     (for ([ground (in-list '(window surface control accent selection))])
       (check-true (>= (apply max (map (lambda (c) (contrast-ratio c (theme-color t ground))) (ring t))) 3) (format "~a on ~a" scheme ground)))
-    (check-equal? (first (ring (fluent-theme #:os 'linux #:scheme scheme))) (theme-color (fluent-theme #:os 'linux #:scheme scheme) 'accent)))
+    (check-equal? (first (ring (rally-theme #:os 'linux #:scheme scheme))) (theme-color (rally-theme #:os 'linux #:scheme scheme) 'accent)))
   (define own (make-theme #:colors (hasheq 'text "#000000" 'accent "#336699")))
   (check-equal? (color->hex (first (ring own))) "#336699" "a theme that says nothing of it has its accent")
   (check-equal? (rgba-alpha (second (ring own))) 0.0 "and one line"))
 
 (test-case "the Mac's focus ring is wide and touches the control, and shows on the window with any accent (#437)"
-  (define (measures . args) (define t (keyword-apply fluent-theme '(#:os #:scheme) args '())) (map (lambda (m) (theme-metric t m)) '(focus-width focus-gap)))
+  (define (measures . args) (define t (keyword-apply rally-theme '(#:os #:scheme) args '())) (map (lambda (m) (theme-metric t m)) '(focus-width focus-gap)))
   (check-equal? (measures 'macos 'light) '(3 0))
   (check-equal? (measures 'macos 'high-contrast) '(2 1) "which keeps the ring apart from the control")
   (check-equal? (measures 'linux 'light) '(2 1))
   (for* ([scheme (in-list '(light dark))] [accent (in-list '(#f "#007aff" "#ffcc00" "#8e8e93" "#ff9500" "#34c759" "#000000" "#ffffff"))]
          [role (in-list '(focus-ring typing-ring))] [ground (in-list '(window surface))])
-    (define t (fluent-theme #:os 'macos #:scheme scheme #:accent accent))
+    (define t (rally-theme #:os 'macos #:scheme scheme #:accent accent))
     (check-true (>= (contrast-ratio (theme-color t role) (theme-color t ground)) 3) (format "~a, accent ~a, ~a on ~a" scheme accent role ground))))
 
 (test-case "a drawn menu bar has each desktop's measures (#87)"
   (define (measures . args)
-    (define t (keyword-apply fluent-theme '(#:density #:desktop #:os) args '()))
+    (define t (keyword-apply rally-theme '(#:density #:desktop #:os) args '()))
     (map (lambda (m) (theme-metric t m)) '(menu-bar-height menu-title-height menu-title-padding menu-title-radius)))
   (check-equal? (measures 'normal 'gnome 'windows) '(40 32 10 4))
   (check-equal? (measures 'compact 'gnome 'linux) '(29 28 8 9))
@@ -296,7 +296,7 @@
   (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent)) (hex (theme-color light-theme 'accent)) "Rally's own accent, and not the person's")
   ;; the program's wins over both; one that can be read as it is stays the one Avalonia's ramp makes of it
   (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#FFC600") #:accent "#0078D4") 'accent))
-                (hex (theme-color (fluent-theme #:accent "#0078D4") 'accent)))
+                (hex (theme-color (rally-theme #:accent "#0078D4") 'accent)))
   (define large (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal))
   (check-equal? (car (font-families (theme-font large))) "Inter")
   (check-= (font-size (theme-font large)) 21 0)
@@ -317,15 +317,15 @@
   (define plain (theme-family 'plain "Plain" #:light (hasheq 'window "#FFFFFF" 'surface "#FFFFFF" 'text "#000000") #:dark (hasheq 'window "#000000" 'surface "#101010" 'text "#FFFFFF")))
   (check-not-equal? (hex (theme-color (system-theme look #:family plain) 'accent)) (hex (theme-color (system-theme (make-system-look #:scheme 'dark) #:family plain) 'accent))
                     "without one of its own it has the person's")
-  (check-equal? (theme-metric (fluent-theme #:family (find-theme-family 'classic)) 'radius-md) 0)
+  (check-equal? (theme-metric (rally-theme #:family (find-theme-family 'classic)) 'radius-md) 0)
   (for ([f (in-list theme-families)])
-    (check-true (<= (theme-metric (fluent-theme #:family f) 'radius-mark) 5) "a check box is no radio button"))
+    (check-true (<= (theme-metric (rally-theme #:family f) 'radius-mark) 5) "a check box is no radio button"))
   (check-equal? (theme-axis (system-theme look) 'family) 'rally)
   (check-exn exn:fail:contract? (lambda () (theme-family 'x "X" #:light (hasheq 'window "#FFFFFF") #:dark (hasheq)))))
 
 (test-case "high contrast is the same in every family"
   (for* ([f (in-list theme-families)] [scheme '(high-contrast high-contrast-light)])
-    (define t (fluent-theme #:scheme scheme #:family f)) (define usual (fluent-theme #:scheme scheme))
+    (define t (rally-theme #:scheme scheme #:family f)) (define usual (rally-theme #:scheme scheme))
     (check-equal? (theme-colors t) (theme-colors usual))
     (check-equal? (for/list ([m '(radius-sm radius-md radius-lg radius-overlay)]) (theme-metric t m))
                   (for/list ([m '(radius-sm radius-md radius-lg radius-overlay)]) (theme-metric usual m)))))
@@ -345,7 +345,7 @@
 (test-case "motion tokens, all zero under reduced motion"
   (check-equal? (theme-metric light-theme 'motion-fast) 150)
   (check-equal? (theme-metric light-theme 'motion-loop) 2000)
-  (define calm (fluent-theme #:reduced-motion? #t))
+  (define calm (rally-theme #:reduced-motion? #t))
   (for ([k '(motion-fast motion-normal motion-loop)]) (check-equal? (theme-metric calm k) 0))
   (check-true (theme-axis calm 'reduced-motion?)))
 
