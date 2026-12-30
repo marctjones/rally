@@ -92,6 +92,22 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.70 beside 0.68 and 0.69, 30 December 2026
+
+On one Linux machine in the cloud with four processors, from the key to the pixels on X11 without a graphics card, in Rackmac with a window of 1270 x 1000 and some 350 to 450 MB in use. A letter of over 0.2 s is a full collection.
+
+| | 0.68 | 0.70 |
+| --- | --- | --- |
+| 390 KB of plain text, 900 letters at once and without a pause, three runs: letters over 0.2 s | 7 | 0 |
+| the longest letter | 483 ms | 31 ms |
+| The same text, 117 pauses of 0.8 to 12 s with 20 letters between: letters over 0.1 s | 3 | 0 |
+| the longest letter | 327 ms | 38 ms |
+| An ordinary letter there, three runs in turn | 9.3 to 10.8 ms | 9.9 to 11.1 ms |
+
+An earlier state of the correction, with the reserve of empty memory as it was, met one collection in five runs. In a long Word file that state had none in three runs of 900 letters (longest 45 ms), where 0.68 had seven in one run of three (longest 480 ms).
+
+Headless beside 0.69, three rounds of five starts and of 100 keys, in turn: 354.4 MB allocated until the first frame for 353.8, 135.9 MB held at rest and 520 module files in both. Five more rounds of starts: 607 to 701 ms of processor time for 0.69, 598 to 686 for 0.70. Typing in five kinds of text: slower in none in every round.
+
 ## 0.69 beside 0.68, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn. No drawing or typing code changed.
