@@ -18,7 +18,8 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
   `racket rally-demo/old-ideas/signed-menus/bridge.rkt --key KEY --under /licenses http://127.0.0.1:7080`. It can read and make plans; only a person, with
   `approve.rkt`, has one carried out. `minisign` checks what was signed.
   A paid text shows everybody its beginning. At `/.passes` a subscriber makes a pass for an assistant, for some places, so many texts and so many days,
-  and the bridge takes it with `--pass-file`; the assistant never sees it. The sign-in to try is printed too. No window, and nothing of Rally but its MCP server. The two tokens
+  and the bridge takes it with `--pass-file`; the assistant never sees it. The sign-in to try is printed too.
+  `measure.rkt` shows what the same menu costs at each door. No window, and nothing of Rally but its MCP server. The two tokens
   that `serve.rkt` prints are there to be tried and protect nothing.
 - **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; and putting two copies together. No window.
 - **`rules/`**: rules over confirmed facts with Racket's Datalog, and the reasons for each answer.

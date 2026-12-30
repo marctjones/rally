@@ -5,6 +5,7 @@
  (contract-out
   [struct site ([base string?] [key string?] [token (or/c #f string?)])]
   [get-item (->* (site? path/c) ((or/c #f exact-positive-integer?)) item?)]
+  [get-items (->* (site?) ((or/c #f path/c)) (listof item?))]          ; a menu, and after it what it names; or everything
   [get-full (-> site? item? (values string? (or/c #f string?)))]      ; the whole of a paid text, for a pass, and how many the pass still has
   [get-text (-> site? string? string?)]
   [ask-plan (-> site? path/c string? (hash/c symbol? string?) (or/c hash? string?))]
@@ -33,12 +34,23 @@
   (define v (or version
                 (match (regexp-match #px"\nVersion: (\\d+), " (let-values ([(_n b _h) (send s "GET" path "text/markdown")]) (bytes->string/utf-8 b #\?)))
                   [(list _ v) (string->number v)] [_ (raise-user-error (format "There is nothing at ~a." path))])))
-  (define b (get s (format "~a@~a.item" path v) "*/*"))
-  (define said (or (verify (site-key s) b (get s (format "~a@~a.minisig" path v) "*/*")) (raise-user-error (format "~a: THE SIGNATURE IS WRONG. Don't use it." path))))
+  (define i (checked s (get s (format "~a@~a.item" path v) "*/*") (get s (format "~a@~a.minisig" path v) "*/*") path))
+  (unless (= v (item-version i)) (raise-user-error (format "~a: this is another version." path)))
+  i)
+(define (checked s b signature path)
+  (define said (or (verify (site-key s) b signature) (raise-user-error (format "~a: THE SIGNATURE IS WRONG. Don't use it." path))))
   (define i (read-item b))
-  (unless (and (equal? path (item-path i)) (= v (item-version i)) (equal? said (format "~a~a version ~a" (item-site i) path v)))
+  (unless (and (equal? path (item-path i)) (equal? said (format "~a~a version ~a" (item-site i) path (item-version i))))
     (raise-user-error (format "~a: this was signed as something else." path)))
   i)
+;; Each is checked by itself, and what the site left out of a menu is not noticed here: the menu, which is signed too, still names it.
+(define (get-items s [path #f])
+  (define all
+    (for/list ([h (in-list (bytes->jsexpr (get s (string-append "/.items" (or path "")) "application/json")))])
+      (define-values (b signature) (values (string->bytes/utf-8 (hash-ref h 'item)) (string->bytes/utf-8 (hash-ref h 'signature))))
+      (checked s b signature (item-path (read-item b)))))
+  (when (and path (not (and (pair? all) (equal? path (item-path (car all)))))) (raise-user-error (format "~a: this is another menu." path)))
+  all)
 
 ;; What was signed says what the whole must be, so another text in its place is found out.
 (define (get-full s i)

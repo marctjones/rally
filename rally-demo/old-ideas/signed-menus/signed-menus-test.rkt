@@ -115,6 +115,14 @@
   (check-exn #rx"there twice" (broken #rx#"State: current" #"State: current\nState: removed"))
   (check-equal? (show-hidden "a\u200Bb\U000E0041") "a[U+200B]b[U+E0041]"))
 
+(test-case "a menu and all that it names comes in one answer, each still signed"
+  (check-equal? (map item-path (get-items here "/licenses")) '("/licenses" "/licenses/apache-2.0" "/licenses/gpl-2.0-only" "/licenses/mit" "/source-offer"))
+  (check-equal? (length (get-items here)) (length (library-items public)))
+  (check-exn #rx"SIGNATURE IS WRONG" (lambda () (get-items (site (site-base here) (public-key (new-secret)) #f) "/licenses")))
+  (check-regexp-match #rx"^HTTP/1.1 404 " (get "/.items/licenses/mit"))
+  (check-regexp-match #rx"^HTTP/1.1 404 " (get "/.items/staff"))
+  (check-false (regexp-match? #rx"/staff|212 people" (string-append (get "/.items") (get "/.items/letter")))))
+
 (define action (edition-item (library-newest lib "/ask-for-source")))
 (define answers (hasheq 'release "firmware-3" 'email "dana@example.org"))
 (test-case "acting: a plan changes nothing, only that plan is carried out, and once"

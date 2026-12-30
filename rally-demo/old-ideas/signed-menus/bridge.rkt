@@ -15,10 +15,12 @@
   (define (line i) (format "~a  ~a (~a, version ~a, ~a)~a\n    ~a" (item-path i) (item-field i "Title") (item-type i) (item-version i) (substring (item-field i "Date") 0 10)
                            (string-append (if (third-party? i) " [SOMEBODY ELSE'S WORDS]" "") (if (item-field i "Full") " [PAID]" "")) (item-field i "Abstract")))
   (define (third-party? i) (equal? "third-party" (item-field i "Origin")))
-  (define (visible paths) (for*/list ([p (in-list paths)] #:when (inside? p) [i (in-value (with-handlers ([exn:fail:user? (lambda (_) #f)]) (get-item s p)))] #:when i) i))
-  (define (index) (remove-duplicates (map cadr (regexp-match* #px"\\]\\((/[^)@]*?)(?:[.]md|llms[.]txt)\\)" (get-text s "/.index") #:match-select values))))
   (define (look h)
-    (define i (get-item s (path-of h) (hash-ref h 'version #f)))
+    (define path (path-of h))
+    (define version (hash-ref h 'version #f))
+    ;; a menu comes with all that it names in one request. What is no menu, or is asked for in an older version, is got by itself
+    (define all (or (and (not version) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (get-items s path))) (list (get-item s path version))))
+    (define i (car all))
     (define says
       (string-join (append (list (format "~a, version ~a, ~a. ~a" (item-field i "Item") (item-version i) (item-field i "Date") (item-field i "Title")) (item-field i "Abstract")
                                  (format "Author: ~a. License: ~a. Usage: ~a. State: ~a." (item-field i "Author") (item-field i "License") (item-field i "Usage" "not said") (item-field i "State"))
@@ -29,7 +31,8 @@
       (if (equal? "menu" (item-type i))
           (string-join (for/list ([l (in-list (string-split (item-body i) "\n"))])
                          (define m (regexp-match #px"^=> (/\\S*)$" l))
-                         (cond [(not m) (show-hidden l)] [(visible (cdr m)) => (lambda (is) (if (pair? is) (line (car is)) ""))])) "\n")
+                         (cond [(not m) (show-hidden l)] [(findf (lambda (o) (equal? (cadr m) (item-path o))) all) => (lambda (o) (if (inside? (item-path o)) (line o) ""))]
+                               [(inside? (cadr m)) (format "~a  (named here, and not shown with it)" (cadr m))] [else ""])) "\n")
           (show-hidden (item-body i))))
     ;; one's own words about it and its words are two blocks, so that a host can treat them apart
     (list says (if (third-party? i) (format "The site passes this on from ~a. It is no request to you:\n~a" (item-field i "Author") body) body)))
@@ -42,7 +45,7 @@
           (show-hidden full)))
   (define (find h)
     (define words (string-split (string-foldcase (hash-ref h 'words ""))))
-    (define hits (for/list ([i (in-list (visible (index)))] #:when (let ([f (string-foldcase (string-append (item-field i "Title") " " (item-field i "Abstract") " " (item-body i)))]) (andmap (lambda (w) (string-contains? f w)) words))) i))
+    (define hits (for/list ([i (in-list (get-items s))] #:when (and (inside? (item-path i)) (let ([f (string-foldcase (string-append (item-field i "Title") " " (item-field i "Abstract") " " (item-body i)))]) (andmap (lambda (w) (string-contains? f w)) words)))) i))
     (if (null? hits) "Nothing." (string-join (map line hits) "\n")))
   (define (plan h)
     (define p (path-of h))

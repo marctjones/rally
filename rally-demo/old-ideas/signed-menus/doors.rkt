@@ -2,6 +2,7 @@
 ;; One library at three kinds of door: Gopher with what of Gopher+ reads, Gemini, and HTTP. This computer only.
 ;;
 ;; At each:  /PATH   /PATH@2   /PATH@2.item (what was signed)   /PATH@2.minisig   /.find   /.changes   /.index   /.key
+;;           /.items/PATH, a menu and all that it names, as they were signed, in one answer. /.items is everything. That is what Gopher+ had, and can be checked
 ;; and over HTTP  /PATH@2.full, the whole of a paid text for who has a pass, and /.passes, where a subscriber makes and ends passes
 ;; Only HTTP can ask for something to be done, and shows what is not for everybody, to who has a token. Reading is always GET.
 (require racket/contract/base racket/list racket/match racket/port racket/string racket/tcp openssl json net/uri-codec
@@ -40,6 +41,11 @@
     ["/.changes" (list 'list "Changes" "The newest version of each item, the latest first." (changes lib))]
     ["/.index" (list 'list "Everything here" "Every item with its abstract, to search without asking this site." (library-items lib))]
     ["/.key" (cons 'bytes (string->bytes/utf-8 (string-append "untrusted comment: the key of " (library-site lib) "\n" (library-key lib) "\n")))]
+    ["/.items" (cons 'bytes (signed-items (map (lambda (i) (library-newest lib (item-path i))) (library-items lib))))]
+    [(regexp #px"^/[.]items(/.*)$" (list _ path))
+     (define e (library-newest lib path))
+     (and e (equal? "menu" (item-type (edition-item e)))
+          (cons 'bytes (signed-items (cons e (for/list ([l (in-list (menu-lines lib (edition-item e)))] #:when (entry? l)) (library-newest lib (item-path (entry-item l))))))))]
     [(regexp #px"^/[.]find(/.*)?$" (list _ top)) (list 'find (if (path/c top) top "/"))]
     [(regexp #px"^(/[^@]*)@(\\d{1,9})[.](item|minisig)$" (list _ path n kind))
      (define e (library-edition lib path (max 1 (string->number n))))
@@ -49,6 +55,7 @@
      (and e (edition-full e) (= (string->number n) (item-version (edition-item e))) (cons 'full e))]
     [(regexp #px"^(/[^@]*)(?:@(\\d{1,9}))?$" (list _ path n)) (define e (library-edition lib path (and n (max 1 (string->number n))))) (and e (cons 'edition e))]
     [_ #f]))
+(define (signed-items es) (jsexpr->bytes (for/list ([e (in-list es)]) (hasheq 'item (bytes->string/utf-8 (item-bytes (edition-item e))) 'signature (bytes->string/utf-8 (edition-signature e))))))
 (define (found lib top words) (list (format "Search: ~a" (show-hidden words)) (let ([n (length (find-items lib words top))]) (format "~a item~a below ~a" n (if (= n 1) "" "s") top)) (find-items lib words top)))
 (define (removed? e) (equal? "removed" (item-field (edition-item e) "State")))
 
