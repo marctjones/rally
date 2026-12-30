@@ -33,7 +33,7 @@
       [else (values "system-ui" "monospace" "serif" "sans-serif")]))
   (case kind [(system) system] [(monospace) monospace] [(serif) serif] [else sans]))
 ;; A font's families, and its features when it asks for some, as the library reads them.
-(define names (make-weak-hash))
+(define names (make-weak-hasheq))     ; by the font itself: to find an equal one takes as long as a tenth of the shaping
 (define (font-names font)
   (or (hash-ref names font #f)
       (let* ([features (font-features font)]

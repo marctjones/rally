@@ -39,13 +39,21 @@
 (define color/c (or/c string? rgba?))
 
 (define (from-number n a) (rgba (arithmetic-shift n -16) (bitwise-and (arithmetic-shift n -8) 255) (bitwise-and n 255) a))
-;; The colour a string says, or #f.
+;; The colour a string says, or #f. Every drawing of a colour asks, thousands of times a frame in a table: so digit by digit, and a name as
+;; it is before it is made plain.
 (define (string->color s)
+  (define n (string-length s))
   (cond
-    [(regexp-match #px"^#([0-9A-Fa-f]{2})?([0-9A-Fa-f]{6})$" s)
-     => (lambda (m) (from-number (string->number (caddr m) 16) (if (cadr m) (/ (string->number (cadr m) 16) 255.0) 1.0)))]
-    [(hash-ref color-names (string-replace (string-foldcase s) " " "") #f) => (lambda (n) (from-number n 1.0))]
+    [(and (or (= n 7) (= n 9)) (char=? #\# (string-ref s 0)))
+     (define v (for/fold ([v 0]) ([c (in-string s 1)]) (define d (hex-digit c)) (and v d (+ (* 16 v) d))))
+     (and v (from-number (bitwise-and v #xFFFFFF) (if (= n 9) (/ (arithmetic-shift v -24) 255.0) 1.0)))]
+    [(or (hash-ref color-names s #f) (hash-ref color-names (string-replace (string-foldcase s) " " "") #f)) => (lambda (n) (from-number n 1.0))]
     [else #f]))
+(define (hex-digit c)
+  (cond [(char<=? #\0 c #\9) (- (char->integer c) 48)]
+        [(char<=? #\a c #\f) (- (char->integer c) 87)]
+        [(char<=? #\A c #\F) (- (char->integer c) 55)]
+        [else #f]))
 (define (color-string? v) (and (string? v) (string->color v) #t))
 (define (parse-color v)
   (cond
