@@ -144,6 +144,9 @@ racket rally-demo/apps/file-manager.rkt # a tree and a list of files, read on th
 racket rally-demo/apps/racket-console.rkt # a Racket console, which evaluates in a process of its own
 ```
 
+[rally-demo/old-ideas](rally-demo/old-ideas/README.md) has three larger samples that try ideas of HyperCard, Lotus Agenda and FileMaker on Rally:
+a card file, Cardstock and Fieldbook.
+
 [rally-demo/gallery.rkt](rally-demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and
 timed, and lists what is still missing there; the first page sums it up. With `--report` it writes the same as text,
 without a window, and fails if a check does. [rally-tools/gallery-gaps.rkt](rally-tools/gallery-gaps.rkt) compares what it lists as
