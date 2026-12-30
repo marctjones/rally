@@ -2505,7 +2505,7 @@ release is in the milestone "Rally: later" or in none, without an order: the res
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
 A public name that is not stable changes only to fix a real problem, and each change gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
-can follow. The stable names keep section 13.2's promise (#699). Before 0.61 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
+can follow. The stable names keep section 13.2's promise (#699). Before 0.62 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,

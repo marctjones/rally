@@ -387,7 +387,7 @@ It breaks almost nothing. The native libraries are new, set 20. The issues are o
 ## In no release
 
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), not waiting for the GPU after each frame (#432).
-- **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
+- **Not planned:** freezing all of the public names (#388; 130 of them are stable since 0.62, #699), a listing in Racket's package catalog (#389).
 - **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.
 - **Will not be made:** live reloading as a library for code with no view (#417), a public name for the key of a decoration source (#535), Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
 - **Waits for a program that needs it:** shortcuts of two keys in a row (#573), and a style for each level of heading (#572).

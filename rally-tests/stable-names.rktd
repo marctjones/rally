@@ -179,7 +179,7 @@
   (required)
   (options title detail default until)
   (contract
-   "(->* ((or/c #f open-window?) string? (and/c (listof string?) pair? .../windows/window.rkt:190:75) (-> (or/c #f natural?) any)) (#:default (or/c #f natural?) #:detail (or/c #f string?) #:title (or/c #f string?) #:until (or/c #f signal? evt?)) void?)"))
+   "(->* ((or/c #f open-window?) string? (and/c (listof string?) pair? a-check) (-> (or/c #f natural?) any)) (#:default (or/c #f natural?) #:detail (or/c #f string?) #:title (or/c #f string?) #:until (or/c #f signal? evt?)) void?)"))
  (choose-file
   rally
   procedure
@@ -221,7 +221,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -253,7 +253,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -280,7 +280,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -311,7 +311,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -343,7 +343,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -378,7 +378,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -412,7 +412,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -445,7 +445,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -477,7 +477,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -505,7 +505,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -533,7 +533,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -562,7 +562,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -591,7 +591,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -621,7 +621,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -652,7 +652,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -688,7 +688,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -723,7 +723,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -758,7 +758,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -793,7 +793,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -838,7 +838,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -877,7 +877,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -906,7 +906,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -941,7 +941,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -969,7 +969,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -997,7 +997,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1026,7 +1026,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1083,7 +1083,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1247,7 +1247,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1274,7 +1274,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1304,7 +1304,7 @@
   (max-width "(>=/c 0)" "+inf.0")
   (max-height "(>=/c 0)" "+inf.0")
   (visible? "boolean?" "#t")
-  (enabled? "(or/c boolean? ...ate/tree/action.rkt:38:33)" "#t")
+  (enabled? "(or/c boolean? off-because?)" "#t")
   (tooltip "(or/c #f string?)" "#f")
   (keys
    "(hash/c |key-spec/c (one of named-keys or a character, or modifiers and one)| (-> any) #:flat? #t)"
@@ -1566,7 +1566,7 @@
   (required)
   (options role name value states without)
   (contract
-   "(->* ((or/c native-window? .../entry/test-kit.rkt:36:30)) (#:name (or/c #f string? regexp?) #:role (or/c #f role/c) #:states (listof state/c) #:value (or/c #f string? real? regexp?) #:without (listof state/c)) any)"))
+   "(->* ((or/c native-window? a-check)) (#:name (or/c #f string? regexp?) #:role (or/c #f role/c) #:states (listof state/c) #:value (or/c #f string? real? regexp?) #:without (listof state/c)) any)"))
  (find-all
   rally/test
   procedure
@@ -1574,7 +1574,7 @@
   (required)
   (options role name value states without)
   (contract
-   "(->* ((or/c native-window? .../entry/test-kit.rkt:36:30)) (#:name (or/c #f string? regexp?) #:role (or/c #f role/c) #:states (listof state/c) #:value (or/c #f string? real? regexp?) #:without (listof state/c)) any)"))
+   "(->* ((or/c native-window? a-check)) (#:name (or/c #f string? regexp?) #:role (or/c #f role/c) #:states (listof state/c) #:value (or/c #f string? real? regexp?) #:without (listof state/c)) any)"))
  (click!
   rally/test
   procedure
@@ -1590,15 +1590,14 @@
   (required)
   (options)
   (contract
-   "(-> (or/c native-window? .../entry/test-kit.rkt:36:30) |key-spec/c (one of named-keys or a character, or modifiers and one)| void?)"))
+   "(-> (or/c native-window? a-check) |key-spec/c (one of named-keys or a character, or modifiers and one)| void?)"))
  (type!
   rally/test
   procedure
   (arguments "2")
   (required)
   (options)
-  (contract
-   "(-> (or/c native-window? .../entry/test-kit.rkt:36:30) string? void?)"))
+  (contract "(-> (or/c native-window? a-check) string? void?)"))
  (wait-until
   rally/test
   procedure
