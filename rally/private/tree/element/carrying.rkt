@@ -34,15 +34,25 @@
         (set! below-old (append below-old os))
         (set! below-new (append below-new ns)))))
   (values (append below-old left-old) (append below-new left-new)))
-;; Calls (matched! old new) for each two of one type, those with one key first; -> those left over.
+;; Calls (matched! old new) for each two of one type, those with one key first; -> those left over. Each new one takes the first old one that
+;; is left with its type and key, or without a key where it has none.
 (define (match-elements olds news matched!)
-  (define (pass olds news same?)
-    (for/fold ([olds olds] [left '()] #:result (values olds (reverse left))) ([n (in-list news)])
-      (define o (findf (lambda (o) (and (eq? (type-of o) (type-of n)) (same? (element-key o) (element-key n)))) olds))
-      (cond [o (matched! o n) (values (remq o olds) left)]
-            [else (values olds (cons n left))])))
-  (define-values (olds1 news1) (pass olds news (lambda (a b) (and a (equal? a b)))))
-  (pass olds1 news1 (lambda (a b) (not (or a b)))))
+  (cond
+    [(or (null? olds) (null? news)) (values olds news)]
+    [else
+     (define (place e) (cons (type-of e) (element-key e)))
+     (define left (make-hash))         ; type and key -> the old ones, in their order
+     (for ([o (in-list (reverse olds))]) (hash-update! left (place o) (lambda (os) (cons o os)) '()))
+     (define gone (make-hasheq))
+     (for* ([keyed? (in-list '(#t #f))] [n (in-list news)] #:when (eq? keyed? (and (element-key n) #t)))
+       (define os (hash-ref left (place n) '()))
+       (when (pair? os)
+         (hash-set! left (place n) (cdr os))
+         (hash-set! gone (car os) #t)
+         (hash-set! gone n #t)
+         (matched! (car os) n)))
+     (define (rest es) (filter (lambda (e) (not (hash-ref gone e #f))) es))
+     (values (rest olds) (rest news))]))
 (define (carry-own! old new paired)
   (define was (or (element-data* old) (hasheq)))
   (define keeps (element-type-keeps (type-of new)))

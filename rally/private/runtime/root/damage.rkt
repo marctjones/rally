@@ -19,7 +19,7 @@
 ;; Where el shows is to be painted again: its bounds cut by every ancestor that clips, so a change inside a
 ;; repaint boundary damages nothing outside it; and what is outside its bounds of it and of what is in it, for an element that moves, comes or goes.
 (define (note-damage! r el)
-  (add-damage! r (element-damage-bounds el))
+  (unless (rect-empty? (element-bounds el)) (add-damage! r (element-damage-bounds el)))
   (for ([k (in-list (overflow-in r el))]) (add-damage! r (element-damage-bounds k)))
   (note-effects! r el)
   (damage-reshaped! r el))

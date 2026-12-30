@@ -143,7 +143,11 @@
      (rect-with (drawn r el)
                 (rect (+ (rect-x b) (rect-x o) (- left)) (+ (rect-y b) (rect-y o) (- top)) (+ (rect-w o) left right) (+ (rect-h o) top bottom)))]))
 ;; The same two in the surface's, cut by what clips el; what el's painter draws may show past that (drawn-reach).
-(define (drawn-ink r el) (define-values (ink clipper) (drawn-reach r el)) ink)
+;; An element that has no place yet draws nothing, and need not climb: each new one is styled before it is laid out.
+(define (drawn-ink r el)
+  (define own (drawn r el))
+  (cond [(rect-empty? own) nothing]
+        [else (define-values (ink clipper) (drawn-reach r el)) ink]))
 (define (effect-ink r el)
   (define cover (effect-cover r el))
   (cond [(rect-empty? cover) cover]

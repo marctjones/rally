@@ -185,8 +185,8 @@ What still takes plain Racket:
 | Fieldbook, four files | 10,200 | 9,435 | 983 | 971 |
 
 - **Shorter by 6 to 11%, not by half.** They were compact already, and much of them is what the program does, which a language for windows doesn't shorten. What went is `signal-map`, `signal-peek`, `signal-view` and the lists of signals that views depend on.
-- **Speed.** Typing in Fieldbook's sample takes 6.5 ms where it took 15.1, since only what read the value is made again. Cardstock is as fast as before. The card file is up to 15% slower (undo with 150 more cards: 29.1 ms, was 25.1).
-  Memory: 3 to 16 MB more.
+- **Speed.** Typing in Fieldbook's sample takes 6.5 ms where it took 15.1, since only what read the value is made again. Cardstock is as fast as before. So is the card file, whose larger cards open 10 to 18% faster;
+  only Undo in its small sample takes longer, 5.8 ms where it took 5.1. A place that changes is an element of its own, so a window has more of them (4,630 in place of 3,724 for the card with 150 lines). Memory: 2 to 11 MB more.
 - **Only Cardstock uses `kept`** and `#:files`. The card file's steps have proposals and facts in them, and Fieldbook has a history for each book and what-if, so both keep `state` over a history of their own.
 - **What works on data without a window gained nothing** and stayed plain Racket: models, formulas, rules, scripts, the programs for assistants, and drawing.
 - **An object that holds several signals and is made while the program runs**, as Fieldbook's book of a file and its what-ifs, has no form. Its views begin with a `state name #:from signal` for each one that they read.
