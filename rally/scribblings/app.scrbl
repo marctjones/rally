@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base racket/file rally (only-in rally/element element?) rally/documents rally/objects rally/work rally/app rally/door rally-kit/scripting rally/platform/earlier-copies))
+          (for-label racket/base racket/contract/base racket/file (except-in rally element?) (only-in rally/element element?) rally/documents rally/objects rally/work rally/app rally/door rally-kit/scripting rally/platform/earlier-copies))
 @(define ev (make-base-eval))
 @(ev '(begin (current-environment-variables (environment-variables-copy (current-environment-variables))) (void (putenv "RALLY_HOST" "headless"))))
 @(ev '(require rally rally/app rally/objects rally/work))

@@ -11,6 +11,8 @@ Three programs that try ideas of older systems on Rally. They are samples to use
 
 From a checkout, compile first, or the first start takes a minute: `raco make rally-demo/old-ideas/*/*.rkt`.
 
+**They are written in the Rally language**, `#lang rally`, where they show something. What has no window (data, formulas, rules, scripts, the programs for assistants) is plain Racket, and so is what is drawn by hand.
+
 **What each shows of Rally**
 
 | | Undo and steps | Commands on things | Names found in text | An assistant that proposes |

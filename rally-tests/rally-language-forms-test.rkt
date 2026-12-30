@@ -209,3 +209,16 @@
         (make-weak-box (handle-element (find w #:role 'button #:name (format "Face ~a" n))))))
     (collect-garbage) (collect-garbage)
     (check-true (<= (length (filter weak-box-value olds)) 2) "the one that shows, and perhaps the last")))
+
+(module derived-shown "../rally/language.rkt"
+  (state n 1)
+  (derived words (format "n is ~a" n))
+  (window "Read only"
+    (column (text-area words #:name "Words" #:read-only? #t) (button "More" #:action (lambda () (set! n (add1 n)))))))
+(require (prefix-in derived-shown: 'derived-shown))
+(test-case "a control that is only read shows a derived value and follows it"
+  (in-a-window (w (derived-shown:open-main-window))
+    (define (shown) (accessibility-node-read-text (handle-node (find w #:role 'text-input #:name "Words"))))
+    (check-equal? (shown) "n is 1")
+    (press! w "More")
+    (check-equal? (shown) "n is 2")))

@@ -2,8 +2,8 @@
 @; The language for interfaces (docs/LANGUAGE.md, rally #597). Included by rally.scrbl. Its programs are rally-demo/language/ and rally-demo/rhombus/,
 @; which rally-tests/rally-language-*.rkt run.
 @(require "program.rkt" "picture-evaluator.rkt"
-          (for-label racket/base (only-in rally/language state derived window part each snapshot signal-of this-window in-background) rally
-                     rally/documents rally/test racket/list racket/string))
+          (for-label racket/base (only-in rally/language state derived window part each snapshot signal-of this-window in-background kept command step this-work this-document) rally
+                     rally/documents rally/app rally/work rally/test racket/list racket/string))
 @(define tut (picture-evaluator))
 @(tut '(define (add! window title)
          (type! (find window #:name "New task") title)
@@ -73,6 +73,8 @@ For thousands of items use @racket[list-view], which makes only the rows in sigh
 own. The name is the value, and @racket[(set! name v)] changes it. An argument that is @racket[name] alone gives a control the state, so that it can write to it.
 With @racket[#:from] it is a signal from elsewhere, such as one of @racket[setting].
 
+Values are compared with @racket[equal?]. For one with thousands of things in it, a signal that compares with @racket[eq?] is faster: @racket[(state all #:from (signal first #:equal? eq?))].
+
 State can't be set while something is being shown or derived: that is an error when it happens.}
 
 @defform[(derived name value)]{A value that is worked out again when the state that it read has changed.}
@@ -89,7 +91,7 @@ The options are those of @racket[open-window], which may follow state, and four 
 @item{@racket[#:on-open], a procedure called when the window is open}]}
 
 @defform[(part (name parameter ...) definition ... element)]{Defines a component. A parameter is written as a procedure's: @racket[x], @racket[[x default]] or @racket[#:x x]. It follows what the part is
-given. A part that is given a state can set it: @racket[(part (stars value) (button "More" #:action (lambda () (set! value (add1 value)))))].}
+given. A piece of a window that chooses between views should be a part: a procedure that does so has its elements made again at each change, and a field in them loses what is typed. A part that is given a state can set it: @racket[(part (stars value) (button "More" #:action (lambda () (set! value (add1 value)))))].}
 
 @defform[(each ([x items]) #:key key option ... definition ... element)]{An element for each item of a list. @racket[key] is an expression over @racket[x], and must be different for each. The options are those of a
 @racket[column] in which the elements stand.}
@@ -111,6 +113,43 @@ usable. Its result goes to @racket[answer!], and an exception to @racket[failed!
   (in-background (lambda () (sleep 2) "42")
                  #:done (lambda (found) (set! answer found))
                  #:failed (lambda (e) (set! answer (exn-message e)))))]}
+
+@section[#:tag "language-kept"]{A whole application: undo, files and commands}
+
+@program["../language/matters.rkt"]
+
+@racket[kept] in place of @racket[state] gives undo and redo by name, and @racket[#:files] gives New, Open, Save and what is there again after a crash. The menus File, Edit and Commands come
+by themselves. The language joins @racketmodname[rally/work] and @racketmodname[rally/app] for this; only a program with something kept or with a command loads them.
+Rhombus's notation doesn't have these forms.
+
+@defform[(kept name value maybe-label)
+         #:grammar ([maybe-label (code:line) (code:line #:label label)])]{State of a window that has undo and goes into the window's file. It is read and set as @racket[state] is. It stands in a window's body only.
+
+Each @racket[set!] is a step, called @racketidfont{Change} with the name, or by @racket[label]. What a person types or drags in one control is one step until something else changes.}
+
+@defform[(command (name [thing kind prompt] ...) title option ... body ...)]{What a person can do. In a window's body it is in the menu Commands, on its keys, in the menu of each thing that it works on, and at the door. What it
+needs and wasn't given is asked for. @racket[(name thing ...)] in the program does it, and @racket[name] alone is the command, as a button's @racket[#:action]. However much its body sets is one step with its title.
+The options are those of the @racketidfont{command} of @racketmodname[rally/objects]; @racket[#:enabled?] can read state and the things.}
+
+@defform[(step label maybe-group maybe-author body ...)
+         #:grammar ([maybe-group (code:line) (code:line #:group group)] [maybe-author (code:line) (code:line #:author author)])]{What the body changes of what is kept is one step with this name. Steps in a row with an equal group are one. In a command's body it names
+the command's step.}
+
+@deftogether[(@defidform[this-work]{} @defidform[this-document]{})]{In a window with something kept: its @racket[work], which can be set, as with
+@racket[(set! this-work (work-take-back this-work id))], and its @racket[document].}
+
+A @racket[window] with something kept takes these options too:
+@itemlist[
+@item{@racket[#:files], the kinds of file that a person can save it as, and @racket[#:file-name], what the first Save proposes}
+@item{@racket[#:own-file], in place of that: the name of one file that the program saves by itself, with @racket[#:folder] and @racket[#:earlier-copies?]}
+@item{@racket[#:read] and @racket[#:write], the program's own form of file, and @racket[#:keep-steps?], whether the steps are in it}
+@item{@racket[#:check], a procedure of the value that gives @racket[#f] or words that say what is wrong with it. Such a file isn't opened}
+@item{@racket[#:on-load], a procedure called when the window shows another file or a new one, before anybody sees it}
+@item{@racket[#:id], the application's, as in @racket[app]}]
+
+A file is a line for each name with its value as Racket writes it, and is read as data. A structure in it has to be @racket[#:prefab]. A name that the file lacks begins with its first value.
+
+A list of thousands that is edited in place is better as @racket[state] of its own: each change to something kept is a new value.
 
 @section[#:tag "language-mixing"]{Together with plain Racket}
 

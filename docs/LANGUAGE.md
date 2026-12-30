@@ -176,6 +176,24 @@ What still takes plain Racket:
 - A table's cells, sorting and steps back are procedures, as in plain Rally. Undo for state came later (section 10).
 - Tabs are made again when a label reads state.
 
+**Three larger programs**, the samples in `rally-demo/old-ideas`, were rewritten in it from finished programs in plain Racket, with the same tests (#683, on Linux). Words of the files that have the windows:
+
+| | Plain | Language | Lines, plain | Language |
+|---|---|---|---|---|
+| Card file | 3,936 | 3,708 | 400 | 390 |
+| Cardstock, with its questions | 12,185 | 10,902 | 1,030 | 1,019 |
+| Fieldbook, four files | 10,200 | 9,435 | 983 | 971 |
+
+- **Shorter by 6 to 11%, not by half.** They were compact already, and much of them is what the program does, which a language for windows doesn't shorten. What went is `signal-map`, `signal-peek`, `signal-view` and the lists of signals that views depend on.
+- **Speed.** Typing in Fieldbook's sample takes 6.5 ms where it took 15.1, since only what read the value is made again. Cardstock is as fast as before. The card file is up to 15% slower (undo with 150 more cards: 29.1 ms, was 25.1).
+  Memory: 3 to 16 MB more.
+- **Only Cardstock uses `kept`** and `#:files`. The card file's steps have proposals and facts in them, and Fieldbook has a history for each book and what-if, so both keep `state` over a history of their own.
+- **What works on data without a window gained nothing** and stayed plain Racket: models, formulas, rules, scripts, the programs for assistants, and drawing.
+- **An object that holds several signals and is made while the program runs**, as Fieldbook's book of a file and its what-ifs, has no form. Its views begin with a `state name #:from signal` for each one that they read.
+- **A program's own names can hide the language's.** Cardstock's model has a `part`: `(except-in "model.rkt" part)`.
+- **A procedure's argument is an ordinary expression**: `(if a b c)` in it follows nothing by itself, and `when` without a branch gives void. A helper around elements is a `part`, or a small `define-syntax-rule`.
+- **`state` compares with `equal?`.** For a value of thousands of things that is slow: `(state all #:from (signal first #:equal? eq?))`.
+
 ## 9. What stays out
 
 - Rally's own insides, and drawing.
@@ -184,7 +202,7 @@ What still takes plain Racket:
 
 ## 10. A whole application: what is kept, and what a person can do (#683)
 
-Not released; its names wait for Marc. A program in the language gets undo, files, recovery and its menus over `rally/work` and `rally/app`, by three words more. The whole of
+Not released yet; its names are settled (Marc, 2026-12-30). A program in the language gets undo, files, recovery and its menus over `rally/work` and `rally/app`, by three words more. The whole of
 `rally-demo/language/matters.rkt`, but for what a matter is:
 
 ```racket
