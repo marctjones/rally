@@ -3,10 +3,10 @@
 (require racket/contract/base racket/list racket/match racket/string "item.rkt" "sign.rkt")
 (provide
  (contract-out
-  [struct edition ([item item?] [signature bytes?])]
+  [struct edition ([item item?] [signature bytes?] [full (or/c #f bytes?)])]           ; full: the whole of a paid text. Only who may have it gets it
   [struct library ([site string?] [key string?] [all (hash/c path/c (non-empty-listof edition?) #:immutable #t)])]
   [new-library (-> string? secret? library?)]
-  [publish (-> library? secret? item? library?)]
+  [publish (->* (library? secret? item?) ((or/c #f bytes?)) library?)]
   [library-newest (-> library? any/c (or/c #f edition?))]
   [library-edition (-> library? any/c (or/c #f exact-positive-integer?) (or/c #f edition?))]     ; #f: the newest
   [library-history (-> library? path/c (listof edition?))]
@@ -18,7 +18,7 @@
   [find-items (->* (library? string?) (path/c) (listof item?))]
   [changes (-> library? (listof item?))]))
 
-(struct edition (item signature) #:transparent)
+(struct edition (item signature full) #:transparent)
 (struct library (site key all) #:transparent)
 (struct heading (words) #:transparent)
 (struct note (words) #:transparent)
@@ -26,21 +26,23 @@
 (struct outside (address words) #:transparent)
 
 (define (new-library site secret) (library site (public-key secret) (hash)))
-(define (publish lib secret i)
+(define (publish lib secret i [full #f])
   (define path (item-path i))
   (define before (hash-ref (library-all lib) path '()))
   (define (wrong why) (raise-user-error 'publish "~a: ~a" path why))
   (unless (equal? (item-site i) (library-site lib)) (wrong "it is for another site"))
   (unless (= (item-version i) (add1 (length before))) (wrong "its version is not the next one"))
+  (unless (equal? (item-field i "Full") (and full (digest-of full))) (wrong "Full is not the digest of the whole text"))
+  (unless (equal? (item-field i "Full-size") (and full (number->string (bytes-length full)))) (wrong "Full-size is wrong"))
   (when (pair? before)
     (unless (equal? (item-field i "Previous") (item-digest (edition-item (first before)))) (wrong "Previous is not the version before")))
   ;; What is signed is given out whole, so a menu must not name what its own readers may not know of. Leaving a line out would break the signature.
-  (define after (hash-set (library-all lib) path (list (edition i #""))))
+  (define after (hash-set (library-all lib) path (list (edition i #"" full))))
   (for* ([es (in-hash-values after)] [m (in-value (edition-item (first es)))] #:when (equal? "menu" (item-type m))
          [p (in-list (regexp-match* #px"(?m:^=> (/\\S*)$)" (item-body m) #:match-select cadr))] [named (in-value (hash-ref after p #f))] #:when named)
     (unless (subset? (readers m) (readers (edition-item (first named)))) (wrong (format "~a names ~a, which not all of its readers may see" (item-path m) p))))
   (define comment (format "~a~a version ~a" (item-site i) path (item-version i)))
-  (struct-copy library lib [all (hash-set (library-all lib) path (cons (edition i (sign secret (item-bytes i) comment)) before))]))
+  (struct-copy library lib [all (hash-set (library-all lib) path (cons (edition i (sign secret (item-bytes i) comment) full) before))]))
 
 ;; #f in it stands for everybody
 (define (readers i) (define r (item-field i "Readers")) (if r (string-split r ", ") '(#f)))

@@ -8,7 +8,7 @@
   [list-gemtext (-> string? string? (listof item?) string?)] [list-markdown (-> string? string? (listof item?) string?)] [list-html (-> string? string? (listof item?) string?)]
   [gopher-menu (-> library? item? port/c string?)] [gopher-list (-> (listof item?) port/c string?)] [gopher-text (-> item? string?)]
   [gopher-attributes (-> item? port/c string?)] [gopher-all-attributes (-> library? item? port/c string?)]
-  [page (-> string? string? string?)] [escape (-> string? string?)]
+  [full-html (-> item? bytes? string?)] [page (-> string? string? string?)] [escape (-> string? string?)]
   [size-words (-> item? string?)]))
 (define port/c (integer-in 1 65535))
 
@@ -19,13 +19,14 @@
 (define (what i)
   (string-join (append (list (item-type i) (size-words i) (format "version ~a" (item-version i)) (day i))
                        (if (equal? "third-party" (field i "Origin")) (list "passed on from somebody else") '())
+                       (if (field i "Full") (list (format "PAID, the whole is ~a bytes" (field i "Full-size"))) '())
                        (if (equal? "retracted" (field i "State")) (list "RETRACTED") '())
                        (if (equal? "action" (item-type i)) (list (format "effect: ~a" (field i "Effect"))) '()))
                ", "))
 (define (about i)
   (append (list (cons "Author" (field i "Author")) (cons "Origin" (if (equal? "operator" (field i "Origin")) "this site" "somebody else; this site only passes it on"))
                 (cons "Version" (format "~a, ~a" (item-version i) (field i "Date"))) (cons "License" (field i "License")))
-          (for/list ([n '("Usage" "Previous" "Effect" "Goes-to" "Undo")] #:when (field i n)) (cons n (field i n)))
+          (for/list ([n '("Usage" "Quote" "Offer" "Full" "Previous" "Effect" "Goes-to" "Undo")] #:when (field i n)) (cons n (field i n)))
           (if (equal? "current" (field i "State")) '() (list (cons "State" (string-upcase (field i "State")))))
           (list (cons "Digest" (item-digest i)))))
 (define (body i) (show-hidden (item-body i)))
@@ -80,11 +81,18 @@
                          (match k
                            [(regexp #rx"^one of: (.*)$" (list _ cs)) (format "<select name=\"~a\">~a</select>" n (string-append* (for/list ([c (string-split cs ", ")]) (format "<option>~a</option>" (escape c)))))]
                            [_ (format "<input name=\"~a\" required>" n)])))))]
-      [_ (format "<pre>~a</pre>" (escape (body i)))]))
+      [_ (format "<pre>~a</pre>~a" (escape (body i))
+                 (if (field i "Full")
+                     (format "<form method=\"post\" action=\"~a\"><p><b>This is the beginning.</b> The whole is for: ~a.</p><label>Your sign-in<br><input type=\"password\" name=\"reader\" required></label><button>Read it all</button> <a href=\"/.passes\">A pass for an assistant</a></form>"
+                             (item-path i) (escape (field i "Offer")))
+                     ""))]))
   (page (field i "Title")
         (string-append (html-head (field i "Title") (field i "Abstract")) inside
           "\n<hr><dl>" (string-append* (for/list ([p (in-list (about i))]) (format "<dt>~a</dt><dd>~a</dd>\n" (car p) (escape (cdr p)))))
           (format "<dt>Check it</dt><dd><a href=\"~a.item\">what was signed</a>, <a href=\"~a.minisig\">its signature</a></dd></dl>" (exact i) (exact i)))))
+
+(define (full-html i full)
+  (page (field i "Title") (string-append (html-head (field i "Title") (field i "Abstract")) (format "<pre>~a</pre><hr><p><a href=\"~a\">About this text</a></p>" (escape (show-hidden (bytes->string/utf-8 full #\?))) (item-path i)))))
 
 ;; ---- Gopher, where every client can read a menu. What is told of an item in more words is in the attributes of Gopher+
 (define (gopher-line i port) (format "~a~a (~a)\t~a\t127.0.0.1\t~a\t+" (if (equal? "menu" (item-type i)) 1 0) (field i "Title") (what i) (item-path i) port))
@@ -100,6 +108,7 @@
 (define (gopher-text i)
   (string-append (field i "Title") "\n" (field i "Abstract") "\n\n" (body i)
                  (if (equal? "action" (item-type i)) "\nThis can't be asked for over Gopher, where nothing is protected. Use the web address.\n" "")
+                 (if (field i "Full") "\nThis is the beginning. The whole is not given out over Gopher, where nothing is protected. Use the web address.\n" "")
                  "\n" (string-join (for/list ([p (in-list (about i))]) (format "~a: ~a" (car p) (cdr p))) "\n")))
 (define (gopher-attributes i port)
   (match-define (list _ y mo d h m s) (map string->number (cons "0" (cdr (regexp-match #px"(\\d+)-(\\d+)-(\\d+)T(\\d+):(\\d+):(\\d+)" (field i "Date"))))))

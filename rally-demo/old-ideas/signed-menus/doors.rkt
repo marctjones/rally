@@ -2,15 +2,16 @@
 ;; One library at three kinds of door: Gopher with what of Gopher+ reads, Gemini, and HTTP. This computer only.
 ;;
 ;; At each:  /PATH   /PATH@2   /PATH@2.item (what was signed)   /PATH@2.minisig   /.find   /.changes   /.index   /.key
+;; and over HTTP  /PATH@2.full, the whole of a paid text for who has a pass, and /.passes, where a subscriber makes and ends passes
 ;; Only HTTP can ask for something to be done, and shows what is not for everybody, to who has a token. Reading is always GET.
 (require racket/contract/base racket/list racket/match racket/port racket/string racket/tcp openssl json net/uri-codec
-         "item.rkt" "library.rkt" "action.rkt" "faces.rkt")
+         "item.rkt" "library.rkt" "action.rkt" "passes.rkt" "faces.rkt")
 (provide
  (contract-out
   [struct door ([port port/c] [close! (-> any)])]
   [open-gopher (->* (library?) ((or/c 0 port/c)) door?)]
   [open-gemini (->* (library? path-string? path-string?) ((or/c 0 port/c)) door?)]           ; the certificate and its key
-  [open-http (->* ((-> (or/c #f string?) (or/c #f library?)) desk?) ((or/c 0 port/c)) door?)]))     ; a token, or #f for none, to what its holder sees
+  [open-http (->* ((-> (or/c #f string?) (or/c #f library?)) desk?) ((or/c 0 port/c) #:passes passes?) door?)]))     ; a token, or #f for none, to what its holder sees
 (define port/c (integer-in 1 65535))
 (struct door (port close!))
 
@@ -43,6 +44,9 @@
     [(regexp #px"^(/[^@]*)@(\\d{1,9})[.](item|minisig)$" (list _ path n kind))
      (define e (library-edition lib path (max 1 (string->number n))))
      (and e (= (string->number n) (item-version (edition-item e))) (cons 'bytes (if (equal? kind "item") (item-bytes (edition-item e)) (edition-signature e))))]
+    [(regexp #px"^(/[^@]*)@(\\d{1,9})[.]full$" (list _ path n))
+     (define e (library-edition lib path (max 1 (string->number n))))
+     (and e (edition-full e) (= (string->number n) (item-version (edition-item e))) (cons 'full e))]
     [(regexp #px"^(/[^@]*)(?:@(\\d{1,9}))?$" (list _ path n)) (define e (library-edition lib path (and n (max 1 (string->number n))))) (and e (cons 'edition e))]
     [_ #f]))
 (define (found lib top words) (list (format "Search: ~a" (show-hidden words)) (let ([n (length (find-items lib words top))]) (format "~a item~a below ~a" n (if (= n 1) "" "s") top)) (find-items lib words top)))
@@ -67,6 +71,7 @@
              [else (give (gopher-text i))])]
       [(cons 'bytes b) (give b)]
       [(list 'list _ _ items) (give (gopher-list items port))]
+      [(cons 'full _) (nothing "The whole text is not given out over Gopher.")]
       [(list 'find top) (give (gopher-list (third (found lib top (if (pair? more) (car more) ""))) port))]
       [_ (nothing)]))
   (listen (lambda (in out port) (answer in out port) (close-output-port out)) port))
@@ -84,6 +89,7 @@
        (match (look lib (or path "/"))
          [(cons 'edition e) (if (removed? e) (values "52 It was removed." #"") (gem (gemtext lib (edition-item e))))]
          [(cons 'bytes b) (values "20 application/octet-stream" b)]
+         [(cons 'full _) (values "50 The whole text is only at the web address." #"")]
          [(list 'list t a items) (gem (list-gemtext t a items))]
          [(list 'find top) (if (and query (non-empty-string? query)) (gem (apply list-gemtext (found lib top (uri-decode query)))) (values "10 What to look for? The words are sent to this site." #""))]
          [_ (values "51 There is nothing here." #"")])]
@@ -97,7 +103,7 @@
    port))
 
 ;; ---- HTTP
-(define (open-http library-of desk [port 0])
+(define (open-http library-of desk [port 0] #:passes [passes (new-passes (lambda (_) #f))])
   (define (answer in out port)
     (define asked (regexp-match #px"^([A-Z]+) (/[^ ?#]*)(?:[?]([^ #]*))? HTTP/1[.][01]$" (line-of in)))
     (define headers
@@ -107,12 +113,12 @@
           [(regexp #px"^([^:\\s]+):\\s*(.*?)\\s*$" (list _ k v)) #:when (< n 60) (loop (hash-set h (string-downcase k) v) (add1 n))]
           [_ (hash-set h "bad" "1")])))
     (define (header k) (hash-ref headers k ""))
-    (define (reply status type s [more '()] #:head? [head? #f])
+    (define (reply status type s [more '()] #:head? [head? #f] #:private? [private? #f])
       (define b (if (bytes? s) s (string->bytes/utf-8 s)))
       (define tag (format "\"~a\"" (substring (digest-of b) 7 39)))
       (define same? (and (equal? status "200 OK") (equal? tag (header "if-none-match"))))
       (write-string (format "HTTP/1.1 ~a\r\n" (if same? "304 Not Modified" status)) out)
-      (for ([p (in-list (append (list (cons "Content-Type" type) (cons "ETag" tag) (cons "Vary" "Accept, Authorization") (cons "Cache-Control" "no-cache")
+      (for ([p (in-list (append (list (cons "Content-Type" type) (cons "ETag" tag) (cons "Vary" "Accept, Authorization") (cons "Cache-Control" (if private? "no-store" "no-cache"))
                                       (cons "Content-Security-Policy" "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
                                       (cons "Referrer-Policy" "same-origin")   ; with no-referrer a browser sends even this page's own form with Origin: null
                                       (cons "X-Content-Type-Options" "nosniff") (cons "Connection" "close"))
@@ -121,7 +127,8 @@
       (write-string "\r\n" out)
       (unless (or same? head?) (write-bytes b out)))
     (define token (match (header "authorization") [(regexp #px"^Bearer (\\S+)$" (list _ t)) t] [_ #f]))
-    (define lib (library-of token))
+    (define pass? (and token (pass-good? passes token)))
+    (define lib (library-of (if pass? #f token)))      ; a pass opens paid texts, and shows nothing else that others do not see
     ;; a page of another site that has its own name lead here, or that sends a form here, is refused
     (define here (list (format "127.0.0.1:~a" port) (format "localhost:~a" port)))
     (define strange? (or (not (member (header "host") here)) (and (hash-ref headers "origin" #f) (not (member (header "origin") (map (lambda (h) (string-append "http://" h)) here))))))
@@ -131,10 +138,33 @@
                      (define n (string->number (header "content-length")))
                      (define b (and (exact-nonnegative-integer? n) (<= n 20000) (regexp-match? #rx"^application/x-www-form-urlencoded" (header "content-type")) (read-bytes n in)))
                      (and (bytes? b) (for/hash ([p (in-list (form-urlencoded->alist (bytes->string/utf-8 b)))]) (values (symbol->string (car p)) (or (cdr p) ""))))))
+    (define (whole-number s low high) (define n (and (regexp-match? #px"^\\d{1,3}$" s) (string->number s))) (and n (<= low n high) n))
+    (define (passes-page sent)
+      (define reader (and sent (passes-reader passes (hash-ref sent "reader" ""))))
+      (define made
+        (match (and reader (hash-ref sent "do" ""))
+          ["make" (match* ((hash-ref sent "under" "") (whole-number (hash-ref sent "texts" "") 1 100) (whole-number (hash-ref sent "days" "") 1 90))
+                    [((? path/c under) (? values texts) (? values days)) (format "<p>Your pass, shown only this once. Put it into the program's settings, and never into a chat:</p><pre>~a</pre>" (make-pass! passes reader under texts days))]
+                    [(_ _ _) "<p>It was not made: a place begins with /, there are 1 to 100 texts and 1 to 90 days.</p>"])]
+          ["end" (end-pass! passes reader (hash-ref sent "pass" "")) "<p>That pass is ended.</p>"]
+          [_ ""]))
+      (define sign-in "<label>Your sign-in<br><input type=\"password\" name=\"reader\" required></label>")
+      (reply (if (and sent (not reader)) "403 Forbidden" "200 OK") "text/html; charset=utf-8" #:private? #t
+             (page "Passes"
+               (string-append "<p><a href=\"/\">Start</a></p><h1>Passes</h1><p>A pass lets a program, such as an assistant, read some paid texts for you. It never gets your sign-in. We count what a pass is used for and don't keep which texts it were.</p>"
+                 (if (and sent (not reader)) "<p>That sign-in is not known.</p>" made)
+                 (if reader
+                     (string-append "<ul>" (string-append* (for/list ([p (in-list (passes-of passes reader))])
+                       (format "<li>~a: below ~a, ~a left, ~a days</li>" (car p) (escape (pass-under (cdr p))) (pass-left (cdr p)) (quotient (+ 86399 (- (pass-expires (cdr p)) (current-seconds))) 86400)))) "</ul>")
+                     "")
+                 (format "<h2>Make one, or see yours</h2><form method=\"post\">~a<label>Only below<br><input name=\"under\" value=\"/letter\"></label><label>How many texts<br><input name=\"texts\" value=\"10\"></label><label>For how many days<br><input name=\"days\" value=\"30\"></label><button name=\"do\" value=\"make\">Make a pass</button> <button name=\"do\" value=\"see\">Only show mine</button></form>" sign-in)
+                 (format "<h2>End one</h2><form method=\"post\">~a<label>Which<br><input name=\"pass\" required></label><button name=\"do\" value=\"end\">End it</button></form>" sign-in)))))
     (match asked
       [_ #:when (or (not asked) (hash-ref headers "bad" #f)) (reply "400 Bad Request" "text/plain" "This is no request.\n")]
       [_ #:when strange? (reply "421 Misdirected Request" "text/plain" "This is not served here.\n")]
-      [_ #:when (not lib) (reply "401 Unauthorized" "text/plain" "This token is not known.\n" '(("WWW-Authenticate" . "Bearer")))]
+      [_ #:when (not lib) (reply "401 Unauthorized" "text/plain" "This token or pass is not known, or is over.\n" '(("WWW-Authenticate" . "Bearer")))]
+      [(list _ "GET" "/.passes" _) (passes-page #f)]
+      [(list _ "POST" "/.passes" _) (passes-page (or (form) (hash)))]
       [(list _ (and method (or "GET" "HEAD")) address query)
        (define head? (equal? method "HEAD"))
        (define-values (place form)
@@ -150,6 +180,12 @@
                         (if (item-field i "Usage") (list (cons "Content-Usage" (item-field i "Usage"))) '()))
                 (if (removed? e) "410 Gone" "200 OK"))]
          [(cons 'bytes b) (reply "200 OK" "application/octet-stream" b #:head? head?)]
+         [(cons 'full e)
+          (cond [(not pass?) (reply "401 Unauthorized" "text/plain; charset=utf-8" (format "This is for: ~a. A subscriber makes a pass at /.passes.\n" (item-field (edition-item e) "Offer")) '(("WWW-Authenticate" . "Bearer")) #:head? head?)]
+                [head? (reply "200 OK" "text/plain; charset=utf-8" "" #:head? #t #:private? #t)]
+                [else (match (use-pass! passes token (item-path (edition-item e)))
+                        [(? string? why) (reply "403 Forbidden" "text/plain; charset=utf-8" (string-append why "\n"))]
+                        [left (reply "200 OK" "text/plain; charset=utf-8" (edition-full e) (list (cons "Pass-Left" left) (cons "Content-Usage" (item-field (edition-item e) "Usage" "train-ai=n"))) #:private? #t)])])]
          [(list 'list t a items) (show list-markdown list-html (list t a items) '())]
          [(list 'find top) (show list-markdown list-html (found lib top (match (assq 'q (form-urlencoded->alist (or query ""))) [(cons _ (? string? q)) q] [_ ""])) '())]
          [_ (gone)])]
@@ -161,6 +197,10 @@
       [(list _ "POST" address _)
        (define answers (form))
        (match (look lib address)
+         [(cons 'edition (and e (app edition-item i))) #:when (and answers (edition-full e) (equal? address (item-path i)))
+          (if (passes-reader passes (hash-ref answers "reader" ""))
+              (reply "200 OK" "text/html; charset=utf-8" (full-html i (edition-full e)) #:private? #t)
+              (reply "403 Forbidden" "text/plain; charset=utf-8" "That sign-in is not known.\n"))]
          [(cons 'edition (app edition-item i)) #:when (and answers (equal? "action" (item-type i)) (equal? address (item-path i)))
           (match (prepare desk i (hash-ref answers ".action" "") (hash-remove answers ".action"))
             [(? string? why) (reply "422 Unprocessable Content" (if page? "text/plain; charset=utf-8" "application/json") (if page? why (jsexpr->bytes (hasheq 'refused why))))]

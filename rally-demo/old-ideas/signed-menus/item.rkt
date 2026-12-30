@@ -12,6 +12,8 @@
 ;;   State: current                           or retracted (it still can be read) or removed (nothing of it can)
 ;;   Readers: staff                           only where not everybody may read it
 ;;   Effect: send   Undo: none   Goes-to: ... an action's, all three
+;;   Full: sha256:...   Full-size: 5210   Offer: ...   a paid text's: here is only its beginning. The whole is given out by itself, and is checked by this digest
+;;   Quote: 100                               how many words in a row the author agrees to have quoted
 ;;
 ;; A name that is not known here is kept and shown, and means nothing.
 (require racket/contract/base racket/list racket/match racket/string file/sha1)
@@ -75,6 +77,10 @@
     (must "Effect" #rx"^(create|change|delete|send|pay)$")
     (for ([n '("Undo" "Goes-to")]) (must n #rx".")))
   (when (equal? "record" (item-type i)) (record-lines i))
+  (when (item-field i "Quote") (must "Quote" #px"^\\d{1,5}$"))
+  (when (item-field i "Full")
+    (unless (equal? "text" (item-type i)) (wrong "only a text has more of it elsewhere"))
+    (must "Full" #px"^sha256:[0-9a-f]{64}$") (must "Full-size" #px"^[1-9]\\d{0,8}$") (must "Offer" #rx"."))
   i)
 
 ;; A record's line: Name (kind): value. A kind that can say little, such as a date or one of a few words, can be trusted with more than

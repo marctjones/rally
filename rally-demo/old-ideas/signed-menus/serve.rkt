@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Serves the sample site to this computer:   racket serve.rkt [--key-file FILE]
-(require racket/cmdline racket/file racket/port racket/system "sample.rkt" "library.rkt" "sign.rkt" "action.rkt" "doors.rkt")
+(require racket/cmdline racket/file racket/port racket/system "sample.rkt" "library.rkt" "sign.rkt" "action.rkt" "passes.rkt" "doors.rkt")
 (provide certificate-in)
 ;; Gemini needs a certificate, and one that nobody vouches for will do. -> whether openssl was there to make it
 (define (certificate-in folder)
@@ -20,13 +20,13 @@
   (define all (library-for lib '()))
   (define views (hash #f all "staff-sample" (library-for lib '("staff")) "licenses-sample" (library-only all '("/licenses"))))
   (define desk (new-desk (lambda (plan) (printf "\nCARRIED OUT:\n~a" plan) "Asked. The licensing desk answers within ten working days.")))
-  (define http (open-http (lambda (t) (hash-ref views t #f)) desk 7080))
+  (define http (open-http (lambda (t) (hash-ref views t #f)) desk 7080 #:passes (new-passes (lambda (word) (and (equal? word "reader-sample") "a subscriber")))))
   (define gopher (open-gopher all 7072))
   (define folder (make-temporary-directory))
   (define certificate (certificate-in folder))
   (define gemini (and certificate (open-gemini all (car certificate) (cdr certificate) 7965)))
   (when certificate (delete-directory/files folder))
-  (printf "http://127.0.0.1:~a/\ngopher://127.0.0.1:~a/\n~aThe site's key: ~a\nTokens to try: staff-sample, licenses-sample\n" (door-port http) (door-port gopher)
+  (printf "http://127.0.0.1:~a/\ngopher://127.0.0.1:~a/\n~aThe site's key: ~a\nTokens to try: staff-sample, licenses-sample\nA subscriber's sign-in to try, at /.passes: reader-sample\n" (door-port http) (door-port gopher)
           (if gemini (format "gemini://localhost:~a/\n" (door-port gemini)) "No openssl here, so no Gemini.\n") (public-key key))
   (flush-output)
   (with-handlers ([exn:break? void]) (sync never-evt)))
