@@ -20,7 +20,7 @@
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
-                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action! accessibility-node-says)
+                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! accessibility-session-owes? accessibility-session-tell! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action! accessibility-node-says)
                      (only-in rally/private/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
                      (only-in rally/private/host/native/callback callback-type callback-type? callback-type-ctype callback-type-default foreign-callback guarded)
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
@@ -7853,12 +7853,19 @@ what it is given in memory.}
 
 A bridge to a system's assistive technology is a procedure that takes updates. A session gives it the whole tree first, and after
 each frame only what changed.
-@deftogether[(@defproc[(attach-accessibility! [r root?] [bridge (-> accessibility-update? any)] [#:start? start? boolean? #t]) accessibility-session?]
+@deftogether[(@defproc[(attach-accessibility! [r root?] [bridge (-> accessibility-update? any)] [#:start? start? boolean? #t]
+                                              [#:later? later? (-> any/c) (lambda () #f)]) accessibility-session?]
               @defproc[(accessibility-session-start! [s accessibility-session?]) void?]
               @defproc[(detach-accessibility! [s accessibility-session?]) void?]
               @defproc[(accessibility-session? [v any/c]) boolean?])]{Starts and ends a session. With
 @racket[#:start?] @racket[#f] nothing is made or sent until @racket[accessibility-session-start!], which sends the whole tree, so that a
-window that no screen reader asks costs nothing. Called again, it does nothing.}
+window that no screen reader asks costs nothing. Called again, it does nothing.
+
+After a frame in which the tree changed, @racket[later?] is asked whether that may be told once the frame is on the screen, so that nobody waits for it to
+see what they typed. If so, whoever started the session calls @racket[accessibility-session-tell!] then. The next frame tells it otherwise.}
+@deftogether[(@defproc[(accessibility-session-owes? [s accessibility-session?]) boolean?]
+              @defproc[(accessibility-session-tell! [s accessibility-session?]) void?])]{Whether something waits to be told, as @racket[#:later?]
+lets it, and tells it. With nothing to tell it does nothing.}
 @defstruct*[accessibility-update ([nodes (listof accessibility-node?)] [removed (listof exact-positive-integer?)]
                                   [focus (or/c #f exact-positive-integer?)] [root exact-positive-integer?]
                                   [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
