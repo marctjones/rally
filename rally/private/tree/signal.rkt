@@ -230,7 +230,10 @@
 
 ;; The transaction in progress: the observed signals that changed, or may have -> the order in which
 ;; they did.
-(define pending (make-parameter #f))
+;; It is in a box, which is emptied when the transaction ends: a thread that began in it, or a parameterization that was kept, as for the answer of
+;; slow work, still has the parameter, and what is set there later would be told to nobody (#683).
+(define in-transaction (make-parameter #f))
+(define (pending) (define b (in-transaction)) (and b (unbox b)))
 
 (define (signal-set! s v)
   (check-interface-thread 'signal-set!)
@@ -289,12 +292,14 @@
     [(pending) (thunk)]
     [else
      (define p (make-hasheq))
+     (define b (box p))
+     (define (end!) (set-box! b #f) (settle! p))
      (in-step
       ;; a body that raises has still changed what it set before that: the observers hear of it
       (begin0
-        (with-handlers ([void (lambda (e) (unbroken (settle! p)) (raise e #t))])
-          (parameterize ([pending p]) (thunk)))
-        (unbroken (settle! p))))]))
+        (with-handlers ([void (lambda (e) (unbroken (end!)) (raise e #t))])
+          (parameterize ([in-transaction b]) (thunk)))
+        (unbroken (end!))))]))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
 ;; ---- observing --------------------------------------------------------------------------------------
@@ -416,6 +421,14 @@
     (signal-set! s (list 2))
     (check-equal? told 3))
 
+  (test-case "what is set after a transaction in the parameters that it had is told (#683)"
+    (define a (signal 1))
+    (define heard '())
+    (signal-observe! a (lambda (v) (set! heard (cons v heard))))
+    (define kept (with-transaction (signal-set! a 2) (current-parameterization)))
+    (check-equal? heard '(2))
+    (call-with-parameterization kept (lambda () (signal-set! a 3) (with-transaction (signal-set! a 4))))
+    (check-equal? heard '(4 3 2)))
   (test-case "signal-peek reads without depending"
     (define runs 0)
     (define a (signal 1)) (define b (signal 10))

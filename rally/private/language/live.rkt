@@ -17,7 +17,7 @@
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
 (require racket/list "../base/site.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
-(provide add-commands keep-with! call-as-step (rename-out [now-step current-step]) step-label step-group
+(provide add-commands keep-with! call-as-step (rename-out [now-step current-step]) step-label step-group step-author
          follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading value-now start-noting! stop-noting!)
 
 ;; ---- names ------------------------------------------------------------------------------------------
@@ -58,12 +58,13 @@
 (define keepers (make-ephemeron-hasheq))
 (define (keep-with! s set) (hash-set! keepers s (lambda (new typed?) (set new typed?))))
 ;; What is kept and changes while thunk runs is one step with this name; group: joins it with the last one of the same group
-(struct step (label group))
+(struct step ([label #:mutable] group [author #:mutable] [open? #:mutable]))    ; open?: a command's, whose title gives way to the first name that is said in it
 (define current-step #f)
 (define (now-step) current-step)
-(define (call-as-step label group thunk)
+(define (call-as-step label group thunk #:author [author #f] #:open? [open? #f])
   (define was current-step)
-  (dynamic-wind (lambda () (set! current-step (or was (step label (or group (gensym))))))
+  (when (and was (step-open? was) (not open?)) (set-step-label! was label) (set-step-author! was author) (set-step-open?! was #f))
+  (dynamic-wind (lambda () (set! current-step (or was (step label (or group (gensym)) author open?))))
                 (lambda () (call-with-transaction thunk))
                 (lambda () (set! current-step was))))
 ;; A text that is kept doesn't change by itself: Rhombus's String is only such a one

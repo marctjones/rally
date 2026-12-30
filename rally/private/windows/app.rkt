@@ -29,7 +29,7 @@
   [app-run (->* (app?) ((listof path-string?) #:settings (or/c #f action?) #:about (or/c #f action?)) boolean?)]
   [app-opened (-> app? (listof opened?))]
   [in-files (->* (#:read (-> path? any) #:write procedure?)
-                 (#:steps? any/c #:filters (listof (list/c string? (listof string?))) #:value->data (or/c #f (-> any/c any/c)) #:data->value (or/c #f (-> any/c any/c)))
+                 (#:steps? any/c #:filters (listof (list/c string? (listof string?))) #:file-name (or/c #f string?) #:value->data (or/c #f (-> any/c any/c)) #:data->value (or/c #f (-> any/c any/c)))
                  store?)]
   [in-own-file (->* (string? #:read (-> path? any) #:write procedure?)
                     (#:folder (or/c #f path-string?) #:steps? any/c #:earlier-copies? any/c #:value->data (or/c #f (-> any/c any/c)) #:data->value (or/c #f (-> any/c any/c)))
@@ -42,14 +42,15 @@
   [opened-value (-> opened? signal?)]
   [opened-document (-> opened? (or/c #f document?))]
   [opened-commands (-> opened? (listof command?))]
-  [opened-change! (->* (opened? string? (-> any/c any/c)) (#:group any/c) void?)]
+  [opened-change! (->* (opened? string? (-> any/c any/c)) (#:group any/c #:author any/c) void?)]
   [opened-at (-> any/c (or/c #f opened?))]
   [find-in-work (-> (-> any/c any/c any/c) (-> any/c any/c any/c))]))
 
 ;; What `app` was given, and the windows that are open, the one in front first
 ;; more: a procedure of the opened that gives other options for its window, as (cons keyword value). begun: one that is called once there is a window.
+;; loaded: one that is called when the window shows another file or a new one, in the same transaction.
 ;; Only the language gives them.
-(struct app* (name id start keep commands menus view width height more begun [opened #:mutable])
+(struct app* (name id start keep commands menus view width height more begun loaded [opened #:mutable])
   #:property prop:custom-write (lambda (a out _mode) (fprintf out "#<app ~s>" (app*-name a))))
 (define app? app*?)
 (define (app-opened a) (app*-opened a))
@@ -60,26 +61,26 @@
 (define (app name #:id id #:view view #:start [start #f] #:keep [keep #f] #:commands [commands '()] #:menus [menus #f] #:width [width 640] #:height [height 440])
   (when (and keep (not start))
     (raise-arguments-error 'app "what is kept needs a #:start, which gives the value of a new one" "app" name))
-  (app* name id start keep commands menus view width height (lambda (o) '()) void '()))
+  (app* name id start keep commands menus view width height (lambda (o) '()) void void '()))
 ;; For the language (private/language/kept.rkt), whose windows have all of open-window's options
 (module* language #f
   (provide app-with)
-  (define (app-with a #:more more #:begun begun) (struct-copy app* a [more more] [begun begun])))
+  (define (app-with a #:more more #:begun begun #:loaded loaded) (struct-copy app* a [more more] [begun begun] [loaded loaded])))
 
 ;; ---- where the value is kept --------------------------------------------------------------------------
 
-;; file: the name of the one file, or #f for files that the person names. read and write are the program's; with steps?, read gives the steps as
+;; file: the name of the one file, or #f for files that the person names, and then name is what a new one is called, or #f. read and write are the program's; with steps?, read gives the steps as
 ;; a second value and write gets them as a third argument, as work->steps-data has them.
-(struct store (file folder read write filters steps? copies? value->data data->value))
-(define (in-files #:read read #:write write #:steps? [steps? #f] #:filters [filters '()] #:value->data [value->data #f] #:data->value [data->value #f])
+(struct store (file name folder read write filters steps? copies? value->data data->value))
+(define (in-files #:read read #:write write #:steps? [steps? #f] #:filters [filters '()] #:file-name [name #f] #:value->data [value->data #f] #:data->value [data->value #f])
   (check-write 'in-files write steps?)
-  (store #f #f read write filters steps? #f value->data data->value))
+  (store #f name #f read write filters steps? #f value->data data->value))
 (define (in-own-file file #:read read #:write write #:folder [folder #f] #:steps? [steps? #f] #:earlier-copies? [copies? #f]
                      #:value->data [value->data #f] #:data->value [data->value #f])
   (check-write 'in-own-file write steps?)
   (unless (let-values ([(base _name dir?) (split-path file)]) (and (eq? base 'relative) (not dir?)))
     (raise-argument-error 'in-own-file "a file's name without a folder" file))
-  (store file folder read write '() steps? copies? value->data data->value))
+  (store file #f folder read write '() steps? copies? value->data data->value))
 (define (check-write who write steps?)
   (define n (if steps? 3 2))
   (unless (procedure-arity-includes? write n)
@@ -121,9 +122,9 @@
   (define f (hash-ref functions c (lambda () (raise-argument-error 'change-command-result "a command that change-command made" c))))
   (apply f v things))
 
-(define (opened-change! o label f #:group [group #f])
+(define (opened-change! o label f #:group [group #f] #:author [author (current-author)])
   (unless (opened-work o) (raise-arguments-error 'opened-change! "the app has no #:start, so there is no value to change" "app" (app*-name (opened-app o))))
-  (signal-update! (opened-work o) (lambda (w) (work-change w label f #:group group)))
+  (signal-update! (opened-work o) (lambda (w) (work-change w label f #:group group #:author author)))
   (void))
 
 ;; Whose window a place is in: the element, root or window a command runs at, or the opened itself, which a script or a door's client gives.
@@ -156,7 +157,8 @@
   (define state
     (and (app*-start a)
          (let ([v ((app*-start a))]) (signal (if (work? v) v (work v)) #:equal? eq?))))
-  (define d (and keep (document-for a keep state)))
+  (define o* (box #f))
+  (define d (and keep (document-for a keep state (lambda () (when (unbox o*) ((app*-loaded a) (unbox o*)))))))
   (define o (opened a state (and state (signal-map work-value state)) d '() #f))
   (define commands (let ([cs (app*-commands a)]) (if (procedure? cs) (cs o) cs)))
   (set-opened-commands! o commands)
@@ -180,19 +182,24 @@
   (set-opened-window! o w)
   (hash-set! by-root (window-root w) o)
   (front! #t)
+  (set-box! o* o)
   ((app*-begun a) o)
   (if (and d (store-file keep)) (begin-own-file! a keep o) (when d (begin! d)))
   o)
 
-(define (document-for a keep state)
-  (define (show! r) (signal-update! state (lambda (w) (if (work? r) r (work-restart w (car r) #:steps (cdr r) #:data->value (store-data->value keep))))))
+(define (document-for a keep state loaded!)
+  (define (show! r)
+    (with-transaction
+      (signal-update! state (lambda (w) (if (work? r) r (work-restart w (car r) #:steps (cdr r) #:data->value (store-data->value keep)))))
+      (loaded!)))
   (define (new) (let ([v ((app*-start a))]) (if (work? v) v (cons v #f))))
   (define (same? x y) (or (eq? x y) (equal? (work-value x) (work-value y))))
   (define file (store-file keep))
   (if file
       (document state #:read (read-with keep) #:write (write-with keep) #:show! show! #:same? same? #:file-name file #:autosave? #t #:autosave-after 500 #:recent? #f
                 #:on-saved (lambda (p) (when (store-copies? keep) (keep-earlier-copy! (copies-of p) p))))
-      (document state #:read (read-with keep) #:write (write-with keep) #:show! show! #:same? same? #:new new #:filters (store-filters keep) #:recovery (app*-name a))))
+      (document state #:read (read-with keep) #:write (write-with keep) #:show! show! #:same? same? #:new new #:filters (store-filters keep) #:file-name (or (store-name keep) (word 'untitled)) #:recovery (app*-name a)
+                #:on-saved (lambda (_) (signal-update! state work-pause)))))     ; what is typed after that is another step))
 (define (copies-of p) (beside p " earlier"))
 (define (beside p more) (bytes->path (bytes-append (path->bytes p) (string->bytes/utf-8 more))))
 

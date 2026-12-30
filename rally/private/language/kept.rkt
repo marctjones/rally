@@ -14,25 +14,27 @@
 ;; Without a #:read and a #:write the file is Racket's data, a line for each name. What it doesn't have, as when it is older than the program, begins with
 ;; its first value. What it has and the program doesn't know is not lost: it stays in the file.
 (require racket/port "live.rkt" "../base/words.rkt" (submod "../tree/signal.rkt" language)
-         "../tree/signal.rkt" "../tree/work.rkt" "../windows/app.rkt" (submod "../windows/app.rkt" language) "../windows/documents.rkt")
+         "../tree/signal.rkt" (only-in "../tree/request.rkt" current-author) "../tree/work.rkt" "../windows/app.rkt" (submod "../windows/app.rkt" language) "../windows/documents.rkt")
 (provide change-of kept-app kept-signal open-kept run-kept (struct-out made)
          opened-window opened-work opened-document)
 
-;; What a body gives beside its element: its commands, a menu bar or a list of menus or #f, what to do once the window is open, and its options, (cons keyword value)
-(struct made (commands menus then options))
+;; What a body gives beside its element: its commands, a menu bar or a list of menus or #f, what to do once the window is open and when it shows another file,
+;; and its options, (cons keyword value)
+(struct made (commands menus then loaded options))
 
 (define (kept-app title names start view
-                  #:id [id title] #:files [files #f] #:own-file [own-file #f] #:folder [folder #f] #:read [read #f] #:write [write #f]
+                  #:id [id title] #:files [files #f] #:file-name [file-name #f] #:check [check #f] #:own-file [own-file #f] #:folder [folder #f] #:read [read #f] #:write [write #f]
                   #:keep-steps? [steps? #f] #:earlier-copies? [copies? #f])
   (define (wrong what) (raise-arguments-error 'window what "window" title))
   (cond [(and files own-file) (wrong "it has #:files, which a person names, or #:own-file, and not both")]
         [(and (not files) (not own-file) (or read write folder steps? copies?)) (wrong "#:read, #:write, #:folder, #:keep-steps? and #:earlier-copies? go with #:files or #:own-file")]
         [(not (eq? (and read #t) (and write #t))) (wrong "it needs both a #:read and a #:write, or neither")]
+        [(and file-name (not files)) (wrong "#:file-name is what a new file is called, and goes with #:files")]
         [(and files (or folder copies?)) (wrong "#:folder and #:earlier-copies? go with #:own-file")])
   (define one? (null? (cdr names)))
   (define (pack vs) (if one? (car vs) (for/hasheq ([n (in-list names)] [v (in-list vs)]) (values n v))))
   (define (unpack v) (if one? (list v) (for/list ([n (in-list names)]) (hash-ref v n))))
-  (define (first-value) (pack (start)))
+  (define (first-value) (if check (work (pack (start)) #:check check) (pack (start))))
   (define unknown (make-weak-hash))     ; path -> the lines of a file that the program doesn't know
   (define reading
     (or read
@@ -50,7 +52,7 @@
           (for ([l (in-list mine)]) (check-data (car l) (cdr l)))
           (write-lines path (append mine (hash-ref unknown path '()) (if steps (list (cons steps-line steps)) '()))))))
   (define keep
-    (cond [files (in-files #:read reading #:write writing #:steps? steps? #:filters files)]
+    (cond [files (in-files #:read reading #:write writing #:steps? steps? #:filters files #:file-name file-name)]
           [own-file (in-own-file own-file #:read reading #:write writing #:folder folder #:steps? steps? #:earlier-copies? copies?)]
           [else #f]))
   (define all (make-ephemeron-hasheq))     ; an opened -> (cons its element, a made)
@@ -65,6 +67,7 @@
         #:menus (lambda (o) (made-menus (of o)))
         #:view (lambda (o) (begin0 (car (hash-ref all o)) (hash-set! all o (cons #f (of o))))))
    #:more (lambda (o) (made-options (of o)))
+   #:loaded (lambda (o) ((made-loaded (of o))))
    #:begun (lambda (o) ((made-then (of o)) (opened-window o)))))
 
 ;; How a step is called when the program doesn't say: by the name of what changed
@@ -80,7 +83,8 @@
                   (define step (current-step))
                   (opened-change! o (cond [step (step-label step)] [else label])
                                   (lambda (v) (if one? new (hash-set v name new)))
-                                  #:group (cond [step (step-group step)] [typed? name] [else #f]))))
+                                  #:group (cond [step (step-group step)] [typed? name] [else #f])
+                                  #:author (or (and step (step-author step)) (current-author)))))
   s)
 
 ;; ---- a window ---------------------------------------------------------------------------------------

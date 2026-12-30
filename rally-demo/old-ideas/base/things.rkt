@@ -29,6 +29,7 @@
   [work->jsexpr (-> work? jsexpr?)]
   [jsexpr->work (->* (any/c) (#:check (or/c #f (-> any/c (or/c #f string?)))) work?)]
   [write-work! (-> work? path-string? void?)]
+  [write-things! (->* (things? path-string?) (jsexpr?) void?)]                                ; with what work->steps-data gave, or without steps
   [read-work (->* (path-string?) (#:check (or/c #f (-> any/c (or/c #f string?)))) work?)])
  id/c plain/c fields/c)
 
@@ -76,12 +77,12 @@
 ;; ---- the file ---------------------------------------------------------------------------------------
 
 (define format-name "rally-demo-things 1")
-(define (work->jsexpr w)
-  (define v (work-value w))
+(define (work->jsexpr w) (things->jsexpr (work-value w) (work->steps-data w)))
+(define (things->jsexpr v steps)
   (hasheq 'format format-name
           'things (for/list ([t (in-list (store-things v))])
                     (hasheq 'id (thing-id t) 'kind (symbol->string (thing-kind t)) 'order (store-value v (thing-id t) 'order) 'fields (thing-fields t)))
-          'steps (work->steps-data w)))
+          'steps steps))
 
 ;; What is read is checked, since a file can come from anywhere. Steps that don't lead to what is there are left out by Work.
 (define (jsexpr->work j #:check [check #f])
@@ -100,7 +101,8 @@
   (when wrong (raise-user-error wrong))
   (work-restart (work no-things #:check check) v #:steps (hash-ref j 'steps '())))
 
-(define (write-work! w path) (call-with-atomic-output-file path (lambda (out _) (write-json (work->jsexpr w) out #:indent 1) (newline out))))
+(define (write-work! w path) (write-things! (work-value w) path (work->steps-data w)))
+(define (write-things! v path [steps '()]) (call-with-atomic-output-file path (lambda (out _) (write-json (things->jsexpr v steps) out #:indent 1) (newline out))))
 (define (read-work path #:check [check #f])
   (jsexpr->work #:check check
                 (with-handlers ([exn:fail:read? (lambda (_) (raise-user-error "This is not a file of cards: it can't be read."))]) (call-with-input-file path read-json))))

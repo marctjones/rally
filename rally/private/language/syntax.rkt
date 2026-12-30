@@ -63,7 +63,7 @@
 
   (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open))
   ;; and those of one that keeps something with undo: where that is kept
-  (define keep-options '(id files own-file folder read write keep-steps? earlier-copies?))
+  (define keep-options '(id files file-name own-file folder read write check keep-steps? earlier-copies? on-load))
   (define (value-of id) (syntax-local-value id (lambda () #f)))
   (define (live-of s) (and (identifier? s) (let ([v (value-of s)]) (and (live? v) v))))
   (define (check-options! stx who args names)
@@ -197,10 +197,20 @@
 
 ;; ---- applications -----------------------------------------------------------------------------------
 
+(define-for-syntax (changing-options args) (define o (first-positional args)) (and o (not (constant? o)) o))
 (define-syntax (app stx)
   (define call (cdr (syntax-e stx)))
   (define its (and (syntax? call) (syntax-property call 'rally-constructor)))
   (cond
+    [(and its (is? (car its) choice radio-group) (pair? (syntax->list call)) (changing-options (cdr (syntax->list call))))
+     => (lambda (options)       ; it is made with its options, so others make another one: when they or what they are called have changed
+          (define args (cdr (syntax->list call)))
+          (define label (after-keyword args '#:label))
+          (with-syntax ([(them) (generate-temporaries #'(options))])
+            (quasisyntax/loc stx
+              (let ([following (derived-of (lambda () (let ([them #,options]) (cons them #,(if label #`(map #,label them) #'#f)))) #f)])
+                (follow-child (lambda () (let ([them (car (signal-ref following))])
+                                           #,(datum->syntax call (cons (car its) (let swap ([as args]) (if (eq? (car as) options) (cons #'them (cdr as)) (cons (car as) (swap (cdr as)))))) call))))))))]
     [its
      (define who (car its))
      (define args (cdr (syntax->list call)))
@@ -278,10 +288,10 @@
 (define-syntaxes (this-work this-document)
   (let ([wrong (lambda (stx) (raise-syntax-error #f "it is known only in the body of a window that keeps something with (kept name value)" stx))]) (values wrong wrong)))
 ;; What body changes of what is kept is one step, with this name
-(define-syntax step
-  (syntax-rules ()
-    [(_ label #:group group form0 form ...) (call-as-step label group (lambda () form0 form ...))]
-    [(_ label form0 form ...) (call-as-step label #f (lambda () form0 form ...))]))
+(define-syntax (step stx)
+  (syntax-parse stx
+    [(_ label:expr (~alt (~optional (~seq #:group group:expr)) (~optional (~seq #:author author:expr))) ... form:expr ...+)
+     #'(call-as-step label (~? group #f) (lambda () form ...) (~? (~@ #:author author)))]))
 
 ;; ---- commands ---------------------------------------------------------------------------------------
 
@@ -312,7 +322,7 @@
      (with-syntax ([bring (if (eq? (syntax-local-context) 'module) #'require #'local-require)])
        (quasisyntax/loc stx
          (begin (bring (only-in rally/private/language/command make-command asks))
-                (define run (let ([name (lambda (t.name ...) (call-as-step (step-title title) #f (lambda () form ...)))]) name))
+                (define run (let ([name (lambda (t.name ...) (call-as-step (step-title title) #f (lambda () form ...) #:open? #t))]) name))
                 (define its (make-command 'name title run (list (asks 't.name t.kind t.prompt t.more ...) ...) #,@rest
                                           #,@(cond [(not enabled) '()]
                                                    [(and (pair? things) (mentions? enabled (car things))) #`(#:enabled? (lambda (#,(car things)) #,enabled))]
@@ -390,7 +400,7 @@
     (values
      #`(with-parameters ([parameter variable] ...)
          (kept-app #,title '#,names (lambda () (list #,@firsts)) (lambda (o b) (reloadable #,place (view o b variable ...)))
-                 #,@(pick-options (lambda (k) (memq k keep-options)))))
+                 #,@(pick-options (lambda (k) (and (memq k keep-options) (not (eq? k 'on-load)))))))
      (list
       #'(require (only-in rally/private/language/kept kept-app kept-signal open-kept run-kept change-of made opened-window opened-work opened-document))
       #`(define (view o b parameter ...)
@@ -406,6 +416,7 @@
                                 (lambda (now)
                                   #,(if (given '#:focus) #`(focus! #,(given '#:focus) now) #'(void))
                                   #,(if (given '#:on-open) #`(#,(given '#:on-open)) #'(void)))
+                                #,(or (given '#:on-load) #'void)
                                 (list #,@(let loop ([os plain]) (if (null? os) '() (cons #`(cons '#,(car os) #,(cadr os)) (loop (cddr os))))))))
               element)))))))
 (define-syntax (window stx)
