@@ -418,7 +418,7 @@
   ;; customers without a repair
   (press-it! c "Ask with a card of Customer") (settle!)
   (press-it! c "Ask with a card of Repair") (settle!)
-  (click! (last (find-all (win c) #:role 'checkbox #:name "There is no such card"))) (settle!)
+  (press! (last (find-all (win c) #:role 'checkbox #:name "There is no such card")) #\space) (settle!)
   (check-true (has? c "1 of 1 answer"))
   (check-equal? (in-blank "Name") "Omar Haddad")
   (type! (blank "Hours") "many") (settle!)

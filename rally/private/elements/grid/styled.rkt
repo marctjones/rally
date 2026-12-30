@@ -16,7 +16,7 @@
 (struct bordered (border part row column x y w h xs ys) #:authentic)
 
 (define (styles? el) (grid-source-styles? (src el)))
-(define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
+(define (style-at el r c [new? (new-row? el r)]) (and (not new?) (grid-source-cell-style (src el) r c)))
 (define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))
 (define (kind-look el kind) (case kind [(header row-header section) (element-look el kind)] [else #f]))
 (define (cell-font el r c st)

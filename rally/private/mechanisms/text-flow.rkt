@@ -5,6 +5,7 @@
 ;;
 ;;   (make-text-flow text #:theme #:font #:ink #:width #:sources #:spacing #:cache)
 ;;                                   #:view-size says how large an element shown in the text is: (inline-view -> w h)
+;;                                   #:after the flow before and the change set from its text to this one: what is as it was is taken over from it
 ;;   (flow-row-at f pos affinity)    the row that shows a position
 ;;   (flow-row-after f row)  (flow-row-before f row)      its neighbours, or #f
 ;;   (flow-caret-x f row pos affinity)  (flow-hit f row x)  (flow-spans f row from to)
@@ -42,16 +43,18 @@
 ;;   shown.rkt    the string that is shown, and back to the text     pieces.rkt   a piece of a line laid out
 ;;   rows.rkt     from row to row, and the caret in one              cells.rkt    a table's cells, and lines in rows
 ;;   beside.rkt   what stands beside the text, and the room it takes
+;;   carried.rkt  the pieces that an edit left as they were
 ;;   caret.rkt    the caret's steps                                  blocks.rkt   what can be measured by itself
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt" "../drawing/font.rkt" "../drawing/color.rkt"
          "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/text-decoration.rkt" "text-geometry.rkt"
-         "text-flow/flow.rkt" "text-flow/rows.rkt" "text-flow/cells.rkt" "text-flow/caret.rkt" "text-flow/blocks.rkt" "text-flow/beside.rkt" "../tree/floating.rkt")
+         "text-flow/flow.rkt" "text-flow/rows.rkt" "text-flow/cells.rkt" "text-flow/caret.rkt" "text-flow/blocks.rkt" "text-flow/beside.rkt" "text-flow/carried.rkt" "../tree/floating.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
   [make-text-flow (->* (rope? #:theme theme? #:font font? #:ink color/c)
                        (#:width (or/c #f (>=/c 0) (vectorof (cons/c position/c (>=/c 0)))) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
-                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:floats (or/c #f floats?) #:larger-space? boolean? #:line-after-table? boolean?)
+                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:floats (or/c #f floats?) #:larger-space? boolean? #:line-after-table? boolean?
+                        #:after (or/c #f (cons/c text-flow? changes?)))
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
   [text-flow-text (-> text-flow? rope?)]
@@ -160,8 +163,10 @@
 (define (make-text-flow text #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
                         #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)]
                         #:view-size [view-size (lambda (v) (values 16 16))] #:properties [properties empty-property-set]
-                        #:zoom [zoom 1] #:floats [floats #f] #:larger-space? [larger-space? #f] #:line-after-table? [line-after-table? #t])
+                        #:zoom [zoom 1] #:floats [floats #f] #:larger-space? [larger-space? #f] #:line-after-table? [line-after-table? #t]
+                        #:after [after #f])
   (define plain (car (text-layout-lines (cache-ref! cache (list 'plain font)
                                                     (lambda () (lay-out-text (list (styled-run "Xg" font "black"))))))))
-  (text-flow text theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain
-             properties (box '()) #f zoom 'ltr larger-space? line-after-table? (if width floats (floats-wide floats)) flow-geometry))
+  (text-flow text theme font ink width sources spacing cache view-size (make-hasheqv) (make-hasheqv) (make-hash) (box #f) plain
+             properties (box '()) #f zoom 'ltr larger-space? line-after-table? (if width floats (floats-wide floats)) flow-geometry
+             (and after (carry-after (car after) (cdr after)))))

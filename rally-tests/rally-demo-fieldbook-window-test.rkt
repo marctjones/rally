@@ -10,7 +10,7 @@
   (values b h))
 (define (open-worlds b)
   (define ws (make-worlds b))
-  (define h (make-headless (book-view ws (book-actions ws)) #:width 1360 #:height 1000 #:theme (rally-theme #:scheme 'light)))
+  (define h (make-headless (book-view ws (book-actions ws)) #:width 1360 #:height 1200 #:theme (rally-theme #:scheme 'light)))
   (go b "Repairs" "New frets")
   (headless-frame! h)
   (values ws h))
