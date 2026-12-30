@@ -29,7 +29,8 @@
               (and opened (> t -300) (regexp-match? #rx"GC: 0:(MAJ|min.*[0-9][0-9]\\([0-9]+\\)ms)" (caddr l))))
       (printf "~a ~a ~a\n" (real->decimal-string (/ t 1000) 2) (cadr l) (caddr l))))
   (delete-directory/files dir) (flush-output))
-(module+ main
+(module+ test
+  (module config info (define timeout 1500))
   (when (eq? (system-type 'os) 'macosx)
     (unless (system (string-append "cd '" (path->string (simplify-path (path->complete-path here))) "' && clang -O2 -fobjc-arc -framework Cocoa -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework QuartzCore keys.m -o keys"))
       (error "clang"))
