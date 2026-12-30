@@ -5,6 +5,24 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.65, beta (30 December 2026)
+
+**Typing is smoother, most of all on Linux and in large documents.** No program has to change anything.
+
+- **No pause of half a second in the middle of a word** (#712). Racket cleans up all of a program's memory from time to time, and in a large document that stopped a letter for 0.4 to 0.7 seconds. Rally now has it wait for the next pause in typing, of a second. How long it can wait is bounded by the memory that has piled up. This holds on macOS, Windows and Linux.
+- **On Linux a window draws again only the part that changed** (#709). GTK drew the whole window for every letter. In a window of 1270 x 1000 pixels a letter now reaches the screen in 6.5 ms, and took 15.4 with 0.63; in one of 700 x 500 in 5.4 ms, and took 7.5.
+- In a document on pages with a long table, a letter no longer looks for the table once for every page that it is on (#711).
+- Corrected: the pictures of a document that was closed stayed in memory until something new was drawn. They now go in the next pause (#712).
+
+With assistive technology switched on in Linux, a letter in a long text still takes about 4 ms more (#725). In a large document with many lists, every letter still reads all of them (#710).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.65"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.65"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code is written here once it has run.
+
 ## 0.64, beta (30 December 2026)
 
 **A command is declared once, and menus, linked things, scripts and assistants all use that one declaration.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
