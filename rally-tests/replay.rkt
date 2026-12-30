@@ -11,7 +11,7 @@
 ;;       -4-test.rkt have a part each, so that they can run beside each other
 (require racket/contract/base rackunit racket/runtime-path racket/path racket/port racket/list
          (only-in "../rally-tools/component-bench.rkt" copies runs)
-         "../rally/private/runtime/display-list.rkt" "../rally/private/tree/element.rkt" (only-in "../rally/private/windows/window.rkt" all-windows window-close!))
+         "../rally/private/runtime/display-list.rkt" "../rally/private/tree/element.rkt" (only-in "../rally/private/windows/window.rkt" all-windows set-menu-bar! window-close!) (only-in "../rally/main.rkt" menu-bar))
 (provide (contract-out [check-replays (-> (integer-in 0 3) any)]))
 (define-runtime-path here ".")
 (define parts 4)
@@ -78,6 +78,8 @@
     (set! total (+ total compared))
     ;; a window that a suite leaves open would be one of the next suite's program, and that does not end then
     (for ([w (in-list (all-windows))]) (unjudged (lambda () (window-close! w))))
+    ;; and so would its menu bar
+    (unjudged (lambda () (set-menu-bar! (menu-bar))))
     (define first-stale (and (pair? stale) (car stale)))
     (check-equal? (and first-stale
                        (cons (length stale) (cons (element-type-name (element-type (car first-stale)))

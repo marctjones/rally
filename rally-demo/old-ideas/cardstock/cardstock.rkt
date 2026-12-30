@@ -15,13 +15,13 @@
 ;; The model is in model.rkt, script.rkt and run.rkt, and knows nothing of this window. It is one immutable value, and Rally's `work` keeps the
 ;; steps that led to it. What can be done to a card, a part or a proposal is a `command`, which is in the menu of that thing wherever it shows.
 (module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
-(require racket/contract/base racket/file racket/list racket/match racket/runtime-path racket/string compiler/find-exe
+(require racket/contract/base racket/file racket/list racket/match racket/runtime-path racket/string "../base/run-apart.rkt"
          "../../../rally/main.rkt" "../../../rally/work.rkt" (only-in "../../../rally/objects.rkt" command command-run-on kind need hint-line) "../../../rally/documents.rkt" "../../../rally/door.rkt" (only-in "../../../rally/door-client.rkt" door-directory) "../../../rally/grid.rkt" (only-in "../../../rally/element.rkt" root-focused element-root element-absolute-bounds rect-w rect-h)
          (only-in "../../../rally/editor.rkt" text-view?) "../../../rally-kit/badge.rkt" "../../../rally-kit/segmented.rkt" (only-in "../../../rally-kit/private/parts.rkt" ground)
          "../base/things.rkt" "../base/copies.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "piles.rkt" "run.rkt" "board.rkt" "desk.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
          (only-in "../card-file/days.rkt" [today today-now] day-text))
 (provide (contract-out [struct cardstock ([window window?] [state signal?] [here signal?] [build? signal?] [band signal?] [helping? signal?] [file document?] [go! procedure?] [door signal?] [seen-as signal?])]
-                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk) #:today (-> string?)) cardstock?)]))
+                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk) #:today (-> string?) #:doors path-string?) cardstock?)]))
 (define-runtime-path helper-program "helper.rkt")
 (define-runtime-path assistant-program "assistant.rkt")
 
@@ -45,7 +45,8 @@
 (define (secondary words) (text words #:style-class 'secondary #:wrap? #t))
 (define (labelled name control) (column #:gap 4 #:align 'stretch (text name #:style-class 'secondary) control))
 
-(define (open-cardstock [path #f] #:stack [first-stack (new-stack)] #:show [first-seen 'card] #:today [today today-now])
+(define (open-cardstock [path #f] #:stack [first-stack (new-stack)] #:show [first-seen 'card] #:today [today today-now]
+                        #:doors [doors (door-directory)])          ; the folder where an assistant finds the door
   (define all (signal (new-work first-stack) #:equal? eq?))          ; the stack with its steps
   (define state (signal-map work-value all #:equal? eq?))
   (define (now) (signal-peek state))
@@ -771,19 +772,14 @@
                  [else (say! "The built-in helper knows only a few sentences, and not this one. A real assistant can come in with Let an Assistant In.")])))
        (signal-set! helping? #t)
        (say! "The helper is reading the stack…")
-       (thread (lambda ()
-                 (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) helper-program (path->string folder)))
-                 (close-output-port in)
-                 (subprocess-wait p)
-                 (close-input-port out)
-                 (signal-post! finished (subprocess-status p))))
+       (thread (lambda () (signal-post! finished (run-apart helper-program (path->string folder)))))
        (void)]))
   (define let-in
     (action 'let-in "&Let an Assistant In" #:icon 'chat #:checked? (signal-map (lambda (d) (and d #t)) standing-door)
             #:run (lambda ()
                     (define d (signal-peek standing-door))
                     (cond [d (door-close! d) (signal-set! standing-door #f) (say! "No assistant can read this now.")]
-                          [else (signal-set! standing-door (open-to-assistants (door-directory)))
+                          [else (signal-set! standing-door (open-to-assistants doors))
                                 (signal-set! band (says (format "An assistant on this computer can now read this stack, all of it, and propose. It can change nothing. For Claude Code, once: claude mcp add cardstock -- racket ~a" (path->string assistant-program))))]))))
 
   ;; ---- what a person can do in the window
