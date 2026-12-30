@@ -137,14 +137,16 @@
       (define at-it `(,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6)))
       (define none '(let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n))))
       ;; the start is over before the first input, or after it
-      (said end-start count-full at-it '(grow! 1.5) none)
-      (said count-full at-it end-start '(grow! 1.5) none)
+      ;; what came before the first input does not count: Racket may collect everything while put-off.rkt is found
+      (said end-start count-full at-it '(void (count!)) '(grow! 1.5) none)
+      (said count-full at-it '(void (count!)) end-start '(grow! 1.5) none)
       ;; without somebody there Racket collects everything then
       (said end-start count-full '(grow! 1.5) '(when (zero? (count!)) (error "Racket did not collect everything"))))
     (test-case "what is held does not grow while somebody types, though each large thing takes a new block (#733)"
       (define (grown . before)
         (car (apply tried `(,rally ,@before ,count-full
                     (,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6))
+                    (void (count!))                                  ; before the first input Racket may
                     (define at-first (now 'current-memory-bytes))
                     (define recent (make-vector 60000 #f))
                     (define at 0)
@@ -159,7 +161,8 @@
       (for ([before (list `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!))
                           `((dynamic-require (string->path ,(path->string collector)) 'end-start!)))])
         (define more (grown before))
-        (check-true (< more 250) (format "~a MB more" more))))
+        ;; on Windows a block has room for one small thing beside the large one, which keeps some 2 in 100 blocks
+        (check-true (< more (if (eq? (system-type) 'windows) 600 250)) (format "~a MB more" more))))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))

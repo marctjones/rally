@@ -15,8 +15,8 @@
 ;;
 ;; The bound: once what is in use has grown by three times what Racket lets it, or what is held by four times, Racket collects everything, whoever is typing. What is
 ;; held may grow by more, since work of a moment, as when a program saves a large file, takes room that it soon no longer needs. It is kept from growing for
-;; good. A large thing takes a block of memory of just its size from the system, and Chez Scheme never puts another as large into that block, only smaller things (its segment.c, S_find_segments).
-;; So each large thing takes a new one, and a block goes back only when it is wholly empty, Chez Scheme is told to look, and more is empty than it is to keep. So from the first
+;; good. A large thing takes a block of memory of just its size from the system, and Chez Scheme puts no other as large into that block, only smaller things, or can't once a small thing sits beside it (its segment.c, S_find_segments).
+;; So nearly each large thing takes a new one, and a block goes back only when it is wholly empty, Chez Scheme is told to look, and more is empty than it is to keep. So from the first
 ;; input on it keeps less, what the older collections empty is given back at once, and with held past twice what Racket lets it the next one takes all but the oldest.
 ;;
 ;; The rule is Racket's own (rumble/memory.ss, the same in 9.0 to 9.4): what is in use, or what is held, with the empty memory in it, has grown by
