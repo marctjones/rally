@@ -85,7 +85,7 @@
   (refused #rx"A number" (try-one "set-value" (hasheq 'record '("Repairs" "New frets") 'field '("Repairs" "Hours") 'value "many")))
   (refused #rx"has no field" (try-one "set-value" (hasheq 'record '("Parts" "Hide glue") 'field '("Repairs" "Hours") 'value "1")))
   (refused #rx"called by this" (try-one "remove-field" (hasheq 'field '("Repairs" "Repair"))))
-  (refused #rx"nothing that can" (try-one "take-back" (hasheq 'step 1)))
+  (refused #rx"no such command here" (try-one "take-back" (hasheq 'step 1)))
   (refused #rx"missing" (try-one "new-table" (hasheq)))
   (for ([c (in-list (list '() "x" (list 3)))]) (check-pred string? (tried "A" "B" c))))
 (test-case "a record's name in a longer text leads both ways"

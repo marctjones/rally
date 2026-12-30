@@ -13,7 +13,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A `check-list` shows an empty box** before what is not checked. Only a check mark showed before, so nothing said that a row can be checked. The icon `'checkbox-unchecked` is new.
 - Corrected: a `keyed-view` made in a `computed` signal or in a computed place of the language was made anew, with what was typed or picked in it, whenever its list changed (#741).
 
-- **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. Nothing in the toolkit has changed for it.
+- **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. A script can also be made of what was done, typing in a record included, and is kept in the file (#741).
 
 ## 0.76, beta (30 December 2026)
 

@@ -65,8 +65,8 @@
     (void))
   (define all
     (list
-     (action 'new "&New Record" #:icon 'add #:keys '((meta #\n)) #:enabled? (and-open (eq? mode 'browse)) #:run (lambda () (new-record! shown (signal-peek (book-table shown)))))
-     (action 'delete "&Delete Record" #:icon 'delete #:enabled? (and-open chosen?) #:run (lambda () (delete-record! shown (signal-peek (book-record shown)))))
+     (action 'new "&New Record" #:icon 'add #:keys '((meta #\n)) #:enabled? (and-open (eq? mode 'browse)) #:run (lambda () (run-in shown 'new-record (store-thing (now shown) (signal-peek (book-table shown))) "")))
+     (action 'delete "&Delete Record" #:icon 'delete #:enabled? (and-open chosen?) #:run (lambda () (run-in shown 'delete-record (signal-peek (book-current shown)))))
      (action 'find "&Find…" #:icon 'search #:keys '((meta #\f)) #:enabled? open? #:run (lambda () (begin-find! shown)))
      (action 'all "Show &All" #:icon 'apps-list #:enabled? (and-open (if (finding? shown) #t (off-because "All records are shown"))) #:run (lambda () (show-all! shown)))
      (moving work-undo-action 'arrow-undo)
@@ -151,7 +151,7 @@
     (notices b)
     (row #:grow 1
       (column #:grow 1 (let ([t then]) (workspace (if t (cdr t) b) b)))
-      (column #:commands (book-commands b) (side-panel b ask #:try try #:windows windows)))))
+      (column #:commands (commands-in b) (side-panel b ask #:try try #:windows windows)))))
 (part (notices b)
   (state then #:from (book-then b))
   (state news #:from (book-news b))
@@ -168,7 +168,7 @@
 (define (both-view ws w)
   (define-values (file other) (values (worlds-file ws) (world-book w)))
   (define (pane b name against its-name)
-    (column #:grow 1 #:min-width 0 #:commands (book-commands b)
+    (column #:grow 1 #:min-width 0 #:commands (commands-in b)
       (row #:padding 12 #:align 'center (text name #:font 'body-strong))
       (notices b)
       (record-page b #:against against #:called its-name)))
@@ -194,7 +194,7 @@
   (state mode #:from (book-mode b))
   (state rows-to-take #:from (book-plan b))
   (derived live? (book-live? b))
-  (row #:grow 1 #:commands (book-commands b)
+  (row #:grow 1 #:commands (commands-in b)
     (column #:width 240
       (column #:padding 12 #:gap 2
         (text "Tables" #:font 'caption #:style-class 'secondary)

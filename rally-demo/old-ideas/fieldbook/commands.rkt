@@ -2,9 +2,12 @@
 ;; What can be done with the things of a fieldbook, each said once: a record, a table, a field, a step and a proposal are kinds, and a
 ;; command says which of them it takes. From that come the menus on each thing wherever it shows, and what an assistant may propose.
 ;;
-;; An assistant's proposal is a list of runs, {"command": "set-value", "with": {"record": ["Repairs", "New pegs"], ...}}. It is tried by
-;; running it: in a book of its own, made of the file's value, which is then thrown away.
-(require racket/contract/base racket/list racket/string json (except-in "../../../rally/main.rkt" step-number) "../../../rally/objects.rkt" "../../../rally/forms.rkt" "../../../rally/work.rkt"
+;; An assistant's proposal is a script (rally/scripts): a list of steps, {"command": "set-value", "with": {"record": ["Repairs", "New pegs"], ...}}. It
+;; is tried by running it: in a book of its own, made of the file's value, which is then thrown away. After a yes it runs in the book of the file.
+;;
+;; What a person did with these commands can become a script too, and is a command then (saved-scripts). It is a thing in the file like a record, so
+;; it is kept there, can be taken back, and is in a what-if.
+(require racket/contract/base racket/list racket/string json (except-in "../../../rally/main.rkt" step-number) "../../../rally/objects.rkt" "../../../rally/forms.rkt" "../../../rally/work.rkt" "../../../rally/scripts.rkt"
          "../base/things.rkt" "../base/past.rkt" "../base/formula.rkt" "model.rkt" "making.rkt" "backwards.rkt" "book.rkt")
 (define-record rule-form
   [rule "When is it so?" (text-value #:lines 3 #:placeholder "Due is before 2027-03-18 and Status is not Done")])
@@ -13,9 +16,17 @@
  (contract-out
   [book-commands (-> book? (listof command?))]
   [reading-commands (-> book? (listof command?))]                           ; for scripts
+  [commands-of (-> book? (listof command?))]                                ; the same ones each time
   [command-called (-> (listof command?) symbol? command?)]
+  [run-in (-> book? symbol? any/c ... any)]                                 ; by the toolbar and the keyboard
+  [as-typed (-> book? thing? field? string? (-> any) any)]                  ; what a person types into a field is set-value
+  [steps-to-pick (-> book? signal?)]
+  [scripts-of (-> things? (listof thing?))]
+  [saved-scripts (-> book? signal?)]                                        ; a list of (cons thing command), or of #f where it can't be read
+  [commands-in (-> book? signal?)]                                          ; book-commands and the saved scripts, for the menus
+  [keep-script! (-> book? script? any)]
   [for-assistants (-> (listof command?) (listof jsexpr?))]
-  [runs->proposal (-> string? string? any/c any/c proposal?)]
+  [runs->proposal (-> string? string? string? any/c proposal?)]             ; by: the assistant's name
   [came-and-went (-> things? things? (listof string?))]
   [struct cell ([record string?] [field field?] [old string?] [new string?])]
   [changed-cells (-> things? things? (listof cell?))]
@@ -41,21 +52,49 @@
   (define ((thing-of what) v) (and (thing? v) (eq? what (thing-kind v))))
   (define (find-thing what id) (define t (and id (store-thing (now b) id))) (and t (eq? what (thing-kind t)) t))
   (define a-record
-    (kind 'record (thing-of 'record) #:key thing-id #:label (lambda (r) (record-title (now b) (thing-id r)))
+    (kind 'record (thing-of 'record) #:key-help "[table, the record's name], as [\"Repairs\", \"New frets\"]" #:key thing-id #:label (lambda (r) (record-title (now b) (thing-id r)))
           #:find (lambda (key _) (find-thing 'record (id-of key (lambda (t name) (record-called (now b) t name)))))))
-  (define a-table (kind 'table (thing-of 'table) #:key thing-id #:label (lambda (t) (thing-field t 'name)) #:find (lambda (key _) (and (string? key) (or (find-thing 'table key) (find-thing 'table (table-called (now b) key)))))))
+  (define a-table (kind 'table (thing-of 'table) #:key-help "The table's name" #:key thing-id #:label (lambda (t) (thing-field t 'name)) #:find (lambda (key _) (and (string? key) (or (find-thing 'table key) (find-thing 'table (table-called (now b) key)))))))
   (define a-field
-    (kind 'field field? #:key field-id #:label field-label
+    (kind 'field field? #:key-help "[table, the field's name], as [\"Repairs\", \"Hours\"]" #:key field-id #:label field-label
           #:find (lambda (key _) (define id (id-of key (lambda (t name) (let ([f (field-called (now b) t name)]) (and f (field-id f)))))) (and id (field-of (now b) id)))))
   (define a-step (kind 'step moment? #:key moment-id #:label moment-label #:find (lambda (id _) (findf (lambda (m) (eqv? id (moment-id m))) (work-past (signal-peek (book-state b)))))))
   (define a-proposal (kind 'proposal proposal? #:key proposal-title #:label proposal-title #:find (lambda (t _) (findf (lambda (x) (equal? t (proposal-title x))) (signal-peek (book-proposed b))))))
   (values a-record a-table a-field a-step a-proposal))
+
+(define made (make-ephemeron-hasheq))
+(define (commands-of b) (hash-ref! made b (lambda () (book-commands b))))
+(define (run-in b id . things) (command-run-on (command-called (commands-of b) id) #f things))
+(define (as-typed b r f words change) (call-as-command (command-called (commands-of b) 'set-value) (list r f words) change))
+
+;; ---- scripts of what was done -----------------------------------------------------------------------
+
+(define (steps-to-pick b) (signal-map (lambda (ds) (take ds (min 30 (length ds)))) (steps-done #f (book-state b))))
+(define (scripts-of v) (store-things v 'script))
+(define (thing->script t) (data->script (string->jsexpr (thing-field t 'steps))))
+(define saved (make-ephemeron-hasheq))
+;; A script can use those that were made before it, so none leads back to itself
+(define (saved-scripts b)
+  (define (who) (let ([a (current-author)]) (if (author? a) (author-name a) (book-author b))))        ; an assistant that runs it, or the person
+  (define (as-command t before)
+    (cons t (with-handlers ([exn:fail? (lambda (_) #f)])                    ; the file came from elsewhere
+              (script->command (thing->script t) (append (commands-of b) (filter values (map cdr before))) #:id (string->symbol (thing-field t 'id)) #:work (book-state b) #:author who))))
+  (hash-ref! saved b (lambda () (signal-map (lambda (ts) (for/fold ([all '()]) ([t (in-list ts)]) (append all (list (as-command t all))))) (signal-map scripts-of (book-value b) #:equal? equal?)))))
+(define (commands-in b) (signal-map (lambda (made) (append (commands-of b) (filter values (map cdr made)))) (saved-scripts b)))
+(define (keep-script! b s)
+  (define id (script-id s))
+  (cond [(or (memq id (map command-id (append (commands-of b) (reading-commands b)))) (ormap (lambda (t) (equal? (symbol->string id) (thing-field t 'id))) (scripts-of (now b))))
+         (off-because (format "There is a command called ~a already." (script-name s)))]
+        [else (change! b (format "Make the Script ~a" (script-name s))
+                       (lambda (v) (define-values (v1 _) (add-thing v 'script (hasheq 'name (script-name s) 'id (symbol->string id) 'steps (jsexpr->string (script->data s))))) v1))]))
 
 (define (words name title [default #f]) (value-need name title (text-value) #:default (and default (lambda () default))))
 (define (book-commands b)
   (define-values (a-record a-table a-field a-step a-proposal) (book-kinds b))
   (define open? (open-to-change b))
   (define ((if-open [more (lambda (_) #t)]) v) (let ([o (signal-peek open?)]) (if (eq? o #t) (more v) o)))
+  (define a-script (kind 'script (lambda (v) (and (thing? v) (eq? 'script (thing-kind v)))) #:key thing-id #:label (lambda (t) (thing-field t 'name))
+                         #:find (lambda (id _) (define t (store-thing (now b) id)) (and t (eq? 'script (thing-kind t)) t))))
   (define (first-field? f) (equal? (field-id f) (field-id (title-field (now b) (store-value (now b) (field-id f) 'table)))))
   (list
    (command 'open-record "Go to Record" #:help "Shows a record." #:takes (list (need a-record "Which record?")) #:press '(meta click) #:run (lambda (r) (go-to! b (thing-id r))))
@@ -99,7 +138,9 @@
    (command 'take-back "Take Back This Step" #:help "Takes back one step and leaves the later ones." #:takes (list (need a-step "Which step?")) #:icon 'arrow-undo
             #:enabled? (lambda (m) (if (moment-stands? m) #t (off-because "This was taken back already"))) #:run (lambda (m) (take-back! b m)))
    (command 'accept "Do It" #:help "Does what is proposed." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #t)))
-   (command 'refuse "No" #:help "Puts a proposal away." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #f)))))
+   (command 'refuse "No" #:help "Puts a proposal away." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #f)))
+   (command 'remove-script "Remove Script" #:help "Takes a script out of the file." #:takes (list (need a-script "Which script?")) #:enabled? (if-open) #:icon 'delete
+            #:run (lambda (t) (change! b (format "Remove the Script ~a" (thing-field t 'name)) (lambda (v) (remove-thing v (thing-id t))))))))
 ;; What only a script needs, as it has no window to look at. They change nothing.
 (define (reading-commands b)
   (define-values (a-record a-table _field _step _proposal) (book-kinds b))
@@ -121,23 +162,21 @@
 ;; ---- what an assistant may propose ------------------------------------------------------------------
 
 (define proposable '(new-record set-value reach-result change-all delete-record new-table new-field set-rule field-to-table remove-field))
-(define (for-assistants commands)
-  (for/list ([id (in-list proposable)])
-    (define c (command-called commands id))
-    (hasheq 'command (symbol->string id) 'help (command-help c) 'with (command-schema c))))
+(define (to-propose commands) (map (lambda (id) (command-called commands id)) proposable))
+(define (for-assistants commands) (commands->data (to-propose commands)))
 
-(define (runs->proposal title why author runs) (proposal title why author (lambda (v) (try v runs))))
-;; The value after all of the runs, or why one of them can't be done: then none is
-(define (try v runs)
-  (define b (make-book (work v) #:author "Nobody"))
-  (define commands (book-commands b))
-  (define (one r)
-    (define id (and (hash? r) (string? (hash-ref r 'command #f)) (string->symbol (hash-ref r 'command))))
-    (define with (and (hash? r) (hash-ref r 'with (hasheq))))
-    (cond [(not (and (memq id proposable) (hash? with))) (format "~s is nothing that can be proposed." (if id (symbol->string id) r))]
-          [else (define said (with-handlers ([exn:fail:command-input? (lambda (e) (off-because (exn-message e)))]) (command-run-with (command-called commands id) #f with)))
-                (and (off-because? said) (off-because-why said))]))
-  (if (and (list? runs) (pair? runs) (<= (length runs) 500)) (or (ormap one runs) (now b)) "There is nothing to do."))
+(define (runs->proposal title why by runs)
+  ;; what is wrong with the steps, or a script of them, by a name
+  (define (steps-as name) (with-handlers ([exn:fail:command-input? exn-message]) (data->script (hasheq 'name name 'steps runs))))
+  (define (do! b name)
+    (define s (steps-as name))
+    (if (string? s) (off-because s) (script-run s (to-propose (commands-of b)) #f #:work (book-state b) #:author by)))
+  (proposal title why by
+            (lambda (v)
+              (define b (make-book (work v) #:author "Nobody"))
+              (define said (do! b title))
+              (if (off-because? said) (off-because-why said) (now b)))
+            do!))
 
 ;; What is another than before, in words: tables and fields that came, records that came or went, and results that changed. Of a new
 ;; rule, what it says and for which records it is so.
