@@ -15,7 +15,7 @@
 ;;                              -> #f when it could not, or when the GPU failed at an earlier copy, which is known only then
 ;;
 ;; Only what runs on macOS may require this: ffi/unsafe/objc needs its library.
-(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/unsafe/objc)
+(require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic "../../platform/private/system-objc.rkt")
 (provide
  (contract-out
   [metal (-> (or/c #f (cons/c cpointer? cpointer?)))]

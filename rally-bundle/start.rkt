@@ -11,6 +11,14 @@
 (require "../rally/platform/private/system-library.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt" "../rally/private/base/links.rkt")
 (provide (contract-out [start-program (-> string? (-> any) any)]))
 
+;; Before anything else is loaded, the process goes to the root, where the desktop starts applications too, and stays there: macOS looks for a library
+;; in the process's folder. Racket has a current folder of its own, and gives that to the programs it starts. system-objc.rkt loads first because
+;; Racket's own module for Objective-C would go by that one.
+(define-runtime-module-path-index system-objc "../rally/platform/private/system-objc.rkt")
+(when (eq? (system-type 'os) 'macosx)
+  (void ((get-ffi-obj "chdir" #f (_fun _path f:-> _int)) (string->path "/")))
+  (dynamic-require system-objc #f))
+
 ;; loaded only by the program that decodes pictures
 (define-runtime-module-path-index picture-worker "../rally/private/drawing/picture-worker-program.rkt")
 

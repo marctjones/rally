@@ -9,9 +9,11 @@
 ;;
 ;; Only https, with the server's certificate checked, for the file and for the page: both decide what a person installs.
 (require racket/contract/base racket/port racket/string racket/lazy-require json)
-;; loads the system's TLS library when a release is looked for, as private/system-library.rkt does
-(lazy-require ["private/updates-net.rkt" (get)])
-(define-syntax-rule (from-the-system e) (parameterize ([current-directory (find-system-path 'sys-dir)]) e))
+;; loads the system's TLS library when a release is looked for, as private/system-library.rkt does, and on macOS after system-objc.rkt
+(lazy-require ["private/updates-net.rkt" (get)] ["private/system-objc.rkt" (objc-loaded)])
+(define-syntax-rule (from-the-system e)
+  (begin (when (eq? (system-type 'os) 'macosx) (objc-loaded))
+         (parameterize ([current-directory (find-system-path 'sys-dir)]) e)))
 (provide
  (contract-out
   [struct release ([version version-number?] [page https?] [notes string?])]
