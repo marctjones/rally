@@ -24,7 +24,7 @@ copies brought together (`copies.rkt`), and formulas that keep their reasons (`f
 
 No sample calls a service. The assistants that come with them are stand-ins that count, compare or know a few sentences.
 
-**Each file keeps what was deleted**, so that any step can be taken back. Whoever gets the file can read it. Fieldbook can save a copy without it.
+**Each file keeps what was deleted**, so that any step can be taken back. Whoever gets the file can read it. Cardstock and Fieldbook can save a copy without it.
 
 ## Fieldbook
 
