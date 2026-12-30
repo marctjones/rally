@@ -547,6 +547,8 @@
                                        (lambda (done) ((native-window-ask-choice! nw "And this one?" '("Yes") done))))
                      "one that is taken away before it shows"))
       (test-case "context menus opened and closed 300 times leave nothing behind"
+        ;; the alerts before this left the focus to the root window, where a key goes to whatever is under the pointer just then
+        (sh "xdotool windowfocus ~a" wid) (run 300)
         (define-values (mx my) (centre target))
         (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)
                             (sh "xdotool key Escape") (run 15)))

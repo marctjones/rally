@@ -14,6 +14,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - `value-need` asks for one value, as `record-need` does for a record. `command-inputs` and `command-run-with` reach a command by keys and values.
 - **Who made a change is known** (#700): `(current-author)` in the program's code, `history-node-author` in a text's history, and the client's name in `history-list`. The person's Undo takes such a change back, as before.
 - Changed: `command-run-on` answers an `off-because` where a command is off, and raised before (#706).
+- Rally is tested with Racket 9.4 on macOS, Linux and Windows, and with 9.0, the oldest it works with, on Linux in every full round. Before, all tests ran on 9.3.
 
 `action` stays the short way for what works on nothing in particular. A recognizer takes procedures and no kind yet (#714).
 
