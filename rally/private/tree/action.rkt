@@ -35,7 +35,7 @@
 (define reason/c (flat-named-contract "a string that says why" (lambda (v) (and (string? v) (regexp-match? #px"\\S" v)))))
 ;; Whether a value of an #:enabled? means on
 (define (enabled-value? v) (and v (not (off-because? v)) #t))
-(define enabled/c (or/c boolean? (lambda (v) (off-because? v))))
+(define enabled/c (or/c boolean? (flat-named-contract 'off-because? (lambda (v) (off-because? v)))))   ; off-because? is defined below
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
