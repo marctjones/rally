@@ -17,6 +17,7 @@
 ;; Only what runs on macOS may require this: ffi/unsafe/objc needs its library.
 (require racket/contract/base (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic "../../platform/private/system-objc.rkt")
 (provide
+ note! notes
  (contract-out
   [metal (-> (or/c #f (cons/c cpointer? cpointer?)))]
   [lose-metal! (-> void?)]
@@ -26,6 +27,9 @@
   [copy-texture! (-> cpointer? cpointer? (listof (vector/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
                      boolean?)]))
 
+;; TEMPORARY
+(define notes '())
+(define (note! . v) (set! notes (cons (list* (current-inexact-milliseconds) (current-thread) v) notes)))
 (define metal-lib (ffi-lib "/System/Library/Frameworks/Metal.framework/Metal" #:fail (lambda () #f)))
 (define create-device (and metal-lib (get-ffi-obj "MTLCreateSystemDefaultDevice" metal-lib (_fun f:-> _id) (lambda () #f))))
 (import-class MTLTextureDescriptor NSInvocation)   ; once the framework is there
