@@ -165,7 +165,22 @@
 
 (define (each-child items key make kws vals)
   (define all (if (signal? items) items (signal items)))
-  (define by-key (computed (lambda () (for/hash ([x (in-list (signal-ref all))]) (values (key x) x)))))
+  ;; key -> item. One table, kept up with the list: where only items changed, only they are put in again
+  (define table (make-hash))
+  (define was #f)       ; the list it holds, or #f while it holds none in whole
+  (define by-key
+    (computed (lambda ()
+                (define now (signal-ref all))
+                (define before was)
+                (set! was #f)
+                (let loop ([a before] [b now])
+                  (cond [(eq? a b) (void)]
+                        [(and (pair? a) (pair? b) (eq? (car a) (car b))) (loop (cdr a) (cdr b))]
+                        [(and (pair? a) (pair? b) (equal? (key (car a)) (key (car b)))) (hash-set! table (key (car b)) (car b)) (loop (cdr a) (cdr b))]
+                        [else (hash-clear! table) (for ([x (in-list now)]) (hash-set! table (key x) x))]))
+                (set! was now)
+                table)
+              #:equal? (lambda (a b) #f)))
   (define outer standing?)
   (define options (sort (cons (cons '#:key key) (map cons kws vals)) keyword<? #:key car))
   (keyword-apply keyed-view (map car options) (map cdr options)
@@ -173,5 +188,5 @@
                        (lambda (x)
                          (define k (key x))
                          (define last x)     ; what an item that is gone was, for whoever still asks
-                         (define item (computed (lambda () (set! last (hash-ref (signal-ref by-key) k last)) last)))
+                         (define item (pick (lambda (items) (set! last (hash-ref items k last)) last) by-key))
                          (in-branch outer (lambda () (without-reading (lambda () (make item)))))))))

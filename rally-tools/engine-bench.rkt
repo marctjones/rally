@@ -11,6 +11,8 @@
 ;;   append      append-child! one at a time, to a parent in a root
 ;;   reverse     set-children! with the children reversed
 ;;   keyed       a keyed list (view.rkt's keyed-children!): one item removed, one put first, all reversed
+;;   scrolled-*  a keyed list of texts in a scroll area, and the same as the language's `each` makes it: another text for
+;;               one item, and for all of them (#686)
 ;;   detach      n elements bound to one signal leave a root (#31)
 ;;   deep-*      a tree of rows and columns ten wide, about `size` leaves: its first frame, a full
 ;;               paint, a property read by every element, Tab's focus order, a pointer move, and
@@ -21,8 +23,8 @@
 ;;   window      a window of real controls, painted whole (the frame C1 made 6% slower)
 (require racket/list racket/math racket/format racket/string racket/cmdline
          "../rally/private/tree/element.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/view.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt"
-         "../rally/private/host/headless.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/theme/default.rkt"
-         "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/item-source.rkt" (only-in "../rally/private/drawing/look.rkt" label-layouts-made))
+         "../rally/private/host/headless.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/language/live.rkt" "../rally/private/theme/default.rkt"
+         "../rally/private/elements/list-view.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/mechanisms/item-source.rkt" (only-in "../rally/private/drawing/look.rkt" label-layouts-made))
 
 (define sizes '(1000 10000))
 (define only #f)
@@ -138,6 +140,28 @@
     (measure "keyed-remove" n keyed-setup (keyed-run (lambda (l) (remove (quotient n 2) l))))
     (measure "keyed-first" n keyed-setup (keyed-run (lambda (l) (cons -1 l))))
     (measure "keyed-reverse" n keyed-setup (keyed-run reverse)))
+
+  (let ()
+    (define count 0)
+    (define ((setup view))
+      (define items (signal (for/list ([i (in-range n)]) (cons i "0"))))
+      (define hl (make-headless (scroll-area (view items)) #:width 400 #:height 600 #:theme light-theme))
+      (headless-frame! hl)
+      (define s (list items hl))
+      (one s) (one s)
+      s)
+    (define (one s) (run s (lambda (x) (= (car x) (modulo (* 7 count) n)))))
+    (define (all s) (run s (lambda (x) #t)))
+    (define (run s which?)
+      (set! count (add1 count))
+      (signal-update! (car s) (lambda (l) (for/list ([x (in-list l)]) (if (which? x) (cons (car x) (number->string count)) x))))
+      (headless-frame! (cadr s)))
+    (define (plain items) (keyed-view items #:key car (lambda (x) (inputs text-type (cdr x)))))
+    (define (each items) (each-child items car (lambda (x) (text (signal-map cdr x))) '() '()))
+    (measure "scrolled-one" n (setup plain) one)
+    (measure "scrolled-all" n (setup plain) all)
+    (measure "scrolled-each-one" n (setup each) one)
+    (measure "scrolled-each-all" n (setup each) all))
 
   (measure "detach" n
            (lambda ()

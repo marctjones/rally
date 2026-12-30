@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.57 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.58 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -426,7 +426,10 @@ size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. 
 bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
 `min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
 children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label has a
-minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
+minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). `size-under` asks what
+`layout-child!` would answer and lays out and moves nothing for it: a scroll area that has a bar asks whether its content would fit
+without, and lays it out once, beside the bar. An element keeps the size it had under the constraints before these, so in a list where one row changed the question
+goes into that row alone (#686). Where a program's own hook would have to run for it, there is no answer, and the content is laid out both ways. Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
@@ -2487,6 +2490,8 @@ Change first what is expensive to change later.
 | 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
 | 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
 | 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
+| 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
+| 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

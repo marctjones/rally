@@ -90,6 +90,9 @@
 (define (signal v #:name [name #f] #:equal? [same? equal?]) (sig v 0 #f #f 0 name same? (fresh-id!)))
 (define (computed thunk #:name [name #f] #:equal? [same? equal?])
   (derived (void) 0 #f #f 0 name same? (fresh-id!) thunk (current-owner) #f #t #f #f))
+(struct picked derived (source from))
+(define (pick from source #:equal? [same? equal?])
+  (picked (void) 0 #f #f 0 #f same? (fresh-id!) (lambda () (from (signal-ref source))) (current-owner) #f #t #f #f source from))
 (define (signal-map f #:equal? [same? equal?] . ss)
   (computed (lambda () (apply f (map signal-ref ss))) #:equal? same?))
 
@@ -121,7 +124,10 @@
 
 ;; Runs thunk so that what it reads is no dependency of a computed signal whose thunk calls this
 ;; For the language (private/language/)
-(module* language #f (provide without-reading reads-nothing? being-read?))
+;;   (pick from source)   (from (signal-ref source)) as a computed signal, for a source that very many are computed from, each of which
+;;                        most changes leave as it is, as the rows of a list are: asking one again costs a call of from and little
+;;                        else. from is Rally's own: it reads no signal and does not raise
+(module* language #f (provide without-reading reads-nothing? being-read? pick))
 (define (without-reading thunk) (if (reading) (parameterize ([reading #f]) (thunk)) (thunk)))
 (define (being-read?) (and (reading) #t))
 ;; Whether a computed signal read no signal when it last ran, and so will never have another value
@@ -148,9 +154,19 @@
     (when (derived-running? s)
       (raise-arguments-error 'signal-ref "a computed signal depends on itself" "signal" s))
     (when (derived-stale? s)
-      (if (or (not (derived-reads s)) (ormap changed-since? (derived-reads s)))
-          (recompute! s)
-          (set-derived-stale?! s #f)))))
+      (cond [(not (or (not (derived-reads s)) (ormap changed-since? (derived-reads s)))) (set-derived-stale?! s #f)]
+            [(and (picked? s) (derived-reads s) (not (derived-failure s)) (not (failed? (picked-source s)))) (pick-again! s)]
+            [else (recompute! s)]))))
+(define (failed? s) (and (derived? s) (derived-failure s)))
+;; What recompute! does for one that reads what it read before, whose source is up to date
+(define (pick-again! s)
+  (define source (picked-source s))
+  (define v ((picked-from s) (sig-value source)))
+  (set-derived-stale?! s #f)
+  (set-derived-reads! s (list (cons source (sig-version source))))
+  (unless ((sig-same? s) (sig-value s) v)
+    (set-sig-value! s v)
+    (bump! s)))
 (define (changed-since? read)
   (refresh! (car read))
   (not (= (cdr read) (sig-version (car read)))))
@@ -247,7 +263,11 @@
     (notify! s)))
 
 (define (notify! s)
-  (for ([o (in-list (sort (hash-keys (or (sig-observers s) (hasheq))) < #:key observer-id))])
+  (refresh! s)
+  ;; most of what a change may have reached is as it was
+  (for ([o (in-list (if (for/and ([o (in-hash-keys (or (sig-observers s) (hasheq)))]) (= (observer-seen o) (sig-version s)))
+                        '()
+                        (sort (hash-keys (sig-observers s)) < #:key observer-id)))])
     ;; brought up to date for each: an observer before this one may have changed it again, and
     ;; then told this one too
     (refresh! s)
