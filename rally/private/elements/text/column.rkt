@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The text view's text column, with what is beside it, and the text laid out for it (text-flow.rkt).
 (require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
-         "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-floats.rkt" "../../mechanisms/page-layout.rkt"
+         "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" (only-in "../../mechanisms/flow-heights.rkt" flow-heights-flow) "../../mechanisms/text-floats.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-room
          sheet-text-width sections-of sections text-left shown floats-of beside-text flow-of (struct-out inline) inlines view-key)
@@ -23,7 +23,7 @@
 (define (zoomed-rect el r)
   (define z (sheet-zoom el))
   (if (= z 1) r (rect (* z (rect-x r)) (* z (rect-y r)) (* z (rect-w r)) (* z (rect-h r)))))
-(define (font el) (let ([own (look-ref (element-look el) 'font)] [zoom (zoom-of el)]) (if (= zoom 1) own (font-zoomed own zoom))))
+(define (font el [look (element-look el)]) (let ([own (look-ref look 'font)] [zoom (zoom-of el)]) (if (= zoom 1) own (font-zoomed own zoom))))
 ;; One font for each: a text is laid out again for another one.
 (define zoomed-fonts (make-weak-hasheq))      ; a font -> the last one made of it, as (cons zoom font)
 (define (font-zoomed own zoom)
@@ -83,11 +83,12 @@
   ;; the constraints may say 300 and the bounds 300.0, which is one flow. On paper of more than one kind the widths follow from the setup and the text
   (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector-immutable (section 0 #f on)))) (let-values ([(_x room) (text-room el)]) (real->double-flonum room))))
   (define look (element-look el))
-  (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
-  ;; what is selected, where its ink is another than the text's
-  (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
+  ;; what is selected, where its ink is another than the text's. This is asked for some hundred times a frame, so the selection's look only where something is
+  (define spans (if (active? el) (selected-spans s) '()))
+  (define sel-ink (and (pair? spans) (look-ref (element-look el 'selection) 'foreground #f)))
+  (define inked (if (equal? sel-ink (look-ref look 'foreground)) '() spans))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
-                    (sources el) (or w on) (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (property el 'floating) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
+                    (sources el) (or w on) (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (property el 'floating) (font el look) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
   (define memo (text-state-flow (state el)))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -112,15 +113,24 @@
      (define text (if c (changes-apply c (editor-state-text d)) (editor-state-text d)))
      (define f
        (make-text-flow text
-                       #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
+                       #:theme (element-theme el) #:font (font el look) #:ink (look-ref look 'foreground)
                        #:width (and (wraps? el) (or w (sections-width (sections-of el text properties)))) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra) #:properties properties #:zoom (zoom-of el)
                        #:larger-space? (eq? (property el 'paragraph-space) 'larger) #:line-after-table? (and (property el 'line-after-table?) #t)
                        #:floats (and (property el 'floating) (text-floats el text properties)) #:view-size (lambda (v) (known-size el v))
+                       #:after (and memo (let ([old (cadr memo)]) (cons old (led-to el old text))))
                        #:cache (or (text-state-cache (state el)) (let ([k (make-flow-cache)]) (set-text-state-cache! (state el) k) k))))
      (define drawn (and c (view-composed s c)))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
+;; The change set from the text of the flow before to this one: the edits themselves, where they were kept for the heights since that flow.
+(define (led-to el old text)
+  (define held (text-state-heights (state el)))
+  (define c (and held (eq? (flow-heights-flow (heights-of-flow held)) old) (eq? text (editor-state-text (text-view-document el))) (heights-edits held)))
+  (define before (text-flow-text old))
+  (cond [(eq? before text) (changes-empty (rope-length text))]
+        [(and c (= (changes-length c) (rope-length before)) (= (changes-new-length c) (rope-length text))) c]
+        [else (changes-between before text)]))
 ;; What stands beside the text (rally #537), as its flow takes it, or #f where nothing does. column: as floats-in has it; the rest as make-floats has it
 (define (floats-of el text properties column most starts-page? key)
   (define say (property el 'floating))

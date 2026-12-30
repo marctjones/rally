@@ -79,79 +79,118 @@
 
 (struct absent ())
 (define none (absent))
-;; sets: path -> what is set there, or `none` where the key is taken out. No path begins with another.
-(struct paths-change (sets)
+;; What is set is kept in the shape of the data: a tree is a hash from a key to another tree, for what is set inside the hash there, or to a
+;; put, for what is set there whole; `none` in one takes the key out. So two changes meet only where their keys do, and what one
+;; of them sets elsewhere is never looked through (rally #744). No tree is empty but the whole of a change that does nothing.
+(struct put (value) #:transparent)
+(struct paths-change (tree)
   #:transparent
   #:methods gen:change
   [(define (change-apply c v)
-     (for/fold ([v* v] [back (hash)] #:result (values v* (paths-change back))) ([(path new) (in-hash (paths-change-sets c))])
-       (define old (path-ref v path))
-       (values (path-put v* path new) (if (equal? old new) back (hash-set back path old)))))
+     (define-values (v* back) (tree-apply (paths-change-tree c) v '()))
+     (values v* (paths-change back)))
    (define (change-rebase a b [back #f])
      (if (paths-change? b)
-         (let ([as (paths-change-sets a)] [bs (paths-change-sets b)])
-           (values (paths-change (earlier-sets as bs)) (paths-change (later-sets bs as))))
+         (let ([as (paths-change-tree a)] [bs (paths-change-tree b)])
+           (values (paths-change (earlier-tree as bs)) (paths-change (later-tree bs as))))
          (values #f #f)))
    (define (change-compose a b [undone #f])
-     (and (paths-change? b) (paths-change (for/fold ([sets (paths-change-sets a)]) ([(path new) (in-hash (paths-change-sets b))]) (put-set sets path new)))))
-   (define (change-depends? c back)
-     (and (paths-change? back)
-          (for*/or ([p (in-hash-keys (paths-change-sets c))] [q (in-hash-keys (paths-change-sets back))]) (or (begins? p q) (begins? q p)))))
-   (define (change-empty? c) (hash-empty? (paths-change-sets c)))])
+     (and (paths-change? b) (paths-change (tree-compose (paths-change-tree a) (paths-change-tree b) '()))))
+   (define (change-depends? c back) (and (paths-change? back) (trees-meet? (paths-change-tree c) (paths-change-tree back))))
+   (define (change-empty? c) (hash-empty? (paths-change-tree c)))])
 (define (keyed-change? v) (paths-change? v))
 
-(define (begins? path start) (or (null? start) (and (pair? path) (equal? (car path) (car start)) (begins? (cdr path) (cdr start)))))
+;; tree with sub at k, or without k when nothing is left there
+(define (tree-with tree k sub) (if (and (hash? sub) (hash-empty? sub)) (hash-remove tree k) (hash-set tree k sub)))
+(define (value-with v k new) (if (absent? new) (hash-remove v k) (hash-set v k new)))
+(define (no-hash who what above) (raise-arguments-error who what "path" (reverse above)))
 
-(define (path-ref v path)
-  (let loop ([at v] [left path])
-    (cond [(not (hash? at)) (raise-arguments-error 'change-apply "there is no hash to change at that path" "path" path "value" v)]
-          [(null? (cdr left)) (hash-ref at (car left) none)]
-          [else (loop (hash-ref at (car left) #f) (cdr left))])))
-;; v with new at path, where path-ref has found its hash
-(define (path-put v path new)
-  (cond [(pair? (cdr path)) (hash-set v (car path) (path-put (hash-ref v (car path)) (cdr path) new))]
-        [(absent? new) (hash-remove v (car path))]
-        [else (hash-set v (car path) new)]))
-(define (inside? v path)      ; whether v has a hash for the last key of path
-  (and (hash? v) (or (null? (cdr path)) (inside? (hash-ref v (car path) #f) (cdr path)))))
+;; -> the value with all of it set, and the tree that sets what was there. above: the keys that lead to v, the last first
+(define (tree-apply tree v above)
+  (unless (or (hash? v) (hash-empty? tree)) (no-hash 'change-apply "there is no hash to change at that path" above))
+  (for/fold ([v* v] [back (hash)]) ([(k sub) (in-hash tree)])
+    (cond
+      [(put? sub)
+       (define old (hash-ref v k none))
+       (values (value-with v* k (put-value sub)) (if (equal? old (put-value sub)) back (hash-set back k (put old))))]
+      [else
+       (define-values (inner inner-back) (tree-apply sub (hash-ref v k #f) (cons k above)))
+       (values (hash-set v* k inner) (tree-with back k inner-back))])))
 
-;; sets, and then new at path.
-(define (put-set sets path new)
-  (define around (for/first ([p (in-hash-keys sets)] #:when (and (begins? path p) (not (equal? p path)))) p))
-  (cond
-    [(not around) (hash-set (for/hash ([(p v) (in-hash sets)] #:unless (begins? p path)) (values p v)) path new)]
-    [else
-     (define-values (at rest) (values (hash-ref sets around) (list-tail path (length around))))
-     (unless (inside? at rest) (raise-arguments-error 'change-compose "the first change leaves no hash at that path" "path" path))
-     (hash-set sets around (path-put at rest new))]))
+;; One tree for two, the second made for the value after the first
+(define (tree-compose a b above)
+  (for/fold ([a a]) ([(k new) (in-hash b)])
+    (define old (hash-ref a k #f))
+    (hash-set a k
+              (cond [(or (not old) (put? new)) new]
+                    [(put? old) (put (set-inside (put-value old) new (lambda () (no-hash 'change-compose "the first change leaves no hash at that path" (cons k above)))))]
+                    [else (tree-compose old new (cons k above))]))))
+;; v with what a tree sets in it. Where v has no hash for that, what `otherwise` gives.
+(define (set-inside v tree otherwise)
+  (if (hash? v)
+      (for/fold ([v v]) ([(k sub) (in-hash tree)])
+        (cond [(put? sub) (value-with v k (put-value sub))]
+              [else
+               (define old (hash-ref v k #f))
+               (define new (set-inside old sub otherwise))
+               (if (eq? old new) v (hash-set v k new))]))
+      (otherwise)))
 
-;; Of two changes of one value, the earlier's sets as they are after the later's: what these set again is gone, and what
-;; they set inside a hash that it sets whole is taken in.
-(define (earlier-sets sets later)
-  (for*/hash ([(path new) (in-hash sets)] #:unless (for/or ([q (in-hash-keys later)]) (begins? path q)))
-    (values path
-            (for/fold ([new new]) ([(q o) (in-hash later)] #:when (begins? q path))
-              (define rest (list-tail q (length path)))
-              (if (inside? new rest) (path-put new rest o) new)))))
-;; And the later's after the earlier's: all stand, but for one inside what that left without its hash.
-(define (later-sets sets earlier)
-  (for*/hash ([(path new) (in-hash sets)]
-              #:unless (for/or ([(q o) (in-hash earlier)])
-                         (and (begins? path q) (not (equal? path q)) (not (inside? o (list-tail path (length q)))))))
-    (values path new)))
+;; Of two changes of one value, the earlier's tree as it is after the later's: what this sets again is gone, and what
+;; it sets inside a hash that the earlier sets whole is taken in.
+(define (earlier-tree tree later)
+  (for/fold ([tree tree]) ([(k new) (in-hash later)])
+    (define old (hash-ref tree k #f))
+    (cond [(not old) tree]
+          [(put? new) (hash-remove tree k)]
+          [(put? old) (hash-set tree k (put (set-where-it-goes (put-value old) new)))]
+          [else (tree-with tree k (earlier-tree old new))])))
+(define (set-where-it-goes v tree)
+  (cond [(not (hash? v)) v]
+        [else
+         (for/fold ([v v]) ([(k sub) (in-hash tree)])
+           (cond [(put? sub) (value-with v k (put-value sub))]
+                 [(hash? (hash-ref v k #f)) (hash-set v k (set-where-it-goes (hash-ref v k) sub))]
+                 [else v]))]))
+;; And the later's after the earlier's: all stands, but for what is inside something that the earlier left without its hash.
+(define (later-tree tree earlier)
+  (for/fold ([tree tree]) ([(k old) (in-hash earlier)])
+    (define new (hash-ref tree k #f))
+    (cond [(or (not new) (put? new)) tree]
+          [(put? old) (tree-with tree k (tree-within new (put-value old)))]
+          [else (tree-with tree k (later-tree new old))])))
+(define (tree-within tree v)      ; the part of it that v has hashes for
+  (if (hash? v)
+      (for/fold ([tree tree]) ([(k sub) (in-hash tree)] #:unless (put? sub)) (tree-with tree k (tree-within sub (hash-ref v k #f))))
+      (hash)))
+
+;; Whether one sets what the other sets, or something inside it
+(define (trees-meet? a b)
+  (define-values (small large) (if (<= (hash-count a) (hash-count b)) (values a b) (values b a)))
+  (for/or ([(k x) (in-hash small)])
+    (define y (hash-ref large k #f))
+    (and y (or (put? x) (put? y) (trees-meet? x y)))))
 
 ;; edits: what keyed-set and keyed-remove make.
 (define (keyed-change . edits)
   (unless (andmap paths-change? edits) (raise-argument-error 'keyed-change "keyed changes" edits))
   (for/fold ([c (paths-change (hash))]) ([e (in-list edits)]) (change-compose c e)))
 (module+ for-work (provide keyed-change-of-many keyed-change-paths))
-;; For Rally's Work: sets, a list of (cons path value), and gone, a list of paths, of which none begins with another. So nothing has to be looked through.
+;; For Rally's Work: sets, a list of (cons path value), and gone, a list of paths, of which none begins with another.
 (define (keyed-change-of-many sets gone)
-  (paths-change (for/fold ([h (make-immutable-hash sets)]) ([p (in-list gone)]) (hash-set h p none))))
-(define (keyed-change-paths c) (hash-keys (paths-change-sets c)))
+  (define (add tree path new)
+    (define at (hash-ref tree (car path) #f))
+    (when (and at (or (put? at) (null? (cdr path)))) (raise-arguments-error 'keyed-change "one path begins with another" "path" path))
+    (hash-set tree (car path) (if (null? (cdr path)) (put new) (add (or at (hash)) (cdr path) new))))
+  (paths-change (for/fold ([tree (for/fold ([tree (hash)]) ([s (in-list sets)]) (add tree (car s) (cdr s)))]) ([p (in-list gone)]) (add tree p none))))
+(define (keyed-change-paths c)
+  (let paths ([tree (paths-change-tree c)] [above '()] [found '()])
+    (for/fold ([found found]) ([(k sub) (in-hash tree)])
+      (if (put? sub) (cons (reverse (cons k above)) found) (paths sub (cons k above) found)))))
 (define (check-path who path) (unless (and (pair? path) (list? path)) (raise-argument-error who "a non-empty list of keys" path)))
-(define (keyed-set path value) (check-path 'keyed-set path) (paths-change (hash path value)))
-(define (keyed-remove path) (check-path 'keyed-remove path) (paths-change (hash path none)))
+(define (one-put path new) (paths-change (for/fold ([sub (put new)]) ([k (in-list (reverse path))]) (hash k sub))))
+(define (keyed-set path value) (check-path 'keyed-set path) (one-put path value))
+(define (keyed-remove path) (check-path 'keyed-remove path) (one-put path none))
 
 ;; ---- whole values -----------------------------------------------------------------------------------
 

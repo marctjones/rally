@@ -8,6 +8,35 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **Jumping through a large table** (#748): a frame in which every cell is new takes about 23 ms on Linux where it took 63, for some 740 texts in a window of 1440 x 900 points at scale 2. A line of plain ASCII in one font is shaped
   without a paragraph of Skia's, which looked for directions, breaks and fonts in it; its letters are in the same places. Labels of every control gain by it. This needs new native libraries, set 21, which come with an install or an update.
 
+## 0.74, beta (30 December 2026)
+
+**An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
+
+```racket
+(open-door shown #:window-access 'act)      ; other programs may read its windows and use what is in them; 'read lets them only look
+(serve-door "Tasks" #:window-access 'act)   ; the same for the tools that an assistant gets, where the program serves them itself
+```
+
+A program with a web page window or full-text search adds a package. [docs/MIGRATION.md](docs/MIGRATION.md) has every case.
+
+- **A door gives the requests that the program declares, and nothing else until it is told to** (#736). Reading the windows and using what is in them used to be on in every door. Now a program turns it on: `#:window-access 'read`, or `'act`
+  for both. The same holds for `serve-door` and for rally-kit's switch and question, which tell the person what a client would get: the program's own requests, all that its windows show, or the use of them. **A program that opens a door today adds
+  that setting**, or its clients get only its own requests. `#:act?` and `#:without` are gone.
+- **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
+  package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
+- **A letter in a long formatted text shows sooner** (#735). An edit laid out every line in view again, though only one had changed. Now the others are taken over as they are, and what they look like is looked up once and not for each step. In Rackmac with a Word file of 141 pages, on Linux, the usual letter took 19 to 20 ms from the key to the screen and takes about 17; nine in ten are within 20 to 21, where it was 23. The slowest letters are as slow as before. No program has to change anything.
+- **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
+- **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
+- **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
+- Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.74"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.74"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
+
 ## 0.73, beta (30 December 2026)
 
 **Resizing and scrolling keep up with the hand.** No program has to change anything.

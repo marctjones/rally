@@ -10,10 +10,9 @@
 ;;                   'session: it is called on the client's own thread, for what takes long and needs no window
 ;;       run         (visitor request) -> the reply's fields, a hash for JSON; or a thunk that gives them, which runs on the
 ;;                   client's thread: to turn a large tree into JSON holds up no window
-;;   (make-served windows act? [presses?])   what a door serves, for all its clients: windows, a thunk; act?, whether any may act; presses?,
-;;                                      whether there is the request that does: without it a tree names no actions
-;;   (visit s tell! #:may #:gone #:name #:question) -> a visitor   one client. #:may: 'read, 'ask or 'act, as far as the door allows
-;;                                      it. #:gone: an event that is ready once it has gone. #:name: what it calls itself, cleaned.
+;;   (make-served windows presses?)   what a door serves, for all its clients: windows, a thunk; presses?, whether there is the request that
+;;                                      runs what is in them: without it a tree names no actions
+;;   (visit s tell! #:may #:gone #:name #:question) -> a visitor   one client. #:may: 'read, 'ask or 'act. #:gone: an event that is ready once it has gone. #:name: what it calls itself, cleaned.
 ;;                                      #:question: a semaphore of 1 that all connections of one client share, held while it has a question
 ;;                                      open. (tell! key event): how it is told of what it asked to watch, called on the
 ;;                                      interface thread or another, and must not hold it up. A second event under the key of one that
@@ -30,8 +29,9 @@
 ;;            One that is off is refused with the reason, under the code "off". A thing that it #:gives is told by its key and label
 ;;       It is {"op":NAME,"input":{...}} -> {"ok":true,"result":V}
 ;;   (command-door-tool c #:kind #:name #:description #:needs)   the tool that a command makes of itself
-;;   (operations-with own without)      the table: Rally's operations but those named in without, and a program's own
-;;   (allowed-operations v [table])     the names of the operations that a visitor, or any client of a served, may use, sorted
+;;   (operations-with own access)       the table: a program's own operations, and those of Rally's that access lets clients have (rally #736):
+;;                                      none for #f, those that read the windows for 'read, and "act" too for 'act
+;;   (allowed-operations v [table])     the names of the operations that a visitor may use, sorted
 ;;   (answer v request [table])         the whole reply to a request, a failure's too. On the client's thread
 ;;   (request-window v request) (request-node v request) (request-element v request)   what a request's "window" and "node" name, for
 ;;                                      an operation of another module (door-development.rkt); a refusal when there is no such thing
@@ -55,7 +55,7 @@
  (contract-out
   [struct operation ([capability may/c] [thread (or/c 'interface 'session)] [run (-> any/c hash? (or/c hash? (-> hash?)))])]
   [door-operations table/c]
-  [make-served (->* ((-> any) boolean?) (boolean?) served?)]
+  [make-served (-> (-> any) boolean? served?)]
   [served? (-> any/c boolean?)]
   [visit (->* (served? (-> any/c hash? any)) (#:may may/c #:gone evt? #:name string? #:kind (or/c 'client 'extension) #:question semaphore?) visitor?)]
   [visitor-gone (-> visitor? evt?)]
@@ -70,11 +70,11 @@
   [command-door-tool (->* (command? #:kind (or/c 'read 'act)) (#:name string? #:description string? #:needs (or/c 'read 'ask 'act)) door-tool?)]
   [door-operation? (-> any/c boolean?)]
   [door-operation-tool (-> door-operation? door-tool?)]
-  [operations-with (-> (listof door-operation?) (listof (apply or/c built-in-requests)) table/c)]
+  [operations-with (-> (listof door-operation?) window-access/c table/c)]
   [door-caller? (-> any/c boolean?)]
   [door-caller-name (-> door-caller? string?)]
   [door-caller-gone (-> door-caller? evt?)]
-  [allowed-operations (->* ((or/c served? visitor?)) (table/c) (listof string?))]
+  [allowed-operations (->* (visitor?) (table/c) (listof string?))]
   [request-window (-> visitor? hash? window?)]
   [request-node (-> visitor? hash? accessibility-node?)]
   [request-element (-> visitor? hash? element?)]
@@ -84,12 +84,12 @@
 (struct operation (capability thread run))
 ;; ids: window -> its number, held weakly
 ; outside: the custodian of whoever opened the door, which the door's end leaves alone
-(struct served (windows act? presses? outside ids [next-id #:mutable]))
-(define (make-served windows act? [presses? act?]) (served windows act? (and act? presses?) (current-custodian) (make-weak-hasheq) 1))
+(struct served (windows presses? outside ids [next-id #:mutable]))
+(define (make-served windows presses?) (served windows presses? (current-custodian) (make-weak-hasheq) 1))
 ;; watching: window -> a thunk that ends it. read: the roots whose trees it had read
 (struct visitor (served tell! may gone name author question watching read))
 (define (visit s tell! #:may [may 'act] #:gone [gone never-evt] #:name [name ""] #:kind [kind 'client] #:question [question (make-semaphore 1)])
-  (visitor s tell! (if (and (eq? may 'act) (not (served-act? s))) 'ask may) gone name (author kind name) question (make-hasheq) (make-weak-hasheq)))
+  (visitor s tell! may gone name (author kind name) question (make-hasheq) (make-weak-hasheq)))
 ;; Whether it may use the windows as a person does
 (define (visitor-presses? v) (and (eq? (visitor-may v) 'act) (served-presses? (visitor-served v))))
 
@@ -100,9 +100,8 @@
   (hasheq 'id id 'ok #f 'error (hasheq 'code code 'message message)))
 
 (define (allowed? may o) (enough? may (operation-capability o)))
-(define (allowed-operations s [table door-operations])
-  (define may (cond [(visitor? s) (visitor-may s)] [(served-act? s) 'act] [else 'ask]))
-  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? may o)) name) string<?))
+(define (allowed-operations v [table door-operations])
+  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? (visitor-may v) o)) name) string<?))
 
 (define (answer v m [table door-operations])
   (define id (hash-ref m 'id (json-null)))
@@ -110,8 +109,13 @@
                   [exn:fail? (lambda (e) (failure id "failed" (exn-message e)))]
                   ;; what else the program raised is its own; a break is for who runs this
                   [(lambda (e) (not (exn:break? e))) (lambda (_) (failure id "failed" "it ended without an answer"))])
-    (define o (or (hash-ref table (hash-ref m 'op #f) #f)
-                  (refuse "unknown-op" "there is no such request; there are: ~a" (string-join (sort (hash-keys table) string<?) ", "))))
+    (define op (hash-ref m 'op #f))
+    (define o (or (hash-ref table op #f)
+                  (refuse "unknown-op" "~a; there are: ~a"
+                          (cond [(equal? op "act") "this program does not let other programs use what is in its windows"]
+                                [(hash-has-key? door-operations op) "this program does not let other programs read its windows"]
+                                [else "there is no such request"])
+                          (string-join (sort (hash-keys table) string<?) ", "))))
     (unless (allowed? (visitor-may v) o)
       (refuse "not-allowed" (if (eq? (visitor-may v) 'read) "this door lets a client read, and do nothing" "this door lets a client read and ask the person, and do nothing by itself")))
     (define (run) (call-as-author (visitor-author v) (lambda () ((operation-run o) v m))))
@@ -179,11 +183,16 @@
           (thread (lambda () (set! said (with-handlers ([exn:fail? values] [(lambda (_) #t) void]) (box (thunk))))))))
   (cond [(box? said) (unbox said)] [(exn? said) (raise said)] [else (refuse "failed" "it ended without an answer")]))
 
-(define (operations-with own without)
+(define (operations-with own access)
   (define names (map (lambda (o) (door-tool-name (own-tool o))) own))
   (define twice (check-duplicates names))
   (when twice (raise-arguments-error 'open-door "two of the program's operations have the same name" "name" twice))
-  (for/fold ([t (for/fold ([t door-operations]) ([name (in-list without)]) (hash-remove t name))])
+  (define of-windows
+    (case access
+      [(act) door-operations]
+      [(read) (for/hash ([(name o) (in-hash door-operations)] #:when (eq? (operation-capability o) 'read)) (values name o))]
+      [else (hash)]))
+  (for/fold ([t of-windows])
             ([o (in-list own)] [name (in-list names)])
     (hash-set t name (own-op o))))
 (define (visitor-leave! v)

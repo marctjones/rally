@@ -4,8 +4,8 @@
                      rally/platform/tools/build-sqlite))
 @(define ev (make-base-eval '(require rally/platform/search)))
 @(define build-ev (make-base-eval '(require rally/platform/tools/build-sqlite)))
-@;{ The examples need the bundled SQLite. Where it has not been built (a fresh install from the
-    catalog), they are shown without running. }
+@;{ The examples need the bundled SQLite. Where it has not been built (an install
+    without rally-search), they are shown without running. }
 @(define have-sqlite?
    (with-handlers ([exn:fail? (λ (e) #f)])
      (ev '(sqlite-library-path))
@@ -16,8 +16,12 @@
 @title[#:tag "search"]{Full-Text Search}
 @defmodule[rally/platform/search]
 
-Search needs a SQLite library, which installing this package brings, already built: for macOS, Linux with glibc 2.28 or later, and
-Windows, each on Intel, AMD or ARM.
+Search needs a SQLite library. Rally does not install it, since most programs search nothing. The package @tt{rally-search}, which is in Rally's repository, brings it already built: for macOS, Linux with
+glibc 2.28 or later, and Windows, each on Intel, AMD or ARM.
+
+@commandline{raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-search"}
+
+A program that is a package itself names that address among the @racketidfont{deps} of its @filepath{info.rkt}, beside Rally's. Update both together.
 
 To build it yourself instead, for another kind of computer: this downloads SQLite's source from @tt{sqlite.org}, checks it and
 compiles it, which takes a C compiler: on macOS @tt{xcode-select --install} installs one.
@@ -56,7 +60,7 @@ The SQLite library to load. @racket[#f], the default, means the file named by th
 @racketmodname[rally/platform/tools/build-sqlite] built into the package's @tt{native/} folder, else one of the same name that
 is installed among Racket's libraries. @exec{raco distribute} takes the last two along with a program.
 When the library is missing, opening a connection raises @racket[exn:fail:unsupported] with a
-message that says how to build it.}
+message that says which package to install and how to build it.}
 
 @defproc[(sqlite-library-path) path?]{The library that is loaded, loading it if needed.}
 

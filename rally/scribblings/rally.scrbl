@@ -7162,14 +7162,16 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1]
                          [#:larger-space? larger-space? any/c #f]
                          [#:line-after-table? line-after-table? any/c #t]
-                         [#:floats floats any/c #f])
+                         [#:floats floats any/c #f]
+                         [#:after after (or/c #f (cons/c text-flow? changes?)) #f])
          text-flow?]{A text to be shown, wrapped to
 @racket[width] or not at all. A vector says how wide it is from each position on, the first one 0 and each the start of a paragraph. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
 @racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
 @racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both. Without
 @racket[line-after-table?] the empty line after a table that ends the text has no height, and the caret has no place in it.
-@racket[floats] are what stands beside the text, as @racket[make-floats] gives them.}
+@racket[floats] are what stands beside the text, as @racket[make-floats] gives them.
+@racket[after] is the flow before this one, with the changes from its text to this one: the lines that are as they were are taken over from it and not laid out again.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}

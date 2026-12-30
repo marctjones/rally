@@ -10,6 +10,7 @@
 ;; those parts and nothing else. They allocate 3 MB more until the first frame, and the window at rest has what it had.
 ;; Two more with key profiles (#691): the profile in use, which every text and menu asks for its keys, and the cuts that a profile may keep.
 ;; One more with the ground that is laid only where it can be seen, which every window's frame asks (521).
+;; And one with the lines that a flow takes over from the one before it (#735, 522).
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
 ;; So that `raco make` of this file alone, as for a quick run, compiles the host that is loaded late: compiled in memory it brings the compiler's part along.
@@ -21,5 +22,5 @@
   (define v (hash-ref used what))
   (printf "~a: ~a of ~a\n" what v most)   ; always, so that the log of each release's round has them
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
-(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 525))   ; 344 MB, 521
+(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 525))   ; 344 MB, 522
 (test-case "a window at rest" (check-budget 'memory 155))                                       ; 141 MB
