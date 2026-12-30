@@ -180,6 +180,7 @@
   (define (let-go!) (hash-remove! data 'held) (set-property! el 'preview #f) (set-property! el 'stroke '()))
   (cond
     [(key-event? e) (and (eq? 'key-down (event-type e)) (on-key el e hold let-go!))]
+    [(eq? 'focus (event-type e)) #t]              ; or a card that is higher than its window would jump to its end (rally #743)
     [(not (pointer-event? e)) #f]
     [else
      (define x (- (event-x e) (left-of el)))

@@ -1,7 +1,13 @@
 #lang racket/base
 ;; A stack to look at: a cut list for a small workshop, made by the same scripts and steps that a person has. All of it is invented.
-(require racket/contract/base racket/list "../base/things.rkt" "model.rkt" "run.rkt")
-(provide (contract-out [sample-stack (-> string? things?)]))
+(require racket/contract/base racket/list "../base/things.rkt" "model.rkt" "piles.rkt" "run.rkt")
+(provide (contract-out [sample-stack (-> string? things?)] [sample-desk (-> things?)]))
+
+;; A desk with what someone wrote down at the timber yard and at the telephone. Nothing lies in a line yet.
+(define (sample-desk)
+  (for/fold ([s (new-stack)]) ([t (in-list '("Walnut board, 140 cm, $38" "Call Anna about the lathe" "Ash plank 90 cm $12.50" "Oak offcut, $9, 55 cm" "Glue, sandpaper, two clamps" "Cherry, 120 cm, $41\nsmall crack at one end" "Pine, 200 cm, $7" "Boards:"))])
+    (define-values (s* _) (put-slip s t))
+    s*))
 
 (define (sample-stack today)
   (define s (new-stack "Cut"))

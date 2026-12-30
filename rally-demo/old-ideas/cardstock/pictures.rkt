@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Pictures of Cardstock in use, light and dark, made without a screen:   racket pictures.rkt FOLDER
 (void (putenv "RALLY_HOST" "headless"))
-(require racket/cmdline racket/file racket/list "../../../rally/main.rkt" "../../../rally/test.rkt" "../../../rally/pictures.rkt" (only-in "../../../rally/draw.rkt" write-picture)
+(require racket/cmdline racket/file racket/list "../../../rally/main.rkt" "../../../rally/test.rkt" "../../../rally/pictures.rkt" (only-in "../../../rally/draw.rkt" write-picture) (only-in "../../../rally/element.rkt" element-absolute-bounds rect-w rect-h)
          "sample.rkt" "cardstock.rkt")
 (define folder (command-line #:args (folder) folder))
 (make-directory* folder)
@@ -20,6 +20,23 @@
   (type! (find w #:role 'text-input #:name "Say or do") words)
   (press! w 'enter)
   (wait-until w (lambda () (not (signal-peek (cardstock-helping? c)))) #:timeout 60))
+
+;; the desk: slips as they were thrown, some of them lined up, what they would be as a table, and the table with one more on its way
+(define c0 (open-cardstock #:stack (sample-desk) #:show 'desk))
+(define w0 (cardstock-window c0))
+(size! 1400 820)
+(define (slip words) (find w0 #:role 'list-item #:name (pregexp (string-append "^" (regexp-quote words)))))
+(define (carry! words x y)                               ; to a place on the desk
+  (define desk (element-absolute-bounds (handle-element (find w0 #:role 'scroll-area #:name "Desk area"))))
+  (drag! (slip words) (find w0 #:role 'list #:name "Desk") #:at (list (/ x (rect-w desk)) (/ y (rect-h desk)))))
+(shot! w0 "0a-slips-on-a-desk")
+(carry! "Boards" 860 40)
+(for ([words '("Walnut" "Ash" "Oak" "Cherry")] [i (in-naturals)]) (carry! words 860 (+ 84 (* i 48))))
+(shot! w0 "0b-some-are-lined-up")
+(press-button! w0 #rx"alike")
+(shot! w0 "0c-what-they-would-be")
+(press-button! w0 "Make the Table")
+(shot! w0 "0d-a-table-on-the-desk")
 
 ;; an empty card, and what the helper proposes for it
 (define c (open-cardstock #:today (lambda () today)))

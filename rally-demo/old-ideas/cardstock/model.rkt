@@ -6,6 +6,7 @@
 ;;   part       what is drawn: on a sort, for all of its cards, or on one card. what: field, button, words, line, box, oval or ink.
 ;;              left, top, width, height in points; a field has a label, a type, choices or a formula; a button a label and a script
 ;;   card       of a sort; what is typed in a field is under the field's id
+;;   slip       a text on the desk, of no kind yet; tray: a kind of card that lies there as a table (piles.rkt)
 ;;   proposal   what an assistant proposes: one part or one change of a script, with a reason. It is nothing before a person accepts it.
 ;;
 ;; A name in a script or a formula is changed with what it names, unless it could mean something else.
@@ -48,6 +49,8 @@
   [add-card (-> things? id/c (values things? id/c))]
   [remove-card (-> things? id/c things?)]
   [set-value (-> things? id/c thing? plain/c things?)]
+  [add-kind (-> things? string? (values things? id/c))]
+  [add-field (->* (things? id/c string? string?) (#:choices (listof string?) #:reads string?) (values things? id/c))]
   [add-part (->* (things? id/c string? real? real? real? real?) (#:type string? #:ink (listof real?)) (values things? id/c))]
   [place-part (-> things? id/c real? real? real? real? things?)]
   [set-part (-> things? id/c symbol? plain/c things?)]
@@ -85,26 +88,29 @@
   (define (place? id) (or (sort? id) (and (id/c id) (let ([t (store-thing s id)]) (and t (eq? 'card (thing-kind t)))))))
   (define (part-checks more)
     (list* (cons 'left size?) (cons 'top size?) (cons 'width size?) (cons 'height size?) (cons 'type (lambda (v) (or (equal? v "") (assoc v types)))) (cons 'choices strings?)
-           (cons 'ink (lambda (l) (and (list? l) (even? (length l)) (andmap size? l)))) (cons 'label string?) (cons 'formula string?) (cons 'script string?) more))
+           (cons 'ink (lambda (l) (and (list? l) (even? (length l)) (andmap size? l)))) (cons 'label string?) (cons 'formula string?) (cons 'script string?) (cons 'reads string?) more))
   (define checks
     (hasheq 'sort (list (cons 'name string?) (cons 'script string?))
             'card (list (cons 'sort sort?))
             'part (part-checks (list (cons 'what (lambda (v) (member v whats))) (cons 'on place?)))
+            'slip (list (cons 'text string?) (cons 'left size?) (cons 'top size?))
+            'tray (list (cons 'sort sort?) (cons 'left size?) (cons 'top size?))
+            'apart (list (cons 'ids strings?))
             'proposal (part-checks (list (cons 'what (lambda (v) (member v (cons "script" whats)))) (cons 'on (lambda (v) (and (id/c v) (or (not (store-thing s v)) (memq (thing-kind (store-thing s v)) '(sort part))))))
                                          (cons 'answer string?) (cons 'by string?) (cons 'reason string?) (cons 'old string?)))))
-  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason)))
+  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason) 'slip '(text left top) 'tray '(sort left top) 'apart '(ids)))
   (cond [(null? (sorts s)) "It holds no kind of card, so it is no stack."]
         [else
          (for*/or ([(kind its) (in-hash checks)] [t (in-list (store-things s kind))] [c (in-list its)])
            (define v (thing-field t (car c) absent-here))
            (and (if (eq? v absent-here) (memq (car c) (hash-ref needed kind)) (not ((cdr c) v)))
-                (if (and (memq (car c) '(on sort)) (id/c v)) (format "~a belongs to something that is not there." (if (eq? kind 'part) (called t) "A card")) (format "~a of ~a is not right." (car c) (thing-id t)))))]))
+                (if (and (memq (car c) '(on sort)) (id/c v)) (format "~a belongs to something that is not there." (case kind [(part) (called t)] [(tray) "A table on the desk"] [else "A card"])) (format "~a of ~a is not right." (car c) (thing-id t)))))]))
 (define absent-here (string->uninterned-symbol "absent"))
 
 ;; Two copies brought together can hold a part or a card whose kind or card one of them deleted: it goes too.
 (define (without-loose s)
-  (define (loose? t) (case (thing-kind t) [(card) (not (store-thing s (thing-field t 'sort)))] [(part) (not (store-thing s (thing-field t 'on)))] [else #f]))
-  (define loose (filter loose? (store-things s '(card part))))
+  (define (loose? t) (case (thing-kind t) [(card tray) (not (store-thing s (thing-field t 'sort)))] [(part) (not (store-thing s (thing-field t 'on)))] [else #f]))
+  (define loose (filter loose? (store-things s '(card part tray))))
   (if (null? loose) s (without-loose (remove-all s loose))))
 ;; What two copies changed, each in its own way
 (define (clash-words s id field)
@@ -294,7 +300,14 @@
   (add-card s1 sort))
 (define (remove-all s things) (for/fold ([s s]) ([t (in-list things)]) (remove-thing s (thing-id t))))
 (define (remove-sort s id)
-  (remove-all (for/fold ([s s]) ([c (in-list (cards-of s id))]) (remove-card s (thing-id c))) (cons (store-thing s id) (parts-on s id))))
+  (remove-all (for/fold ([s s]) ([c (in-list (cards-of s id))]) (remove-card s (thing-id c))) (cons (store-thing s id) (append (parts-on s id) (filter (lambda (t) (equal? id (thing-field t 'sort))) (store-things s 'tray))))))
+;; A kind of card without a card, and a field for it in the first place that is free
+(define (add-kind s name) (add-thing s 'sort (hasheq 'name (free-name (map name-of (sorts s)) name) 'script "")))
+(define (add-field s sort name type #:choices [choices '()] #:reads [reads ""])
+  (define-values (w h) (usual-size "field" type))
+  (match-define (cons x y) (free-place s sort w h))
+  (define-values (s* id) (new-part s sort "field" x y w h #:type type #:label name #:choices choices))
+  (values (if (string=? "" reads) s* (set-field s* id 'reads reads)) id))
 (define (add-card s sort) (add-thing s 'card (hasheq 'sort sort)))
 (define (remove-card s id) (remove-all s (cons (store-thing s id) (parts-on s id))))
 (define (set-value s id f v) (set-field s id (field-key f) v))
@@ -321,7 +334,11 @@
   (define left (max 0 (min (- board-width width) (snap x))))
   (define top (max 0 (snap y)))
   (for/fold ([s s]) ([k (in-list '(left top width height))] [v (in-list (list left top width height))]) (set-field s id k v)))
-(define (called p) (if (string=? "" (name-of p)) (format "a ~a" (part-word (part-what p))) (name-of p)))
+(define (called p)
+  (case (thing-kind p)
+    [(slip) (define line (first (append (string-split (thing-field p 'text) "\n") '("a slip")))) (if (> (string-length line) 40) (string-append (substring line 0 39) "…") line)]
+    [(tray) "a table on the desk"]
+    [else (if (string=? "" (name-of p)) (format "a ~a" (part-word (part-what p))) (name-of p))]))
 (define (set-part s id key v) (set-field s id key v))
 (define (remove-part s id) (remove-thing s id))
 
