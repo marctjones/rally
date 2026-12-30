@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
-(require racket/list (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated last-gave-back-in) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
+(require racket/list (only-in "../../../base/put-off.rkt" put-off-until! full-collection-is) (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated last-gave-back-in) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
 (provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! wake-for-posted! box-change! work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
@@ -109,18 +109,24 @@
 ;; What a start leaves behind is collected a second after the first window opened and after the last input: it takes some 50 ms, which
 ;; nobody should be waiting for (rally #450). What a large file leaves is collected later on, when enough has been allocated to be worth
 ;; it (rally #676). There a collection may take most of a second, so the program has to have been left alone for twenty times as long as
-;; the last one took. Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
+;; the last one took. It is taken sooner when Racket is about to collect everything of its own accord, which would be while somebody types: that is put off
+;; for a moment after each input, and taken in the next pause of two seconds, or of one when it is due (rally #712). Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
 ;;
 ;; A look is a timer, and there is at most one. The first is made with the first window, the others by an input; while nobody is at the
 ;; program and it rests, there is none. One that finds the program at work, as when it reads a file or an animation runs, looks again later.
 (define last-input 0)
 (define (note-last-input! w)
   (set! last-input (current-inexact-milliseconds))
-  (when (and given-back? (not looking?)) (look-later! w (pause))))
+  (put-off-until! (+ last-input left-alone (/ left-alone 2.0)))      ; past the look that takes it
+  (when (and given-back? (not looking?)) (look-later! w left-alone)))
 (define looking? #f)
 (define given-back? #f)
 (define left-alone 1000)                                                ; ms
-(define (pause) (max left-alone (* 20 (last-gave-back-in))))
+(define (pause)
+  (case (full-collection-is)
+    [(due) left-alone]
+    [(near) (* 2 left-alone)]
+    [else (max left-alone (* 20 (last-gave-back-in)))]))
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn
@@ -134,8 +140,8 @@
     (define left (- (+ last-input (pause)) (current-inexact-milliseconds)))
     (define rests? (< (- (allocated) allocated-before) at-rest))
     (cond
-      [(positive? left) (look-later! w left)]
-      [(or (not given-back?) (and rests? (worth-giving-back?)))
+      [(positive? left) (look-later! w (min left left-alone))]      ; it may be due before that
+      [(or (not given-back?) (not (eq? (full-collection-is) 'far)) (and rests? (worth-giving-back?)))
        (set! given-back? #t)
        (set! looking? #f)
        (give-back-memory!)

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The Skia backend (drawing/skia/), with which Rally draws.
 (require "temp.rkt" "missing.rkt" rackunit racket/file racket/list racket/port racket/string racket/system
-         (only-in (submod "../rally/private/drawing/picture.rkt" stored) picture-stored picture-at-scale) "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
+         (only-in (submod "../rally/private/drawing/picture.rkt" stored) picture-stored picture-at-scale) "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) (only-in "../rally/private/drawing/skia/library.rkt" rs-layer rs-lines rs-paint) (only-in "../rally/private/base/memory.rkt" give-back-memory!) (only-in "../rally/private/base/c-memory.rkt" give-back-c-memory!)
+         (only-in ffi/vector f64vector make-f64vector) (only-in racket/flonum ->fl) "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
 
 (void (ensure-inter!))      ; as a theme does when it is loaded
 
@@ -66,6 +67,26 @@
     (collect-garbage)
     (check-false (weak-box-value box) "nothing but its reader holds them")
     (check-equal? (format "~s" (read)) before)))
+
+(test-case "what nothing holds any more is let go of when memory is given back, though nothing new is drawn"
+  (define id (add1 (rs-layer)))     ; the library counts, and the text is the next
+  (define l (words "held"))
+  (define (there?) (positive? (rs-lines id (make-f64vector 40))))
+  (define (give-back!) (give-back-memory!) (give-back-c-memory!))    ; as the driver does when nobody is at the program
+  (give-back!)
+  (check-true (there?))
+  (check-equal? (length (text-layout-lines l)) 1)
+  (set! l #f)
+  (define picture-id (add1 (rs-layer)))
+  (define p (pixels->picture 300 200 (make-bytes 240000 90)))
+  (render-picture 40 40 (lambda (g) (draw-image! g p 0 0)))
+  (define (drawn) (rs-paint (make-bytes 400) 10 10 40 1.0 (f64vector 13.0 (->fl picture-id) 0.0 0.0 9.0 9.0 0.0 0.0 300.0 200.0) 10))
+  (check-not-exn drawn)
+  (check-equal? (picture? p) #t)
+  (set! p #f)
+  (give-back!)
+  (check-false (there?))
+  (check-exn #rx"could not be read" drawn "a picture goes at the same time"))
 
 (test-case "an indent sets in the first line, or below 0 the others"
   (define (starts indent)

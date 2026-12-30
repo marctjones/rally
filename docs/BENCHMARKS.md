@@ -75,6 +75,26 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.65 beside 0.64, 30 December 2026
+
+On one Linux machine in the cloud with four processors, in turn. From key to screen: the notepad with a text of 390 KB on X11 without a graphics card, three rounds of 60 letters, by `rally-tools/key-to-screen.rkt` with windows of a given size, looking at the upper left of the window only; the
+median of the medians. The rest headless: three rounds of five starts, two of typing; the least of the medians.
+
+| | 0.64 | 0.65 |
+| --- | --- | --- |
+| Key to screen, window of 700 x 500 pixels | 7.0 ms | 4.7 ms |
+| Key to screen, window of 1270 x 1000 pixels | 14.1 ms | 6.9 ms |
+| Allocated until the first frame | 353.2 MB | 354.0 MB |
+| Held by Racket at rest | 135.7 MB | 135.8 MB |
+| Module files | 519 | 520 |
+| Key in a long program's text | 7.2 ms | 7.3 ms |
+| Key in a long line | 4.1 ms | 4.2 ms |
+| Key in rich text | 2.4 ms | 2.4 ms |
+| Key in a cell of a table | 4.8 ms | 5.0 ms |
+
+The first letters aside, one letter of 60 in the large window takes 0.1 s with both versions: that is a collection of the newer things, soon after the text was opened. With assistive technology switched on each letter takes about 4 ms more with both (#725).
+The new module file is the one that puts the full collection off. A program's own window costs what its layout costs: Rackmac with a long Word file takes some 30 ms a letter with both.
+
 ## 0.64 beside 0.63, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, three rounds in turn, each of five starts and of typing. The least of the medians.

@@ -7,7 +7,8 @@
 ;;
 ;;   (give-back-memory!)   collects everything, and gives the system the memory that is then empty. From then on Racket keeps a
 ;;       quarter of what is in use as empty memory for later, where it keeps as much again: over 100 MB in a small program. It takes
-;;       some 50 ms, and up to a second where a large document is open, so the driver calls it when nobody is at the program (host/native/driver/work.rkt)
+;;       some 50 ms, and up to a second where a large document is open, so the driver calls it when nobody is at the program (host/native/driver/work.rkt).
+;;       Racket's own full collections are from then on put off while somebody is (put-off.rkt)
 ;;   (worth-giving-back?)  whether half as much has been allocated since then as is in use, and 64 MB at least (rally #676). What a large file leaves
 ;;       behind is then collected, and a small program at rest stays so. The time that goes into collecting follows what is allocated, as Racket's own does
 ;;   (allocated)           what has been allocated since the program began, in bytes
@@ -16,7 +17,7 @@
 ;; What is loaded could be put where no later collection looks at it (Chez Scheme's static generation): some 15 MB less at rest, and a full collection of 1 ms in
 ;; place of 80. It is not done, since what is dead there goes on holding all that it points to. A queue in use at that moment, a program's own or
 ;; an async-channel, would then keep everything that ever passes through it.
-(require "contract.rkt" "start-collector.rkt" ffi/unsafe/vm)
+(require "contract.rkt" "start-collector.rkt" "put-off.rkt" ffi/unsafe/vm)
 (provide (contract-out [give-back-memory! (-> void?)]
                        [worth-giving-back? (-> boolean?)]
                        [allocated (-> exact-nonnegative-integer?)]
@@ -33,6 +34,7 @@
     (define from (current-inexact-monotonic-milliseconds))
     (collect-garbage)
     (set! took (- (current-inexact-monotonic-milliseconds) from))
+    (all-collected!)
     (set! allocated-then (allocated))))
 
 (define took 0)

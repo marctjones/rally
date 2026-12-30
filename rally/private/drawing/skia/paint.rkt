@@ -116,7 +116,7 @@
          (put! ws 3 (color-word (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* (tint-filter-amount f) (rgba-alpha c)))))]
         [else (put! ws 4 (fade-filter-opacity f))]))
 ;; the library's id for the picture that a keeper stands for, good while the keeper is held
-(define layers (make-weak-hasheq))
+(define layers (make-ephemeron-hasheq))
 (define (layer-id keeper) (kept-id (hash-ref! layers keeper (lambda () (keep (rs-layer))))))
 (define (put-group! ws ops)
   (put-list! ws ops)
@@ -215,7 +215,7 @@
 
 ;; The library's copy of a picture, by what has its pixels. Kept while that is. A large picture has no other (rally #675): its own bytes go,
 ;; and who asks for them has them read back. A small one keeps them, since it costs little, and two of them are soon compared.
-(define pictures (make-weak-hasheq))
+(define pictures (make-ephemeron-hasheq))       ; in a weak table the copy would outlive the picture by a collection
 (define small (* 64 1024))
 (define (picture-id p) (kept-id (hash-ref! pictures (picture-held p) (lambda () (copy-of p)))))
 (define (copy-of p)

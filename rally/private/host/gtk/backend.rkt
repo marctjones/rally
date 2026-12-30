@@ -40,7 +40,6 @@
                        [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
                        [gtk-window-input-method (c:-> any/c any/c)]
                        [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
-                       [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
 ;; ---- starting GTK ---------------------------------------------------------------------------------
