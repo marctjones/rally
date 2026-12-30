@@ -153,7 +153,7 @@
                      [nswin (in-value (tell in-front objectAtIndex: #:type _NSUInteger i))]
                      #:when (and (for/or ([o (in-list ours)]) (ptr-equal? o nswin)) (there? nswin)))
           nswin)))
-  (when next (tellv next makeKeyAndOrderFront: #f)))
+  (when next (use! next)))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
