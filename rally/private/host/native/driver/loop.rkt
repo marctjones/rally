@@ -111,7 +111,7 @@
 (define (native-window-hear! nw e) (hear! (native-window-backend nw) e))
 (define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))])
-    (when (input? e) (note-last-input! w))
+    (when (input? e) (note-last-input! w (host-text? e)))
     (hear! b e))
   (run-work! b)
   (define now (current-inexact-milliseconds))
