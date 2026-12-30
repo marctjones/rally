@@ -6,6 +6,9 @@
 name: set up Rally
 description: Racket, the native libraries and Rally's packages
 inputs:
+  racket:
+    description: The version of Racket
+    default: '9.3'
   compile:
     description: 'all: everything, as an install does and then the rest. none: leaves the compiling to the caller'
     default: all
@@ -20,11 +23,11 @@ runs:
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: ${{ runner.os == 'macOS' && '/Applications/Racket' || 'C:\Program Files\Racket' }}
-        key: racket-9.3-cs-full-${{ runner.os }}-${{ runner.arch }}
+        key: racket-${{ inputs.racket }}-cs-full-${{ runner.os }}-${{ runner.arch }}
     - if: steps.racket.outputs.cache-hit != 'true'
       uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
       with:
-        version: '9.3'
+        version: ${{ inputs.racket }}
         architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}   # the machine's, for which Skia is built
         variant: CS
         distribution: full
@@ -80,8 +83,8 @@ runs:
       uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: '**/compiled'
-        key: compiled-9.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.rkt', '**/*.rktd', '**/*.scrbl') }}
-        restore-keys: compiled-9.3-${{ runner.os }}-${{ runner.arch }}-
+        key: compiled-${{ inputs.racket }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.rkt', '**/*.rktd', '**/*.scrbl') }}
+        restore-keys: compiled-${{ inputs.racket }}-${{ runner.os }}-${{ runner.arch }}-
 
     # as people install it, but with the libraries built above
     - name: Packages
