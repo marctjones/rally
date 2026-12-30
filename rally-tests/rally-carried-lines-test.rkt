@@ -5,7 +5,7 @@
          "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/mechanisms/text-flow/flow.rkt" piece? piece-first? piece-layout piece-segs piece-paints piece-look piece-shift piece-prefix
                                                               piece-wrap-prefix piece-prefix-x piece-spots piece-prefix-style piece-tabs piece-box piece-neighbour? piece-reached
                                                               block-start block-end block-next block-joined? block-rows flow-row-piece text-flow-pieces text-row? frame-left frame-right
-                                                              frame-lines frame-ground frame-above? frame-below? row-look-style row-look-gutter))
+                                                              frame-lines frame-ground frame-above? frame-below?))
 (module+ test
   (define (piece-said p)
     (define b (piece-box p))
