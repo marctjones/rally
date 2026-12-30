@@ -58,14 +58,8 @@
 ;; One of a view's two: an IOSurface or #f; a texture that is its memory, once a frame on the GPU was shown on it; and what it
 ;; has not received, as rectangles of pixels.
 (struct buffer (surface [texture #:mutable] [owed #:mutable]))
-(define (at s) (and s (cast s _pointer _intptr)))
-(define count-of (io "CFGetRetainCount" (_fun _pointer -> _long)))
-(define id-of (io "IOSurfaceGetID" (_fun _pointer -> _uint32)))
-(define used? (io "IOSurfaceIsInUse" (_fun _pointer -> _bool)))
-(define (about s) (and s (list (at s) 'id (id-of s) 'count (and count-of (count-of s)) 'base (at (IOSurfaceGetBaseAddress s)) 'used (used? s))))
-(define (make-buffer pw ph) (let ([s (make-iosurface pw ph)]) (note! 'make pw ph (about s)) (buffer s #f (list (vector 0 0 pw ph)))))
+(define (make-buffer pw ph) (buffer (make-iosurface pw ph) #f (list (vector 0 0 pw ph))))
 (define (free-buffer! b)
-  (note! 'free (about (buffer-surface b)))
   (when (buffer-texture b) (release-texture! (buffer-texture b)))
   (when (buffer-surface b) (CFRelease (buffer-surface b))))
 ;; Copies rectangles of a frame to it. -> whether it could
@@ -183,7 +177,6 @@
   (set-presenter-scale! p scale))
 
 (define (present-frame! p f damage)
-  (note! 'present (presenter-front p) (frame-wide f) (frame-high f) (frame-kind f) damage)
   (define s (frame-scale f))
   (define pw (frame-wide f)) (define ph (frame-high f))
   (define dev
@@ -216,7 +209,6 @@
         (set-buffer-owed! back '())
         (set-presenter-front! p back-i)
         (set-contents! p (buffer-surface back) s)
-        (note! 'shown (about (buffer-surface back)))
         (when (presenter-image p) (CGImageRelease (presenter-image p)) (set-presenter-image! p #f))
         #t]
        [(not (frame-stride f))   ; the driver paints it again, in memory, and presents that
@@ -236,7 +228,6 @@
   (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when b) (free-buffer! b)))
   (set-presenter-bufs! p #f))
 (define (rest-presenter! p)
-  (note! 'rest (presenter-front p))
   (define bufs (presenter-bufs p))
   (define back-i (- 1 (presenter-front p)))
   (when (and bufs (vector-ref bufs back-i))
@@ -257,11 +248,12 @@
   (define c (presenter-contents p))
   (cond
     [(not c) #f]
+    ;; past its end there may be no memory at all, and the read would end in a fault or give what is beside it
+    [(not (and (< -1 x (presenter-pw p)) (< -1 y (presenter-ph p))))
+     (raise-arguments-error 'presented-argb "there is no such pixel" "x" x "y" y "wide" (presenter-pw p) "high" (presenter-ph p))]
     [(not (presenter-image p))
-     (define before (about c))
-     (define answer (IOSurfaceLock c 1 #f)) ; read-only
+     (IOSurfaceLock c 1 #f) ; read-only
      (define base (IOSurfaceGetBaseAddress c))
-     (note! 'read x y 'lock answer 'before before 'locked (about c))
      (define off (+ (* y (IOSurfaceGetBytesPerRow c)) (* 4 x)))
      (define bgra (for/list ([i 4]) (ptr-ref base _uint8 (+ off i))))
      (IOSurfaceUnlock c 1 #f)
