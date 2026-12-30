@@ -1,5 +1,5 @@
 #lang racket/base
-;; GTK 4, GDK 4, GLib, GObject, GIO and Cairo, as much of each as the GTK backend calls (layer 3).
+;; GTK 4, GDK 4, GLib, GObject and GIO, as much of each as the GTK backend calls (layer 3).
 ;; GTK 4 cannot share a process with GTK 3, so loading this module in a process that has loaded
 ;; racket/gui (GTK 3) on Linux fails: gtk-available? says why without loading GTK.
 (require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define)
@@ -10,14 +10,12 @@
 (define glib-lib (lib "libglib-2.0" '("0" "")))
 (define gobject-lib (lib "libgobject-2.0" '("0" "")))
 (define gio-lib (lib "libgio-2.0" '("0" "")))
-(define cairo-lib (lib "libcairo" '("2" "")))
 (define pango-lib (lib "libpango-1.0" '("0" "")))
 
 (define-ffi-definer define-gtk gtk-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-glib glib-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gobject gobject-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gio gio-lib #:default-make-fail make-not-available)
-(define-ffi-definer define-cairo cairo-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-pango pango-lib #:default-make-fail make-not-available)
 
 (define _gboolean (make-ctype _int (lambda (v) (if v 1 0)) (lambda (v) (not (zero? v)))))
@@ -40,6 +38,12 @@
 (define-gobject g_signal_handler_disconnect (_fun _pointer _ulong -> _void))
 (define-gobject g_object_unref (_fun _pointer -> _void))
 (define-gobject g_type_name_from_instance (_fun _pointer -> _string/utf-8))
+(define-gobject g_object_new (_fun #:varargs-after 1 _size (_pointer = #f) -> _pointer))   ; without properties
+(define-gobject g_type_from_name (_fun _string/utf-8 -> _size))
+;; A GType is a gsize. GTypeQuery is the type, its name, and the sizes of its class and of an instance
+(define-cstruct _GTypeQuery ([type _size] [name _pointer] [class-size _uint] [instance-size _uint]) #:malloc-mode 'atomic-interior)
+(define-gobject g_type_query (_fun _size (q : _GTypeQuery-pointer = (make-GTypeQuery 0 #f 0 0)) -> _void -> (values (GTypeQuery-class-size q) (GTypeQuery-instance-size q))))
+(define-gobject g_type_register_static_simple (_fun _size _string/utf-8 _uint _fpointer _uint _fpointer _uint -> _size))
 (define-gobject g_object_ref (_fun _pointer -> _pointer))
 (define-gobject g_object_ref_sink (_fun _pointer -> _pointer))
 
@@ -76,8 +80,7 @@
 (define-gtk gtk_window_is_active (_fun _pointer -> _gboolean))
 (define-gtk gtk_window_set_startup_id (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
-(define-gtk gtk_drawing_area_new (_fun -> _pointer))
-(define-gtk gtk_drawing_area_set_draw_func (_fun _pointer _fpointer _pointer _pointer -> _void))
+(define-gtk gtk_drawing_area_get_type (_fun -> _size))
 (define-gtk gtk_widget_queue_draw (_fun _pointer -> _void))
 (define-gtk gtk_widget_get_width (_fun _pointer -> _int))
 (define-gtk gtk_widget_get_height (_fun _pointer -> _int))
@@ -304,27 +307,6 @@
 (define-glib g_variant_unref (_fun _pointer -> _void))
 (define-glib g_variant_ref_sink (_fun _pointer -> _pointer))
 
-;; ---- Cairo ------------------------------------------------------------------------------------------
-(define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
-(define-cairo cairo_surface_destroy (_fun _pointer -> _void))
-(define-cairo cairo_image_surface_get_data (_fun _pointer -> _pointer))
-(define-cairo cairo_image_surface_get_width (_fun _pointer -> _int))
-(define-cairo cairo_image_surface_get_height (_fun _pointer -> _int))
-(define-cairo cairo_image_surface_get_stride (_fun _pointer -> _int))
-(define-cairo cairo_surface_flush (_fun _pointer -> _void))
-(define-cairo cairo_surface_mark_dirty (_fun _pointer -> _void))
-(define-cairo cairo_surface_get_device_scale
-  (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))
-(define-cairo cairo_create (_fun _pointer -> _pointer))
-(define-cairo cairo_destroy (_fun _pointer -> _void))
-(define-cairo cairo_save (_fun _pointer -> _void))
-(define-cairo cairo_restore (_fun _pointer -> _void))
-(define-cairo cairo_scale (_fun _pointer _double _double -> _void))
-(define-cairo cairo_set_source_surface (_fun _pointer _pointer _double _double -> _void))
-(define-cairo cairo_clip (_fun _pointer -> _void))
-(define-cairo cairo_paint (_fun _pointer -> _void))
-(define-cairo cairo_get_target (_fun _pointer -> _pointer))
-(define CAIRO_FORMAT_ARGB32 0) (define CAIRO_FORMAT_RGB24 1)
 
 ;; ---- constants ---------------------------------------------------------------------------------
 (define GDK_SHIFT_MASK 1) (define GDK_CONTROL_MASK 4) (define GDK_ALT_MASK 8)

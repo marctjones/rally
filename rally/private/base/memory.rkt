@@ -7,7 +7,8 @@
 ;;
 ;;   (give-back-memory!)   collects everything, and gives the system the memory that is then empty. From then on Racket keeps a
 ;;       quarter of what is in use as empty memory for later, where it keeps as much again: over 100 MB in a small program. It takes
-;;       some 50 ms, and up to a second where a large document is open, so the driver calls it when nobody is at the program (host/native/driver/work.rkt)
+;;       some 50 ms, and up to a second where a large document is open, so the driver calls it when nobody is at the program (host/native/driver/work.rkt).
+;;       Racket's own full collections are from then on put off while somebody is (put-off.rkt)
 ;;   (worth-giving-back?)  whether half as much has been allocated since then as is in use, and 64 MB at least (rally #676). What a large file leaves
 ;;       behind is then collected, and a small program at rest stays so. The time that goes into collecting follows what is allocated, as Racket's own does
 ;;   (allocated)           what has been allocated since the program began, in bytes
@@ -33,12 +34,12 @@
     (define from (current-inexact-monotonic-milliseconds))
     (collect-garbage)
     (set! took (- (current-inexact-monotonic-milliseconds) from))
-    (set! allocated-then (allocated))
-    (full-collected!)))
+    (all-collected!)
+    (set! allocated-then (allocated))))
 
 (define took 0)
 (define allocated-then 0)
 (define least-worth (* 64 1024 1024))
 (define (last-gave-back-in) took)
 (define (allocated) (current-memory-use 'cumulative))
-(define (worth-giving-back?) (and chez? (or (full-near?) (>= (- (allocated) allocated-then) (max least-worth (quotient (current-memory-use) 2))))))
+(define (worth-giving-back?) (and chez? (>= (- (allocated) allocated-then) (max least-worth (quotient (current-memory-use) 2)))))

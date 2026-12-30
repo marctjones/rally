@@ -3,7 +3,7 @@
 ;;   (open-window options)  (set-cursor! gw shape)  (close! gw)
 ;;   (without-crossings events)   the events, but for the leaves that only cross from a window to a popup of it
 (require ffi/unsafe/atomic racket/list racket/math "ffi.rkt" "../native/backend.rkt" "../native/placement.rkt" "../native/accesskit.rkt"
-         "pointer.rkt" "loop.rkt" "gwin.rkt" "displays.rkt" "text-input.rkt" "drops.rkt" "popups.rkt" "accessibility.rkt")
+         "pointer.rkt" "loop.rkt" "gwin.rkt" "strips.rkt" "displays.rkt" "text-input.rkt" "drops.rkt" "popups.rkt" "accessibility.rkt")
 (provide open-window without-crossings set-cursor! close!)
 
 ;; Where a window goes is the desktop's to say: Wayland takes no position, and GTK 4 asks for none on X11.
@@ -21,7 +21,8 @@
 (define (open-window* o w h callbacks)
   (define win (gtk_window_new))
   (gtk_window_set_title win (window-options-title o))
-  (define area (gtk_drawing_area_new))
+  (define shown (new-strips))
+  (define area (strips-area shown))
   (gtk_widget_set_focusable area #t)
   (gtk_window_set_child win area)
   ;; a window that cannot be resized has the size its content asks for
@@ -42,12 +43,11 @@
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
   (define click (gtk_gesture_click_new))
-  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() #f #f
+  (define gw (gwin win area im key shown (exact-round w) (exact-round h) #f #f #f #f #f callbacks '() bar click #f '() #f #f
                    (lambda () (post! (host-frame gw))) #f))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (give-frame! gw) #f) tick-type))
 
-  (hear-draw! gw)
   (connect! area "resize" resize-type
             (lambda (a nw nh data)
               (set-gwin-w! gw nw) (set-gwin-h! gw nh)
@@ -75,20 +75,6 @@
             (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw)))))
   (gtk_widget_grab_focus area)
   gw)
-
-;; Paints what was presented.
-(define (hear-draw! gw)
-  (gtk_drawing_area_set_draw_func
-   (gwin-area gw)
-   (cb (lambda (a cr cw ch data)
-         (when (store-surface (gwin-store gw))
-           (define t0 (current-inexact-milliseconds))
-           (set-gwin-draw-scale! gw (let-values ([(x y) (cairo_surface_get_device_scale (cairo_get_target cr))]) x))
-           (draw-store (gwin-store gw) cr)
-           (set-gwin-draw-times! gw (let ([l (cons (- (current-inexact-milliseconds) t0) (gwin-draw-times gw))])
-                                     (if (> (length l) 240) (take l 240) l)))))
-       draw-type)
-   #f #f))
 
 ;; A press on the window's frame closes menus. One on a popup comes by here too, from the popup's own surface
 (define (hear-frame-press! gw)
@@ -169,7 +155,7 @@
                       (gtk_window_destroy (gwin-window gw))
                       (g_object_unref (gwin-im gw))))
     (when (gwin-visit gw) (call-as-atomic (lambda () (visit-over! gw))))
-    (free-store! (gwin-store gw))
+    (drop-strips! (gwin-strips gw))
     ;; without this a closed window stays in what AT-SPI shows of the program
     (forget-bridge! gw)
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame

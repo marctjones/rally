@@ -94,7 +94,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
    - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
-   - `base/start-collector.rkt` and `base/memory.rkt`: VM hooks, so Racket's collector works otherwise until the first window
+   - `base/start-collector.rkt`, `base/put-off.rkt` and `base/memory.rkt`: VM hooks, so Racket's collector works otherwise until the first window, and not in the middle of a word
    - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
    - `rally/platform`'s `private/` modules, which make the foreign calls for the services: a backend for each system, SQLite's
      (`sqlite-ffi.rkt`, `sqlite-connection.rkt`) and the disk's (`disk-flush.rkt`). No public module of `rally/platform` has any
@@ -1532,8 +1532,23 @@ their folders' format and where answers are kept are the application's. Things o
   The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
   twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
   in use. A document that is closed allocates nothing, so what it held goes with the next such collection.
+- Racket's own full collection does not come while somebody types (`base/put-off.rkt`, #712). Racket collects everything when what is in use, or what is held with the empty memory in it, has
+  grown since the last time by 8192 times its square root (`rumble/memory.ss`, the same in 9.0 to 9.4), and typing is what makes it grow: with a long document open, some letters took half a
+  second. After the first full collection a collect request handler of Rally's reckons the same. For 1.5 seconds after an input it collects only the newer things instead, and the driver takes the
+  full collection in the next pause of one second, or of two when it is only near. **The bound:** at twice the growth Racket collects everything, whoever is typing.
+  - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
+    next two generations, every 4th and 16th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`.
+  - This is sound since a collect request handler is where Chez Scheme's manual has a program call `collect`: every other thread is stopped then, and interrupts are off. What Racket does
+    around its own collections it does in the collection of new things that follows in the same request: the size of the table of hash codes, finalizers of foreign things, the log, and the callbacks of
+    `unsafe-add-collect-callbacks`. These callbacks are not called for the collection of the older ones; they are there to show that memory is collected. What only a full collection does, the memory of each custodian and the count
+    toward the next, does not go by the generations between. Racket 9.0 to 9.4 have the same handler but for a message's wording.
+  - Where one of the four parameters is missing, or Racket is not on Chez Scheme, nothing is changed and Racket collects as it does by itself. With another rule in a later Racket the full collection
+    comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-memory-test.rkt` would tell.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
+- A window's last frame is there as strips across it, 64 pixels high or a little more, each a texture (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
+  counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the textures of the strips that its damage touches. For that the area is of a class
+  of Rally's own, a `GtkDrawingArea` in all but its snapshot function. A strip's edge lies on a whole point and a whole pixel at every scale of 120ths, so that two meet without a seam.
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
 - The manual's tutorial (`rally/scribblings/tutorial.scrbl`, #256) shows the programs in `rally-demo/tutorial/` from their files
@@ -2588,7 +2603,7 @@ package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Ral
 | 6 | Skia becomes the default (done); Cairo stays selectable for one release (done), and is removed (done, #386) | 0.3 to 0.8 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
-On Linux, GTK still loads Cairo and Pango for itself, and the GTK host puts a finished frame in its window with GTK's Cairo.
+On Linux, GTK still loads Cairo and Pango for itself, and draws the strips of a finished frame with Cairo (`host/gtk/strips.rkt`).
 
 Four font families are always installed: Inter, Source Serif 4, JetBrains Mono and Noto Sans Symbols. They ship
 unmodified, with their licences. Larger collections (office-compatible widths, world scripts, CJK, emoji) are optional
