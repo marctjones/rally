@@ -13,7 +13,10 @@
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../rally/private/tree/drag.rkt"
          "../../rally/private/host/native/driver.rkt" "../../rally/private/host/native/placement.rkt" "../../rally/private/host/native/accesskit.rkt" "../../rally/private/host/gtk/backend.rkt"
-         "../../rally/private/host/native/backend.rkt" (only-in "../../rally/private/host/gtk/gwin.rkt" gwin-tick-id set-gwin-framed-at!)
+         "../../rally/private/host/native/backend.rkt" (only-in "../../rally/private/host/gtk/gwin.rkt" gwin-tick-id set-gwin-framed-at! new-store keep-frame! free-store! store-surface)
+         ffi/unsafe/vm (only-in ffi/unsafe malloc memset ptr-ref void/reference-sink _uint8)
+         (only-in "../../rally/private/host/gtk/ffi.rkt" gtk_drawing_area_new cairo_image_surface_get_data)
+         (only-in "../../rally/private/drawing/drawing-backend.rkt" frame) (only-in "../../rally/private/drawing/skia/backend.rkt" open-skia)
          "../../rally/private/mechanisms/accessibility.rkt" "../../rally/private/tree/semantics.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/input.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
          "../../rally/private/elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
@@ -725,6 +728,24 @@
      (set-setting! "gtk-enable-animations" _int 1)
      (run 100)
      (check-equal? (list (system-look-text-scale (system-look-now)) (system-look-reduced-motion? (system-look-now))) '(3 #f)))
+
+   (test-case "a large frame arrives whole when memory is collected while it is kept (#696)"
+     ;; before Racket 9.4 a collection moves memory of 2 MB, as this frame's. Here one comes at nearly every step
+     (define-values (wide high) (values 1000 750))
+     (define all (* 4 wide high))
+     (define trip-bytes (vm-eval 'collect-trip-bytes))
+     (define usual (trip-bytes))
+     (define st (new-store 0))
+     (define area (gtk_drawing_area_new))
+     (for ([k (in-range 1 100)])
+       (define pixels (malloc all 'atomic-interior))
+       (memset pixels k all)
+       (define f (frame (open-skia) wide high 1 #f 'pixels pixels (* 4 wide) all))
+       (dynamic-wind (lambda () (trip-bytes 2048)) (lambda () (keep-frame! st area f (list (rect 0 0 wide high)))) (lambda () (trip-bytes usual)))
+       (define kept (cairo_image_surface_get_data (store-surface st)))
+       (check-true (for/and ([i (in-range 0 all 50001)]) (= k (ptr-ref kept _uint8 i))))
+       (void/reference-sink f))
+     (free-store! st))
 
    (native-window-close! nw)
    (run 100)

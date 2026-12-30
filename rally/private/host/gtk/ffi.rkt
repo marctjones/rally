@@ -306,13 +306,13 @@
 
 ;; ---- Cairo ------------------------------------------------------------------------------------------
 (define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
-(define-cairo cairo_image_surface_create_for_data (_fun _pointer _int _int _int _int -> _pointer))
 (define-cairo cairo_surface_destroy (_fun _pointer -> _void))
 (define-cairo cairo_image_surface_get_data (_fun _pointer -> _pointer))
 (define-cairo cairo_image_surface_get_width (_fun _pointer -> _int))
 (define-cairo cairo_image_surface_get_height (_fun _pointer -> _int))
 (define-cairo cairo_image_surface_get_stride (_fun _pointer -> _int))
 (define-cairo cairo_surface_flush (_fun _pointer -> _void))
+(define-cairo cairo_surface_mark_dirty (_fun _pointer -> _void))
 (define-cairo cairo_surface_get_device_scale
   (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))
 (define-cairo cairo_create (_fun _pointer -> _pointer))
@@ -320,18 +320,11 @@
 (define-cairo cairo_save (_fun _pointer -> _void))
 (define-cairo cairo_restore (_fun _pointer -> _void))
 (define-cairo cairo_scale (_fun _pointer _double _double -> _void))
-(define-cairo cairo_set_operator (_fun _pointer _int -> _void))
 (define-cairo cairo_set_source_surface (_fun _pointer _pointer _double _double -> _void))
-(define-cairo cairo_rectangle (_fun _pointer _double _double _double _double -> _void))
 (define-cairo cairo_clip (_fun _pointer -> _void))
-(define-cairo cairo_fill (_fun _pointer -> _void))
 (define-cairo cairo_paint (_fun _pointer -> _void))
 (define-cairo cairo_get_target (_fun _pointer -> _pointer))
-(define-cairo cairo_pattern_set_filter (_fun _pointer _int -> _void))
-(define-cairo cairo_get_source (_fun _pointer -> _pointer))
 (define CAIRO_FORMAT_ARGB32 0) (define CAIRO_FORMAT_RGB24 1)
-(define CAIRO_OPERATOR_SOURCE 1)
-(define CAIRO_FILTER_NEAREST 3)
 
 ;; ---- constants ---------------------------------------------------------------------------------
 (define GDK_SHIFT_MASK 1) (define GDK_CONTROL_MASK 4) (define GDK_ALT_MASK 8)
