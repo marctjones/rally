@@ -36,6 +36,7 @@ What was run on this version is added here before it is released.
 - Corrected: a text that stood on half a pixel could get a box one pixel too narrow, and leave a faint edge behind when it moved. A half now always goes the same way. Sliders can stand a pixel higher than before (#688).
 - Corrected: in a box too narrow for them, a letter, the "…" of a cut text and a scroll bar were drawn past its edge, and could stay there (#689, #688).
 - Corrected: a part of a `grid` that grows kept its old height when what it holds got taller, where the row takes its height from its content (#688).
+- Corrected: a line that an extension writes to its error output could come into the application's log in pieces, each as a message of its own (#692).
 
 The filter of a large table was looked at too, and Rally has nothing to correct there: five letters over 20,000 rows take about 95 ms in plain Rally and in the language, and three quarters of that is the program's own comparison of texts.
 

@@ -151,6 +151,13 @@
         (soon w (eq? (state e) 'ended))
         (check-true (if (regexp? says) (regexp-match? says (why e)) (equal? says (why e))) (format "~a: ~a" way (why e))))))
 
+  (test-case "a line that it writes in parts is one line in the log"
+    (define e (start-extension (build-path folder "unkind.rkt") #:name "Bad" #:arguments '("torn")))
+    (define w (open-window (extension-view e) #:title "Letters" #:width 300 #:height 300))
+    (soon w (logged? #rx"a line in three parts"))
+    (extension-stop! e)
+    (window-close! w))
+
   (test-case "what it drags is taken by its own drops, which read its tag again, and by none of the application's with the same tag"
     (define got '())
     (define (client-in ev) (define v (drag-data-value (drop-event-data ev))) (and (pair? v) (eq? (car v) 'client) v))

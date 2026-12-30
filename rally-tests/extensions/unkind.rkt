@@ -20,6 +20,7 @@
                 [(letters) (show-view! (text/data (make-string 60000 #\a)))]
                 [(rows) (show-view! (list/data (list (item 1 "Mine" #:presents #f)) #:drag-row (row-drag-description 'client) #:key 'rows #:drop-row (drop-description 'dropped '((value client)))))]
                 [(errors) (let ([b (make-bytes 65536 65)]) (let loop () (write-bytes b (current-error-port)) (loop)))]
+                [(torn) (for ([part '("a line " "in three " "parts\n")]) (write-string part (current-error-port)) (sleep 0.2))]
                 [(nag) (thread (lambda () (let loop () (question!) (loop))))]
                 [(kind) (show-view! '#s(description window #f #hasheq() ()))]
                 [(title) (set-commands! (list (extension-command 'a "Delete\u202E" #:for 'client)))]
