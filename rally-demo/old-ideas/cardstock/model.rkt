@@ -89,6 +89,9 @@
   (define (part-checks more)
     (list* (cons 'left size?) (cons 'top size?) (cons 'width size?) (cons 'height size?) (cons 'type (lambda (v) (or (equal? v "") (assoc v types)))) (cons 'choices strings?)
            (cons 'ink (lambda (l) (and (list? l) (even? (length l)) (andmap size? l)))) (cons 'label string?) (cons 'formula string?) (cons 'script string?) (cons 'reads string?) more))
+  ;; a question that is kept (asking.rkt): what it names may be gone, but it has to have this form
+  (define (question-cards? l) (and (list? l) (andmap (lambda (c) (match c [(list (? exact-nonnegative-integer?) (? id/c) (? boolean?) (list (list (? id/c) (? string?)) ...)) #t] [_ #f])) l)))
+  (define (question-links? l) (and (list? l) (andmap (lambda (c) (match c [(list (? exact-nonnegative-integer?) (? id/c) (? exact-nonnegative-integer?) (? id/c)) #t] [_ #f])) l)))
   (define checks
     (hasheq 'sort (list (cons 'name string?) (cons 'script string?))
             'card (list (cons 'sort sort?))
@@ -96,9 +99,11 @@
             'slip (list (cons 'text string?) (cons 'left size?) (cons 'top size?))
             'tray (list (cons 'sort sort?) (cons 'left size?) (cons 'top size?))
             'apart (list (cons 'ids strings?))
+            'fact (list (cons 'slip id/c) (cons 'on id/c) (cons 'value string?) (cons 'words string?) (cons 'answer string?) (cons 'by string?) (cons 'card id/c))
+            'question (list (cons 'name string?) (cons 'cards question-cards?) (cons 'links question-links?))
             'proposal (part-checks (list (cons 'what (lambda (v) (member v (cons "script" whats)))) (cons 'on (lambda (v) (and (id/c v) (or (not (store-thing s v)) (memq (thing-kind (store-thing s v)) '(sort part))))))
                                          (cons 'answer string?) (cons 'by string?) (cons 'reason string?) (cons 'old string?)))))
-  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason) 'slip '(text left top) 'tray '(sort left top) 'apart '(ids)))
+  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason) 'slip '(text left top) 'tray '(sort left top) 'apart '(ids) 'question '(name cards links) 'fact '(slip on value words answer by)))
   (cond [(null? (sorts s)) "It holds no kind of card, so it is no stack."]
         [else
          (for*/or ([(kind its) (in-hash checks)] [t (in-list (store-things s kind))] [c (in-list its)])
@@ -205,7 +210,8 @@
   (if (wrong? f)
       (problem (wrong-words f))
       (with-handlers ([too-much? (lambda (_) (problem "This is too much to work out."))]) (how-value (evaluate f (make-lookup s card today))))))
-(provide (contract-out [too-much? (-> any/c boolean?)]))
+(define (raise-too-much) (raise (too-much)))
+(provide (contract-out [too-much? (-> any/c boolean?)] [raise-too-much (-> none/c)]))
 ;; What shows in a field, and whether it is a problem
 (define (shown-text s card f today)
   (define v (if (equal? "formula" (part-type f)) (work-out s card today (thing-field f 'formula)) (stored (store-thing s card) f)))
@@ -338,6 +344,7 @@
   (case (thing-kind p)
     [(slip) (define line (first (append (string-split (thing-field p 'text) "\n") '("a slip")))) (if (> (string-length line) 40) (string-append (substring line 0 39) "…") line)]
     [(tray) "a table on the desk"]
+    [(question) (thing-field p 'name)]
     [else (if (string=? "" (name-of p)) (format "a ~a" (part-word (part-what p))) (name-of p))]))
 (define (set-part s id key v) (set-field s id key v))
 (define (remove-part s id) (remove-thing s id))

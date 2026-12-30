@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A stack to look at: a cut list for a small workshop, made by the same scripts and steps that a person has. All of it is invented.
-(require racket/contract/base racket/list "../base/things.rkt" "model.rkt" "piles.rkt" "run.rkt")
-(provide (contract-out [sample-stack (-> string? things?)] [sample-desk (-> things?)]))
+(require racket/contract/base racket/list "../base/things.rkt" (only-in "../base/formula.rkt" date->days days->date) "model.rkt" "piles.rkt" "run.rkt")
+(provide (contract-out [sample-stack (-> string? things?)] [sample-desk (-> things?)] [sample-shop (-> string? things?)]))
 
 ;; A desk with what someone wrote down at the timber yard and at the telephone. Nothing lies in a line yet.
 (define (sample-desk)
@@ -44,3 +44,27 @@
                today))
   (unless (done? after) (error 'sample-stack "~s" after))
   (done-stack after))
+
+;; Customers and their repairs, in a shop that mends furniture. Nobody in it exists.
+(define (sample-shop today)
+  (define (kind s name fields rows)
+    (define-values (s1 sort) (add-kind s name))
+    (define s2 (for/fold ([s s1]) ([f (in-list fields)]) (define-values (s* _) (add-field s sort (first f) (second f) #:choices (if (pair? (cddr f)) (third f) '()))) s*))
+    (for/fold ([s s2]) ([row (in-list rows)])
+      (define-values (s* card) (add-card s sort))
+      (for/fold ([s s*]) ([f (in-list fields)] [v (in-list row)]) (set-value s card (find-field s card (first f)) v))))
+  (define (day n) (days->date (+ (date->days today) n)))
+  (define with-customers
+    (kind (new-stack "Note") "Customer" '(("Name" "text") ("Town" "text") ("Phone" "text"))
+          '(("Ines Moreau" "Fernhill" "555 0142") ("Tomas Reed" "Fernhill" "555 0117") ("Bea Lindqvist" "Oakport" "555 0190") ("Omar Haddad" "Oakport" "555 0161"))))
+  (define s
+    (kind with-customers "Repair" '(("Item" "text") ("Customer" "text") ("Status" "choice" ("Waiting" "At work" "Done")) ("Promised" "date") ("Hours" "number"))
+          `(("Rocking chair" "Ines Moreau" "Waiting" ,(day 3) 2.5) ("Oak table" "Ines Moreau" "Done" ,(day -9) 6) ("Drawer front" "Tomas Reed" "At work" ,(day -2) 1)
+            ("Picture frame" "Bea Lindqvist" "Waiting" ,(day 12) 0.5) ("Bookcase" "Tomas Reed" "Waiting" ,(day -1) 8))))
+  (define note (first (sorts s)))
+  ;; two slips: one with labels, and one as it is written down on the telephone
+  (for/fold ([s (remove-sort s (thing-id note))]) ([t (in-list (list (format "Item: Kitchen stool\nCustomer: Bea Lindqvist\nPromised: ~a" (day 9))
+                                                                     "Tomas rang again. The bookcase wobbles, it still stands here waiting. Three hours at most. Wants it back Friday."))]
+                                                  [left (in-list '(40 280))])
+    (define-values (s* _) (put-slip s t left 60))
+    s*))

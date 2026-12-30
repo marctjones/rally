@@ -2,7 +2,7 @@
 ;; Pictures of Cardstock in use, light and dark, made without a screen:   racket pictures.rkt FOLDER
 (void (putenv "RALLY_HOST" "headless"))
 (require racket/cmdline racket/file racket/list "../../../rally/main.rkt" "../../../rally/test.rkt" "../../../rally/pictures.rkt" (only-in "../../../rally/draw.rkt" write-picture) (only-in "../../../rally/element.rkt" element-absolute-bounds rect-w rect-h)
-         "sample.rkt" "cardstock.rkt")
+         "sample.rkt" "cardstock.rkt" "facts.rkt" "model.rkt" "piles.rkt" "../base/things.rkt")
 (define folder (command-line #:args (folder) folder))
 (make-directory* folder)
 (define today "2027-01-04")
@@ -37,6 +37,35 @@
 (shot! w0 "0c-what-they-would-be")
 (press-button! w0 "Make the Table")
 (shot! w0 "0d-a-table-on-the-desk")
+
+;; cards with blanks: one that is filled in, and two that share a blank
+(define ca (open-cardstock #:stack (sample-shop today) #:show 'ask #:today (lambda () today)))
+(define wa (cardstock-window ca))
+(size! 1180 900)
+(press-button! wa "Ask with a card of Repair")
+(settle)
+(type! (find wa #:role 'text-input #:name "Status") "waiting")
+(settle)
+(shot! wa "0e-a-card-with-blanks")
+(press-button! wa "Ask with a card of Customer")
+(settle)
+(type! (find wa #:role 'text-input #:name "Town") "Fernhill")
+(settle)
+(shot! wa "0f-one-blank-on-two-cards")
+
+;; what a loose slip says, as an assistant proposed it. These facts are written here by hand, as no model is at hand for a picture.
+(define shop (sample-shop today))
+(define loose (thing-id (last (slips shop))))
+(define repair (thing-id (last (sorts shop))))
+(define cf (open-cardstock #:stack (for/fold ([s shop]) ([f '(("Item" "bookcase" "The bookcase") ("Customer" "Tomas" "Tomas rang") ("Status" "Waiting" "still stands here waiting") ("Hours" "3" "Three hours") ("Promised" "2027-01-08" "Friday"))])
+                                     (propose-fact s loose (thing-id (findf (lambda (p) (equal? (first f) (name-of p))) (fields-of s repair))) (second f) (third f) #:author "Assistant"))
+                           #:show 'desk #:today (lambda () today)))
+(size! 1180 980)
+(settle)
+(press-button! (cardstock-window cf) "Steps" 'toggle-button)
+(settle)
+(press-button! (cardstock-window cf) #rx"^(Suggest|Propos)" 'radio-button)
+(shot! (cardstock-window cf) "0g-what-a-slip-says")
 
 ;; an empty card, and what the helper proposes for it
 (define c (open-cardstock #:today (lambda () today)))

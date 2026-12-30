@@ -1,10 +1,11 @@
 #lang racket/base
 ;; A stand-in for an AI assistant, so that the way of working can be tried without one: it knows a few sentences, calls no service and needs
-;; no key. It is a program of its own that comes in by the same door, with the same three requests, as a real assistant (assistant.rkt).
+;; no key. It is a program of its own that comes in by the same door, with the same requests, as a real assistant (assistant.rkt).
 ;;
 ;;   racket helper.rkt FOLDER         FOLDER: where the program wrote its door's address
-(require racket/contract/base racket/list racket/match racket/string "../../../rally/door-client.rkt" "../../../rally/door-tools.rkt" "tools.rkt" "script.rkt")
-(provide (contract-out [ideas (-> hash? (listof (cons/c (or/c 'part 'script) hash?)))]))
+(require racket/contract/base racket/list racket/match racket/string "../../../rally/door-client.rkt" "../../../rally/door-tools.rkt" "tools.rkt" "script.rkt" (only-in "piles.rkt" read-slip piece-label piece-words))
+(provide (contract-out [ideas (-> hash? (listof (cons/c (or/c 'part 'script) hash?)))]
+                       [fact-ideas (-> hash? (listof hash?))]))
 
 (define numbers '("one" "two" "three" "four" "five" "six" "seven" "eight" "nine" "ten"))
 (define (number-of w) (cond [(member w '("a" "an")) 1] [(index-of numbers w) => add1] [else (string->number w)]))
@@ -63,10 +64,22 @@
      (if (or (string=? n "") (named n) (> (length (string-split n)) 4)) '() (list (field n type (format "You asked for it. It holds ~a." (case type [("number") "a number"] [("yes-no") "yes or no"] [("long") "several lines"] [else "text"])))))]
     [else '()]))
 
+;; What slips say in plain labels, such as "Customer: Ana", for the fields of those names. Loose sentences need a real assistant.
+(define (fact-ideas stack)
+  (define kinds (hash-ref stack 'kinds))
+  (define (fields k) (filter (lambda (p) (and (equal? "field" (hash-ref p 'what)) (not (equal? "formula" (hash-ref p 'type #f))))) (hash-ref k 'parts)))
+  (append*
+   (for/list ([slip (in-list (hash-ref stack 'slips '()))])
+     (define labelled (filter piece-label (read-slip (hash-ref slip 'text))))
+     (define (said k) (for*/list ([p (in-list labelled)] [f (in-list (fields k))] #:when (string-ci=? (piece-label p) (hash-ref f 'name))) (hasheq 'slip (hash-ref slip 'id) 'field (hash-ref f 'id) 'value (piece-words p) 'words (piece-words p))))
+     (if (null? kinds) '() (argmax length (map said kinds))))))
+
 (module+ main
   (require racket/cmdline)
   (define folder (command-line #:args (folder) folder))
   (define c (door-connect door-name #:directory folder #:as "Helper"))
   (define (call tool input) (hash-ref (door-request c (door-tool-name tool) (hasheq 'input input)) 'result))
-  (for ([i (in-list (ideas (call read-tool (hasheq))))]) (void (call (if (eq? 'part (car i)) part-tool script-tool) (cdr i))))
+  (define stack (call read-tool (hasheq)))
+  (for ([i (in-list (fact-ideas stack))]) (void (call fact-tool i)))
+  (for ([i (in-list (if (string=? "" (hash-ref stack 'request "")) '() (ideas stack)))]) (void (call (if (eq? 'part (car i)) part-tool script-tool) (cdr i))))
   (door-disconnect! c))
