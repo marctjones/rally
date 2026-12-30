@@ -33,7 +33,7 @@
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/turns.rkt"
          (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide hidden? set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
-         show! show-child! show-panel!)
+         show! show-child! show-panel! use!)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
               NSAutoreleasePool NSThread NSProcessInfo NSMenu NSMenuItem)
@@ -96,6 +96,8 @@
 (define (show! nswin)
   (conceal! nswin)
   (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
+;; One that shows already comes to the front and has the keyboard
+(define (use! nswin) (tellv nswin makeKeyAndOrderFront: #f))
 (define NSWindowAbove 1)
 (define (show-child! nswin parent)
   (conceal! nswin)

@@ -20,7 +20,7 @@
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
-                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
+                     (only-in rally/private/runtime/accessibility-bridge attach-accessibility! accessibility-session-start! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action! accessibility-node-says)
                      (only-in rally/private/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
                      (only-in rally/private/host/native/callback callback-type callback-type? callback-type-ctype callback-type-default foreign-callback guarded)
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
@@ -509,10 +509,10 @@ calling @racket[draw] with another. A window's root does the second when it pain
 With no theme given it is the one from @racket[set-theme-source!], or else @racket[default-theme].}
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
-@racket[make-theme] starts from. The axes are what a theme was made
+@racket[make-theme] starts from. @racket[default-theme] has a colour for each of @racket[semantic-roles], as an element in no window is looked at in it. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
-@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; @racket['icon-size], how large the icons of Rally's own controls are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and the divider of a split pane or a dock are still hit, which is more for fingers.
 @racket['touch-size] is how large half of a stepper, a tree's chevron and a tab's close button are to press at the least: 40 under the density
@@ -541,7 +541,7 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:font-face font-face (or/c #f string?) #f]
                        [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[family] gives it other
 colours and corners (@racket[theme-families]). @racket[text-scale] makes all text,
-and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
+the controls that hold it, and the icons and marks beside it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
 desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
@@ -726,7 +726,8 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @constructor-entry[(rally/private/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
-icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name].}
+icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name]. With a @racket[#:size] of @racket[#f] it is as large as the theme's metric
+@racket['icon-size], which is 16 and grows with the system's text size, as the icons of Rally's own controls do.}
 @constructor-entry[(rally/private/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
@@ -1279,7 +1280,7 @@ changes between rows and tiles, and keeps its selection and its place. A tree, a
            #:tile-size (cons 140 120)
            #:row (lambda (p selected?) (column (canvas (draw-small p) #:grow 1) (text (picture-name p)))))]
 
-A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows
+A list with no rows shows @racket[#:empty], and a screen reader reads it as the focus comes to the list. While its items say that more may come (@racket[items-arriving]), it shows
 @racket[#:empty-while-arriving] instead where that is given, and assistive technology hears that it is @racket['busy].
 
 With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
@@ -3612,7 +3613,9 @@ Its rows may say how high they are, a cell where in it the words stand, and the 
 is not seen, as the caret is not when it goes there. Where a table has
 no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
-table it hears how large the table is, and then the row and column of each cell that the caret goes to. A document that cannot have merged cells says why in
+table it hears how large the table is, and then the row and column of each cell that the caret goes to. Of a line with @racket['heading] or
+@racket['list-level] it hears "Heading 2", or the item's number or "Bullet", as it stands before the line: where a
+@racket[line-decoration] puts another prefix there, that is what it hears. Of a prefix before any other line it hears nothing. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart.
 
@@ -7333,7 +7336,8 @@ shortcuts run before the focused element sees the key (@racket[root-add-key-hook
 technology the strip is a menu bar whose titles are menu items.
 @defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
                          [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
-         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.}
+         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.
+Titles that the window has no room for go on in a line below, as with a large text size or in a narrow window.}
 @defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
 an open menu takes its new entries in place.}
 @defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
@@ -7858,6 +7862,7 @@ are new or changed, whose children are ids here; the ids of those that are gone;
 window; and what to say aloud, for a system that is told so: in turn, at once, or, with @racket['left], what is wrong with the field that the focus just
 left, for a screen reader that doesn't say it by itself. @racket[live] gives a node as it was built, for one that asks for more
 than an update has, such as where a character is. It is good until the next update.}
+@defproc[(accessibility-node-says [n accessibility-node?]) (or/c #f string?)]{What a node whose changes are announced says: its value or its name.}
 @defproc[(window-node [r root?]) accessibility-node?]{The whole tree as it is now, open menus and other overlays included.}
 @defproc[(accessibility-session-node [s accessibility-session?] [id exact-positive-integer?]) (or/c #f accessibility-node?)]{The
 node as last sent.}

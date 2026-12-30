@@ -58,6 +58,7 @@
                                                                #:when (property el wanted))
                                                     (values a (lambda (arg) (when (< (car p) (ncols el)) (do! el (car p))))))))))
        '())
+   (if (and (zero? (nrows el)) (property el 'empty)) (list (vnode '(nothing) 'label (property el 'empty) #:bounds (rect (+ left gw) (heading-h el) (- w gw) (row-h el)))) '())
    ;; what is wrong with the text in the editor is said as it comes
    (let ([wrong (let ([e (edit el)]) (and e (draft-problem e)))]) (if wrong (list (vnode '(problem) 'label wrong #:live 'polite)) '()))
    (for/list ([placed (in-list (rows-shown el))])

@@ -8,7 +8,9 @@
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/scroll-area.rkt"
          "../rally/private/elements/signal-view.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/mechanisms/tooltip.rkt"
          "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/elements/text-view.rkt"
-         (only-in "../rally/text.rkt" apply-transaction rich-text-extension insert-table table-text state-rich-text rich-text-transaction))
+         (only-in "../rally/private/tree/text-decoration.rkt" line-decoration) (only-in racket/string string-join)
+         (only-in "../rally/text.rkt" decoration-set apply-transaction rich-text-extension insert-table table-text state-rich-text rich-text-transaction rich-text-change property-step changes-empty)
+         (only-in "../rally/private/mechanisms/dock-layout.rkt" dock-layout dock-tabs))
 
 (define (nodes-with el #:role [role #f] #:name [name #f])
   (let loop ([ns (list (accessibility-root el))])
@@ -123,6 +125,67 @@
   (check-equal? (key! 'left) '() "to the start of what Tab chose")
   (check-equal? (key! 'left) '("Row 1, column 1") "the end of the cell before")
   (check-equal? (key! 'down) '("Row 2, column 1")))
+
+(test-case "a caret that comes to a heading or a list's item says so, and typing in it doesn't again (#717)"
+  (define words "Plan\nDear Ada\nBread\nSalt\nOther\nMore\nEnd\nLast\nWords")
+  (define (at s) (caar (regexp-match-positions (regexp-quote s) words)))
+  (define (line-end s) (+ (at s) (string-length s)))
+  (define d0 (text-document words #:extensions (list (rich-text-extension))))
+  (define steps
+    (list (property-step (at "Plan") (line-end "Plan") 'heading 1) (property-step (at "Other") (line-end "Other") 'heading 2) (property-step (at "More") (line-end "More") 'heading 2)
+          (property-step (line-end "Bread") (add1 (line-end "Bread")) 'list-level 1) (property-step (line-end "Bread") (add1 (line-end "Bread")) 'list-marker 'decimal)
+          (property-step (line-end "Last") (add1 (line-end "Last")) 'list-level 1)
+          (property-step (line-end "Salt") (add1 (line-end "Salt")) 'list-level 2)))
+  (define view (text-view (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty (string-length words)) steps) #f)) #:name "Letter"))
+  (define hl (show (column view)))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+  (root-focus! (headless-root hl) view) (headless-frame! hl)
+  (define (key! k) (set! said '()) (headless-key! hl k) (headless-frame! hl) said)
+  (check-equal? (key! 'down) '())
+  (check-equal? (key! 'down) '("1."))
+  (check-equal? (key! 'right) '() "in the same line")
+  (check-equal? (key! 'down) '("Bullet, level 2"))
+  (check-equal? (key! 'down) '("Heading 2"))
+  (check-equal? (key! 'down) '("Heading 2") "another one of the same level")
+  (check-equal? (key! 'down) '())
+  (check-equal? (key! 'down) '("Bullet") "the last but one line")
+  (check-equal? (key! 'down) '()))
+
+(test-case "of an item it is what is shown before it that is said, a program's own prefix too (#727)"
+  ;; the prefixes of the program, none of them on the first item: what the text says of the markers is said nowhere
+  (define prefixes '(#f "2. " "o" "\u2022" "(iv)" ""))
+  (define words (string-join (for/list ([i (in-range 6)]) (format "Item ~a" i)) "\n" #:after-last "\nEnd"))
+  (define ends (map car (regexp-match-positions* #rx"\n" words)))
+  (define d0 (text-document words #:extensions (list (rich-text-extension))))
+  (define steps (append (for/list ([e (in-list ends)]) (property-step e (add1 e) 'list-level 1)) (list (property-step (first ends) (add1 (first ends)) 'list-marker 'decimal))))
+  (define d (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty (string-length words)) steps) #f)))
+  (define own (decoration-set (for/list ([p (in-list prefixes)] [i (in-naturals)] #:when p) (line-decoration (* 7 i) #:prefix p))))
+  (define view (text-view d #:name "Letter" #:decorations (list own)))
+  (define hl (show (column view)))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+  (root-focus! (headless-root hl) view) (headless-frame! hl)
+  (define (key! k) (set! said '()) (headless-key! hl k) (headless-frame! hl) said)
+  (key! 'down)
+  (check-equal? (key! 'up) '("1."))
+  (check-equal? (for/list ([_ 5]) (key! 'down)) '(("2.") ("Bullet") ("Bullet") ("(iv)") ("Bullet")))
+  (check-equal? (key! 'down) '()))
+
+(test-case "a list, a grid and a dock's tabs say what a person sees of them (#718)"
+  (define (said-of el) (map accessibility-node-name (nodes-with el #:role 'label)))
+  (define (description-of el) (let ([d (assq 'description (accessibility-node-extras (accessibility-root el)))]) (and d (cdr d))))
+  (define none (list-view #:source (list-source '()) #:name "Commands" #:empty "No commands"))
+  (define hl (show (column none)))
+  (check-equal? (list (said-of none) (description-of none)) '(("No commands") "No commands"))
+  (set-property! none 'source (list-source '("Cut"))) (headless-frame! hl)
+  (check-equal? (list (said-of none) (description-of none)) '(() #f))
+  (define cells (grid-view #:source (vector-grid-source (vector)) #:name "Hours" #:empty "No hours"))
+  (show (column cells))
+  (check-equal? (list (said-of cells) (description-of cells)) '(("No hours") "No hours"))
+  (define panes (dock #:layout (dock-layout (dock-tabs '(a b))) #:pane (lambda (id) (text (symbol->string id)))))
+  (show panes)
+  (check-equal? (map accessibility-node-name (nodes-with panes #:role 'tab-list)) '("Open tabs")))
 
 (test-case "a key in a cell of a long table does not read all of it for what is said of the caret's place (#694)"
   ;; what is allocated by a key, the least of some, in a table of so many rows

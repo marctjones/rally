@@ -34,6 +34,7 @@
   [accessibility-session-node (-> accessibility-session? id/c (or/c #f accessibility-node?))]
   [accessibility-session? (-> any/c boolean?)]
   [window-node (-> root? accessibility-node?)]
+  [accessibility-node-says (-> accessibility-node? (or/c #f string?))]
   [struct accessibility-update
     ([nodes (listof accessibility-node?)] [removed (listof id/c)] [focus (or/c #f id/c)] [root id/c]
      [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
@@ -69,10 +70,10 @@
     (define (follow changed removed focus old)
       (define modal? (root-modal r))
       (when modal?
-        (for* ([id (in-list removed)] [n (in-value (old id))] #:when (and n (accessibility-node-live n))) (hash-set! behind id (says n))))
+        (for* ([id (in-list removed)] [n (in-value (old id))] #:when (and n (accessibility-node-live n))) (hash-set! behind id (accessibility-node-says n))))
       (define news
         (for*/list ([n (in-list changed)] #:when (accessibility-node-live n)
-                    [before (in-value (let ([o (old (accessibility-node-id n))]) (if o (says o) (hash-ref behind (accessibility-node-id n) #f))))]
+                    [before (in-value (let ([o (old (accessibility-node-id n))]) (if o (accessibility-node-says o) (hash-ref behind (accessibility-node-id n) #f))))]
                     [a (in-value (announcement before n))] #:when a)
           a))
       (unless modal? (hash-clear! behind))
@@ -98,13 +99,13 @@
   (define said (and n (memq 'invalid (accessibility-node-states n)) (assq 'description (accessibility-node-extras n))))
   (and said (cdr said)))
 ;; What a live node says: its value or its name.
-(define (says n)
+(define (accessibility-node-says n)
   (define v (accessibility-node-value n))
   (cond [(assq 'value-text (accessibility-node-extras n)) => cdr]   ; "40 percent", not 40
         [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
 ;; What a live node's change says: its new value or name, when that differs from the last one sent.
 (define (announcement before n)
-  (define now (says n))
+  (define now (accessibility-node-says n))
   (and now (not (string=? now "")) (not (equal? now before)) (cons (accessibility-node-live n) now)))
 
 (define (accessibility-session-node s id) (let ([t (accessibility-session-tree s)]) (and t (kept-flat t id))))

@@ -77,7 +77,7 @@
       (define old-sources (text-state-sources (state el)))
       (define old-dragged (text-state-dragged (state el)))
       (define c (transaction-changes tr*))
-      (moved! el c)
+      (moved! el c (transaction-start tr*) new)
       (keep-document! el new)
       ;; An edit that says where the caret goes puts it there, in sight. Any other, a program's for one, leaves this
       ;; view's caret and scroll with their characters: the document's own selection is not where this view's is.

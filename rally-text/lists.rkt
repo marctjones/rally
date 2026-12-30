@@ -10,8 +10,11 @@
 ;;   'list-start     the item's number, an integer from 0; or 'continue: it goes on from the last number of its level, whatever was between
 ;;
 ;;   (list-items d)              the items of all of d, a hasheqv from where the line break of each is to a list-item
+;;   (text-list-item d pos)      the list-item of the paragraph that pos is in, or #f when it is none or shows no marker
 ;;   (text-list-marker d pos)    what the paragraph that pos is in shows before it, or #f when it is no item or shows nothing
 ;;   (list-item-differences old new c)    where items that c, a change set, left in place show something else, as (cons at at)
+;;   (list-items-moved? old new c)        whether the items of new are those of old at the places that c moves them to, and none shows something else. It looks
+;;                               only at what changed, and list-items of new then counts nothing: so a letter typed into a long text costs what a letter does
 ;;   (without-needless-starts st)    a styled text without the numbers of items that counting gives them anyway
 ;;
 ;; Choices:
@@ -22,7 +25,7 @@
 ;; - Counting is by level only. Another marker or format does not start a list, so changing how one item looks renumbers nothing.
 ;; - A level that nothing was counted on shows as its first number.
 (require racket/list racket/string "rope.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt" "changes.rkt" "styled-text.rkt" "number-words.rkt")
-(provide (struct-out list-item) list-items text-list-marker list-item-differences without-needless-starts)
+(provide (struct-out list-item) list-items text-list-item text-list-marker list-item-differences list-items-moved? without-needless-starts)
 
 ;; number: #f for a bullet. label: the string shown, "" for none
 (struct list-item (level marker number label) #:transparent)
@@ -106,10 +109,29 @@
      (hash-set! known text (cons properties items))
      items]))
 
-(define (text-list-marker d pos)
+;; What an item shows goes by the breaks of all lines and what the properties say of them, item-keys. An edit that takes or brings no break, and after
+;; which the properties say the same there, leaves every item as it was (rally #710).
+(define (list-items-moved? old new c)
+  (define last (hash-ref known (document-text old) #f))
+  (define-values (text properties) (values (document-text new) (document-properties new)))
+  (define (break-in? text from to) (and (< from to) (for/or ([ch (in-string (rope-ref-string text from to))]) (char=? ch #\newline))))
+  (define same?
+    (and last (eq? (car last) (document-properties old))
+         (not (for/or ([r (in-list (changes-ranges c))])
+                (define-values (from to size) (apply values r))
+                (define at (changes-map-pos c from))
+                (or (break-in? (document-text old) from to) (break-in? text at (+ at size)))))
+         (null? (property-set-differences (property-set-map (document-properties old) c) properties (lambda (kv) (and (memq (car kv) item-keys) kv))))))
+  (define had (hash-ref known text #f))
+  (when (and same? (not (and had (eq? (car had) properties))))
+    (hash-set! known text (cons properties (if (changes-empty? c) (cdr last) (for/hasheqv ([(at item) (in-hash (cdr last))]) (values (changes-map-pos c at #:side 'after) item))))))
+  same?)
+
+(define (text-list-item d pos)
   (define b (break-after d pos))
   (define item (and b (hash-ref (list-items d) (line-break-pos b) #f)))
-  (and item (non-empty-string? (list-item-label item)) (list-item-label item)))
+  (and item (non-empty-string? (list-item-label item)) item))
+(define (text-list-marker d pos) (let ([item (text-list-item d pos)]) (and item (list-item-label item))))
 
 (define (list-item-differences old new c)
   (cond

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; GLib's main loop as Racket's events, and the signal handlers, which only translate and queue host events (rally #602; layer 3, Linux only).
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule "ffi.rkt" "../native/callback.rkt" "../native/event-queue.rkt")
-(provide queue post! current-keep cb retire! connect! the-glib-evt pump-glib! draw-type resize-type close-type void-type tick-type
+(provide queue post! current-keep cb retire! connect! the-glib-evt pump-glib! resize-type close-type void-type tick-type
          closed-type layout-type click-type key-type key-up-type commit-type drag-over-type drag-leave-type drop-type cancel-type
          notify-type async-type)
 
@@ -62,7 +62,6 @@
   (set! retired (remq* closed retired)))
 
 ;; Signal types, each with what a handler answers when it raises: not handled, or stop.
-(define draw-type (callback-type (_fun _pointer _pointer _int _int _pointer -> _void) (void)))
 (define resize-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
 (define close-type (callback-type (_fun _pointer _pointer -> _gboolean) #t))   ; #t: GTK leaves the window open
 (define void-type (callback-type (_fun _pointer _pointer -> _void) (void)))

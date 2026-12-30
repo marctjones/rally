@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The document that a text view shows: as the program gives it, and as edits left it.
-(require (only-in racket/list flatten) "../../tree/element.rkt" "../../base/text-lib.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-view-state.rkt" "state.rkt")
+(require (only-in racket/list flatten) "../../tree/element.rkt" "../../base/text-lib.rkt" (only-in "../../base/rich-text.rkt" list-items-moved? state-rich-text) "../../tree/text-decoration.rkt" "../../mechanisms/text-view-state.rkt" "state.rkt")
 (provide text-document text-view-document text-view-state-of text-view-selection carry-edits! change-between (struct-out dragged) moved! map-sources sources same-text?)
 
 (define (text-document [text ""] #:extensions [extensions '()])
@@ -23,7 +23,7 @@
      => (lambda (tr)
           (keep-document! el given)
           (set-text-state-taken! (state el) tr)
-          (moved! el (transaction-changes tr))
+          (moved! el (transaction-changes tr) held given)
           (define sel (transaction-selection tr))
           (when sel
             (keep-view! el (view-selecting (view el) sel 'before))
@@ -32,7 +32,7 @@
     [else
      (keep-document! el given)
      (define a (editor-state-text held)) (define b (editor-state-text given))
-     (unless (eq? a b) (moved! el (changes-between a b)))
+     (unless (eq? a b) (moved! el (changes-between a b) held given))
      given]))
 ;; For an element made in another's place (carry-state!). A program that says (text-view (text-document "...")) makes a new document each
 ;; time, equal to none. When it holds what the old one held before the person's edits, the edits stay, with their undo, and the extensions
@@ -54,8 +54,10 @@
        (same-text? (editor-state-text (transaction-start tr)) (editor-state-text held))
        (same-text? (changes-apply (transaction-changes tr) (editor-state-text held)) (editor-state-text given))
        tr))
-(define (moved! el c)
+;; c led from the document old to new
+(define (moved! el c old new)
   (heights-moved! el c)
+  (void (list-items-moved? (state-rich-text old) (state-rich-text new) c))    ; before any part of new is laid out, which asks for them
   (recognition-moved! el c)
   (keep-view! el (view-map (view el) c))
   (define g (text-state-dragged (state el)))

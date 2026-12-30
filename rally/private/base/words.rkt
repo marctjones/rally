@@ -57,6 +57,10 @@
    'unsaved "Unsaved changes"
    ;; the button for the tabs that a dock's strip has no room for
    'all-tabs "All tabs"
+   ;; and what a screen reader calls such a strip
+   'open-tabs "Open tabs"
+   ;; what it says of a line of a text that the caret comes to
+   'heading-of "Heading ~a" 'bullet "Bullet" 'item-level "~a, level ~a"
    ;; the line of a grid that a new row is typed in
    'new-row "New row"
    ;; what the browser shows once a person has signed in there (windows/sign-in.rkt)

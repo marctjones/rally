@@ -48,7 +48,7 @@
 (require "../base/contract.rkt" racket/list racket/set "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt"
          "../mechanisms/item-source.rkt" "../tree/drag.rkt" "../paint-kit/scroll-bar.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt"
          (only-in "list/state.rkt" kept list-view-hold-selection!) (only-in "list/kind.rkt" list-view-role column/c columns measured? many?)
-         (only-in "list/rows.rkt" list-view-rows n-rows) (only-in "list/measured.rkt" intrinsic)
+         (only-in "list/rows.rkt" list-view-rows said-of-none n-rows) (only-in "list/measured.rkt" intrinsic)
          (only-in "list/geometry.rkt" list-view-top list-view-visible-rows list-view-row-rect list-view-row-at)
          (only-in "list/scroll.rkt" seen list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
          (only-in "list/headings.rkt" heading-key heading-on) (only-in "list/paint.rkt" paint-list) (only-in "list/row-views.rkt" layout)
@@ -91,8 +91,8 @@
                          ;; not smaller, as how many tiles are in view goes by it
                          [tile-size #f measure paint accessibility #:contract (or/c #f (cons/c (>=/c 16) (>=/c 16)))]
                          [columns #f measure paint #:contract (or/c #f (listof column/c))]
-                         [empty #f paint #:contract (or/c #f string?)]
-                         [empty-while-arriving #f paint #:contract (or/c #f string?)]
+                         [empty #f paint accessibility #:contract (or/c #f string?)]
+                         [empty-while-arriving #f paint accessibility #:contract (or/c #f string?)]
                          [on-select #f #:event (row-key selected) #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-activate #f #:event row-key #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-expand #f #:event ((lambda (el it open?) (list (row-key el it) open?)) expanded) #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
@@ -125,7 +125,8 @@
                            #:states (append (if (many? el) '(multiselectable) '())
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))
-                           #:extras (if (eq? (list-view-role el) 'tree) (list (cons 'row-count (n-rows el))) '())))
+                           #:extras (append (let ([nothing (said-of-none el)]) (if nothing (list (cons 'description nothing)) '()))   ; heard as the focus comes
+                                            (if (eq? (list-view-role el) 'tree) (list (cons 'row-count (n-rows el))) '()))))
   ;; what it takes from a menu, as it takes the shortcuts: Copy, and Select All where several can be chosen
   #:edits (lambda (el)
             (define copying (if (and (property el 'copy) (not (measured? el))) (hasheq 'copy (can-copy? el)) (hasheq)))

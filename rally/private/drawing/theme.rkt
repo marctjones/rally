@@ -107,6 +107,7 @@
           'list-indent 16      ; per tree level
           'list-marker 2       ; the selected row's accent marker
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
+          'icon-size 16        ; an icon that is given no size: a button's, a list's row's, a tab's
           'thumb-reach 0       ; how far beside a slider's thumb it is still hit
           'stepper-reach 4     ; beside a stepper's chevrons
           'divider-reach 3     ; on each side of a split pane's or a dock divider's line, which is 1 wide
@@ -252,9 +253,15 @@
 (define (theme-text-style t name) (hash-ref (theme-text-styles t) name plain-text-style))
 (define (theme-axis t key) (hash-ref (theme-axes t) key (lambda () (hash-ref (axes-of (current-host-os)) key #f))))
 
-;; rally's own: a light, quiet palette.
+;; rally's own: a light, quiet palette. It has every role that a theme of Rally's has (semantic-roles), as an element that is in no window yet is
+;; looked at in it, and a name that is right in the window has to be right there.
 (define default-theme
-  (make-theme #:colors (hasheq 'window "#FFFFFF" 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
+  (make-theme #:colors (hasheq 'control "#EDEDE8" 'control-hover "#E4E4DE" 'control-pressed "#DADAD2" 'control-disabled "#F3F3EF"
+                               'subtle-hover "#EFEFE9" 'subtle-pressed "#E2E2DB" 'row-hover "#EFEFE9" 'stroke-strong "#84847C" 'divider "#E4E4DE" 'strip-line "#B8B8B0"
+                               'accent-hover "#567F56" 'accent-pressed "#3F6B3F" 'accent-disabled "#C9CFC7" 'accent-text "#3A633A"
+                               'on-accent "#FFFFFF" 'on-accent-disabled "#6A6F68" 'focus-outer "#2A2A28" 'focus-inner "#FFFFFF" 'caution "#7A5A1E" 'smoke "#4D000000"
+                               'on-selection "#2A2A28" 'accent-on-selection "#325632" 'row-selection "#D5E3D3" 'on-row-selection "#2A2A28" 'selection-ground "#E6EEE5"
+                               'window "#FFFFFF" 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
                                'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3" 'match "#F6E8B4"
                                'accent "#4A7C4A" 'success "#3A5C3A" 'error "#7A3526" 'shadow "#24000000")))
 

@@ -1,14 +1,16 @@
 #lang racket/base
 ;; The kinds that show every row: a menu, a tab strip and a list box. Where each row is, and the size they all come to.
-(require racket/math "../../base/geom.rkt" "../../mechanisms/item-source.rkt" (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt"
+(require racket/math "../../base/geom.rkt" "../../mechanisms/item-source.rkt" (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt" (only-in "../../runtime/element-services.rkt" element-theme)
          "state.rkt" "kind.rkt" "rows.rkt")
 (provide extents icon-column? intrinsic)
 
 (define (extents el)
   (and (measured? el)
        (let ([rs (list-view-rows el)] [st (state el)])      ; the rows first, since those that caught up with their data have no extents
-         (unless (list-state-extents st) (set-list-state-extents! st (measure-rows el rs)))
-         (list-state-extents st))))
+         (define made (list (element-look el) (element-look el 'selected) (element-theme el)))   ; as usual-height (kind.rkt), another text size measures again
+         (define known (list-state-extents st))
+         (unless (and known (andmap eq? (car known) made)) (set-list-state-extents! st (cons made (measure-rows el rs))))
+         (cdr (list-state-extents st)))))
 (define (measure-rows el rs)
   (define font (look-ref (element-look el) 'font))
   ;; a tab has room for its label in the font of the selected one too, so that choosing one moves no other
@@ -20,7 +22,7 @@
     (define it (source-row-item (rows-ref rs i)))
     (define e
       (cond [(source-separator? (src el) it) sep-h]
-            [h? (+ (* 2 tab-pad) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) (+ icon-size gap) 0))]
+            [h? (+ (* 2 tab-pad) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) (+ (icon-size-of el) gap) 0))]
             [else (row-h el)]))
     (values (+ at e) (cons (cons at e) acc))))
 
@@ -49,7 +51,7 @@
          (define-values (lw lh) (text-size (source-label s it) font))
          (define d (source-detail s it))
          (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
-     (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
+     (define icons (if (icon-column? el 0 (rows-count rs)) (+ (icon-size-of el) gap) 0))
      (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
            (+ (list-pad-of el)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))

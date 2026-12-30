@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What a text view tells assistive technology.
-(require racket/list racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
+(require racket/list racket/promise racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
          "../../tree/text-decoration.rkt" "../../mechanisms/accessibility.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "edges.rkt" "floats.rkt" "completions.rkt" "change.rkt" "margin.rkt")
 (provide shown-nodes text-view-semantics)
@@ -14,6 +14,7 @@
   (append
    (selections-node el)
    (caret-place-nodes el)
+   (caret-line-nodes el)
    (caret-link-nodes el)
    (if (all-objects?) (link-nodes el) '())
    (table-nodes el)
@@ -88,6 +89,40 @@
             (vnode 'caret-cell 'label (word 'cell-place (add1 (text-table-cell-row cell)) (add1 (text-table-cell-column cell))) #:live 'polite))
       '()))
 
+;; What a person sees of the caret's paragraph and its text doesn't say: that it is a heading, and an item's number or bullet. The key has the
+;; paragraph's place, so that the same words are said again of another one. Of an item it is what is
+;; shown before it, which a program's line decoration may have put in place of the marker (rally #727).
+(define (caret-line-nodes el)
+  (define d (text-view-document el))
+  (define t (editor-state-text d))
+  (define at (and (active? el) (min (rope-length t) (text-view-state-caret (view el)))))
+  (define line (and at (rope-offset->line t at)))
+  (define from (and line (rope-line->offset t line)))
+  (define end (and line (< line (rope-line-count t)) (sub1 (rope-line->offset t (add1 line)))))      ; its break, if it has one
+  (define (said-at p) (if (and p (< p (rope-length t))) (property-set-at (editor-state-properties d) p) (hasheq)))
+  (define said (said-at from))
+  ;; the numbers are counted through the whole text, so they are asked for only where the paragraph says that it is an item
+  (define item (and (hash-ref (said-at end) 'list-level #f) (text-list-item (state-rich-text d) from)))
+  (define marker (and item (marker-words item (prefix-at (flow-of el) from))))
+  (define (says what words) (vnode (list what from) 'label words #:live 'polite))
+  (append (if (hash-ref said 'heading #f) (list (says 'caret-heading (word 'heading-of (hash-ref said 'heading)))) '())
+          (if marker
+              (let ([level (list-item-level item)]) (list (says 'caret-item (if (> level 1) (word 'item-level marker level) marker))))
+              '())))
+;; What stands before the line that starts at from, or #f.
+(define (prefix-at f from)
+  (define r (flow-place-line (flow-place-at f from)))
+  (define prefix (and (flow-row-first? r) (flow-row-prefix r)))
+  (define words (and prefix (string-trim prefix)))
+  (and words (non-empty-string? words) words))
+;; How an item's marker is said: a number as it is, and a sign as a bullet, which readers pass over or call by the sign's name. "o" is the second
+;; level's bullet in word processors.
+(define (marker-words item shown)
+  (cond [(not shown) #f]
+        [(and (not (list-item-number item)) (equal? shown (list-item-label item))) (word 'bullet)]
+        [(and (regexp-match? #px"\\p{L}|\\p{N}" shown) (not (string=? shown "o"))) shown]
+        [else (word 'bullet)]))
+
 ;; What the program's recognizers found (rally #698). A reader hears the names in the text itself, and that one is linked as the caret comes onto it, or
 ;; as it is recognized there. Only a look for the program's things is given a node for each, as for those of #:objects.
 (define (caret-link-nodes el)
@@ -128,6 +163,9 @@
   (define d (text-view-document el)) (define t (editor-state-text d))
   (define (inside p) (max 0 (min p (editor-state-length (text-view-document el)))))
   (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
+  ;; AccessKit's bridge asks where each character of an edited line is, so the lines in view are found once for all of them (rally #725). What is
+  ;; read here is of this one reading: whatever moves the text has it read again
+  (define bounds (delay (ranges-bounds el)))
   (semantics
    #:role 'text-input #:text (lambda () (rope->string t))
    #:states (append (if (property el 'read-only?) '(multiline read-only) '(multiline))
@@ -146,7 +184,7 @@
                                (zoomed-rect el (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r)))))
                    (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n
                    (for/list ([r (in-list (ranges-of (view el)))]) (cons (min n (sel-range-from r)) (min n (sel-range-to r))))))
-   #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) (range-bounds el from to)))
+   #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) ((force bounds) from to)))
    #:actions
    (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! s)))

@@ -1,5 +1,5 @@
 #lang racket/base
-;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685; base/start-collector.rkt, base/memory.rkt): on what is new alone while it
+;; When Racket's collector works in a program with windows (rally #431, #450, #676, #681, #685, #712; base/start-collector.rkt, base/memory.rkt, base/put-off.rkt): on what is new alone while it
 ;; starts; on everything once when its first window has been left alone; and again when enough has been allocated since to be worth it. In processes of their own, as
 ;; each start happens once in one.
 (require rackunit racket/port racket/runtime-path racket/system compiler/find-exe)
@@ -8,6 +8,7 @@
 (define-runtime-path startup "../rally/startup.rkt")
 (define-runtime-path window "../rally/private/windows/window.rkt")
 (define-runtime-path memory "../rally/private/base/memory.rkt")
+(define-runtime-path put-off "../rally/private/base/put-off.rkt")
 (define-runtime-path collector "../rally/private/base/start-collector.rkt")
 (define-runtime-path work "../rally/private/host/native/driver/work.rkt")
 ;; what the places of the test below run: all of Rally, a start that ends when it is told to, and garbage
@@ -76,6 +77,17 @@
       (define own `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own))
       (define given-back '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n)))))
       (check-equal? (tried rally own `(void ,open) given-back) (list (car usual) 0.25)))
+    (test-case "what a start leaves is collected in the first two pauses, and then no more (#702)"
+      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
+      (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own)
+             '(define full (make-log-receiver (current-logger) 'debug 'GC))
+             '(define (next! s) (let ([until (+ (current-inexact-milliseconds) (* 1000 s))])
+                                  (let loop () (define v (sync/timeout (max 0 (/ (- until (current-inexact-milliseconds)) 1000)) full))
+                                    (and v (or (regexp-match? #rx"MAJ" (vector-ref v 1)) (loop))))))
+             `(void ,open)
+             '(unless (next! 30) (error "not collected in the first pause"))
+             '(unless (next! 30) (error "not collected in the second"))
+             '(when (next! 4) (error "collected a third time"))))
     (test-case "what is let go of later is given back once the program rests, and not while somebody is at it (#676)"
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
@@ -96,6 +108,39 @@
               '(define given? (let wait ([n 60]) (cond [(not (worth?)) #t] [(zero? n) #f] [else (sleep 1) (wait (sub1 n))])))
               '(writeln (list first? rested? then? kept? given?)))
        '(#t #t #t #t #t)))
+    ;; what is kept grows memory for good, by some 100 MB until Racket collects everything of its own accord, where 150 are in use
+    (define count-full '(begin (define full (make-log-receiver (current-logger) 'debug 'GC))
+                               (define (count!) (let loop ([n 0]) (define v (sync/timeout 0 full)) (cond [(not v) n] [(regexp-match? #rx"MAJ" (vector-ref v 1)) (loop (add1 n))] [else (loop n)])))
+                               (define kept '())
+                               (define start (current-memory-use))
+                               (define limit (* 8192 (sqrt start)))
+                               ;; until memory has grown by so much of what Racket lets it
+                               (define (grow! part) (let loop () (when (< (- (current-memory-use) start) (* part limit)) (set! kept (cons (make-bytes 1000000 1) kept)) (loop))))))
+    (define (of-put-off name) `(dynamic-require (string->path ,(path->string put-off)) ',name))
+    (test-case "while somebody is at the program a full collection is put off, up to a bound (#712)"
+      (define begin-it `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)))
+      (define (at-it? yes?) `(,(of-put-off 'put-off-until!) ,(if yes? '(+ (current-inexact-milliseconds) 1e6) 0.0)))
+      (define is `(,(of-put-off 'full-collection-is)))
+      (define (said . program) (void (apply tried `(,rally ,begin-it ,count-full ,@program))))
+      (said (at-it? #t) `(unless (eq? ,is 'far) (error "not far at first"))
+            '(grow! 0.8) `(let ([is ,is]) (unless (memq is '(near due)) (error "not near" is)))      ; what is held grows a little faster
+            '(grow! 1.5) `(unless (eq? ,is 'due) (error "not due"))
+            '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
+            '(grow! 2.3) '(define m (count!)) '(unless (= m 1) (error "not once at the bound" m))
+            `(unless (eq? ,is 'far) (error "not far after it")))
+      (said (at-it? #f) '(grow! 1.2) '(define n (count!)) '(unless (= n 1) (error "Racket did not collect everything when nobody typed" n)))
+      ;; what the program asks for itself it gets
+      (said (at-it? #t) '(grow! 1.2) '(collect-garbage) '(define n (count!)) '(unless (= n 1) (error "collect-garbage was put off" n))))
+    (test-case "what was put off is collected in the next pause (#712)"
+      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
+      (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) `(void ,open)
+             '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n))))
+             '(sleep 0.5) count-full
+             `(define (input!) (,(from 'call-soon) (lambda () ((dynamic-require (string->path ,(path->string work)) 'note-last-input!) (car ((dynamic-require (string->path ,(path->string work)) 'all-works)))))))
+             '(input!) '(sleep 0.1)
+             '(for ([i 25]) (input!) (grow! (* 0.05 (add1 i))) (sleep 0.08))
+             '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
+             '(let wait ([i 100]) (define m (count!)) (cond [(positive? m) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))))
     (test-case "a program that turns the loop itself has its collector as it was"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (check-equal? (cadr (tried rally `(void ,open) '(sleep 1.5))) (cadr usual)))))

@@ -30,7 +30,7 @@
 (require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed)
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!)
-         (only-in "../drawing/theme.rkt" current-theme theme-metric) "../paint-kit/base.rkt"
+         (only-in "../drawing/theme.rkt" theme-metric) "../paint-kit/base.rkt"
          "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
          "popup.rkt" (only-in "../tree/keys.rkt" current-key-os more-keys? await-more-keys!) (only-in "../tree/key-profile.rkt" profile-uses?))
 (define os/c (or/c 'macosx 'windows 'unix))
@@ -86,30 +86,33 @@
 
 (define (font-of el) (look-ref (element-look el) 'font))
 ;; A theme with no rules still has the menu bar's metrics (theme.rkt). The look has the size when a rule named it.
-(define (look-size look key metric)
+(define (look-size el look key metric)
   (define v (look-ref look key))
-  (if (real? v) v (theme-metric (current-theme) metric)))
+  (if (real? v) v (theme-metric (element-theme el) metric)))
+;; The height of a line of titles.
 (define (bar-height el)
-  (if (null? (menus el)) 0 (look-size (element-look el) 'control-height 'menu-bar-height)))
+  (if (null? (menus el)) 0 (look-size el (element-look el) 'control-height 'menu-bar-height)))
 (define (title-look el) (element-look el 'title))
-(define (title-pad el) (look-size (title-look el) 'padding-x 'menu-title-padding))
-(define (title-height el) (min (bar-height el) (look-size (title-look el) 'control-height 'menu-title-height)))
+(define (title-pad el) (look-size el (title-look el) 'padding-x 'menu-title-padding))
+(define (title-height el) (min (bar-height el) (look-size el (title-look el) 'control-height 'menu-title-height)))
 (define (title-margin el) (floor (/ (- (bar-height el) (title-height el)) 2)))
 
-;; Each title's (x . width), left to right; right to left, mirrored at draw and hit time.
-(define (title-spans el)
+;; Each title's (list x width line), left to right; right to left, mirrored at draw and hit time. Titles that a bar this wide has no room for go on
+;; in a line below, as Windows' own do: at 200% text a usual window is too narrow for them.
+(define (title-spans el room)
   (define font (font-of el))
   (define pad (title-pad el)) (define margin (title-margin el))
-  (for/fold ([x margin] [acc '()] #:result (reverse acc)) ([t (in-list (titles el))])
+  (for/fold ([x margin] [line 0] [acc '()] #:result (reverse acc)) ([t (in-list (titles el))])
     (define-values (tw th) (text-size t font))
     (define w (+ (exact-ceiling tw) (* 2 pad)))
-    (values (+ x w (* 2 margin)) (cons (cons x w) acc))))
+    (define-values (at on) (if (and (> x margin) (> (+ x w) room)) (values margin (add1 line)) (values x line)))
+    (values (+ at w (* 2 margin)) on (cons (list at w on) acc))))
+(define (lines-height el spans) (* (bar-height el) (if (null? spans) 0 (add1 (third (last spans))))))
 
 (define (menu-strip-title-rect el i)
-  (define span (list-ref (title-spans el) i))
   (define w (rect-w (element-bounds el)))
-  (define x (if (eq? (property el 'direction) 'rtl) (- w (car span) (cdr span)) (car span)))
-  (rect x (title-margin el) (cdr span) (title-height el)))
+  (define-values (at wide line) (apply values (list-ref (title-spans el w) i)))
+  (rect (if (eq? (property el 'direction) 'rtl) (- w at wide) at) (+ (* line (bar-height el)) (title-margin el)) wide (title-height el)))
 
 (define (title-at el x y)
   (for/first ([i (in-range (length (menus el)))]
@@ -341,11 +344,13 @@
   ;; the open menu's popup takes no room; laying it out opens it (popup.rkt)
   (for ([k (in-list (element-children el))]) (layout-child! k (tight 0 0)) (place-child! k 0 0))
   (sync-open-menu! el)
-  (size (if (infinite? (constraints-max-w c)) (size-w (strip-intrinsic el)) (constraints-max-w c)) (bar-height el)))
+  (define room (constraints-max-w c))
+  (if (infinite? room) (strip-intrinsic el) (size room (lines-height el (title-spans el room)))))
 
+;; Its natural size is with all titles in one line.
 (define (strip-intrinsic el)
-  (define spans (title-spans el))
-  (size (if (null? spans) 0 (+ (title-margin el) (car (last spans)) (cdr (last spans)))) (bar-height el)))
+  (define spans (title-spans el +inf.0))
+  (size (if (null? spans) 0 (+ (title-margin el) (first (last spans)) (second (last spans)))) (lines-height el spans)))
 
 ;; New data while a menu is open: the same menu element takes the new entries; a menu that is gone
 ;; closes.

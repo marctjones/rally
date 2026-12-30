@@ -3,7 +3,12 @@
 ;; move the place, and the place is found by the rows' heights.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../mechanisms/items.rkt"
          (only-in "../../tree/signal.rkt" signal-observe-weakly! signal-drop) "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt")
-(provide list-view-rows n-rows sep? enabled-row? off-row height-of viewport-of place keep-scroll! key-at)
+(provide list-view-rows said-of-none n-rows sep? enabled-row? off-row height-of viewport-of place keep-scroll! key-at)
+
+;; What a list says in place of its rows, when it has none, or #f.
+(define (said-of-none el)
+  (and (zero? (n-rows el))
+       (or (and (rows-arriving? (list-view-rows el)) (property el 'empty-while-arriving)) (property el 'empty))))
 
 ;; The rows as the source's data is now. Rows are kept for a source and a set of open rows; where the data
 ;; says how it changes (items.rkt), they are brought up to date by what changed, a tree's too (#137, #221), so that

@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.64, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.68, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -26,7 +26,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window. Code that nobody vouches for runs in a program of its own in the system's sandbox.
 - **Work on strangers' files**: a worker that the system holds to the files it is given, with no network, on macOS, Linux and Windows.
-- **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
+- **Accessibility**: a program works with VoiceOver, NVDA and Orca, which also read tables, headings and lists inside a text; larger text throughout; and composing text with input methods.
 - **Development**: changes shown as you save, which can be undone, an inspector that also shows what the program did step by step and goes back to an earlier state, a prompt inside the running program, and tests that need no window.
 - **AI assistants and scripts**: tools with which Claude Code runs, sees and uses a program that you write; and for the people who use it, a door that they can open to an assistant and a prompt for scripts, both off until they say yes.
 

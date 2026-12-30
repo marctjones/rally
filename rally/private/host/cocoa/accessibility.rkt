@@ -25,11 +25,11 @@
 ;;   (ax-node b id) (ax-proxy b id) (ax-root-id b) (ax-focus-id b)   for tests
 ;;   (ax-role-of role) -> the AX role string for a Rally role
 ;;   (text-changed? old new)   whether two text-contents are of different texts, for tests
-(require ffi/unsafe racket/list "ffi.rkt" "ax-text.rkt" "ax-words.rkt" "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
+(require ffi/unsafe racket/list (only-in racket/string string-join) "ffi.rkt" "ax-text.rkt" "ax-words.rkt" "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
          ax-role-of text-changed?)
 
-(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary NSAttributedString NSValue)
+(import-class NSObject NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary NSAttributedString NSValue)
 
 (define-appkit NSAccessibilityPostNotification (_fun _id _id -> _void))
 (define-appkit NSAccessibilityFocusedUIElementChangedNotification _id)
@@ -76,10 +76,11 @@
 
 ;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy; live: the last
 ;; update's; texts: id -> (cons live-node ax-text), what clients asked about
-(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts progress [start! #:mutable]))
+(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts progress [start! #:mutable]
+                [waiting #:mutable] [moved-at #:mutable]))   ; what is to be said once VoiceOver has read the caret's line or the new focus, and when either moved
 
 (define (make-ax-bridge view on-action start!)
-  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) (make-hasheqv) start!))
+  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) (make-hasheqv) start! '() -inf.0))
 (define (asked! b)
   (define start! (bridge-start! b))
   (when start!
@@ -127,6 +128,10 @@
       (list (accessibility-node-id n) (text-changed? old new)
             (not (and (= (text-content-anchor old) (text-content-anchor new)) (= (text-content-caret old) (text-content-caret new))
                       (equal? (text-content-ranges old) (text-content-ranges new)))))))
+  (define renamed    ; the focus's own id, when what has it stays and has another name
+    (for*/first ([n (in-list (accessibility-update-nodes u))] #:when (and (eqv? (accessibility-node-id n) (bridge-focus-id b)) (eqv? (accessibility-node-id n) (accessibility-update-focus u)))
+                 [o (in-value (hash-ref nodes (accessibility-node-id n) #f))] #:unless (or (not o) (equal? (accessibility-node-name o) (accessibility-node-name n))))
+      (accessibility-node-id n)))
   (set-bridge-live! b (accessibility-update-live u))
   (define structure? (or (pair? (accessibility-update-removed u))
                          (for/or ([n (in-list (accessibility-update-nodes u))])
@@ -146,7 +151,6 @@
   (set-bridge-root-id! b (accessibility-update-root u))
   (define focus-changed? (not (equal? (accessibility-update-focus u) (bridge-focus-id b))))
   (define entered (and focus-changed? (dialog-entered nodes (bridge-parents b) (bridge-focus-id b) (accessibility-update-focus u))))
-  (define was-focused (let ([id (bridge-focus-id b)]) (and id (ax-node b id) id)))
   (set-bridge-focus-id! b (accessibility-update-focus u))
   (unless first?
     (with-autorelease
@@ -167,11 +171,31 @@
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
       (when entered   ; VoiceOver drops what is announced while it goes to the new focus
         (tellv (ax-proxy b entered) performSelector: #:type _SEL (selector sayTitle:) withObject: #f afterDelay: #:type _double 0.6))
-      (for ([a (in-list (accessibility-update-announcements u))])
-        (if (eq? (car a) 'left)
-            (when was-focused (tellv (ax-proxy b was-focused) performSelector: #:type _SEL (selector sayLater:) withObject: (ns-string (cdr a)) afterDelay: #:type _double 0.6))
-            (announce! (bridge-view b) (car a) (cdr a))))))
+      (when renamed (NSAccessibilityPostNotification (ax-proxy b renamed) NSAccessibilityTitleChangedNotification))
+      (say! b u (or focus-changed? renamed (ormap third texts)) renamed)))
   (say-progress! b u))
+;; Says what is announced. VoiceOver leaves out what it was to read, the line that the caret came to or the new focus, when something is announced
+;; as either moves, and may leave out what is announced. So then it waits until the reading has begun, and what is no longer so by then is not said:
+;; a table's cell that the caret has left. moved?: whether the caret or the focus did, or the focus's name changed. renamed: the focus's id, when its
+;; name did, or #f: VoiceOver is told so by a notification too, and says nothing of it (rally #716).
+(define say-after 0.6)     ; seconds
+(define (say! b u moved? renamed)
+  (define now (current-inexact-milliseconds))
+  (when moved? (set-bridge-moved-at! b now))
+  (define changed (accessibility-update-nodes u)) (define removed (accessibility-update-removed u))
+  (define (still-so? w) (not (and (car w) (or (memv (car w) removed) (for/or ([n (in-list changed)]) (eqv? (accessibility-node-id n) (car w)))))))
+  (define (id-of text) (for/first ([n (in-list changed)] #:when (and (accessibility-node-live n) (equal? (accessibility-node-says n) text))) (accessibility-node-id n)))
+  (define waits? (< (- now (bridge-moved-at b)) (* 1000 say-after)))
+  (define-values (later at-once) (partition (lambda (a) (and waits? (not (eq? (car a) 'assertive)))) (accessibility-update-announcements u)))
+  (define name (and renamed (for/first ([n (in-list changed)] #:when (eqv? (accessibility-node-id n) renamed)) (accessibility-node-name n))))
+  (define new-name (if (and name (not (string=? name ""))) (list (cons renamed name)) '()))
+  (set-bridge-waiting! b (append (filter still-so? (bridge-waiting b)) new-name (for/list ([a (in-list later)]) (cons (and (not (eq? (car a) 'left)) (id-of (cdr a))) (cdr a)))))
+  (for ([a (in-list at-once)]) (announce! (bridge-view b) (if (eq? (car a) 'left) 'polite (car a)) (cdr a)))
+  (when (or (pair? later) (pair? new-name))
+    (define root (ax-proxy b (bridge-root-id b)))
+    (tellv NSObject cancelPreviousPerformRequestsWithTarget: root selector: #:type _SEL (selector sayWaiting:) object: #f)
+    (tellv root performSelector: #:type _SEL (selector sayWaiting:) withObject: #f afterDelay: #:type _double say-after)))
+
 ;; VoiceOver says a progress bar's value only while it is on the bar. The first update, too, comes here: it has where each bar starts.
 (define (say-progress! b u)
   (define now (current-inexact-milliseconds))
@@ -367,9 +391,14 @@
       (when (or on? back?) (choose-id! b (accessibility-node-id r) on?)))))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
-  ;; of a field that was left, once the new focus was read: what is wrong with it
-  [-a _void (sayLater: [_id text])
-      (guarded (void) (let ([b (get-ivar self bridge)]) (when b (announce! (bridge-view b) 'polite (ns->string text)))))]
+  ;; of the window's node: what was announced while the caret or the focus moved, in one, as VoiceOver may drop all but the last of several
+  [-a _void (sayWaiting: [_id nothing])
+      (guarded (void)
+        (define b (get-ivar self bridge))
+        (when (and b (pair? (bridge-waiting b)))
+          (define words (string-join (map cdr (bridge-waiting b)) ". "))
+          (set-bridge-waiting! b '())
+          (announce! (bridge-view b) 'polite words)))]
   ;; of a dialog, a moment after the focus came into it: its title, when the focus is still there
   [-a _void (sayTitle: [_id nothing])
       (guarded (void)
