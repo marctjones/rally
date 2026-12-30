@@ -12,7 +12,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **Resizing a large window** takes about a third of the time or less (#746): a step in a window of 1440 x 900 points at scale 2 took 46 to 54 ms, and takes 8 to 19. The first frame of a large window comes some 45 ms sooner, for the same reason: a new bitmap was blanked a byte at a time.
 - **Scrolling a large table** (#747): sideways 11.5 ms a frame for 22, down 10 for 14. Plain text and lists scroll in two thirds of the time. A jump through a table, where every cell is new, still takes 47 ms (#748).
 
-These times are from Linux, without a screen. On GitHub's Macs a resize step takes 4 to 11 ms for 25 to 46, and a table scrolls sideways in 6 ms a frame for 17. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+These times are from Linux, without a screen. On GitHub's Macs a resize step takes 4 to 11 ms for 25 to 46, and on its Windows machines 1 to 7 ms for 12 to 20; a table scrolls sideways in 6 and 4 ms a frame for 17 and 10. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 The native libraries are those of 0.56, set 20.
 
@@ -21,7 +21,10 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-RUN
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.72.
+- **Speed and memory** beside 0.70 on Linux, and beside 0.71 on macOS and Windows.
+- **The gallery's pictures**, 103 pages, light and dark, scrolled, resized and with the other theme: each pixel is as in 0.71. The page of the language could not be compared.
 
 Not tried: the same actions in a real window with a graphics card, and by a person. Then all that 0.72 and the versions before it list as not tried.
 
