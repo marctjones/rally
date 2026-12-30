@@ -92,6 +92,18 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.70 beside 0.69, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn, and three rounds of 500 windows opened and closed. No drawing or typing code changed.
+
+| | 0.69 | 0.70 |
+| --- | --- | --- |
+| Allocated until the first frame | 354.4 MB | 354.3 MB |
+| Held by Racket at rest | 135.9 MB | 135.9 MB |
+| Module files | 520 | 520 |
+| Processor time of a start | 636 and 601 ms | 609 and 621 ms |
+| A window opened and closed | 0.9 ms | 0.9 ms |
+
 ## 0.69 beside 0.68, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn. No drawing or typing code changed.

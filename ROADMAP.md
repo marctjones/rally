@@ -17,15 +17,13 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.69
+## After 0.70
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Marc chose what comes next on 2026-12-30, in this order:
+Marc chose what comes next on 2026-12-30:
 
-1. **The second half of an optional framework for applications**: one function that joins a program's data with their undo (`rally/work`, 0.69), its documents, its commands declared once (0.64), its settings and its scripts, and
-   hands every part back. No class to start from, and no layout.
-2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
+1. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
@@ -481,3 +479,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **`rally/work`**: a program's own value with the steps that led to it, who made each, and Undo for any one of them (#730). The steps go into the program's file only when the program asks for it.
 - **Earlier copies of a file**, for a program that saves by itself.
+
+## 0.70: an application from its parts (released)
+
+- **`rally/app`**: one function that joins a program's data with undo, its files, its commands and its view, and hands every part back (#734). No class to start from, and no layout.
+- **A menu bar for each window**, so that Save and Undo are those of the window they are chosen in.
