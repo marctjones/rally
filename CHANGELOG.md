@@ -5,6 +5,38 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.66, beta (30 December 2026)
+
+**Corrections for people who use a screen reader, the keyboard alone or larger text.** No program has to change anything.
+
+- **A screen reader hears what a line of a text is** as the caret comes to it: "Heading 2", or an item's number or "Bullet, level 2". This is on all three systems. A program that announced it itself can stop (#717).
+- **VoiceOver on macOS reads what the caret or the focus came to before it says an announcement** made at the same moment. The announcement had made it leave the first out, so the cells of a table in a text lost their words. It also says the new name of a control that has the focus and is renamed (#716).
+- **On macOS the keyboard goes on when a window closes**: to its owner, or else to the program's window used last. Before, no window had it until one was clicked (#723).
+- A list or a grid with no rows tells a screen reader its `#:empty` text, and the strip of a dock's tabs has a name (#718).
+- **With larger text**, the icons of buttons, lists, tabs and toolbars, check boxes, radio buttons, switches and sliders grow with it. Tabs are measured again, and a menu bar whose titles have no room goes on in a second line, also in a narrow window (#719).
+- New: `#:size #f` for `image` and `icon`, which are then as large as the theme's new metric `'icon-size`. Without a size they stay at 16, whatever the text's size (#719).
+- What is in a pane of a `split-pane` can be dragged, and a key that it leaves unused does not move the divider (#722).
+- `default-theme` has every colour of `semantic-roles`. An element with a colour that it lacked failed when it was used before it was in a window (#720).
+- A text with the focus that another one replaces raises no error (#715).
+
+A screen reader can't go from heading to heading inside a text yet (#721).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.66"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.66"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.65.
+- **Real screen readers** read two windows before 0.65 was taken in: VoiceOver on macOS, NVDA on Windows and Orca on Linux. What they said was read from their transcripts: headings, items, the cells of a table in a text, a renamed button and an empty list.
+- **The keyboard after a window closes**, with real windows on macOS, without the correction, where it failed, and with it.
+- **Text at 100% and 200%** in pictures of a small window, light and dark.
+- **Speed and memory** beside 0.64 on one Linux machine, before 0.65 was taken in: typing goes as fast, and 0.1 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: a person who works with a screen reader, Narrator, and a menu bar in two lines on Windows. Then all that 0.65 and the versions before it list as not tried.
+
 ## 0.65, beta (30 December 2026)
 
 **Typing is smoother, most of all on Linux and in large documents.** No program has to change anything.

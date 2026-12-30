@@ -75,6 +75,23 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.66's corrections beside 0.64, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, three rounds in turn, each of five starts and of 200 keys in each text. The least of the medians. Measured before 0.65 was taken in, so that it shows these corrections alone.
+
+| | 0.64 | with 0.66's corrections |
+| --- | --- | --- |
+| Allocated until the first frame | 353.9 MB | 353.9 MB |
+| Held by Racket at rest | 135.7 MB | 135.8 MB |
+| Module files | 519 | 519 |
+| Key in a note | 4.6 ms | 4.6 ms |
+| Key in a program's text | 11.0 ms | 11.0 ms |
+| Key in a long line | 7.8 ms | 8.0 ms |
+| Key in a rich text | 4.8 ms | 4.8 ms |
+| Key in a cell of a table of 500 rows | 10.6 ms | 10.6 ms |
+
+A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
+
 ## 0.65 beside 0.64, 30 December 2026
 
 On one Linux machine in the cloud with four processors, in turn. From key to screen: the notepad with a text of 390 KB on X11 without a graphics card, three rounds of 60 letters, by `rally-tools/key-to-screen.rkt` with windows of a given size, looking at the upper left of the window only; the
