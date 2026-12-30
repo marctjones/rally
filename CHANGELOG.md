@@ -10,7 +10,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 **Typing is smoother, most of all on Linux and in large documents.** No program has to change anything.
 
 - **No pause of half a second in the middle of a word** (#712). Racket cleans up all of a program's memory from time to time, and in a large document that stopped a letter for 0.4 to 0.7 seconds. Rally now has it wait for the next pause in typing, of a second. How long it can wait is bounded by the memory that has piled up. This holds on macOS, Windows and Linux.
-- **On Linux a window draws again only the part that changed** (#709). GTK drew the whole window for every letter. In a window of 1270 x 1000 pixels a letter now reaches the screen in 6.5 ms, and took 15.4 with 0.63; in one of 700 x 500 in 5.4 ms, and took 7.5.
+- **On Linux a window draws again only the part that changed** (#709). GTK drew the whole window for every letter. In a window of 1270 x 1000 pixels a letter of our notepad now reaches the screen in 7 ms, and took 14 with 0.64; in one of 700 x 500 in 5 ms, and took 7.
 - In a document on pages with a long table, a letter no longer looks for the table once for every page that it is on (#711).
 - Corrected: the pictures of a document that was closed stayed in memory until something new was drawn. They now go in the next pause (#712).
 
@@ -21,7 +21,16 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.65"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.65"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version's code is written here once it has run.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.64.
+- **Typing without a pause in a long Word file in Rackmac**, on Linux, with keys that the X server sent: three rounds of 1,200 letters each with 0.62 and with this code. With 0.62 there were 11 full collections while typing, and the longest letters took 0.49 to 0.73 s. With this code there was none, the longest letter took 0.14 to
+  0.31 s, and the peak of memory was 14 to 132 MB lower. That was measured before 0.63 and 0.64 were merged into it, and before the last change to how GTK draws.
+- **From key to screen on Linux** beside 0.64, and the start and the memory. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **A window at a scale of 1, 1.25, 1.5 and 2** on X11 and Wayland, drawn, scrolled and resized; pictures at 1.25 and 1.5 were looked at.
+
+Not tried: how rarely the collection now comes on a Mac and on Windows with a large document, a real Linux desktop with a graphics card, and GTK with its other renderers. Then all that 0.64 and the versions before it list as not tried.
 
 ## 0.64, beta (30 December 2026)
 
