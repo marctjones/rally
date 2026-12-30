@@ -2,9 +2,9 @@
 ;; What rally/web-page needs besides Rally: the program that shows a page in a window of its own (#737). The modules are the package rally's; a program that uses them names this
 ;; package in its dependencies, by this folder's address. rally-tests/rally-native-packages-test.rkt compares the addresses with the published set.
 (define collection 'multi)
-(define version "0.76")
+(define version "0.77")
 (define deps '("base"
-               ("https://github.com/marctjones/rally.git#v0.76" #:version "0.76")
+               ("https://github.com/marctjones/rally.git#v0.77" #:version "0.77")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-webpage-aarch64-macosx-21.zip" #:platform "aarch64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-webpage-x86_64-macosx-21.zip" #:platform "x86_64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.75/rally-webpage-x86_64-linux-21.zip" #:platform "x86_64-linux")

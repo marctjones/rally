@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.76, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.77, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -22,6 +22,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Commands that say why they are off**, such as "This invoice is already sent", with a button for the step that would allow them: in menus, buttons, shortcuts, the command palette and to a screen reader.
 - **Looks**: a look of Rally's own and six more themes, each light and dark, and high contrast; a theme of your own from a few colours. They follow some of each system's ways. Effects, transitions and glass.
 - **Undo for a program's own data**: every change is a step with a name and an author, so a person sees who did what, an assistant too, and takes back any one step.
+- **What was done, done again**: a person picks steps that they did, says what is asked each time, and has a command that does them again as one step for Undo. Nothing has to be recorded beforehand. What an assistant proposes is the same kind of script.
 - **A whole application by one function**: say what the data are, how a file has them, what can be done and what the window shows; files, undo, menus, several windows and recovery come with it. No class to start from.
 - **Key profiles**: the usual shortcuts of each system, or those of Emacs, for a whole program at once, and profiles of your own. A shortcut can be keys pressed in sequence, such as Ctrl-X Ctrl-S.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications, a tray icon, and a display that stays on during a show.

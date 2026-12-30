@@ -1,4 +1,4 @@
-# From 0.76 to the next version
+# From 0.76 to 0.77
 
 - **`change-command` with `#:gives`** did nothing with it. Now its function gives two values, the new value and the thing that it made (#741).
 - A program that reads what `work->steps-data` gives finds a fifth item in a step that a command made. Files from before are read as they were; Rally 0.76 leaves out the steps of a file that has such items, and says so in its log.

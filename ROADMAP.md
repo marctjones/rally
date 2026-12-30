@@ -17,15 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.76
+## After 0.77
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Marc chose what comes next on 2026-12-30:
-
-1. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
-
-After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+What Marc chose on 2026-12-30 is released. What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
@@ -521,3 +517,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **The three samples after old ideas** are written in it, with the same tests, and Fieldbook and Cardstock have rules, a week's plan and questions with blanks (#738).
 - **Showing many new controls at once** is faster in every program (#683).
 - **A recognizer takes a kind** (#714), and **Enter in a text with thousands of list items** is faster (#728).
+
+## 0.77: what was done, done again (released)
+
+- **A script of what was done** (#741): steps that a person picks afterwards become a command that does them again, as one step. What an assistant proposes is the same thing.
+- **Fieldbook has both** (#741). What was left over is in #755.

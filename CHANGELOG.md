@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.77, beta (30 December 2026)
+
+**What a person did can be done again**, as a command made afterwards from the steps they pick. No program has to change but one with a `change-command` that says what it `#:gives`; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
 - **What was done can be done again** (#741): the new module `rally/scripts`. A program knows afterwards which commands ran and on what, so nothing has to be recorded beforehand. Steps that are picked become a script; each thing in it stays as it was or is asked for, and
   what an earlier step made is found by itself. A script is a command like any other, for menus, keys, the scripting prompt and the door. It is one step for Undo, and when a part of it can't be done, everything in the program's data is as before.
   What was typed by hand is listed as that. `rally-kit/script-maker` is the control for it, and shows the script as the scripting prompt would have it.
@@ -12,8 +16,12 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - `command` takes `#:recorded? #f`, for one that takes a password. `call-as-command` says which command a change of the program's own is, such as typing in a field. The function of a `change-command` with `#:gives` gives what it made as a second value.
 - **A `check-list` shows an empty box** before what is not checked. Only a check mark showed before, so nothing said that a row can be checked. The icon `'checkbox-unchecked` is new.
 - Corrected: a `keyed-view` made in a `computed` signal or in a computed place of the language was made anew, with what was typed or picked in it, whenever its list changed (#741).
-
 - **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. A script can also be made of what was done, typing in a record included, and is kept in the file (#741).
+
+The native libraries are those of 0.75, set 21.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.77"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.77"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
 ## 0.76, beta (30 December 2026)
 
