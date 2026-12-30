@@ -9,7 +9,7 @@
 ;; The first frame decides whether this process draws on the GPU, and the log says so once: not with RALLY_GPU=off, without
 ;; a GPU, or with one that Skia cannot use. One that is lost later is not tried again, and every window goes on in memory.
 (require racket/match
-         "../../base/geom.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../metal.rkt" "library.rkt" "paint.rkt")
+         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../metal.rkt" "library.rkt" "paint.rkt")
 (provide make-gpu-frame paint-gpu-frame read-gpu-frame)      ; loaded late, so plain names (base/late.rkt)
 
 ;; Skia takes the frame's pointer for a texture of Metal's: any other frame would end the program.
@@ -46,10 +46,8 @@
 (define (make-gpu-frame backend wide high scale transparent?)
   (define texture (and (ready?) (make-texture wide high)))
   (define f (and texture (frame backend wide high scale transparent? 'metal texture #f #f)))
-  ;; as a frame of pixels is to begin with: clear, or white when nothing can be seen through it
-  (define all (rect 0 0 (/ wide scale) (/ high scale)))
   (define ws (make-words))
-  (if transparent? (put-clear! ws all) (put-list! ws (list (vector 'fill-rect "white" 0 0 (rect-w all) (rect-h all)))))
+  (put-blank! ws (/ wide scale) (/ high scale) transparent?)
   (and f (paint-gpu-frame f ws) f))
 
 (define (paint-gpu-frame f ws)
