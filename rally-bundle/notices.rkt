@@ -18,7 +18,7 @@
 
 (define-runtime-path rally-folder "..")
 (define-runtime-path native-folder "../native")
-(define-runtime-path chez-folder "licenses/chez-scheme")     ; what Racket 9.3's own licence files leave out of what is in its program
+(define-runtime-path chez-folder "licenses/chez-scheme")     ; what the licence files of Racket 9.3 and 9.4 leave out of what is in its program
 
 (define (fail fmt . args) (raise-user-error 'notices "~a" (apply format fmt args)))
 (define (output-of program . args)
