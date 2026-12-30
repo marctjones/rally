@@ -2,14 +2,15 @@
 ;; Cardstock's window, used as a person uses it, on a host without a screen; and the helper and the assistant's server, which are programs of their own.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit json racket/file racket/list racket/port racket/runtime-path racket/string compiler/find-exe
-         (except-in "../../../rally/main.rkt" step-number) "../../../rally/documents.rkt" (except-in "../../../rally/test.rkt" read-text) (only-in "../../../rally/element.rkt" element-absolute-bounds) (only-in "../../../rally/draw.rkt" rect-y)
-         (except-in "../base/store.rkt" state/c) "../base/file.rkt" "model.rkt" "sample.rkt" "outside.rkt" "cardstock.rkt")
+         "../../../rally/main.rkt" "../../../rally/work.rkt" "../../../rally/documents.rkt" (except-in "../../../rally/test.rkt" read-text) (only-in "../../../rally/element.rkt" element-absolute-bounds) (only-in "../../../rally/objects.rkt" shown-objects shown-object-name shown-object-value shown-object-bounds shown-object-at) (only-in "../../../rally/draw.rkt" rect-x rect-y)
+         "../base/things.rkt" "model.rkt" "sample.rkt" "outside.rkt" "cardstock.rkt")
 (define-runtime-path assistant "assistant.rkt")
 (define folder (make-temporary-directory "cardstock-test-~a"))
 (current-paths-backend (make-test-paths-backend folder))
 (define today "2027-01-04")
-(define (open! #:store [s #f]) (if s (open-cardstock #:store s #:today (lambda () today)) (open-cardstock #:today (lambda () today))))
-(define (now c) (signal-peek (cardstock-state c)))
+(define (open! #:stack [s #f]) (if s (open-cardstock #:stack s #:today (lambda () today)) (open-cardstock #:today (lambda () today))))
+(define (now c) (work-value (signal-peek (cardstock-state c))))
+(define (all-steps c) (work-steps (signal-peek (cardstock-state c))))
 (define (here c) (signal-peek (cardstock-here c)))
 (define (value c name) (stored (store-thing (now c) (here c)) (find-field (now c) (here c) name)))
 (define (win c) (cardstock-window c))
@@ -26,7 +27,7 @@
 (define (build! c) (press-it! c "Build" 'radio-button))
 (define (use! c) (press-it! c "Use" 'radio-button))
 (define (board c) (find (win c) #:role 'list #:name "The card, to build on"))
-(define (steps c) (length (store-steps (now c))))
+(define (steps c) (length (all-steps c)))
 
 (test-case "a field is drawn on the empty card, named, typed in, and taken back"
   (define c (open!))
@@ -72,7 +73,7 @@
   (press! (win c) '(meta alt left))
   (check-true (has? c "Hurry"))
   ;; the steps say who proposed
-  (check-true (pair? (filter (lambda (s) (equal? "Helper" (step-author s))) (store-steps (now c))))))
+  (check-true (pair? (filter (lambda (s) (equal? (author 'client "Helper") (work-step-author s))) (all-steps c)))))
 
 (test-case "a proposal is refused, and the helper says when it does not understand"
   (define c (open!))
@@ -86,7 +87,7 @@
   (check-true (has? c #rx"knows only a few sentences")))
 
 (test-case "a line of script runs at once, asks when it has to, and is one step"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (define n (steps c))
   (say! c "set Pieces to Pieces * 2")
   (check-equal? (value c "Pieces") 8)
@@ -102,7 +103,7 @@
   (check-true (has? c "15 pieces are still to saw.")))
 
 (test-case "a script reaches a file only after a yes, and only when the stack has a place"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (define out (build-path folder "cut list.csv"))
   (press-it! c "Save the list")
   (check-true (has? c #rx"Save the stack first"))
@@ -126,22 +127,25 @@
   (check-false (file-exists? (build-path folder "other.txt"))))
 
 (test-case "a saved stack is the same when it is opened, and what is no stack is refused"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (define path (build-path folder "Again.json"))
   (save! c path)
-  (define again (read-store path))
-  (check-true (store-same? again (now c)))
-  (check-false (stack-fault again))
-  (define d (open!))
-  (define before (now d))
-  (define bad (build-path folder "Bad.json"))
-  (define broken (store-change again "Break it" (lambda (s) (set-field s (thing-id (first (store-things s 'part))) 'left "far"))))
-  (write-store! broken bad)
-  (check-regexp-match #rx"left of" (stack-fault broken))
-  (check-regexp-match #rx"no stack" (stack-fault (empty-store))))
+  (define again (read-work path))
+  (check-equal? (work-value again) (now c))
+  (say! c "set Pieces to 7")
+  (save! c path)
+  (check-equal? (map work-step-label (work-steps (read-work path))) (map work-step-label (all-steps c)))
+  ;; what was there before is in the file, and in the copy it is not
+  (define copy (build-path folder "Bare.json"))
+  (parameterize ([current-file-choice (lambda _ (list copy))])
+    (click! (find (win c) #:role 'menu-item #:name "File"))
+    (press-it! c #rx"^Save a Copy Without History" 'menu-item)
+    (settle!))
+  (check-equal? (work-value (read-work copy)) (now c))
+  (check-equal? (work-steps (read-work copy)) '()))
 
 (test-case "a cell of the table is the field of the card, and the calendar leads to a card"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (press-it! c "Table" 'radio-button)
   (define table (find (win c) #:name "Table" #:role 'grid))
   (press! table 'home)
@@ -153,7 +157,7 @@
   (check-equal? (value c "Part") "Table top"))
 
 (test-case "a script that is wrong names its line and shows itself"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (build! c)
   (press! (board c) 'tab)
   (act! (find (board c) #:name #rx"^button Next") 'press)
@@ -167,7 +171,7 @@
   (check-true (has? c "Script")))
 
 (test-case "a name is changed in the scripts that use it"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (build! c)
   (act! (find (board c) #:name #rx"^field Pieces") 'press)
   (write-in! c "Name" "Count") (press! (win c) 'enter)
@@ -177,32 +181,78 @@
   (check-true (has? c "15 pieces are still to saw.")))
 
 (test-case "a narrow window has the parts one under the other"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (define (top name) (rect-y (element-absolute-bounds (handle-element (find (win c) #:role 'text-input #:name name)))))
   ((headless-control) 'resize! (last ((headless-control) 'windows)) 1100 800 1) (settle!)
   (check-equal? (top "Part") (top "Ready by"))
   ((headless-control) 'resize! (last ((headless-control) 'windows)) 420 800 1) (settle!)
   (check-true (< (top "Part") (top "Ready by"))))
 
-(test-case "two copies are brought together"
-  (define c (open! #:store (sample-stack today)))
+(test-case "two copies are brought together, and what both changed waits for a choice"
+  (define c (open! #:stack (sample-stack today)))
   (define path (build-path folder "Mine.json"))
   (save! c path)
-  (define theirs (let* ([s (read-store path)] [id (find-card s "Rail")]) (set-value s id (find-field s id "Pieces") 9)))
+  (define (theirs title n) (lambda (w) (work-change w "Change Pieces" (lambda (s) (define id (find-card s title)) (set-value s id (find-field s id "Pieces") n)))))
   (define other (build-path folder "Theirs.json"))
-  (write-store! theirs other)
+  (write-work! ((theirs "Leg" 5) ((theirs "Rail" 9) (read-work path))) other)
+  (define (pieces title) (define id (find-card (now c) title)) (stored (store-thing (now c) id) (find-field (now c) id "Pieces")))
+  (define (bring! from)
+    (parameterize ([current-file-choice (lambda _ (list from))])
+      (click! (find (win c) #:role 'menu-item #:name "File"))
+      (press-it! c #rx"^Bring In Another Copy" 'menu-item)
+      (settle!)))
   (say! c "set Pieces to 6")
-  (parameterize ([current-file-choice (lambda _ (list other))])
-    (click! (find (win c) #:role 'menu-item #:name "File"))
-    (press-it! c #rx"^Bring In Another Copy" 'menu-item)
-    (settle!))
-  (check-equal? (value c "Pieces") 6)
-  (define rail (find-card (now c) "Rail"))
-  (check-equal? (stored (store-thing (now c) rail) (find-field (now c) rail "Pieces")) 9))
+  (bring! other)
+  (check-equal? (list (pieces "Leg") (pieces "Rail")) '(6 9))
+  (check-true (has? c "Pieces of Leg"))
+  (check-true (has? c "Here: 6. In the other copy: 5."))
+  (press-it! c "Take the Other")
+  (check-equal? (pieces "Leg") 5)
+  (check-false (has? c "Pieces of Leg"))
+  (press! (win c) '(meta #\z)) (press! (win c) '(meta #\z))
+  (check-equal? (list (pieces "Leg") (pieces "Rail")) '(6 2))
+  ;; another stack is no copy
+  (define strange (build-path folder "Strange.json"))
+  (write-work! (work (new-stack)) strange)
+  (define n (steps c))
+  (bring! strange)
+  (check-true (has? c #rx"no copy of this one"))
+  (check-equal? (steps c) n))
+
+(test-case "what can be done to a thing is in its menu, on the card, in the table and at a proposal"
+  (define c (open! #:stack (sample-stack today)))
+  (define (menu-of name role) (click! (find (win c) #:role role #:name name) #:button 'right) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all (win c) #:role 'menu-item)))
+  (define on-button (menu-of "Next" 'button))
+  (check-not-false (member "Change This Part" on-button) (format "~s" on-button))
+  (check-not-false (member "Delete Part" on-button))
+  (press-it! c "Delete Part" 'menu-item)
+  (check-false (has? c "Next"))
+  (check-equal? (work-step-label (first (all-steps c))) "Delete Next")
+  (press! (win c) '(meta #\z))
+  (check-true (has? c "Next"))
+  (menu-of "Still to saw" 'button)
+  (press-it! c "Change This Part" 'menu-item)
+  (settle!)
+  (check-true (signal-peek (cardstock-build? c)))
+  (check-true (has? c "Script"))
+  ;; on the board every part has it, and in the table a row is a card
+  (define pieces (findf (lambda (o) (regexp-match? #rx"^field Pieces" (shown-object-name o))) (shown-objects (win c))))
+  (define b (shown-object-bounds pieces))                          ; it stands in a frame, which is a part too
+  (check-equal? (called (shown-object-value (shown-object-at (win c) (+ 9 (rect-x b)) (+ 9 (rect-y b))))) "Pieces")
+  (press-it! c "Table" 'radio-button)
+  (settle!)
+  (check-not-false (member "Rail" (map (lambda (o) (card-title (now c) (thing-id (shown-object-value o)))) (shown-objects (win c) thing?))))
+  ;; what is proposed can be accepted where it shows on the card
+  (define d (open!))
+  (ask! d "Add a price")
+  (click! (find (win d) #:name #rx"^Proposed by Helper: Price") #:button 'right)
+  (press-it! d "Accept" 'menu-item)
+  (check-not-false (find-field (now d) (here d) "Price"))
+  (check-equal? (proposals (now d)) '()))
 
 ;; A model's host speaks to the assistant's server in lines of JSON
 (test-case "an assistant reads and proposes, and can do nothing else"
-  (define c (open! #:store (sample-stack today)))
+  (define c (open! #:stack (sample-stack today)))
   (press-it! c "Let an Assistant In" 'toggle-button)
   (define env (environment-variables-copy (current-environment-variables)))
   (define-values (p out in _e)

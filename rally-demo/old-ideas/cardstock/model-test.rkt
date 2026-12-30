@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list racket/match "../base/store.rkt" "../base/file.rkt" "script.rkt" "model.rkt" "run.rkt")
+(require rackunit racket/list racket/match "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because-why) "../base/things.rkt" "../base/copies.rkt" "script.rkt" "model.rkt" "run.rkt")
 (define today "2026-12-30")
 (define-syntax-rule (second-of e) (let-values ([(_ b) e]) b))
 ;; A stack with a kind Cut: Part, Length, Due, Done, Kind of wood, Double, and three cards
@@ -14,7 +14,7 @@
 (define s6 (set-part s5 double 'formula "Length * 2"))
 (define a (thing-id (first (cards-of s6 cut))))
 (define (go s card text #:answers [answers '()]) (run-lines s card text today #:answers answers))
-(define base (done-store (go s6 a "set Part to \"Leg\"\nset Length to 40\nset Due to today + 3\nnew Cut with Part = \"Top\", Length = 62.5\nnew Cut with Part = \"Rail\"")))
+(define base (done-stack (go s6 a "set Part to \"Leg\"\nset Length to 40\nset Due to today + 3\nnew Cut with Part = \"Top\", Length = 62.5\nnew Cut with Part = \"Rail\"")))
 (define (get s card name) (stored (store-thing s card) (find-field s card name)))
 (define (shows text [s base] [card a]) (define r (go s card text)) (if (done? r) (done-says r) r))
 (define-check (check-stops text rx) (define r (go base a text)) (unless (and (stopped? r) (regexp-match? rx (stopped-words r))) (fail-check (format "~s" r))))
@@ -22,15 +22,15 @@
 (test-case "a script sets fields, makes cards and is one step"
   (check-equal? (get base a "Due") "2027-01-02")
   (check-equal? (map (lambda (c) (card-title base (thing-id c))) (cards-of base cut)) '("Leg" "Top" "Rail"))
-  (check-equal? (length (cards-of (store-undo base) cut)) 1))
+  (check-equal? (length (cards-of s6 cut)) 1))
 (test-case "over all cards, with names of its own"
   (check-equal? (shows "let n be 0\nfor each Cut where Length is not empty\n let n be n + Length\nend\nshow n & \" of \" & count of Cuts") '("102.50 of 3"))
   (check-equal? (shows "show sum of Length of Cuts\nshow Double") '("102.50" "80"))
   (check-equal? (shows "if Due - today <= 7 then\n show \"Due in \" & (Due - today) & \" days\"\nend") '("Due in 3 days")))
 (test-case "cards go and come"
   (define r (go base a "for each Cut where Length is empty\ndelete this card\nend\nnew Cut with Part = \"Shelf\"\ngo to new card"))
-  (check-equal? (card-title (done-store r) (done-go r)) "Shelf")
-  (check-equal? (length (cards-of (done-store r) cut)) 3)
+  (check-equal? (card-title (done-stack r) (done-go r)) "Shelf")
+  (check-equal? (length (cards-of (done-stack r) cut)) 3)
   (check-equal? (card-title base (done-go (go base a "go to card \"rail\""))) "Rail"))
 (test-case "what goes wrong is told, and nothing is changed"
   (check-stops "set Part to \"x\"\nset Length to \"long\"" #rx"Length takes a number")
@@ -73,8 +73,7 @@
   (check-equal? (map (lambda (p) (thing-field p 'script)) (filter (lambda (p) (equal? "button" (part-what p))) (parts-of s cut)))
                 '("set Finish by to today\nshow \"Due\" & Finish by & sum of Length of Cuts\nfor each Cut where Finish by > today\n set Finish by to today\nend"))
   (check-equal? (thing-field (store-thing s cut) 'script) "when Finish by changes\n show Finish by\nend")
-  (check-equal? (troubles s) '())
-  (check-equal? (store-value (store-undo s) cut 'script) "when Due changes\n show Due\nend"))
+  (check-equal? (troubles s) '()))
 (test-case "a new name that would divide a line stands in brackets"
   (define s (give-name scripted due "Back to shop"))
   (check-equal? (troubles s) '())
@@ -107,8 +106,7 @@
   (check-equal? (troubles p4) '())
   (check-equal? (proposals p4) '())
   (check-equal? (thing-field (store-thing p4 cut) 'script) "when Wood changes\n show Wood\nend")
-  (check-equal? (length (proposals (store-undo p4))) 1)
-  (check-equal? (step-label (car (store-steps p4))) "Accept from Helper: a script for Cut"))
+  (check-equal? (proposal-name p2 rule) "a script for Cut"))
 (test-case "what can't be proposed is told in words"
   (check-regexp-match #rx"Line 1" (propose-part base cut "button" "Go" "" #:author "H" #:script "dance"))
   (check-regexp-match #rx"field with this name" (propose-part base cut "field" "part" "" #:author "H"))
@@ -117,7 +115,24 @@
   (define boxes (map part-box (parts-of base cut)))
   (match-define (cons x y) (free-place base cut 200 56))
   (check-true (for/and ([b boxes]) (match-define (list bx by bw bh) b) (or (<= (+ x 200) bx) (<= (+ bx bw) x) (<= (+ y 56) by) (<= (+ by bh) y)))))
-(test-case "it is all in the file"
-  (define back (jsexpr->store (store->jsexpr scripted)))
-  (check-true (store-same? back scripted))
-  (check-equal? (troubles back) '()))
+(test-case "a step that something stands on can't be taken back, and says what that is"
+  (define w (for/fold ([w (work s0 #:check stack-fault)]) ([f (list (lambda (s) (let-values ([(s _) (add-sort s)]) s)) (lambda (s) (let-values ([(s _) (add-card s (thing-id (last (sorts s))))]) s)))] [label '("Kind" "Card")]) (work-change w label f)))
+  (define kind-step (last (work-steps w)))
+  (check-regexp-match #rx"belongs to something" (off-because-why (work-take-back w (work-step-id kind-step))))
+  (check-equal? (work-value (work-take-back (work-undo w) (work-step-id kind-step))) s0))
+(test-case "it is all in the file, and what is no stack is refused"
+  (define back (work-value (jsexpr->work (work->jsexpr (work scripted)) #:check stack-fault)))
+  (check-equal? back scripted)
+  (check-equal? (troubles back) '())
+  (check-regexp-match #rx"left of" (stack-fault (set-field scripted part 'left "far")))
+  (check-regexp-match #rx"no stack" (stack-fault no-things)))
+(test-case "what belonged to a kind that the other copy deleted goes with it"
+  (define-values (two card) (add-sort base))
+  (define kind (thing-field (store-thing two card) 'sort))
+  (define-values (ours new) (add-card two kind))
+  (define-values (ours* _p) (add-part ours new "field" 24 24 200 56))
+  (define-values (s _n clashes) (bring-together (work-change (work two) "New card" (lambda (_) ours*)) (work-change (work two) "Delete the kind" (lambda (s) (remove-sort s kind)))))
+  (check-regexp-match #rx"belongs" (stack-fault s))
+  (check-equal? clashes '())
+  (check-false (stack-fault (without-loose s)))
+  (check-equal? (without-loose s) base))

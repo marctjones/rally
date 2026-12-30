@@ -40,8 +40,12 @@ What HyperCard did best was that using and building were one thing. That is kept
 - **Cards are records.** The same ones show as a card, a table or a calendar. A field can be worked out from others, as `sum of Pieces of Cuts`.
 - **A script reaches nothing outside the stack without a yes.** It asks for each file (`.txt`, `.csv` or `.md`, beside the stack) and each `https` address, once or until
   the window closes. The settings of a kind of card list what its scripts may ask for. A yes is never saved in the file. A script has limits on its work and on the size of what it makes.
-- **A stack is one JSON file**: the format's name and the list of steps, each with its author, its time and what it changed (`base/file.rkt`). It keeps what was deleted, so
-  look at Steps before you give it to somebody. *Bring In Another Copy* puts two copies together. A file is checked when it is opened.
+- **What can be done to a thing is in its menu.** Right-click a part on the card, a row of the table, an entry of the calendar or a proposal. The line at the foot of the
+  window says what a click does there.
+- **Undo is Rally's** (`rally/work`). Every step has its author, an assistant's too, and any one step can be taken back by itself from the list under Steps, unless something else stands on it.
+- **A stack is one JSON file**: the things that are there, and the steps that led to them (`base/things.rkt`). It keeps what was deleted, so give away the one that
+  *Save a Copy Without History* makes. *Bring In Another Copy* puts two copies together: what only one changed is
+  taken, and what both changed waits at the right for you to choose. A file is checked when it is opened.
 - **A card fits its window.** In a narrow one, or with large letters, the parts stand one under the other in the order in which they are read.
 
 Not there yet: pictures, sound, links in a text, a script that draws, and stacks that use each other. `cardstock/pictures.rkt FOLDER` makes pictures of it.

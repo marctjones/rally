@@ -1,26 +1,26 @@
 #lang racket/base
-;; Runs a script on a card, and touches nothing outside of the store that it is given. The answer is one of
+;; Runs a script on a card, and touches nothing outside of the stack that it is given. The answer is one of
 ;;
-;;   done     the store afterwards, what to show, where to go and what to save in files
+;;   done     the stack afterwards, what to show, where to go and what to save in files
 ;;   asks     a question for the person: run it again with the answer added to #:answers
 ;;   wants    a file or an address outside the stack: the person says yes or no, and it is run again with what was read
 ;;   stopped  what went wrong, and where. Nothing was changed.
 ;;
 ;; A script that asks is run again from its start with the answers so far. That gives the same up to the question, since a script has
 ;; nothing else that it could depend on. So all that a script does is one step, or nothing.
-(require racket/contract/base racket/list racket/match racket/string "../base/store.rkt" "../base/formula.rkt" "script.rkt" "model.rkt")
+(require racket/contract/base racket/list racket/match racket/string "../base/things.rkt" "../base/formula.rkt" "script.rkt" "model.rkt")
 (provide
  (contract-out
-  [struct done ([store store?] [says (listof string?)] [go (or/c #f symbol? id/c)] [saves (listof (cons/c string? string?))])]
+  [struct done ([stack things?] [says (listof string?)] [go (or/c #f symbol? id/c)] [saves (listof (cons/c string? string?))])]
   [struct asks ([question string?])]
   [struct wants ([kind (or/c 'write 'read 'fetch)] [target string?])]
   [struct stopped ([line exact-positive-integer?] [words string?])]
-  [run-script (->* (store? id/c (listof act?) string?) (#:label string? #:answers (listof (cons/c (or/c asks? wants?) (or/c string? #t)))) (or/c done? asks? wants? stopped?))]
-  [run-lines (->* (store? id/c string? string?) (#:label string? #:answers list?) (or/c done? asks? wants? stopped?))]
+  [run-script (->* (things? id/c (listof act?) string?) (#:answers (listof (cons/c (or/c asks? wants?) (or/c string? #t)))) (or/c done? asks? wants? stopped?))]
+  [run-lines (->* (things? id/c string? string?) (#:answers list?) (or/c done? asks? wants? stopped?))]
   [file-name-trouble (-> string? (or/c #f string?))]
   [address-host (-> string? (or/c #f string?))]))
 
-(struct done (store says go saves) #:transparent)
+(struct done (stack says go saves) #:transparent)
 (struct asks (question) #:transparent)
 (struct wants (kind target) #:transparent)
 (struct stopped (line words) #:transparent)
@@ -28,12 +28,12 @@
 (define longest-text 100000)
 (define most-work 100000)
 
-(define (run-lines s card text today #:label [label "Script"] #:answers [answers '()])
+(define (run-lines s card text today #:answers [answers '()])
   (define r (read-script text 'button))
   (cond [(trouble? r) (stopped (trouble-line r) (trouble-words r))]
-        [else (run-script s card (block-acts (first (script-blocks r))) today #:label label #:answers answers)]))
+        [else (run-script s card (block-acts (first (script-blocks r))) today #:answers answers)]))
 
-(define (run-script start card acts today #:label [label "Script"] #:answers [answers '()])
+(define (run-script start card acts today #:answers [answers '()])
   (let/ec return
     ;; what changes while it runs, and is gone when it ends
     (define s start)
@@ -83,7 +83,7 @@
          (set! s s*) (set! newest id)
          (spend! a 10)
          (for ([p (in-list given)]) (put! a id (car p) (cdr p)))]
-        [('delete _) (spend! a 10) (for ([p (in-list (parts-of s on))] #:when (equal? on (thing-field p 'on))) (set! s (remove-entry s (thing-id p)))) (set! s (remove-entry s on))]
+        [('delete _) (spend! a 10) (for ([p (in-list (parts-of s on))] #:when (equal? on (thing-field p 'on))) (set! s (remove-thing s (thing-id p)))) (set! s (remove-thing s on))]
         [('go (list (? symbol? where))) (set! go (if (eq? where 'new) (or newest (stop! a "This script has made no new card.")) where))]
         [('go (list f)) (define v (value a on f)) (set! go (or (find-card s v) (stop! a (format "There is no card “~a”." (value->words v)))))]
         [('show (list f)) (set! says (cons (words a on f) says))]
@@ -96,8 +96,7 @@
          (keep! a on name (taken a (answer-to (wants 'fetch to))))]))
     (define (taken a t) (if (and (string? t) (<= (string-length t) longest-text)) t (stop! a "The text is too long.")))
     (define (finish)
-      (define after (store-change start label (lambda (_) s)))
-      (return (done after (reverse says) (if (and (string? go) (not (store-thing s go))) #f go) (reverse saves))))
+      (return (done s (reverse says) (if (and (string? go) (not (store-thing s go))) #f go) (reverse saves))))
     (run! acts card)
     (finish)))
 ;; An answer that is a number is one, so that it can be reckoned with

@@ -1,6 +1,6 @@
 #lang racket/base
-;; A stack of cards, without a window. All of it is in the shared store (../base/store.rkt), so what a person draws, types and scripts
-;; is made of steps with authors: it can be undone, it is in one file that other programs can read, and two copies can meet.
+;; A stack of cards, without a window: one immutable value of things (../base/things.rkt). Whatever changes a stack is a function from the old one
+;; to the new, and knows nothing of steps: the program that calls it says what the step is called, and Rally's `work` keeps it.
 ;;
 ;;   sort       a kind of card: a name, and the script of its cards
 ;;   part       what is drawn: on a sort, for all of its cards, or on one card. what: field, button, words, line, box, oval or ink.
@@ -9,59 +9,62 @@
 ;;   proposal   what an assistant proposes: one part or one change of a script, with a reason. It is nothing before a person accepts it.
 ;;
 ;; A name in a script or a formula is changed with what it names, unless it could mean something else.
-(require racket/contract/base racket/list racket/match racket/string "../base/store.rkt" "../base/formula.rkt" "script.rkt")
+(require racket/contract/base racket/list racket/match racket/string "../base/things.rkt" "../base/formula.rkt" "script.rkt")
 (provide
  (contract-out
   [board-width real?] [board-step exact-positive-integer?] [whats (listof string?)] [types (listof (cons/c string? string?))]
-  [new-stack (->* () (string?) store?)]
-  [stack-fault (-> store? (or/c #f string?))]
+  [new-stack (->* () (string?) things?)]
+  [stack-fault (-> things? (or/c #f string?))]
+  [without-loose (-> things? things?)]
+  [clash-words (-> things? id/c (or/c #f symbol?) string?)]
   ;; ---- asking
-  [sorts (-> store? (listof thing?))]
+  [sorts (-> things? (listof thing?))]
   [name-of (-> thing? string?)]
-  [cards-of (-> store? id/c (listof thing?))]
-  [card-sort (-> store? id/c (or/c #f thing?))]
-  [card-title (-> store? id/c string?)]
-  [parts-of (-> store? id/c (listof thing?))]
-  [fields-of (-> store? id/c (listof thing?))]
+  [cards-of (-> things? id/c (listof thing?))]
+  [card-sort (-> things? id/c (or/c #f thing?))]
+  [card-title (-> things? id/c string?)]
+  [parts-of (-> things? id/c (listof thing?))]
+  [fields-of (-> things? id/c (listof thing?))]
   [reading-order (-> (listof thing?) (listof thing?))]
   [part-what (-> thing? string?)] [part-type (-> thing? string?)]
   [part-box (-> thing? (list/c real? real? real? real?))]
   [stored (-> thing? thing? plain/c)]
-  [shown-text (-> store? id/c thing? day/c (values string? boolean?))]
+  [shown-text (-> things? id/c thing? day/c (values string? boolean?))]
   [text-trouble (-> thing? string? (or/c #f string?))]
   [text->value (-> thing? string? plain/c)]
-  [make-lookup (->* (store? (or/c #f id/c) day/c) (#:made hash? #:work (box/c exact-integer?)) (-> string? any/c any/c))]
+  [make-lookup (->* (things? (or/c #f id/c) day/c) (#:made hash? #:work (box/c exact-integer?)) (-> string? any/c any/c))]
   [value->plain (-> thing? any/c (or/c problem? plain/c))]
-  [find-field (-> store? id/c string? (or/c #f thing?))]
-  [find-sort (-> store? string? (or/c #f thing?))]
-  [find-card (-> store? any/c (or/c #f id/c))]
-  [script-trouble (->* (store? thing?) (string?) (or/c #f trouble?))]
-  [formula-trouble (-> store? thing? string? (or/c #f string?))]
-  [name-trouble (-> store? thing? string? (or/c #f string?))]
-  [troubles (-> store? (listof (cons/c thing? string?)))]
-  [stack-reaches (-> store? (listof (list/c thing? symbol? string?)))]
-  ;; ---- changing; each is a step
-  [add-sort (-> store? (values store? id/c))]
-  [remove-sort (-> store? id/c (or/c store? string?))]
-  [add-card (->* (store? id/c) (#:label string?) (values store? id/c))]
-  [remove-card (-> store? id/c store?)]
-  [set-value (->* (store? id/c thing? plain/c) (#:group any/c) store?)]
-  [add-part (->* (store? id/c string? real? real? real? real?) (#:type string? #:ink (listof real?)) (values store? id/c))]
-  [place-part (->* (store? id/c real? real? real? real?) (#:label string? #:group any/c) store?)]
-  [set-part (->* (store? id/c symbol? plain/c) (#:group any/c) store?)]
-  [give-name (-> store? id/c string? store?)]
-  [remove-part (-> store? id/c store?)]
-  [free-place (->* (store? id/c real? real?) ((listof (list/c real? real? real? real?))) (cons/c real? real?))]
+  [find-field (-> things? id/c string? (or/c #f thing?))]
+  [find-sort (-> things? string? (or/c #f thing?))]
+  [find-card (-> things? any/c (or/c #f id/c))]
+  [script-trouble (->* (things? thing?) (string?) (or/c #f trouble?))]
+  [formula-trouble (-> things? thing? string? (or/c #f string?))]
+  [name-trouble (-> things? thing? string? (or/c #f string?))]
+  [troubles (-> things? (listof (cons/c thing? string?)))]
+  [stack-reaches (-> things? (listof (list/c thing? symbol? string?)))]
+  ;; ---- changing
+  [add-sort (-> things? (values things? id/c))]
+  [remove-sort (-> things? id/c things?)]
+  [add-card (-> things? id/c (values things? id/c))]
+  [remove-card (-> things? id/c things?)]
+  [set-value (-> things? id/c thing? plain/c things?)]
+  [add-part (->* (things? id/c string? real? real? real? real?) (#:type string? #:ink (listof real?)) (values things? id/c))]
+  [place-part (-> things? id/c real? real? real? real? things?)]
+  [set-part (-> things? id/c symbol? plain/c things?)]
+  [called (-> thing? string?)]
+  [give-name (-> things? id/c string? things?)]
+  [remove-part (-> things? id/c things?)]
+  [free-place (->* (things? id/c real? real?) ((listof (list/c real? real? real? real?))) (cons/c real? real?))]
   [usual-size (-> string? string? (values real? real?))]
   ;; ---- what an assistant proposes
-  [proposals (-> store? (listof thing?))]
-  [propose-part (->* (store? id/c string? string? string? #:author string?) (#:type string? #:choices (listof string?) #:formula string? #:script string?) (or/c store? string?))]
-  [propose-script (-> store? id/c string? string? string? #:author string? (or/c store? string?))]
-  [proposal-trouble (-> store? thing? (or/c #f string?))]
-  [set-proposal (-> store? id/c symbol? plain/c any/c store?)]
-  [accept (-> store? id/c (or/c store? string?))]
-  [refuse (-> store? id/c store?)]
-  [stack->jsexpr (-> store? string? hash?)]))
+  [proposals (-> things? (listof thing?))]
+  [propose-part (->* (things? id/c string? string? string? #:author string?) (#:type string? #:choices (listof string?) #:formula string? #:script string?) (or/c things? string?))]
+  [propose-script (-> things? id/c string? string? string? #:author string? (or/c things? string?))]
+  [proposal-trouble (-> things? thing? (or/c #f string?))]
+  [proposal-name (-> things? thing? string?)]
+  [accept (-> things? id/c (or/c things? string?))]
+  [refuse (-> things? id/c things?)]
+  [stack->jsexpr (-> things? string? hash?)]))
 
 (define day/c string?)
 (define board-width 640)
@@ -70,9 +73,11 @@
 (define types '(("text" . "Text") ("long" . "Several lines") ("number" . "Number") ("date" . "Date") ("yes-no" . "Yes or no") ("choice" . "One of a list") ("formula" . "Worked out")))
 
 (define (new-stack [name "Card"])
-  (store-change (empty-store) "New stack" (lambda (s) (define-values (s1 sort) (add-thing s 'sort (hasheq 'name name 'script ""))) (define-values (s2 _) (add-thing s1 'card (hasheq 'sort sort))) s2)))
+  (define-values (s sort) (add-thing no-things 'sort (hasheq 'name name 'script "")))
+  (define-values (s* _) (add-thing s 'card (hasheq 'sort sort)))
+  s*)
 
-;; What keeps a store from being a stack, or #f. A file can come from anywhere, so all that the rest of the program takes for granted is looked at.
+;; What keeps things from being a stack, or #f: of a file, which can come from anywhere, and of a step that is taken back while others stand on it.
 (define (stack-fault s)
   (define (strings? l) (and (list? l) (andmap string? l)))
   (define (size? v) (and (rational? v) (<= 0 v 100000)))
@@ -88,13 +93,27 @@
             'proposal (part-checks (list (cons 'what (lambda (v) (member v (cons "script" whats)))) (cons 'on (lambda (v) (and (id/c v) (or (not (store-thing s v)) (memq (thing-kind (store-thing s v)) '(sort part))))))
                                          (cons 'answer string?) (cons 'by string?) (cons 'reason string?) (cons 'old string?)))))
   (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason)))
-  (cond [(null? (sorts s)) "This file holds no stack of cards."]
+  (cond [(null? (sorts s)) "It holds no kind of card, so it is no stack."]
         [else
          (for*/or ([(kind its) (in-hash checks)] [t (in-list (store-things s kind))] [c (in-list its)])
            (define v (thing-field t (car c) absent-here))
            (and (if (eq? v absent-here) (memq (car c) (hash-ref needed kind)) (not ((cdr c) v)))
-                (format "This stack can't be read: ~a of ~a is not right." (car c) (thing-id t))))]))
+                (if (and (memq (car c) '(on sort)) (id/c v)) (format "~a belongs to something that is not there." (if (eq? kind 'part) (called t) "A card")) (format "~a of ~a is not right." (car c) (thing-id t)))))]))
 (define absent-here (string->uninterned-symbol "absent"))
+
+;; Two copies brought together can hold a part or a card whose kind or card one of them deleted: it goes too.
+(define (without-loose s)
+  (define (loose? t) (case (thing-kind t) [(card) (not (store-thing s (thing-field t 'sort)))] [(part) (not (store-thing s (thing-field t 'on)))] [else #f]))
+  (define loose (filter loose? (store-things s '(card part))))
+  (if (null? loose) s (without-loose (remove-all s loose))))
+;; What two copies changed, each in its own way
+(define (clash-words s id field)
+  (define t (store-thing s id))
+  (define part (and field (store-thing s (symbol->string field))))
+  (cond [(not t) "Something that was deleted here and changed there"]
+        [(not field) (format "~a, deleted there and changed here" (if (eq? 'card (thing-kind t)) (format "The card ~a" (card-title s id)) (called t)))]
+        [part (format "~a of ~a" (name-of part) (card-title s id))]
+        [else (format "~a of ~a" (case field [(label name) "The name"] [else (string-titlecase (symbol->string field))]) (called t))]))
 
 ;; ---- asking -----------------------------------------------------------------------------------------
 
@@ -271,24 +290,14 @@
 
 (define (free-name taken name) (let loop ([n 2] [now name]) (if (member now taken string-ci=?) (loop (add1 n) (format "~a ~a" name n)) now)))
 (define (add-sort s)
-  (define id #f)
-  (define name (free-name (map name-of (sorts s)) "Kind"))
-  (define after (store-change s (format "New kind of card: ~a" name)
-                  (lambda (s) (define-values (s1 sort) (add-thing s 'sort (hasheq 'name name 'script ""))) (define-values (s2 card) (add-thing s1 'card (hasheq 'sort sort))) (set! id card) s2)))
-  (values after id))
+  (define-values (s1 sort) (add-thing s 'sort (hasheq 'name (free-name (map name-of (sorts s)) "Kind") 'script "")))
+  (add-card s1 sort))
+(define (remove-all s things) (for/fold ([s s]) ([t (in-list things)]) (remove-thing s (thing-id t))))
 (define (remove-sort s id)
-  (if (null? (cdr (sorts s)))
-      "A stack keeps one kind of card."
-      (store-change s (format "Delete the kind ~a and its cards" (name-of (store-thing s id)))
-        (lambda (s) (for/fold ([s s]) ([t (in-list (append (append-map (lambda (c) (append (parts-on s (thing-id c)) (list c))) (cards-of s id)) (parts-on s id) (list (store-thing s id))))]) (remove-entry s (thing-id t)))))))
-(define (add-card s sort #:label [label #f])
-  (define id #f)
-  (define after (store-change s (or label (format "New card: ~a" (name-of (store-thing s sort)))) (lambda (s) (define-values (s* new) (add-thing s 'card (hasheq 'sort sort))) (set! id new) s*)))
-  (values after id))
-(define (remove-card s id)
-  (store-change s (format "Delete the card ~a" (card-title s id)) (lambda (s) (for/fold ([s s]) ([t (in-list (cons (store-thing s id) (parts-on s id)))]) (remove-entry s (thing-id t))))))
-(define (set-value s id f v #:group [group #f])
-  (store-change s (format "Change ~a" (name-of f)) #:group group (lambda (s) (set-field s id (field-key f) v))))
+  (remove-all (for/fold ([s s]) ([c (in-list (cards-of s id))]) (remove-card s (thing-id c))) (cons (store-thing s id) (parts-on s id))))
+(define (add-card s sort) (add-thing s 'card (hasheq 'sort sort)))
+(define (remove-card s id) (remove-all s (cons (store-thing s id) (parts-on s id))))
+(define (set-value s id f v) (set-field s id (field-key f) v))
 
 (define (snap v) (* board-step (round (/ (inexact->exact v) board-step))))
 (define (usual-size what type)
@@ -304,24 +313,17 @@
   (add-thing s 'part (hasheq 'on on 'what what 'type type 'label name 'left (if tight? x (snap x)) 'top (if tight? y (snap y)) 'width (max board-step (if tight? w (snap w))) 'height (max board-step (if tight? h (snap h)))
                              'ink ink 'choices choices 'formula formula 'script script)))
 (define (add-part s on what x y w h #:type [type "text"] #:ink [ink '()])
-  (define id #f)
-  (define whole (lambda (v) (inexact->exact (round v))))
-  (define after (store-change s (format "New ~a" (part-word what)) (lambda (s) (define-values (s* new) (new-part s on what (whole x) (whole y) (whole w) (whole h) #:type type #:ink (map whole ink) #:choices (if (equal? type "choice") '("One" "Two") '()))) (set! id new) s*)))
-  (values after id))
-(define (place-part s id x y w h #:label [label "Move"] #:group [group #f])
-  (define p (store-thing s id))
+  (define (whole v) (inexact->exact (round v)))
+  (new-part s on what (whole x) (whole y) (whole w) (whole h) #:type type #:ink (map whole ink) #:choices (if (equal? type "choice") '("One" "Two") '())))
+(define (place-part s id x y w h)
   (define width (max board-step (min board-width (snap w))))
   (define height (max board-step (snap h)))
   (define left (max 0 (min (- board-width width) (snap x))))
   (define top (max 0 (snap y)))
-  (store-change s (format "~a ~a" label (called p)) #:group group
-    (lambda (s) (for/fold ([s s]) ([k (in-list '(left top width height))] [v (in-list (list left top width height))]) (set-field s id k v)))))
+  (for/fold ([s s]) ([k (in-list '(left top width height))] [v (in-list (list left top width height))]) (set-field s id k v)))
 (define (called p) (if (string=? "" (name-of p)) (format "a ~a" (part-word (part-what p))) (name-of p)))
-(define (set-part s id key v #:group [group #f])
-  (define t (store-thing s id))
-  (store-change s (format "Change ~a of ~a" (case key [(script) "the script"] [(type) "what it holds"] [(choices) "the list"] [(formula) "the formula"] [(on) "the cards"] [else (symbol->string key)]) (called t)) #:group group
-    (lambda (s) (set-field s id key v))))
-(define (remove-part s id) (store-change s (format "Delete ~a" (called (store-thing s id))) (lambda (s) (remove-entry s id))))
+(define (set-part s id key v) (set-field s id key v))
+(define (remove-part s id) (remove-thing s id))
 
 ;; Another name for a field or a kind of card, in every script and formula where it means this one
 (define (give-name s id name)
@@ -342,19 +344,17 @@
     (cond [kind? (define many? (same? n (string-append old "s")))
                  (and (or (same? n old) many?) (or (eq? 'kind (use-role u)) (not (find-field s owner n))) (not (member n made same?)) (if many? (string-append new "s") new))]
           [else (and (same? n old) (not (eq? 'kind (use-role u))) (or (memq (use-role u) '(made let)) (not (member n (remove* (list old) made same?) same?))) (means? owner (use-of u)) new)]))
-  (store-change s (format "Rename ~a to ~a" (called t) new)
-    (lambda (s0)
-      (for/fold ([s1 (set-field s0 id (if kind? 'name 'label) new)]) ([x (in-list (if (or kind? field?) (append (sorts s) (store-things s 'part)) '()))])
-        (define owner (owner-of s x))
-        (define key (if (and (eq? 'part (thing-kind x)) (equal? "field" (part-what x))) 'formula 'script))
-        (define text (thing-field x key))
-        (define uses
-          (cond [(string=? "" text) '()]
-                [(eq? key 'formula) (define f (parse-formula text)) (if (wrong? f) '() (formula-uses f))]
-                [else (define r (read-script text (if (eq? 'sort (thing-kind x)) 'card 'button))) (if (trouble? r) '() (script-uses r))]))
-        (define made (for/list ([u (in-list uses)] #:when (memq (use-role u) '(made let))) (use-name u)))
-        (define after (replace-uses text uses (new-name owner made)))
-        (if (string=? text after) s1 (set-field s1 (thing-id x) key after))))))
+  (for/fold ([s1 (set-field s id (if kind? 'name 'label) new)]) ([x (in-list (if (or kind? field?) (append (sorts s) (store-things s 'part)) '()))])
+    (define owner (owner-of s x))
+    (define key (if (and (eq? 'part (thing-kind x)) (equal? "field" (part-what x))) 'formula 'script))
+    (define text (thing-field x key))
+    (define uses
+      (cond [(string=? "" text) '()]
+            [(eq? key 'formula) (define f (parse-formula text)) (if (wrong? f) '() (formula-uses f))]
+            [else (define r (read-script text (if (eq? 'sort (thing-kind x)) 'card 'button))) (if (trouble? r) '() (script-uses r))]))
+    (define made (for/list ([u (in-list uses)] #:when (memq (use-role u) '(made let))) (use-name u)))
+    (define after (replace-uses text uses (new-name owner made)))
+    (if (string=? text after) s1 (set-field s1 (thing-id x) key after))))
 
 ;; The first place, from the top, where a part of this size covers no other
 (define (free-place s id w h [taken '()])
@@ -366,8 +366,9 @@
 ;; ---- what an assistant proposes ---------------------------------------------------------------------
 
 (define (proposals s) (filter (lambda (p) (equal? "waiting" (thing-field p 'answer))) (store-things s 'proposal)))
-(define (propose s label author fields)
-  (store-change s label #:author author (lambda (s) (define-values (s* _) (add-thing s 'proposal (for/fold ([h fields]) ([(k v) (in-hash (hasheq 'answer "waiting" 'by author))]) (hash-set h k v)))) s*)))
+(define (propose s author fields)
+  (define-values (s* _) (add-thing s 'proposal (hash-set* fields 'answer "waiting" 'by author)))
+  s*)
 ;; Answers why not, in words that an assistant can act on. What a script names may be another proposal that still waits, so that is no reason.
 (define (propose-part s sort what name why #:author author #:type [type "text"] #:choices [choices '()] #:formula [formula ""] #:script [script ""])
   (define waiting (proposals s))
@@ -384,7 +385,7 @@
     [else
      (define-values (w h) (usual-size what type))
      (match-define (cons x y) (free-place s sort w h (for/list ([p (in-list waiting)] #:when (and (equal? sort (thing-field p 'on)) (not (equal? "script" (part-what p))))) (part-box p))))
-     (propose s (format "Propose ~a" name) author
+     (propose s author
               (hasheq 'on sort 'what what 'label name 'type type 'choices choices 'formula formula 'script script 'reason why 'left x 'top y 'width w 'height h))]))
 (define (parse-trouble t) (define f (parse-formula t)) (and (wrong? f) (format "The formula: ~a" (wrong-words f))))
 (define (read-trouble t where) (define r (read-script t where)) (and (trouble? r) (format "Line ~a of the script: ~a" (trouble-line r) (trouble-words r))))
@@ -395,7 +396,7 @@
     [(not (and t (or (eq? 'sort (thing-kind t)) (equal? "button" (part-what t))))) "Only a button or a kind of card has a script."]
     [(not (one-place? (thing-field t 'script) old)) "The old lines are not there exactly once."]
     [(read-trouble (with-new (thing-field t 'script) old new) (if (eq? 'sort (thing-kind t)) 'card 'button)) => values]
-    [else (propose s (format "Propose a script for ~a" (name-of t)) author (hasheq 'what "script" 'on target 'old old 'script new 'reason why))]))
+    [else (propose s author (hasheq 'what "script" 'on target 'old old 'script new 'reason why))]))
 (define (one-place? text old) (or (string=? "" old) (= 2 (length (string-split text old #:trim? #f)))))
 (define (with-new text old new)
   (cond [(not (string=? "" old)) (string-replace text old new #:all? #f)] [(string=? "" (string-trim text)) new] [else (string-append (string-trim text #:left? #f) "\n" new)]))
@@ -411,17 +412,15 @@
     [(equal? "button" (part-what p)) (line-of (script-trouble s p (thing-field p 'script)))]
     [(equal? "field" (part-what p)) (or (name-trouble s p (thing-field p 'label)) (and (equal? "formula" (part-type p)) (formula-trouble s p (thing-field p 'formula))))]
     [else #f]))
-(define (set-proposal s id key v group) (store-change s "Edit a proposal" #:group group (lambda (s) (set-field s id key v))))
+(define (proposal-name s p) (if (equal? "script" (part-what p)) (format "a script for ~a" (name-of (store-thing s (thing-field p 'on)))) (thing-field p 'label)))
 (define (accept s id)
   (define p (store-thing s id))
   (define (get k) (thing-field p k))
-  (or (proposal-trouble s p)
-      (store-change s (format "Accept from ~a: ~a" (get 'by) (if (equal? "script" (part-what p)) (format "a script for ~a" (name-of (store-thing s (get 'on)))) (get 'label)))
-        (lambda (s)
-          (define done (set-field s id 'answer "accepted"))
-          (cond [(equal? "script" (part-what p)) (define on (store-thing s (get 'on))) (set-field done (thing-id on) 'script (with-new (thing-field on 'script) (get 'old) (get 'script)))]
-                [else (define-values (s* _) (new-part done (get 'on) (part-what p) (get 'left) (get 'top) (get 'width) (get 'height) #:type (get 'type) #:label (string-trim (get 'label)) #:choices (get 'choices) #:formula (get 'formula) #:script (get 'script))) s*])))))
-(define (refuse s id) (store-change s "Refuse a proposal" (lambda (s) (set-field s id 'answer "refused"))))
+  (define done (set-field s id 'answer "accepted"))
+  (cond [(proposal-trouble s p) => values]
+        [(equal? "script" (part-what p)) (define on (store-thing s (get 'on))) (set-field done (thing-id on) 'script (with-new (thing-field on 'script) (get 'old) (get 'script)))]
+        [else (define-values (s* _) (new-part done (get 'on) (part-what p) (get 'left) (get 'top) (get 'width) (get 'height) #:type (get 'type) #:label (string-trim (get 'label)) #:choices (get 'choices) #:formula (get 'formula) #:script (get 'script))) s*]))
+(define (refuse s id) (set-field s id 'answer "refused"))
 
 ;; The stack as an assistant reads it: how it is made, and what is on the cards
 (define (stack->jsexpr s request)

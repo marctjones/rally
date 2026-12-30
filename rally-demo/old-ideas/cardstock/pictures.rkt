@@ -29,7 +29,7 @@
 (press-button! w "Build" 'radio-button)
 (shot! w "1-an-empty-card-and-two-proposals")
 
-(define c2 (open-cardstock #:store (sample-stack today) #:today (lambda () today)))
+(define c2 (open-cardstock #:stack (sample-stack today) #:today (lambda () today)))
 (define w2 (cardstock-window c2))
 (size! 1180 820)
 (press-button! w2 "Still to saw")

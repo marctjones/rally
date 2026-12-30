@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A stack to look at: a cut list for a small workshop, made by the same scripts and steps that a person has. All of it is invented.
-(require racket/contract/base racket/list "../base/store.rkt" "model.rkt" "run.rkt")
-(provide (contract-out [sample-stack (-> string? store?)]))
+(require racket/contract/base racket/list "../base/things.rkt" "model.rkt" "run.rkt")
+(provide (contract-out [sample-stack (-> string? things?)]))
 
 (define (sample-stack today)
   (define s (new-stack "Cut"))
@@ -35,6 +35,6 @@
                               "new Cut with Part = \"Table top\", Wood = \"Oak\", Length cm = 140, Width cm = 14, Pieces = 5, Ready by = today + 12\n"
                               "new Cut with Part = \"Rail\", Wood = \"Ash\", Length cm = 118, Width cm = 9, Pieces = 2, Ready by = today + 5\n"
                               "new Cut with Part = \"Wedge\", Wood = \"Pine\", Length cm = 5, Width cm = 3, Pieces = 8")
-               today #:label "The first cards"))
+               today))
   (unless (done? after) (error 'sample-stack "~s" after))
-  (done-store after))
+  (done-stack after))
