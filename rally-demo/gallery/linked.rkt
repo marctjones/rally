@@ -177,11 +177,12 @@
   (define known (signal lawyers))
   (define heard (signal "Write a lawyer's name or a matter's number in the note."))
   (define (say! f . args) (signal-set! heard (apply format f args)))
-  (define (label v) (if (matter? v) (matter-title v) (lawyer-name v)))
-  ;; the names of the lawyers there are now; and a number after #, where a matter has it
-  (define by-number (recognizer #rx"#[0-9]+" (lambda (s) (findf (lambda (m) (eqv? (matter-id m) (string->number (substring s 1)))) matters)) #:name label))
-  (define finders
-    (signal-map (lambda (ls) (list (recognizer (map lawyer-name ls) (lambda (s) (findf (lambda (l) (string=? (lawyer-name l) s)) ls))) by-number)) known))
+  ;; each kind says once what its things are called and how one is found, for the commands and for the names in the text (rally #714)
+  (define matter-kind (kind 'matter matter? #:label matter-title #:key matter-id #:find (lambda (id place) (findf (lambda (m) (eqv? (matter-id m) id)) matters))))
+  (define lawyer-kind (kind 'lawyer lawyer? #:label lawyer-name #:key lawyer-name #:find (lambda (name place) (findf (lambda (l) (string=? (lawyer-name l) name)) (signal-peek known)))))
+  ;; the names of the lawyers there are now, which are their keys; and a number after #, where a matter has it
+  (define by-number (recognizer #rx"#[0-9]+" matter-kind #:key (lambda (s) (string->number (substring s 1)))))
+  (define finders (signal-map (lambda (ls) (list (recognizer (map lawyer-name ls) lawyer-kind) by-number)) known))
   (define note (text-view (text-document "Ask Ada Birch whether #24 can wait. Dana Reyes joins on Monday and takes #22.")
                           #:key 'typed #:name "Note" #:height 96))
   (define (add! name)
@@ -191,9 +192,9 @@
           [else (signal-update! known (lambda (ls) (append ls (list (lawyer (add1 (length ls)) n "#7a4fd0"))))) (say! "~a is a lawyer now." n)]))
   (define field (text-field "Dana Reyes" #:key 'new #:name "New lawyer" #:width 200))
   (define commands
-    (list (command 'who "Who has it?" #:takes (list (need matter? "Which matter?")) #:keys '((meta shift #\i))
+    (list (command 'who "Who has it?" #:takes (list (need matter-kind "Which matter?")) #:keys '((meta shift #\i))
                    #:run (lambda (m) (say! "~a is with ~a." (matter-title m) (lawyer-name (lawyer-of (matter-lawyer m))))))
-          (command 'matters-of "Show matters" #:takes (list (need lawyer? "Whose matters?")) #:press '(meta click)
+          (command 'matters-of "Show matters" #:takes (list (need lawyer-kind "Whose matters?")) #:press '(meta click)
                    #:run (lambda (l)
                            (define theirs (filter (lambda (m) (= (matter-lawyer m) (lawyer-id l))) matters))
                            (say! "~a: ~a." (lawyer-name l) (if (null? theirs) "no matters yet" (string-join (map matter-title theirs) ", ")))))))

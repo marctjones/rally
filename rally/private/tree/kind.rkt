@@ -25,6 +25,7 @@
   [kind-of? (-> kind? any/c boolean?)]
   [kind-label (-> kind? any/c string?)]
   [kind-keyed? (-> kind? boolean?)]
+  [keyed/c flat-contract?]
   [kind-key (-> keyed/c any/c key-data?)]
   [kind-find (-> keyed/c key-data? any/c any)]
   [key-data? (-> any/c boolean?)]))

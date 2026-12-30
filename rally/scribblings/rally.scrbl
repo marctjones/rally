@@ -4607,14 +4607,18 @@ In what follows, @racket[place] is a window, a root or an element, which stands 
 @defstruct*[object-mark ([value (not/c #f)] [name string?] [bounds rect?])]{A thing that an element shows, for @racket[#:objects]: the thing, what a person calls it, and its place in the element's coordinates.
 A thing whose name goes over two lines has two.}
 @deftogether[(@defproc[(recognizer [where (or/c regexp? (listof (and/c string? (not/c ""))) (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))))]
-                                   [thing (-> string? any/c)] [#:name name (or/c #f (-> any/c string?)) #f]) recognizer?]
+                                   [thing (or/c (-> string? any/c) kind?)] [#:name name (or/c #f (-> any/c string?)) #f]
+                                   [#:key key (or/c #f (-> string? (or/c #f key-data?))) #f]) recognizer?]
               @defproc[(recognizer? [v any/c]) boolean?])]{What @racket[#:recognizers] takes: where names may be in a text, and what one stands for. @secref["recognized-text"] has an example.
 
 @racket[where] is a list of names, a pattern, or a procedure that is given some text and gives the places in it, each a pair of where it starts and where it ends. A name from a list counts as a whole word with its letters as given, and the longest
 counts: @racket["Ada Birch"] before @racket["Ada"]. A list may have many thousands. @racket[thing] is given the letters that were found, and gives the thing or @racket[#f] when they stand for none. @racket[name] says what a person calls
 the thing, for a screen reader and the hint line. Without it that is the letters.
 
-@racket[thing], @racket[name] and a procedure as @racket[where] run in a thread of their own, a moment after the text was written, and may be called again at any time. They may take their time, and they change nothing. Of values that change, give them a copy, and new recognizers when it changed.}
+Instead of a procedure, @racket[thing] can be a @racket[kind] that has keys. Then @racket[key] is given the letters, and gives the key they stand for or @racket[#f]. Without it the letters are the key themselves. The kind finds the thing and says what it is called, so
+@racket[name] is refused, as @racket[key] is without a kind. The kind's @racket[#:find] is called on the interface thread, with the text's element as the place, for each name that comes into sight, so it should be quick.
+
+@racket[thing] as a procedure, @racket[name], @racket[key] and a procedure as @racket[where] run in a thread of their own, a moment after the text was written, and may be called again at any time. They may take their time, and they change nothing. Of values that change, give them a copy, and new recognizers when it changed.}
 @defproc[(shown-objects [place (or/c window? root? element?)] [accepts? (-> any/c any/c) (const #t)]) (listof shown-object?)]{The things in sight in the window that @racket[accepts?] takes, in reading order, one for
 each place where one shows. What is in a dialog or a menu is not among them.}
 @defproc[(shown-object-at [place (or/c window? root? element?)] [x real?] [y real?] [accepts? (-> any/c any/c) (const #t)]) (or/c #f shown-object?)]{The innermost one at a point of the window.}
@@ -4751,6 +4755,19 @@ keywords of every element. Give it a width, or room to grow, so that what it say
 
 Start with the names that the program already has, as here: the person writes as they always do, and what is found is always right. A pattern suits numbers with a form of their own, such as @racket[(recognizer #rx"#[0-9]+" matter-of)], where
 @racketidfont{matter-of} gives @racket[#f] for a number that no matter has. Patterns that guess at what a person means are often wrong, and each wrong one is something to put right.
+
+Where the program has a @racket[kind] for its things (@secref["kinds"]), give the recognizer that. It says already what a thing is called and how it is found, and only the way from the letters to a key is left to say:
+
+@examples[#:eval objects-ev
+(struct matter (number title))
+(define matters (list (matter 21 "Lease renewal") (matter 22 "License audit")))
+(define matter-kind
+  (kind 'matter matter? #:label matter-title #:key matter-number
+        #:find (lambda (number place) (findf (lambda (m) (eqv? (matter-number m) number)) matters))))
+(define by-number
+  (recognizer #rx"#[0-9]+" matter-kind #:key (lambda (letters) (string->number (substring letters 1)))))]
+
+A command that takes a @racketidfont{matter-kind} then works on a number in a text, and looks the matter up again when it runs, so it never has an old copy.
 
 @bold{When.} Typing never waits for it. A moment after the last key, what is in sight is looked at, in a thread of its own, and what is scrolled into sight after that. Another list of recognizers, as from the signal above, has all of it looked at again. A name whose letters change is a
 thing no more.
