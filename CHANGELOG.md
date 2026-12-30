@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. Nothing in the toolkit has changed for it.
+
 ## 0.76, beta (30 December 2026)
 
 **A whole application can be written in the Rally language**, with undo, files, recovery after a crash and commands. No program has to change; [docs/MIGRATION.md](docs/MIGRATION.md) has two things to know.

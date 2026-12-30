@@ -4,6 +4,7 @@
 (require racket/contract/base racket/list racket/string "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt")
 (provide
  (contract-out
+  [records-where (-> things? string? string? (or/c string? (listof thing?)))]  ; those for which a rule, as a person writes it, is so; or what is wrong with it
   [field-of (-> things? string? (or/c #f field?))]
   [table-name (-> things? string? string?)]
   [table-called (-> things? string? (or/c #f string?))]
@@ -161,3 +162,9 @@
 (define (field-past w id f)
   (for/list ([m (in-list (work-past w))] #:when (moment-changed? m id (field-key f)))
     (list m (value-text (moment-value m) f (store-value (moment-value m) id (field-key f))))))
+
+(define (records-where s table rule)
+  (define wrong (rule-wrong s table "What is asked here" rule))
+  (cond [wrong (string-replace wrong ", What is asked here." ".")]
+        [else (define-values (with id) (add-field s table "What is asked here" "rule" #:formula rule))
+              (filter (lambda (r) (so? with (thing-id r) id)) (table-records s table))]))
