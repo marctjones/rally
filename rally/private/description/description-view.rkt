@@ -184,7 +184,7 @@
          (for/and ([n (in-hash-keys (node-arguments was))]) (hash-has-key? arguments n))
          (for/and ([n (in-list (if choice? '(choices on-change) '(label)))]) (equal? (given old n) (given v n)))))
   (define choices (given v 'choices '()))
-  (define chosen (index-where choices (lambda (c) (equal? (car c) (given v 'value)))))
+  (define chosen (given v 'value))
   (define selection (cond [keep? (node-selection was)] [choice? (signal chosen)] [else #f]))
   (cond
     [keep?
@@ -194,13 +194,14 @@
      (define report (hash-ref arguments0 'on-change #f))
      (define el
        (if choice?
-           (construct choice (description-key v) (map cdr choices)
-                      (hash-set* arguments 'selection selection
-                                 'on-change (lambda (i)
-                                              (signal-set! selection i)
-                                              (when report (report (car (list-ref choices i)))))))
+           (construct choice (description-key v) (map car choices)
+                      (hash-set* arguments 'selected selection
+                                 'label (lambda (c) (cdr (assoc c choices)))
+                                 'on-change (lambda (c)
+                                              (signal-set! selection c)
+                                              (when report (report c)))))
            (construct checkbox (description-key v) (given v 'label "") arguments)))
-     (when choice? (own-signal! el 'selection selection))
+     (when choice? (own-signal! el 'selected selection))
      (set-live-element! self el)])
   (node v placed arguments '() self selection))
 

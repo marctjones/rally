@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of looks: themes, effects, fills and masks (rally #658), and right-to-left text.
 (require racket/contract/base racket/list (only-in racket/math exact-floor pi)
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" (only-in "../../rally/test.rkt" element-theme fluent-theme headless-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../rally/editor.rkt")
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" (only-in "../../rally/test.rkt" element-theme rally-theme window-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../rally/editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
 ;; ---- themes -----------------------------------------------------------------------------------------
@@ -14,8 +14,8 @@
 (define made (make-hash))
 (define (theme-of scheme density accent family #:os [os #f])
   (hash-ref! made (list scheme density accent family os)
-             (lambda () (if os (fluent-theme #:scheme scheme #:density density #:accent accent #:family family #:os os)
-                            (fluent-theme #:scheme scheme #:density density #:accent accent #:family family)))))
+             (lambda () (if os (rally-theme #:scheme scheme #:density density #:accent accent #:family family #:os os)
+                            (rally-theme #:scheme scheme #:density density #:accent accent #:family family)))))
 
 ;; One of each control in a theme of its own, whatever the window's.
 (define (sample scheme title theme)
@@ -33,15 +33,15 @@
                      #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
 
 (define (themes-view)
-  (define density (signal 0)) (define accent (signal 0)) (define family (signal 0))
+  (define density (signal 'compact)) (define accent (signal (car accents))) (define family (signal (car theme-families)))
   (define (theme scheme #:os [os #f])
-    (signal-map (lambda (d a f) (theme-of scheme (list-ref densities d) (car (list-ref accents a)) (list-ref theme-families f) #:os os))
+    (signal-map (lambda (d a f) (theme-of scheme d (car a) f #:os os))
                 density accent family #:equal? eq?))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
-               (text "Theme") (choice (map theme-family-name theme-families) #:key 'family #:name "Theme" #:selection family #:on-change (lambda (i) (signal-set! family i)))
-               (text "Room") (choice '("Compact" "Normal" "Touch") #:key 'density #:name "Room" #:selection density #:on-change (lambda (i) (signal-set! density i)))
-               (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i))))
+               (text "Theme") (choice theme-families #:label theme-family-name #:key 'family #:name "Theme" #:selected family #:on-change (lambda (f) (signal-set! family f)))
+               (text "Room") (choice densities #:label (lambda (d) (string-titlecase (symbol->string d))) #:key 'density #:name "Room" #:selected density #:on-change (lambda (d) (signal-set! density d)))
+               (text "Accent") (choice accents #:label cdr #:key 'accent #:name "Accent" #:selected accent #:on-change (lambda (a) (signal-set! accent a))))
           (apply row #:gap 0 #:grow 1
                  (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))
           (sample 'macos "macOS" (theme 'light #:os 'macos))))
@@ -146,7 +146,7 @@
 ;; The colour at a place of an element, as the window shows it.
 (define (colour-at hl el x y)
   (define b (element-absolute-bounds el))
-  (define p (headless-picture hl))
+  (define p (window-picture hl))
   (define-values (wide high pixels) (picture-pixels p))
   (define (pixel v) (exact-floor (* (picture-scale p) v)))
   (define at (* 4 (+ (pixel (+ (rect-x b) x)) (* wide (pixel (+ (rect-y b) y))))))

@@ -313,7 +313,7 @@
   (define ring (parse-color "#ff00ff"))
   (define-values (hl r frame s field) (setup #:theme (theme-refine light-theme 'menu-strip (element-style [focus ring focus-inner #f]))))
   (define (ring?)
-    (define bm (headless-picture hl))
+    (define bm (window-picture hl))
     (define a (element-absolute-bounds s)) (define k (/ (image-width bm) 480))
     (define-values (w h) (values (exact-ceiling (* k (rect-w a))) (exact-ceiling (* k (rect-h a)))))
     (define px (make-bytes (* 4 w h)))

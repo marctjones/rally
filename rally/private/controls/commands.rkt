@@ -7,19 +7,20 @@
 ;;            #:keys '((meta #\h)) #:run (lambda (m l) ...))
 ;;       what it is reached from is the first thing it takes, where it fits; the person points at the others (ask-object.rkt), one
 ;;       after the other. run gets them all, and is not called when the person gives up
+;;       #:enabled? is an action's, or a procedure of the first thing: (lambda (i) (if (sent? i) (off-because "This invoice is already sent") #t))
 ;;   (need accepts? prompt #:conversions cs #:more a)     prompt: a string, or a procedure of the things so far that gives one
 ;;   (conversion title from? to)      (to v) leads from a thing that from? takes to another, or to #f
 ;;   (command-action c where)         an action: on the thing that the keyboard is on, and else it asks. (where) gives the root
 ;;
 ;; A command that an owner's code declares is asked for as ask-for-object! is: only with tests and conversions that the program let it.
 (require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/owner.rkt" "../tree/signal.rkt" (rename-in "../tree/command.rkt" [command command*] [need need*] [conversion conversion*])
-         (only-in "../tree/keys.rkt" shortcut/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" "../runtime/shown-objects.rkt" "ask-object.rkt")
+         (only-in "../tree/keys.rkt" shortcut/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" (only-in "../runtime/element-services.rkt" root-explain-here!) "../runtime/shown-objects.rkt" "ask-object.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: a test is known by eq?
 (provide
  command? command-id command-title need? conversion?
  (contract-out
   [command (->* (symbol? string? #:run procedure?)
-                (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
+                (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal? (procedure-arity-includes/c 1)) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
                 command?)]
   [need (->* (accepts/c (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?)) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]
@@ -37,9 +38,17 @@
     (raise-arguments-error 'command "#:run has to take as many things as the command does" "command" id "things" (length takes) "run" run))
   (when (and press (or (null? takes) (asked-need? (first takes))))
     (raise-arguments-error 'command "a click runs a command on a thing, so one with #:press has to take one" "command" id))
+  (when (and (procedure? enabled?) (not (signal? enabled?)))
+    (when (or (null? takes) (asked-need? (first takes)))
+      (raise-arguments-error 'command "a command whose #:enabled? is a procedure of a thing has to take one" "command" id))
+    (check-program 'command))      ; it is asked of things that nobody chose
   (define (start r given)
     (define n (length given))
     (cond
+      [(and (pair? given) (not (command-ready? self (first given))))
+       ;; a thing that the person chose, on which it can't run
+       (define why (command-off-because self (first given)))
+       (when why (root-explain-here! r why))]
       [(= n (length takes)) (apply run given)]
       [else
        (define next (list-ref takes n))
@@ -50,7 +59,9 @@
            ((asked-need-ask next) r title go-on)
            (ask-for-object! r (need-accepts? next) #:prompt title #:conversions (need-conversions next) #:more (need-more next)
                             #:on-answer go-on))]))
-  (command* id title takes (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? press icon (current-owner) start))
+  (define self
+   (command* id title takes (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? press icon (current-owner) start))
+  self)
 
 (define (command-action c where)
   (define by (current-owner))
@@ -60,5 +71,5 @@
     ((command-start c) r (if on (list (shown-object-value on)) '())))
   (run-as (command-owner c)
           (lambda ()
-            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled? c)
+            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled c #f)
                     #:run (lambda () (go (where)))))))

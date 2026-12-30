@@ -32,11 +32,11 @@
 ;; Escape closes (the root's).
 (require "../base/contract.rkt" "../tree/element.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed) "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
          (only-in "../mechanisms/menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
-                  submenu* submenu*? submenu*-label submenu*-items submenu*-enabled?
-                  menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
+                  submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? submenu*-on menu-entry-off-because
+                  menu-command*? menu-command*-label menu-command*-action menu-command*-on
                   menu-command-shortcut menu-command*-icon menu-command-check)
-         "../base/geom.rkt"
-         "../mechanisms/style.rkt" "../elements/list-view.rkt")
+         "../base/geom.rkt" "../mechanisms/layout.rkt" "../elements/text.rkt" "../elements/button.rkt"
+         "../mechanisms/style.rkt" "../elements/list-view.rkt" (only-in "../paint-kit/base.rkt" draw-style-ground!))
 (define-style-names menu #:from list-view)
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
 (define (given-entry? v)
@@ -63,14 +63,14 @@
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys-now e))
-         (menu-item (action-title e) e #:enabled? (action-offered? e) #:shortcut (and (pair? keys) (shortcut->string (car keys)))
+         (menu-item (action-title e) e #:enabled? (or (action-offered? e) (action-off-because e) #f) #:shortcut (and (pair? keys) (shortcut->string (car keys)))
                     #:check (action-check-now e) #:icon (action-icon e))]
         [(menu-command*? e)
          (define s (menu-command-shortcut e))
-         (menu-item (menu-command*-label e) (menu-command*-action e) #:enabled? (menu-command*-enabled? e)
+         (menu-item (menu-command*-label e) (menu-command*-action e) #:enabled? (menu-command*-on e)
                     #:shortcut (and s (shortcut->string s)) #:check (menu-command-check e) #:icon (menu-command*-icon e))]
         ;; a submenu's entries are items too, so that new entries are compared as what they show
-        [(submenu*? e) (submenu* (submenu*-label e) (map as-item (submenu*-items e)) (submenu*-enabled? e))]
+        [(submenu*? e) (submenu* (submenu*-label e) (map as-item (submenu*-items e)) (submenu*-on e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -87,8 +87,8 @@
                #:label (lambda (p) (cond [(command p) (menu-label-text (menu-item-label (command p)))]
                                          [(submenu p) (menu-label-text (submenu*-label (submenu p)))]
                                          [else ""]))
-               #:enabled? (lambda (p) (cond [(command p) (menu-item-enabled? (command p))]
-                                            [(submenu p) (submenu*-enabled? (submenu p))]
+               #:enabled? (lambda (p) (cond [(command p) (or (menu-item-enabled? (command p)) (menu-item-off-because (command p)))]
+                                            [(submenu p) (submenu*-on (submenu p))]
                                             [else #f]))
                ;; a submenu's row points to where its menu opens
                #:detail (lambda (p) (cond [(command p) (menu-item-shortcut (command p))] [(submenu p) (if (rtl?) "\u25C2" "\u25B8")] [else #f]))
@@ -113,6 +113,17 @@
   (define entries (menu-entries el))
   (define e (and i (< i (length entries)) (list-ref entries i)))
   (and (submenu*? e) (submenu*-enabled? e) e))
+
+(define (entry-off-because e) (if (menu-item? e) (menu-item-off-because e) (menu-entry-off-because e)))
+(define (entry-at-off el i) (let ([entries (menu-entries el)]) (and i (< i (length entries)) (entry-off-because (list-ref entries i)))))
+;; Row i where it is in the window
+(define (row-place el i)
+  (define b (element-absolute-bounds el))
+  (rect-translate (list-view-row-rect el i) (rect-x b) (rect-y b)))
+;; An entry that is off says why beside its row, with the step that it offers. The menus stay until that is taken.
+(define (explain-entry! el i)
+  (define r (element-root-of el))
+  (when r (root-explain! r el (entry-at-off el i) #:anchor (lambda () (row-place el i)) #:placement 'right #:before-offer (lambda () (close-up! el)))))
 
 ;; Closes el's open submenu, and that one's, without a word to anyone.
 (define (menu-close-submenu! el)
@@ -157,9 +168,8 @@
      (set-property! child 'show-mnemonics (property el 'show-mnemonics))
      (hash-set! (element-data el) 'menu-sub (cons i child))
      (invalidate! el '(accessibility))
-     (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
      (root-open-overlay! r child
-                         #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
+                         #:anchor (row-place el i)
                          #:placement 'right #:from el   ; right to left, it opens to the left
                          ;; a press outside: the whole chain goes
                          #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el)))
@@ -173,7 +183,7 @@
     (unless (menu-highlight child)
       (set-property! child 'selected
                      (for/first ([e (in-list (menu-entries child))] [j (in-naturals)]
-                                 #:when (or (and (menu-item? e) (menu-item-enabled? e)) (submenu-at child j)))
+                                 #:when (or (and (menu-item? e) (menu-item-enabled? e)) (submenu-at child j) (entry-off-because e)))
                        j)))
     (root-focus! r child))
   (void))
@@ -184,6 +194,7 @@
   (aim-clear! el)   ; a key or the pointer chose: nothing waits
   (show-submenu! el i)
   (define r (element-root-of el))
+  (when r (root-note-off! r el (entry-at-off el i) (row-place el i)))
   (when (and r (hash-ref (element-data el) 'menu-parent #f) (not (eq? (root-focused r) el)))
     (root-focus! r el)))
 
@@ -262,6 +273,7 @@
      (if r
          (call-as-pressed el (lambda () (root-perform! r (menu-item-action e) #:from from)))
          (perform #:element el (menu-item-action e)))]
+    [(entry-at-off el i) (list-view-select! el i) (explain-entry! el i)]
     [else (void)])
   (void))
 
@@ -286,6 +298,7 @@
       (define in (if (eq? (property el 'direction) 'rtl) 'left 'right))
       (define i (menu-highlight el))
       (cond [(and (eq? k in) (submenu-at el i)) (enter-submenu! el i)]
+            [(and (eq? k in) i (submenu*? (list-ref entries i)) (entry-at-off el i)) (explain-entry! el i)]
             [(eq? k in) (opener k)]
             [back (back)]
             [else (opener k)])))
@@ -310,6 +323,7 @@
   (hash-set! (element-data el) 'menu-on-close on-close)
   (hash-set! (element-data el) 'menu-keys keys)
   (hash-set! (element-data el) 'menu-back back)
+  (hash-set! (element-data el) 'before-offer (lambda () (close-up! el)))
   (list-view-hold-selection! el (lambda (i x y) (aim-hold? el i x y)))
   (bind-keys! el)
   el)
@@ -345,13 +359,20 @@
 (define (menu-for-context given edits)
   (define (ready e)
     (define a (and (menu-item? e) (menu-item-action e)))
-    (cond [(and (action? a) (action-edit a)) (menu-item-with-enabled e (action-ready? a edits))]
-          [(submenu*? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-enabled? e))]
+    (cond [(and (action? a) (action-edit a)) (menu-item-with-enabled e (or (action-ready? a edits) (action-off-because a edits) #f))]
+          [(submenu*? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-on e))]
           [else e]))
   (define el (if (list? given) (menu given) given))
   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
   el)
 
+;; Why something is off, and the step that would allow it (runtime/root/off.rkt)
+(define (explanation why offer take! close! live?)
+  (column #:gap 8 #:padding 12 #:max-width 340 #:style 'menu #:shadow-radius 'radius-overlay #:backdrop draw-style-ground! #:align 'start #:role 'dialog #:name why #:live (and live? 'polite)
+          #:keys (hash 'escape close! 'left close!)
+          (text why #:wrap? #t)
+          (button (menu-label-text (action-title offer)) #:action take!)))
+
 (define menus (menu-service menu menu-for-context menu-set-entries!
                             (lambda (el on?) (when (menu? el) (menu-show-mnemonics! el on?)))     ; a context menu may be any element
-                            menu-close-submenu!))
+                            menu-close-submenu! explanation))

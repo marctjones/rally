@@ -211,6 +211,7 @@
        [else (property-accepts? p x)])]))
 (define one-row-roles '(menu tab-list list-box))
 (define key-spec? (flat-contract-predicate key-spec/c))
+(define enabled? (flat-contract-predicate enabled/c))      ; the whole was plain data: no reason in it offers a step
 (define shortcut? (flat-contract-predicate shortcut/c))   ; an action's, which may be keys in sequence
 ;; A size that is not finite would have no box to draw: only a maximum may be infinite.
 (define (finite? p x)
@@ -221,11 +222,11 @@
   (and (item? i) (string? (item-label i))
        (list? (item-cells i)) (andmap string? (item-cells i))
        (string-or-false? (item-detail i)) (string-or-false? (item-text i))
-       (or (not (item-icon i)) (icon-name? (item-icon i))) (boolean? (item-enabled? i))
+       (or (not (item-icon i)) (icon-name? (item-icon i))) (enabled? (item-enabled? i))
        (list? (item-children i)) (andmap item-ok? (item-children i))))
 (define (action-ok? a)
   (and (action-data? a) (symbol? (action-data-id a)) (string? (action-data-title a))
-       (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))
+       (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (enabled? (action-data-enabled? a))
        (let ([c (action-data-checked? a)]) (or (eq? c 'none) (boolean? c)))
        (let ([i (action-data-icon a)]) (or (not i) (icon-name? i)))))
 ;; Adds to one of the tally's counts, by its limit's name.

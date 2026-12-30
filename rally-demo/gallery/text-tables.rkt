@@ -43,7 +43,7 @@
 
 (define (text-tables-view)
   (define document (signal (new-form) #:equal? eq?))
-  (define-values (outside inside place align height) (values (signal 1) (signal 3) (signal 1) (signal 0) (signal 44)))
+  (define-values (outside inside place align height) (values (signal 'double) (signal 'dotted) (signal 'center) (signal 'start) (signal 44)))
   (define view (text-view document #:key 'view #:name "Form" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))))
   (define (say! steps)      ; steps: of the form's table -> what its breaks say
     (define d (text-view-document view))
@@ -52,17 +52,18 @@
     (define tr (and t (rich-text-transaction d (changed rich (steps t)) #f #:annotations (list (cons source-annotation 'person)))))
     (when tr (text-view-dispatch! view tr)))
   (define (of-table t key value) (list (at-break (text-table-break t) key value)))
-  (define ((picked choices i proc) n) (signal-set! i n) (say! (lambda (t) (proc t (list-ref choices n)))))
-  (define (lines t) (of-table t 'table-lines (list (line-of (list-ref kinds (signal-peek outside))) (line-of (list-ref kinds (signal-peek inside))))))
-  (define kind-names '("Solid" "Double" "Dashed" "Dotted"))
+  (define ((picked now proc) v) (signal-set! now v) (say! (lambda (t) (proc t v))))
+  (define (lines t) (of-table t 'table-lines (list (line-of (signal-peek outside)) (line-of (signal-peek inside)))))
+  (define (word s) (string-titlecase (symbol->string s)))
+  (define (place-word s) (if (eq? s 'center) "Middle" (word s)))
   (column #:gap 8 #:grow 1
           (wrap-row #:gap 8 #:align 'center
-                    (text "Around") (choice kind-names #:key 'outside #:name "Lines around the table" #:selection outside #:on-change (picked kinds outside (lambda (t _k) (lines t))))
-                    (text "Inside") (choice kind-names #:key 'inside #:name "Lines inside" #:selection inside #:on-change (picked kinds inside (lambda (t _k) (lines t))))
-                    (text "Words") (choice '("Top" "Middle" "Bottom") #:key 'place #:name "Where words stand" #:selection place
-                                           #:on-change (picked places place (lambda (t p) (of-cells t 'vertical-align p))))
-                    (text "Table") (choice '("Start" "Middle" "End") #:key 'align #:name "Where the table is" #:selection align
-                                           #:on-change (picked aligns align (lambda (t a) (of-table t 'table-align a))))
+                    (text "Around") (choice kinds #:label word #:key 'outside #:name "Lines around the table" #:selected outside #:on-change (picked outside (lambda (t _k) (lines t))))
+                    (text "Inside") (choice kinds #:label word #:key 'inside #:name "Lines inside" #:selected inside #:on-change (picked inside (lambda (t _k) (lines t))))
+                    (text "Words") (choice places #:label place-word #:key 'place #:name "Where words stand" #:selected place
+                                           #:on-change (picked place (lambda (t p) (of-cells t 'vertical-align p))))
+                    (text "Table") (choice aligns #:label place-word #:key 'align #:name "Where the table is" #:selected align
+                                           #:on-change (picked align (lambda (t a) (of-table t 'table-align a))))
                     (text "Row height") (slider #:key 'height #:name "Row height" #:min 20 #:max 120 #:value height
                                                 #:on-change (lambda (h) (signal-set! height h) (say! (lambda (t) (of-rows t (list h h)))))))
           view))

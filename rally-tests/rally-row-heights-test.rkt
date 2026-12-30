@@ -183,7 +183,7 @@
   (define el (a-list))
   (define hl (shown el))
   (define heights
-    (for/list ([size '(#f 40 40 #f 24)] [theme (list light-theme light-theme (fluent-theme #:text-scale 3) (fluent-theme #:text-scale 3) (fluent-theme #:density 'touch))])
+    (for/list ([size '(#f 40 40 #f 24)] [theme (list light-theme light-theme (rally-theme #:text-scale 3) (rally-theme #:text-scale 3) (rally-theme #:density 'touch))])
       (define (set-up! el hl)
         (if size (set-property! el 'font (font #:size size #:family 'sans-serif)) (clear-property! el 'font))
         (root-set-theme! (headless-root hl) theme)

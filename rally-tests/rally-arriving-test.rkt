@@ -115,7 +115,7 @@
   (define hl (show lv))
   (define (busy?) (and (memq 'busy (semantics-states (element-semantics lv))) #t))
   (define (picture hl)
-    (define bm (headless-picture hl)) (define w (image-width bm)) (define h (image-height bm)) (define px (make-bytes (* 4 w h)))
+    (define bm (window-picture hl)) (define w (image-width bm)) (define h (image-height bm)) (define px (make-bytes (* 4 w h)))
     (get-argb-pixels bm 0 0 w h px)
     px)
   (define (saying what) (picture (show (list-view #:empty what))))

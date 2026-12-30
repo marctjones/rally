@@ -3,7 +3,7 @@
 ;; are, and no reference to a binding or a module of Rally's, a section or a term may be left without a target.
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
-(require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
+(require rackunit racket/list racket/class racket/file racket/string racket/runtime-path scribble/base-render scribble/html-render
          (only-in "../rally/private/tree/element-author.rkt" constructor?) (except-in "../rally-tools/surface.rkt" public) (only-in "../rally-tools/plain-manual.rkt" page-names))
 ;; An install builds the manuals in places, where AppKit has no main thread. So an example that needs a window asks for the headless
 ;; host itself, and here one that asks for the system's fails, on every system.
@@ -93,22 +93,23 @@
       (public-name p)))
   (check-equal? (remove-duplicates elsewhere) '()))
 
-;; A name the table marks "may still change" says so where its entry is: the part's note names it, or says that
-;; everything there may change.
-(test-case "a name that may still change is marked in the manual"
-  (define-values (publics problems) (surface (read-table)))
-  (define parts (map string->bytes/utf-8 (regexp-split #rx"(?m:^@(?:sub)*section)" rally-source)))
-  (define (entry-in? name text)
-    (regexp-match? (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote name) "[]) \n]")) text))
-  (define unmarked
-    (for*/list ([p (in-list publics)] #:when (eq? (public-status p) 'may-change)
-                [name (in-value (symbol->string (public-name p)))]
-                [part (in-list parts)] #:when (entry-in? name part)
-                #:unless (or (regexp-match? #rx"Everything here may still change" part)
-                             (regexp-match? (regexp (string-append "May still change[^\n]*@racket[[]" (regexp-quote name) "[]]")) part)))
-      (public-name p)))
-  (check-true (for/or ([p (in-list publics)]) (eq? (public-status p) 'may-change)))
-  (check-equal? (remove-duplicates unmarked) '()))
+;; What is promised is said where a program's author looks it up (rally #699): each section with a stable name's entry has a note that names it, and
+;; no note names another.
+(define (entry-of? name part)
+  (define (form n) (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote n) "[]) \n]")))
+  (or (regexp-match? (form (symbol->string name)) part)
+      ;; a structure's entry is that of its predicate and accessors
+      (and (hash-has-key? structure-names (symbol->string name))
+           (regexp-match? (form (car (regexp-match #rx"^[^?-]+" (symbol->string name)))) part))))
+(test-case "a stable name is marked in the section that has its entry"
+  (define stable (map promise-name (stable-names (read-table))))
+  (define wrong
+    (for*/list ([part (in-list (regexp-split #rx"(?m:^@(?:sub)*section)" rally-source))]
+                [marked (in-value (append* (for/list ([names (in-list (regexp-match* #rx"@stable[[]([^]]*)[]]" part #:match-select cadr))]) (map string->symbol (string-split names)))))]
+                [here (in-value (filter (lambda (name) (entry-of? name part)) stable))]
+                #:unless (equal? (sort marked symbol<?) (sort here symbol<?)))
+      (list 'marked marked 'entries here)))
+  (check-equal? wrong '()))
 
 ;; The manual on the web has a file for each section, all in one folder. This stopped 0.11's after its tag (#460).
 (test-case "no two pages of the plain manual have one name"

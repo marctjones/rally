@@ -318,7 +318,7 @@
   (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("Size" 60)) #:source (list-source '("b" "a"))
                         #:sorted sorted #:on-sort void))
   (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
-  (define (heading) (let ([px (make-bytes (* 4 200 20))]) (get-argb-pixels (headless-picture hl) 0 0 200 20 px) px))
+  (define (heading) (let ([px (make-bytes (* 4 200 20))]) (get-argb-pixels (window-picture hl) 0 0 200 20 px) px))
   (define plain (heading))
   (signal-set! sorted '(0 . ascending)) (headless-frame! hl)
   (define up (heading))

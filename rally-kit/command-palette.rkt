@@ -7,7 +7,8 @@
 ;;           (command-palette commands #:open? asking? #:on-dismiss (lambda () (signal-set! asking? #f))))
 ;;
 ;; commands is a list of actions, or a signal of one: the actions of the menu bar and the toolbar, which carry their titles,
-;; keys, icons and whether they can run. One that cannot is left out. The focus is back where it was before the command runs, so Copy
+;; keys, icons and whether they can run. One that cannot is left out, or comes after the others with the reason when it says why (rally's
+;; off-because): choosing it offers the step that would allow it. The focus is back where it was before the command runs, so Copy
 ;; copies from there.
 ;;
 ;; #:rank says how well a command goes with what is typed: a number, higher first, or #f to leave it out. Commands that go
@@ -25,13 +26,14 @@
     (define all (->signal commands))
     ;; (number . action): an action may be in the list twice, and is two rows then
     (define offered
-      (computed (lambda () (for/list ([a (in-list (signal-ref all))] [i (in-naturals)] #:when (action-offered? a)) (cons i a))) #:equal? eq?))
+      (computed (lambda () (for/list ([a (in-list (signal-ref all))] [i (in-naturals)] #:when (or (action-offered? a) (action-off-because a))) (cons i a))) #:equal? eq?))
     (define el
       (pass picker
             (picker-step offered #:title (kit-word 'commands) #:prompt (kit-word 'find-command) #:empty (kit-word 'no-commands)
                          #:key car #:label (lambda (c) (menu-label-text (action-title (cdr c))))
                          #:icon (lambda (c) (action-icon (cdr c)))
                          #:detail (lambda (c) (let ([keys (action-keys-now (cdr c))]) (and (pair? keys) (shortcut->string (car keys)))))
+                         #:enabled? (lambda (c) (or (action-offered? (cdr c)) (action-off-because (cdr c)) #f))
                          #:rank (let ([rank (hash-ref opts '#:rank)]) (lambda (typed c) (rank typed (cdr c))))
                          #:on-choose (lambda (c)
                                        (define r (element-root-of el))

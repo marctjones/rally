@@ -26,7 +26,9 @@
           (vector 'drag-description drag-description* 6) (vector 'row-drag-description row-drag-description* 3) (vector 'drop-description drop-description* 4)
           (vector 'dropped dropped 5) (vector 'text-edited text-edited 3) (vector 'rich-text-edited rich-text-edited 4) (vector 'text-selected text-selected 4)
           (vector 'cells-edited cells-edited 3) (vector 'columns-moved columns-moved 5) (vector 'cells-dropped cells-dropped 6)
-          (vector 'cell-data cell-data* 5) (vector 'view-event view-event 3)))
+          (vector 'cell-data cell-data* 5) (vector 'view-event view-event 3)
+          ;; why something is off (tree/action.rkt's off-because), which has no offer here: that would be a procedure
+          (vector 'off (lambda (why offer) (make-prefab-struct 'off why offer)) 2)))
 (define numbers (for/hasheq ([s (in-vector structs)] [i (in-naturals)]) (values (vector-ref s 0) i)))
 
 (define (wrong what . more) (raise (exn:fail (string-append "extension: " (apply format what more)) (current-continuation-marks))))

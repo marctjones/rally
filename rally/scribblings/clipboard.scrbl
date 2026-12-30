@@ -5,7 +5,6 @@
 @title[#:tag "clipboard"]{The clipboard}
 @declare-exporting[rally/transfer]
 @defmodule[rally/transfer #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 What is copied is a @deftech{clip}: one value that holds the same content in several forms. A program that pastes asks
 for the forms it understands, best first, and gets the first one the clipboard holds:
@@ -70,7 +69,6 @@ character. What is left out is logged as a warning.}
 
 @section{Which clipboard is in use}
 @declare-exporting[rally/test rally/transfer]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(clipboard? [v any/c]) boolean?]{Whether @racket[v] is a clipboard.}
 @defproc[(memory-clipboard [content (or/c #f string? clip?) #f]) clipboard?]{A clipboard that keeps its clip in memory
@@ -80,7 +78,6 @@ and one in memory in a program without, such as a headless test.}
 
 @subsection{A clipboard of the program's own}
 @declare-exporting[rally/transfer]
-@margin-note{Everything here may still change before the first stable release.}
 
 @deftogether[(@defproc[(clipboard [read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)] [write (-> clip? any)]
                                   [forms (-> (-> (listof clip-form/c) any) any)]) clipboard?]

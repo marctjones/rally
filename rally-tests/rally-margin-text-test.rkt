@@ -42,7 +42,7 @@
 (define (label p text) (for/first ([n (nodes p)] #:when (and (eq? (accessibility-node-role n) 'label) (equal? (accessibility-node-name n) text))) n))
 (define (label-box p text) (define n (label p text)) (and n (accessibility-node-bounds n)))
 (define (focused p) (root-focused (headless-root (program-window p))))
-(define (pixels p) (let-values ([(_w _h bytes) (picture-pixels (headless-picture (program-window p)))]) bytes))
+(define (pixels p) (let-values ([(_w _h bytes) (picture-pixels (window-picture (program-window p)))]) bytes))
 ;; the caret of a view in the window's coordinates
 (define (caret-box v) (define b (element-absolute-bounds v)) (define r (text-view-position-rect v (caret v) 'before)) (and r (rect (+ (rect-x b) (rect-x r)) (+ (rect-y b) (rect-y r)) 1 (rect-h r))))
 

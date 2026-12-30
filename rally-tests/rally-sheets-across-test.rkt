@@ -58,7 +58,7 @@
   (check-equal? (take (map accessibility-node-name labels) 2) '("p1" "p2"))
   ;; the same pixels as where the sheets are one below another
   (define one (text-view (plain lines) #:pages setup)) (define hl-one (show one #:width 400 #:height 440)) (rest! hl-one)
-  (define (pixels hl x) (define bs (make-bytes (* 4 300 400))) (get-argb-pixels (headless-picture hl) x gap 300 400 bs) bs)
+  (define (pixels hl x) (define bs (make-bytes (* 4 300 400))) (get-argb-pixels (window-picture hl) x gap 300 400 bs) bs)
   (for ([page '(1 2)] [x (list 38 (+ 38 300 gap))])
     (text-view-select! one (first-of-page one page) (first-of-page one page)) (text-view-scroll-to-page! one page) (headless-frame! hl-one)
     (text-view-select! el (first-of-page el page) (first-of-page el page)) (text-view-scroll-to-page! el 1) (headless-frame! hl)

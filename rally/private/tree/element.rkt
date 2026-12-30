@@ -117,7 +117,7 @@
          element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! mark-asked! damage!
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors element-shown?
          mark-control! element-control control?
-         element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
+         element-focusable? element-visible? element-enabled? element-on-itself? element-off-because element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c takes/c element-constructor-of element-maker element-in-flow?
          (rename-out [make-inputs inputs]) checked-inputs inputs? (rename-out [inputs-type-now inputs-type]) inputs-key inputs-arguments inputs-children

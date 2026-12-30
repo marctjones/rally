@@ -52,7 +52,7 @@
          (only-in "list/geometry.rkt" list-view-top list-view-visible-rows list-view-row-rect list-view-row-at)
          (only-in "list/scroll.rkt" seen list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
          (only-in "list/headings.rkt" heading-key heading-on) (only-in "list/paint.rkt" paint-list) (only-in "list/row-views.rkt" layout)
-         (only-in "list/drag.rkt" place/c row-drop row-drop? make-row-drop drag-at drop-of paint-drop-mark) (only-in "list/pointer.rkt" on-event)
+         (only-in "list/drag.rkt" place/c row-drop row-drop? make-row-drop drag-at drop-of paint-drop-mark) (only-in "list/pointer.rkt" on-event off-row-at)
          (only-in "list/semantics.rkt" a11y-rows))
 
 (provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
@@ -108,7 +108,9 @@
   #:content 'source
   #:intrinsic intrinsic
   #:layout layout
-  #:paint paint-list
+  #:paint (lambda (el g w h)
+            (unless (element-datum el 'off-at #f) (hash-set! (element-data el) 'off-at (off-row-at el)))
+            (paint-list el g w h))
   #:paint-over paint-drop-mark
   #:drag drag-at
   #:drop drop-of

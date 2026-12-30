@@ -8,7 +8,7 @@
 ;;   out into an OS async channel, which a Racket thread reads. The stream is stopped from an OS
 ;;   thread, because stopping waits for a callback in flight, which needs Racket's thread free.
 (require racket/list
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc ffi/unsafe/os-thread ffi/unsafe/os-async-channel
+         ffi/unsafe "system-objc.rkt" ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "spawn.rkt")
 (provide macos-files-backend)
 

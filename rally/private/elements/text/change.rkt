@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What changes a text view: a new state, with its caret in sight, and an edit of its document.
-(require racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-doing doing-annotation)
+(require racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" off-because) "../../mechanisms/text-flow.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-doing doing-annotation)
          "../paste.rkt" "state.rkt" "document.rkt" "geometry.rkt" "completions.rkt")
 (provide watch-document! context text-view-styles text-view-refusal set-view! text-view-scroll-to! settle-scroll! reveal! dispatch! text-view-select! text-view-set-selection!
          perform! run-command! rich-document? line-breaks-of text-view-run! can-move-history?)
@@ -12,7 +12,8 @@
   ;; an edit starts where a caret can be, also after a program's edit moved this one
   (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties)))
 (define (text-view-styles el) (view-context-styles (context el)))
-(define (text-view-refusal el command) (command-refusal (text-view-document el) command))
+;; As what an action's #:enabled? takes, so that a button for the command can say it
+(define (text-view-refusal el command) (let ([why (command-refusal (text-view-document el) command)]) (and why (off-because why))))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s0 #:reveal? [reveal? #t] #:edit? [edit? #f])

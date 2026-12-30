@@ -113,7 +113,7 @@
             (row #:gap 8 #:align 'center name-label
                  (text-field name #:key 'name #:labelled-by (list name-label) #:grow 1 #:on-change (lambda (v) (signal-set! name v) (changed!))))
             (checkbox "Subscribe" #:key 'subscribe #:checked? subscribed? #:on-change (lambda (v) (signal-set! subscribed? v) (changed!)))
-            (choice '("Daily" "Weekly") #:key 'often #:name "How often" #:on-change (lambda (i) (changed!)))
+            (choice '("Daily" "Weekly") #:key 'often #:name "How often" #:on-change (lambda (_) (changed!)))
             (button "Save" #:key 'save #:action (lambda () (signal-update! saved add1) (changed!)))
             (text (signal-map (lambda (n) (format "Saved ~a times" n)) saved) #:key 'saved #:live 'polite)))
   ;; read when shown and after each change

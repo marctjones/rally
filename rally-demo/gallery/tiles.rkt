@@ -26,7 +26,7 @@
           (canvas (draw-scene s) #:grow 1)
           (text (scene-name s) #:align 'center)))
 
-(define kinds '(pictures icons list))
+(define kinds '((pictures . "Pictures") (icons . "Icons") (list . "A list")))
 (define (tiles-view)
   (define scenes (mutable-items (build-list total scene)))
   (define look (signal 'pictures))
@@ -54,8 +54,8 @@
                                     #:on-drop (lambda (e action item place) (put! (drag-data-value (drop-event-data e)) item place)))))
   (column #:gap 8 #:grow 1
           (row #:gap 12 #:align 'center
-               (radio-group '("Pictures" "Icons" "A list") #:key (quote as) #:name "Show as" #:orientation 'horizontal #:selection (signal-map (lambda (v) (index-of kinds v)) look)
-                            #:on-change (lambda (i) (signal-set! look (list-ref kinds i))))
+               (radio-group (map car kinds) #:label (lambda (k) (cdr (assq k kinds))) #:key 'as #:name "Show as" #:orientation 'horizontal #:selected look
+                            #:on-change (lambda (k) (signal-set! look k)))
                (text (signal-map (lambda (keys) (format "~a of ~a chosen" (set-count keys) total)) chosen) #:style-class 'secondary))
           pictures))
 

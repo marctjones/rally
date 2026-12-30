@@ -148,7 +148,7 @@ library among Racket's own as it is installed (`copy-foreign-libs`), where `host
 `rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder (`rally/platform/private/built-file.rkt`, which a packaged program uses only for a file it carries). They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
 and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
-A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder.
+A library of the system's own is loaded by `rally/platform/private/system-library.rkt` and nothing else: `ffi-lib` takes a file of that name in the current folder where the system has none, and a program is started from any folder. Racket's `ffi/unsafe/objc` asks for a library that way itself, so on macOS everything of Rally's requires `rally/platform/private/system-objc.rkt` in its place, which has the process and Racket in the root folder while that module loads. A packaged program goes there before it loads anything, and stays.
 
 A program requires `rally-kit/main` (#362). The layering test holds it to Rally's public modules. Its words are its own
 table (`current-kit-words`).
@@ -433,7 +433,7 @@ goes into that row alone (#686). Where a program's own hook would have to run fo
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
-takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
+takes from each system what a person there would miss. A touch is a role or a metric that `rally-theme` sets from `#:os`, so no control
 asks which system it is on. The system itself is a host capability (`host/native/backend.rkt`): when the host starts it sets
 `current-host-os` and `current-key-os`, and a test backend may stand in for another system. `drawing/theme.rkt`, `tree/keys.rkt`,
 `theme/default.rkt` and `elements/menu-strip.rkt` read those, and do not call `system-type`. A painter reads every size from the look
@@ -471,7 +471,7 @@ tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tok
 
 **Families** (`theme/families.rkt`). A theme with another face is data over the same mechanism: a `theme-family` has three or four colours for
 light and as many for dark (`window`, `surface`, `text`, and an `accent` of its own if it wants one), and where it wants them, metrics, effects and
-rules. `fluent-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
+rules. `rally-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
 motion. `theme/colors.rkt` works out the other roles from the few, and moves a text or an outline that could not be read until it can, so a
 family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. Rally's usual look is a family as the others are, `rally-family`. All that come with Rally have an accent of their own; one without has the person's, and `system-theme`'s `#:accent` wins over both.
 High contrast leaves the family out as a whole, since a person who asks for it has asked for its colours. The axis `family` holds the id, which is what a
@@ -1647,6 +1647,7 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **A command is declared once** (#653): `command` says what it takes, as `need`s, each a predicate with a prompt. `#:commands`, on any element, has a list of them. `runtime/root/offers.rkt` reads it where a menu, a key or a click
   asks, and nothing is kept. The struct (`tree/command.rkt`) has a procedure that starts it, given by `controls/commands.rkt`, so the root needs nothing of the layer that asks questions. The commands of all elements around a thing
   count, the nearest first, while of `#:object-menu` only the nearest does. A key alone is only taken for a thing that has the focus; a shortcut asks.
+- **A command is off for a thing** (#697): its `#:enabled?` may be a procedure of the first thing. It is called when a menu, a hint or a key asks, and nothing is kept.
 - **A click for a command** is taken before the element hears it, and only the click: the press went to the element before. It needs the pointer to be where it was pressed, so that selecting a text that has a name in it runs nothing.
 - **One thing for another** (#654): a `conversion` belongs to the program. It is part of a `need` and not of the window, so a command says from what it can be reached. Rally tries it when it looks for what lights up and again when
   one is chosen, since the thing may lead elsewhere by then. Several results are the person's to choose from. An owner's code is refused `conversion`, and may use one that `allow-asking-for!` names.
@@ -1721,6 +1722,12 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   signal), and the procedure to run. It has `prop:procedure`, so applying it runs it through the invoker, and it
   fits every `#:action` that takes a thunk today. The five callback shapes (thunks, `#:on-change`, hashes of
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
+- **Why a command is off** (#697) is a value in the place of `#f`: `(off-because why #:offer action)`, a prefab struct. There is no second option beside `enabled?`, so that a reason and the state it is a reason for can't
+  disagree, and every source of `enabled?` carries it: an action, a command, an element, a submenu, a row, a description. Its cost is that a reason is true to `if`, so Rally asks `enabled-value?` everywhere, and the manual warns.
+  `runtime/root/off.rkt` is the one place that decides what is said where: a tooltip while resting, at once when asked, with a panel only where there is a step to offer. The panel comes from `controls/menu.rkt` through the menu service, since the root knows no controls.
+  An element with a reason of its own is a stop for Tab, as ARIA lets a disabled menu item keep the focus; what is only in something that is off is not, or a form that is off would be a row of stops that all say the same. A shortcut
+  explains without taking the focus, since the person is typing. Lists skip such rows with the keys, because there the highlight is the choice. Crystal (Myers and others, 2006) asked why of everything and kept a record of each command for it;
+  here the program says the reason, which is cheaper and in its own words. What changed a value is what stepping back shows (`rally/dev`).
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
@@ -2370,14 +2377,21 @@ They are in section 3's table.
 
 ### The first stable release (#29, decided by Marc 2026-12-22; built)
 
-- **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
-  as data and undo queues, are in the release and marked "may still change".
+- **What is promised (#699, decided by Marc 2026-12-30).** 130 names, in the part `stable` of `rally-tools/surface.rktd`, each with the options that are promised.
+  They were chosen by use: the tutorial, the gallery, the demo programs, programs written from the manual alone, and Rackmac.
+  - A program that uses only these, as the manual describes them, keeps working: the name, its module, its arguments, those options, and what it does. A stable name may accept more. Not promised: how a control
+    looks, the words of an error, speed, and options that are not listed. A control made of a button takes all of a button's options, and most mean nothing to it, so only the listed ones count.
+  - One is taken back only on the owner's word, for that name. The old way then works for at least a year and says while compiling what to write instead. A fault in security is the one exception, and the changelog says so first.
+  - One is added after a month in a release, when two programs use it.
+  - `rally-tests/stable-names.rktd` records what each takes, and `rally-stable-names-test.rkt` compares. `racket rally-tools/stable.rkt record` writes it again, which is right only when a name accepts more or is new.
+    `rally-tests/stable-program.rkt` is a program of stable names alone that is never changed. `rally-manual-test.rkt` holds the notes in the manual to the table.
+  - Open on purpose: actions, commands and menus, until a command is declared in one way; documents, forms, records, settings, extensions and the door, until it is decided whether they become a layer of their own; grids, the text editor and new elements, which come next.
   A program requires one or more of twenty-seven modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
-  it goes to and whether it is settled, and the renames. What it does not list is internal, so a new name is public only when somebody
+  it goes to, the stable names, and the renames. What it does not list is internal, so a new name is public only when somebody
   writes it there (#460). `racket rally-tools/surface.rkt check` holds the table against what the modules export today, and
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
@@ -2514,6 +2528,8 @@ Change first what is expensive to change later.
 | 0.57 | An application's modules are files beside it (#652); an unseen window on macOS keeps one copy of its pixels (#430); `record-table`, with sorting, checks and choices in `grid-view` (#678) | A module whose name is computed as the program runs is not in the application |
 | 0.58 | One change in a scrolled list lays out and paints the row that changed: `size-under` (#686); a half pixel is rounded down (#688) | A slider can stand one pixel higher |
 | 0.59 | Key profiles, with Emacs built in, and keys in sequence (#691); a frame on macOS does not wait for the graphics card (#432) | `text-view-state` has a further field, `doing`; `default-text-keymap` is that of the profile in use |
+| 0.60 | Corrections: a caret's table is taken from the layout (#694), the joining of many damaged rectangles (#704), a frame on Linux is copied without keeping its address (#696), Racket's module for Objective-C is loaded from the root folder | None |
+| 0.62 | 130 stable names (#699); a command that is off says why, and offers the step that would allow it (#697) | `choice`, `radio-group` and `segmented` take values; `rally-theme` and `window-picture` are new names; `text-view-refusal` answers an `off-because` |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2521,13 +2537,11 @@ change and is small, tests come before moves of code, and moves before the featu
 fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. On 2026-12-29 he chose 0.41, and then the order after it, from a review of what belongs in a toolkit: Rally owns layout, drawing, controls and the services of the system, and what a document means is the program's. 0.42 makes `rally` narrower first, so that new names go into modules of their own. After it two lines of work take turns, and get their numbers one at a time: what is shown linked to the object behind it, and what programs with documents need. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
-release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
+release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
-Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
-`docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
-`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest. 0.42 is the one exception: names that
-are settled move to another module, and some go, in one release and without one in which both work.
+A public name that is not stable changes only to fix a real problem, and each change gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
+can follow. The stable names keep section 13.2's promise (#699). Before 0.62 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
@@ -2710,6 +2724,7 @@ in `call-retryable` runs again, since what it did before it failed was done; an 
 - **Why its own language.** Racket's `eval` in a packaged application needs the expander, the compiler and the modules' declarations, and a namespace is no wall: whatever is reachable from a value or a macro is reachable. Racket's sandbox
   holds an evaluator back by a security guard, and the application's windows run in the same process outside of it. An interpreter has what its table has. It adds 0.6 MB to an application, and no compiler.
 - **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque.
+- An action can be such a command. One that is off ends the script with its reason (#697), and names the step that would allow it only when that is a command of the script's too.
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.

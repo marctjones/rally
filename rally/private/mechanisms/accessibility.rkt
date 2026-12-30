@@ -52,7 +52,7 @@
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../tree/action.rkt" perform) (only-in "../base/words.rkt" word) "command-hints.rkt")
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../tree/action.rkt" perform off-because-why off-because-offer) (only-in "../base/words.rkt" word) "command-hints.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -159,12 +159,27 @@
              #:text-bounds (semantics-text-bounds own)
              #:extras (let ([r (element-datum el 'text-range #f)] [extras (semantics-extras own)])
                         (describe el relations
-                                  (let ([extras (if (and any-door-read-only? (within-door-read-only? el)) (cons '(door-read-only . #t) extras) extras)])
+                                  (let* ([extras (off-extras el extras)] [extras (if (and any-door-read-only? (within-door-read-only? el)) (cons '(door-read-only . #t) extras) extras)])
                                     (if r (cons (cons 'text-range r) extras) extras))))))
   ;; nothing runs on a disabled element, whoever asks (#68)
-  (semantics-with-actions said (cond [(not (element-enabled? el)) (hasheq)]
+  (semantics-with-actions said (cond [(not (element-enabled? el)) (offered el)]
                                      [merge? (merged-actions el (semantics-actions own))]
                                      [else (semantics-actions own)])))
+;; What is off says why before anything else that describes it (rally #697). What is only in something that is off says that one's reason where a
+;; person could act on it, and not on each of its labels.
+(define (off-extras el extras)
+  (define why (and (not (element-enabled? el))
+                   (or (not (element-on-itself? el)) (element-type-focusable? (element-type el)))
+                   (element-off-because el)))
+  (define was (assq 'description extras))
+  (if why
+      (cons (cons 'description (if was (string-append (off-because-why why) ". " (cdr was)) (off-because-why why))) (remq was extras))
+      extras))
+;; The step that it offers is all that can be done to it: by its own reason, not by that of what it is in
+(define (offered el)
+  (define why (and (not (element-on-itself? el)) (element-off-because el)))
+  (define offer (and why (off-because-offer why)))
+  (normalize-actions (if offer (list offer) '())))
 ;; A node's 'description is what assistive technology says after its name. Without one of its own it is
 ;; what the elements that describe it say, for the systems that do not follow the relation (AT-SPI, #167).
 (define (describe el relations extras)

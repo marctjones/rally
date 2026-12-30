@@ -24,7 +24,7 @@
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require "../base/contract.rkt" racket/list "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
-                                   submenu*-enabled?)
+                                   submenu*-on)
          (only-in "../runtime/element-services.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "../elements/menu-button.rkt" menu-button)
          "../tree/signal.rkt" "../base/words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
 (provide toolbar toolbar-style-names
@@ -83,14 +83,14 @@
   (menu-button (lambda () (submenu*-items s))
                (lambda (open! open?)
                  (button (menu-label-text (submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
-                         #:enabled? (submenu*-enabled? s) #:has-popup? #t #:expanded? open?))))
+                         #:enabled? (submenu*-on s) #:has-popup? #t #:expanded? open?))))
 ;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
 ;; turns the button on by itself, only the action's own change does.
 (define (action-button a edits)
   (define check (action-checked? a))
   (define on (cond [(eq? check 'none) #f] [(signal? check) check] [else (signal check)]))
   (define icon (action-icon a))
-  (define ready? (if (action-edit a) (signal-map (lambda (now) (action-ready? a now)) edits) (action-enabled? a)))
+  (define ready? (if (action-edit a) (computed (lambda () (define now (signal-ref edits)) (or (action-ready? a now) (action-off-because a now) #f))) (action-enabled? a)))
   (cond [(and icon on) (icon-button icon #:action a #:enabled? ready? #:focus-on-press? #f #:toggle? #t #:checked? on)]
         [icon (icon-button icon #:action a #:enabled? ready? #:focus-on-press? #f)]
         [on (button #:action a #:enabled? ready? #:focus-on-press? #f #:style-class 'subtle #:min-width 0 #:toggle? #t #:checked? on

@@ -2,7 +2,7 @@
 ;; The slider, the progress bar, the switch, radio buttons and a password's field: input, state, and what
 ;; assistive technology is told.
 (require rackunit racket/list "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
-         "../rally/private/host/headless.rkt" "../rally/private/host/native/accesskit.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/mechanisms/input.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard clipboard-read) "../rally/private/theme/default.rkt")
+         "../rally/private/host/headless.rkt" "../rally/private/host/native/accesskit.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/choice.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/mechanisms/input.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard clipboard-read) "../rally/private/theme/default.rkt")
 
 (define (open el #:width [w 300] #:height [h 200]) (make-headless (column #:align 'start el) #:width w #:height h #:theme light-theme))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
@@ -121,25 +121,52 @@
   (define g (radio-group '("S" "M" "L") #:name "Size" #:on-change (lambda (i) (set! seen (cons i seen))))) (define hl (open g))
   (define (click! i) (define-values (x y) (middle (list-ref (element-children g) i))) (headless-click! hl x y))
   (click! 2) (check-equal? (checked g) '(#f #f #t))
-  (click! 2) (check-equal? (checked g) '(#f #f #t)) (check-equal? seen '(2))
-  (check-equal? (radio-group-selection g) 2))
+  (click! 2) (check-equal? (checked g) '(#f #f #t)) (check-equal? seen '("L"))
+  (check-equal? (radio-group-selected g) "L"))
 
 (test-case "radio group: one Tab stop, at the chosen one; the arrows of both axes choose, and wrap"
-  (define g (radio-group '("S" "M" "L") #:name "Size" #:selection 1))
+  (define g (radio-group '("S" "M" "L") #:name "Size" #:selected "M"))
   (define hl (make-headless (column #:align 'start g (button "After")) #:width 300 #:height 200 #:theme light-theme)) (define r (headless-root hl))
   (headless-key! hl 'tab) (check-eq? (root-focused r) (second (element-children g)))
-  (headless-key! hl 'down) (check-equal? (radio-group-selection g) 2)
-  (headless-key! hl 'right) (check-equal? (radio-group-selection g) 0)
-  (headless-key! hl 'up) (check-equal? (radio-group-selection g) 2)
+  (headless-key! hl 'down) (check-equal? (radio-group-selected g) "L")
+  (headless-key! hl 'right) (check-equal? (radio-group-selected g) "S")
+  (headless-key! hl 'up) (check-equal? (radio-group-selected g) "L")
   (check-eq? (root-focused r) (third (element-children g)))
   (headless-key! hl 'tab) (check-true (button? (root-focused r))) (check-false (memq (root-focused r) (element-children g)))
   (define n (node-of hl g)) (check-equal? (list (accessibility-node-role n) (accessibility-node-name n)) '(radio-group "Size")))
 
 (test-case "radio group: Tab stops at the first when none is chosen; a signal decides what shows"
-  (define s (signal #f)) (define g (radio-group '("S" "M") #:name "Size" #:selection s)) (define hl (open g))
+  (define s (signal #f)) (define g (radio-group '("S" "M") #:name "Size" #:selected s)) (define hl (open g))
   (headless-key! hl 'tab) (check-eq? (root-focused (headless-root hl)) (first (element-children g)))
   (headless-key! hl 'down) (check-equal? (checked g) '(#f #f) "the caller did not store it")
-  (signal-set! s 0) (headless-frame! hl) (check-equal? (checked g) '(#t #f)))
+  (signal-set! s "S") (headless-frame! hl) (check-equal? (checked g) '(#t #f)))
+
+;; ---- choices of any value (rally #699) ----------------------------------------------------------------
+
+(struct person (id name) #:transparent)
+(define ada (person 1 "Ada")) (define bo (person 2 "Bo"))
+(test-case "choice and radio group: any values, each shown by its label, and the value itself is reported"
+  (for ([make (list choice radio-group)] [selected (list choice-selected radio-group-selected)])
+    (define seen '())
+    (define c (make (list ada bo) #:label person-name #:name "Who" #:on-change (lambda (p) (set! seen (cons p seen)))))
+    (define hl (open c))
+    (check-equal? (selected c) ada "the first, when none is given")
+    (focus! hl (if (choice? c) c (first (element-children c)))) (headless-key! hl 'down)
+    (check-equal? seen (list bo))
+    (check-equal? (selected c) bo)))
+(test-case "choice and radio group: the chosen value stays chosen when the choices come in another order"
+  (define chosen (signal (person 2 "Bo")))      ; equal to one of them, not the same
+  (for ([choices (list (list ada bo) (list bo ada))])
+    (define c (choice choices #:label person-name #:selected chosen))
+    (define hl (open c))
+    (check-equal? (accessibility-node-value (node-of hl c)) "Bo")))
+(test-case "choice and radio group: a value that is none of the choices shows as nothing chosen, and there may be no choices"
+  (check-equal? (checked (radio-group '(a b) #:selected 'c)) '(#f #f))
+  (define c (choice '(a b) #:selected 'c)) (define hl (open c))
+  (check-equal? (accessibility-node-value (node-of hl c)) "")
+  (focus! hl c) (headless-key! hl 'down) (check-equal? (choice-selected c) 'a)
+  (check-false (choice-selected (choice '())))
+  (check-false (radio-group-selected (radio-group '()))))
 
 ;; ---- a column's start, right to left ----------------------------------------------------------------
 

@@ -8,7 +8,7 @@
  (only-in "private/entry/test-kit.rkt" check-semantics-snapshot)
  (only-in (submod "private/entry/test-kit.rkt" checked) act! click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme type! wait-until)
  (only-in (submod "private/entry/with-menus.rkt" checked) make-headless make-root)
- (only-in (submod "private/host/headless.rkt" checked) headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless?)
+ (only-in (submod "private/host/headless.rkt" checked) headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless? window-picture)
  (only-in (submod "private/mechanisms/accessibility.rkt" checked) accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics element-text-range set-element-text-range! vnode vnode?)
  (only-in "private/mechanisms/input.rkt" edit-event edit-event-time edit-event-type edit-event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event?)
  (only-in (submod "private/mechanisms/input.rkt" checked) device/c event-at event-mods event-time event-type event-x event-y event? gesture-phase/c gesture-type/c make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pressure/c swipe-direction/c wheel-notch wheel-phase/c wheel-step)
@@ -17,7 +17,7 @@
  (only-in (submod "private/runtime/root-text.rkt" checked) root->text root-text root-text-at root-text-cut? root-text-places root-text-range root-text-string root-text? text-place text-place-control text-place-from text-place-key text-place-name text-place-node text-place-role text-place-states text-place-to text-place?)
  (only-in "private/runtime/root.rkt" tooltip-delay)
  (only-in (submod "private/runtime/root.rkt" checked) element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width root?)
- (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
+ (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names high-contrast-theme light-theme motion-durations rally-theme semantic-roles system-theme type-sizes)
  (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
  (only-in "private/tree/app-progress.rkt" headless-app-progress)
  (only-in "private/tree/clipboard.rkt" clipboard? current-clipboard memory-clipboard)
@@ -104,7 +104,6 @@
  find-all
  find-theme-family
  fire!
- fluent-theme
  focus-event
  focus-event-type
  focus-event?
@@ -143,7 +142,6 @@
  headless-notifications
  headless-open-files!
  headless-paint-all!
- headless-picture
  headless-resize!
  headless-right-click!
  headless-root
@@ -207,6 +205,7 @@
  press!
  pressure/c
  rally-family
+ rally-theme
  read-text
  role/c
  root->text
@@ -348,7 +347,9 @@
  wheel-phase/c
  wheel-step
  window-menu-strip
+ window-picture
  window-run-frame!)
 ;; no longer here: using one is an error that says what to write instead
 (provide-gone
- [headless-bitmap "headless-picture, a picture"])
+ [headless-bitmap "window-picture, a picture"]
+ [headless-picture "window-picture"])

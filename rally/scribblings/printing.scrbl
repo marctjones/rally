@@ -5,7 +5,6 @@
 @title[#:tag "printing"]{Printing}
 @declare-exporting[rally/print]
 @defmodule[rally/print #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 A tree of elements becomes pages of paper with @racket[paginate], and the system's own print dialog takes them:
 
@@ -134,7 +133,6 @@ pages of its own, and mix them with those of @racket[paginate].}
 
 @section[#:tag "printing-in-a-test"]{In a test}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defparam[current-print-answer answer (-> string? (listof print-page?) (or/c boolean? (cons/c real? real?)))]{What the
 headless host's print dialog answers for a title and pages. A pair is the width and height of the paper that the person chose and printed on. By default it is @racket[#f], as when the person cancels.}

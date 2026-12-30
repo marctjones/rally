@@ -4,7 +4,7 @@
 ;; Each of them answers with the person's changes in place.
 ;; Pools: see spelling-macos.rkt.
 (require racket/dict
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc
+         ffi/unsafe "system-objc.rkt"
          "../locale.rkt")
 (provide macos-locale-backend)
 

@@ -6,7 +6,6 @@
 
 @title[#:tag "text-pages"]{A document in pages}
 @declare-exporting[rally/editor]
-@margin-note{Everything here may still change before the first stable release.}
 
 Give a @racket[text-view] a @racket[page-setup] as its @racket[#:pages] and its document is on sheets of paper, one below another, and is edited there
 as anywhere else. With @racket[#f] it is one column again; the caret and what Undo knows stay. @racket[#:pages-across] puts several sheets side by side,
@@ -22,7 +21,7 @@ in rows from the first page on: a number of them, or with @racket['fit] as many 
                             #:extensions (list (rich-text-extension)))
              #:pages setup))
 (define memo-window (make-headless memo #:width 320 #:height 330 #:theme light-theme))
-(headless-picture memo-window)
+(window-picture memo-window)
 (text-view-page-count memo)]
 
 @defproc[(page-setup [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
@@ -80,7 +79,7 @@ below one another, side by side a row of them is as high as its highest, and a p
 (text-view-dispatch! plan-view
                      (rich-text-transaction document (set-paragraph-attributes (state-rich-text document) 9 9 (hash 'section 'plan))))
 (headless-frame! plan-window)
-(headless-picture plan-window)
+(window-picture plan-window)
 (page-info-section (text-view-page-info plan-view 2))]
 
 @bold{The foot of a page.} Something can stand at the foot of the page that a place in the text is on, and go with it to another page: a footnote, a source, a translation. The
@@ -112,7 +111,7 @@ In a view without pages nothing of it shows.
                                                (margin-text note #:name "Note 1"
                                                             #:decorations (decoration-set (list (line-decoration 0 #:prefix "¹ ")))))))))
 (define noted-window (make-headless noted-view #:width 320 #:height 230 #:theme light-theme))
-(headless-picture noted-window)]
+(window-picture noted-window)]
 
 @bold{Texts that are edited in a margin.} A header, a footer or a text at the foot that is answered as a @racket[margin-text] is edited where it stands. A double click on a header or a footer opens it, and a click on a
 text at the foot; a program opens it with @racket[text-view-edit-margin!]. Escape, or a press on the document's own text, goes back to that. While it is open it is a text view of its own, inside the page, so a

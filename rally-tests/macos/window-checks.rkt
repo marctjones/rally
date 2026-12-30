@@ -13,7 +13,7 @@
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
   (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define px (make-bytes 4))
   (for ([p (in-list (list (list 3 3) (list 40 20) (list 60 52) (list 300 150)))])
     (define-values (x y) (values (inexact->exact (floor (* scale (car p)))) (inexact->exact (floor (* scale (cadr p))))))
@@ -220,7 +220,7 @@
   (tellv v mouseDown: (panel-event 1 row-x row-y))
   (tellv v mouseUp: (panel-event 2 row-x row-y))
   (settle)
-  (check-equal? chosen 13)
+  (check-equal? chosen "Item 13")
   (check-equal? (popups-of h2) '())
   (window-close! w2) (settle))
 

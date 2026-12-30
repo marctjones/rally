@@ -41,7 +41,7 @@ Lines and text that the pict gives no colour take the element's foreground, so t
                          (pict-view (standard-fish 100 50 #:color "teal") #:name "A teal fish"))
                  #:width 160 #:height 100 #:theme light-theme))
 (headless-paint-all! fish-window)
-(headless-picture fish-window)]
+(window-picture fish-window)]
 
 @defproc[(inline-pict [pict pict-convertible?] [#:name name (or/c #f string?) #f] [#:key key any/c pict]) inline-view?]{A pict
 in the text of a @racket[text-view], for @racket[replace-range] or @racket[virtual-text]. The view tells its elements apart by
@@ -56,7 +56,7 @@ not in a source of decorations each time it is asked.}
               #:decorations (decoration-set (list (replace-range 2 8 (inline-pict wheel #:name "a disk")))))
    #:width 200 #:height 40 #:theme light-theme))
 (headless-paint-all! note-window)
-(headless-picture note-window)]
+(window-picture note-window)]
 
 @defproc[(pict->picture [pict pict-convertible?] [#:scale scale (and/c rational? (>/c 0)) 1] [#:color color color/c "black"])
          picture?]{The pict as a @racket[picture?], for whatever else takes one, such as @racket[draw-image!] or
@@ -85,7 +85,7 @@ inside the procedure, which is called when the element is painted.}
                                  #:grow 1 #:name "A saddle"))
                  #:width 560 #:height 240 #:theme light-theme))
 (headless-paint-all! plot-window)
-(headless-picture plot-window)]
+(window-picture plot-window)]
 
 @section{Coloured code}
 @defmodule[rally-racket-draw/lang]
@@ -113,7 +113,7 @@ fails, the text from there on stays plain until the next edit, and the failure i
                                                    (if (equal? text "define") 'keyword (token-style type text)))))
    #:width 320 #:height 110 #:theme light-theme))
 (headless-paint-all! code-window)
-(headless-picture code-window)]
+(window-picture code-window)]
 
 @defproc[(token-style [type symbol?] [text string?]) (or/c #f symbol? text-style?)]{The styles used when none are given:
 comments, strings and errors have their own, constants look as strings do, keyword arguments are @racket['keyword], and parentheses

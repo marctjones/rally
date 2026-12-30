@@ -21,7 +21,7 @@
   (define all (commands-around el))
   (define mine (if (null? all) '() (filter (lambda (c) (command-fits? c thing)) all)))
   (and (pair? mine)
-       (let ([ready (filter command-ready? mine)])
+       (let ([ready (filter (lambda (c) (command-ready? c thing)) mine)])
          (define (said how c) (cons how (menu-label-text (command-title c))))
          (define each
            (remove-duplicates

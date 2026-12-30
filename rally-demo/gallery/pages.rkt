@@ -37,9 +37,10 @@
   (make-editor-state "\uFFFC The library"
                      #:extensions (list (decoration-provider 'name (lambda (_state) (decoration-set (list (replace-range 0 1 (inline-image sign #:description "")) (style-range 2 13 (text-style #:weight 'bold)))))))))
 
-(define papers '(a5 a4 letter))
+(define papers '((a5 . "A5") (a4 . "A4") (letter . "Letter")))
 (define zooms '(1/2 1 3/2 2))
-(define across '(1 2 fit))
+(define across '((1 . "One page across") (2 . "Two pages") (fit . "As many as fit")))
+(define ((name-in names) v) (cdr (assv v names)))
 (define (setup-of paper)
   (page-setup #:paper paper #:margins (if (eq? paper 'a5) 54 72)
               #:header (lambda (page _count) (and (> page 1) (page-line #:left name-with-sign #:right "Report of the year")))
@@ -48,9 +49,9 @@
 (define (pages-view)
   (define document (signal (new-report) #:equal? eq?))
   (define in-pages? (signal #t))
-  (define paper (signal 0))
+  (define paper (signal 'a5))
   (define zoom (signal 1))
-  (define beside (signal 0))
+  (define beside (signal 1))
   (define count (signal #f))
   (define setup? (signal #f))
   (define margin (signal 54))
@@ -60,7 +61,7 @@
   (define ((so-far doing) done) (signal-set! printed (format "~a ~a%" doing (inexact->exact (round (* 100 done))))))
   (define (prepare! on-pages)
     (stop!)
-    (set! stop! (paginate-text-soon (signal-peek document) (setup-of (list-ref papers (signal-peek paper))) #:paragraph-space 'larger
+    (set! stop! (paginate-text-soon (signal-peek document) (setup-of (signal-peek paper)) #:paragraph-space 'larger
                                     #:on-progress (so-far "Preparing") on-pages)))
   (define (count-pages! pages) (signal-set! printed (format "~a pages to print" (length pages))))
   ;; a page is drawn and written at a time; a program would give it the port of a file
@@ -70,9 +71,9 @@
                                  (lambda () (signal-set! printed (format "A PDF of ~a pages, ~a KB" (length pages) (quotient (file-position out) 1024)))))))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
-               #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
-               #:paragraph-space 'larger #:zoom (signal-map (lambda (i) (list-ref zooms i)) zoom)
-               #:pages-across (signal-map (lambda (i) (list-ref across i)) beside)
+               #:pages (signal-map (lambda (on? p) (and on? (setup-of p))) in-pages? paper)
+               #:paragraph-space 'larger #:zoom zoom
+               #:pages-across beside
                #:on-pages (lambda (n) (signal-set! count n))))
   ;; the text behind the caret goes on at the top of the next page, in the same paragraph
   (define (break-here!)
@@ -88,9 +89,9 @@
   (column #:gap 8 #:grow 1
           (wrap-row #:gap 8 #:align 'center
                (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
-               (choice '("A5" "A4" "Letter") #:key 'paper #:name "Paper" #:selection paper #:on-change (lambda (p) (signal-set! paper p)))
-               (choice '("50%" "100%" "150%" "200%") #:key 'zoom #:name "Zoom" #:selection zoom #:on-change (lambda (z) (signal-set! zoom z)))
-               (choice '("One page across" "Two pages" "As many as fit") #:key 'across #:name "Pages side by side" #:selection beside #:on-change (lambda (i) (signal-set! beside i)))
+               (choice (map car papers) #:label (name-in papers) #:key 'paper #:name "Paper" #:selected paper #:on-change (lambda (p) (signal-set! paper p)))
+               (choice zooms #:label (lambda (z) (format "~a%" (* 100 z))) #:key 'zoom #:name "Zoom" #:selected zoom #:on-change (lambda (z) (signal-set! zoom z)))
+               (choice (map car across) #:label (name-in across) #:key 'across #:name "Pages side by side" #:selected beside #:on-change (lambda (i) (signal-set! beside i)))
                (button "Page break" #:key 'break #:enabled? in-pages? #:action (lambda () (text-view-run! view 'page-break)))
                (button "Break here" #:key 'break-here #:enabled? in-pages? #:action break-here!)
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
@@ -104,8 +105,7 @@
           (page-setup-dialog #:open? setup? #:on-dismiss (lambda () (signal-set! setup? #f))
                              #:paper 'a5 #:margins 54
                              #:on-choose (lambda (chosen m)
-                                           (define i (index-of papers chosen))
-                                           (when i (signal-set! paper i))
+                                           (when (assq chosen papers) (signal-set! paper chosen))
                                            (signal-set! margin m)
                                            (signal-set! in-pages? #t)))))
 
@@ -397,18 +397,19 @@
   (define (written d change) (apply-transaction d (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f)))))
   (define d1 (written d (rich-text-change (changes-empty n) (cons (property-step 0 (caar (regexp-match-positions "\n" text)) 'heading 2) (for/list ([at places] [name (append* (map cdr (sort (hash->list names) < #:key car)))]) (property-step at (add1 at) 'floating name))))))
   (written d1 (set-paragraph-attributes (state-rich-text d1) 0 n (hash 'space-after 8))))
-(define standings '(beside between over under))
+(define standings '((beside . "Beside the text") (between . "Between the lines") (over . "Over the text") (under . "Under the text")))
+(define sides '((left . "At the left") (right . "At the right")))
 (define (story-view)
   (define document (signal (new-story) #:equal? eq?))
-  (define stands (signal 0))
-  (define side (signal 1))
+  (define stands (signal 'beside))
+  (define side (signal 'right))
   (define in-pages? (signal #t))
   (define opened (signal 0))
   (define hours
     (inline-view (inputs button-type #:key 'hours (inputs text-type "Opening hours") #:action (lambda () (signal-update! opened add1)))))
   ;; the sign and the mark have their places on paper, so without pages they are not there
   (define (stands-there stands side in-pages?)
-    (define harbour-now (floating (inline-image harbour #:width 150 #:height 100 #:description "The harbour") #:stands (list-ref standings stands) #:x (list-ref '(left right) side) #:y 3 #:apart 10))
+    (define harbour-now (floating (inline-image harbour #:width 150 #:height 100 #:description "The harbour") #:stands stands #:x side #:y 3 #:apart 10))
     (define others
       (hash 'sign (floating (inline-image sign #:width 24 #:height 24 #:description "The library's sign") #:stands 'over #:x-from 'page #:x 20 #:y-from 'page #:y 20)
             'draft (floating (inline-image draft-mark #:description "Draft") #:stands 'under #:x 'center #:y 'center #:y-from 'page)
@@ -421,8 +422,8 @@
                #:floating (signal-map stands-there stands side in-pages?)))
   (column #:gap 8 #:grow 1
           (wrap-row #:gap 8 #:align 'center
-               (choice '("Beside the text" "Between the lines" "Over the text" "Under the text") #:key 'stands #:name "The harbour stands" #:selection stands #:on-change (lambda (i) (signal-set! stands i)))
-               (choice '("At the left" "At the right") #:key 'side #:name "Side" #:selection side #:on-change (lambda (i) (signal-set! side i)))
+               (choice (map car standings) #:label (name-in standings) #:key 'stands #:name "The harbour stands" #:selected stands #:on-change (lambda (i) (signal-set! stands i)))
+               (choice (map car sides) #:label (name-in sides) #:key 'side #:name "Side" #:selected side #:on-change (lambda (i) (signal-set! side i)))
                (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
                (text (signal-map (lambda (n) (if (= n 0) "" (format "Opening hours pressed ~a times" n))) opened) #:key 'opened #:style-class 'secondary))
           view))

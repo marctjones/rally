@@ -24,6 +24,8 @@
 ;;       that one command shows is not another's, whatever keys that one has besides. hidden?: only by a key that no
 ;;       menu shows, for a host whose own menu bar hears the others. A character without a modifier is text, never a shortcut.
 ;;       more-keys (keys.rkt) where the key, after those before it, begins a sequence of an enabled command's
+;;   (menu-bar-off-because-for mb key mods)    why the command that such a key would run is off, or #f
+;;   (menu-entry-off-because e)                why a command or a submenu is off, an off-because (tree/action.rkt), or #f. #:enabled? of either takes one
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
 ;;   (submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
 ;;       items are what a menu's are. One that is not enabled shows and does not open.
@@ -59,7 +61,7 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require "../base/contract.rkt" racket/list racket/string
-         (only-in "../tree/action.rkt" action action? action-title action-keys-now action-offered? action-ready? action-edit edits/c action-check-now action-icon)
+         (only-in "../tree/action.rkt" action action? action-title action-keys-now action-offered? action-ready? action-off-because enabled/c enabled-value? off-because? action-edit edits/c action-check-now action-icon)
          (only-in "../tree/signal.rkt" signal? signal-ref)
          (only-in "../drawing/icon.rkt" icon-name?) (only-in "../base/words.rkt" word) (only-in "../tree/command.rkt" press/c)
          (only-in "../tree/keys.rkt" os/c current-key-os key/c key-spec/c shortcut-keys shortcut-pressed more-keys? current-keys-before key-mods-on) (only-in "../tree/key-profile.rkt" keys-now current-key-profile system-key-profile)
@@ -80,6 +82,11 @@
   [menu-bar-commands (-> menu-bar*? menu-bar*?)]
   [menu-bar-with-application (-> menu-bar*? (or/c #f action?) (or/c #f action?) boolean? menu-bar*?)]
   [menu-command-ready? (-> menu-command*? edits/c boolean?)]
+  [menu-command-on (-> menu-command*? edits/c enabled/c)]
+  [menu-command*-enabled? (-> menu-command*? boolean?)]
+  [submenu*-enabled? (-> submenu*? boolean?)]
+  [menu-entry-off-because (-> any/c (or/c #f off-because?))]
+  [menu-bar-off-because-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c) (or/c #f off-because?))]
   [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
   [action->command (-> action? menu-command*?)]
   [menu-command (->* (string? (-> any))
@@ -102,14 +109,21 @@
 
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)
-(struct menu-command* (label action shortcuts enabled? checked? checkable? icon) #:transparent)
-(struct submenu* (label items enabled?) #:transparent)
+(struct menu-command* (label action shortcuts on checked? checkable? icon) #:transparent)
+(struct submenu* (label items on) #:transparent)
+;; on: a boolean, or an off-because, which says why it is off
+(define (menu-command*-enabled? c) (enabled-value? (menu-command*-on c)))
+(define (submenu*-enabled? c) (enabled-value? (submenu*-on c)))
+(define (menu-entry-off-because e)
+  (define v (cond [(menu-command*? e) (menu-command*-on e)] [(submenu*? e) (submenu*-on e)] [else #f]))
+  (and (off-because? v) v))
+(define (on-value v) (if (off-because? v) v (and v #t)))
 (define menu-separator 'separator)
 (define (menu-separator? v) (eq? v menu-separator))
 
 (define (menu-bar . menus) (menu-bar* menus))
 (define (bar-menu label . items) (bar-menu* label (flatten items)))
-(define (submenu label #:enabled? [enabled? #t] . items) (submenu* label (flatten items) (and enabled? #t)))
+(define (submenu label #:enabled? [enabled? #t] . items) (submenu* label (flatten items) (on-value enabled?)))
 ;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which
 ;; are not a bar's
 (define (menu-entry? v)
@@ -118,7 +132,7 @@
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
   (define shortcuts (cond [(not shortcut) '()] [(and (pair? shortcut) (not (pair? (car shortcut)))) (list shortcut)] [else shortcut]))
-  (menu-command* label action shortcuts (and enabled? #t) (and checked? #t) (and (or checkable? checked?) #t) icon))
+  (menu-command* label action shortcuts (on-value enabled?) (and checked? #t) (and (or checkable? checked?) #t) icon))
 (define (menu-command-shortcut c)
   (define all (menu-command*-shortcuts c))
   (and (pair? all) (car all)))
@@ -128,16 +142,20 @@
 
 (define (action->command a)
   (define check (action-check-now a))
-  (menu-command (action-title a) a #:shortcut (action-keys-now a) #:enabled? (action-offered? a)
+  (menu-command (action-title a) a #:shortcut (action-keys-now a) #:enabled? (or (action-offered? a) (action-off-because a) #f)
                 #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
 (define (menu-command-ready? c edits)
   (define a (menu-command*-action c))
   (if (and (action? a) (action-edit a)) (action-ready? a edits) (menu-command*-enabled? c)))
+;; The same as what #:enabled? takes: with the reason, where there is one
+(define (menu-command-on c edits)
+  (define a (menu-command*-action c))
+  (if (and (action? a) (action-edit a)) (or (action-ready? a edits) (action-off-because a edits) #f) (menu-command*-on c)))
 (define (menu-bar-ready mb edits)
   ;; the commands inside submenus too
   (define (ready items)
     (for/list ([c (in-list items)])
-      (cond [(menu-command*? c) (struct-copy menu-command* c [enabled? (menu-command-ready? c edits)])]
+      (cond [(menu-command*? c) (struct-copy menu-command* c [on (menu-command-on c edits)])]
             [(submenu*? c) (struct-copy submenu* c [items (ready (submenu*-items c))])]
             [else c])))
   (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
@@ -194,20 +212,23 @@
                    [(action? i) (list (action->command i))]
                    [(submenu*? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
                    [else '()]))))
+(define (all-commands mb) (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
+(define (menu-bar-off-because-for mb key mods #:os [os (this-os)])
+  (define c (and (not (and (null? mods) (char? key))) (command-of-key (all-commands mb) key mods os #f)))
+  (and c (menu-entry-off-because c)))
 (define (menu-bar-command-for mb key mods #:os [os (this-os)] #:hidden? [hidden? #f])
-  (define commands (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
-  (define first-key? (null? (current-keys-before)))
-  (define (pressed s) (and s (shortcut-pressed s key mods #:os os)))
-  (define (hit? s) (eq? #t (pressed s)))
+  (define commands (all-commands mb))
+  (cond
+    [(and (null? (current-keys-before)) (null? mods) (char? key)) #f]
+    ;; a sequence goes before what its first key does alone
+    [(for*/or ([c (in-list commands)] #:when (menu-command*-enabled? c) [s (in-list (menu-command*-shortcuts c))]) (let ([p (shortcut-pressed s key mods #:os os)]) (and (more-keys? p) p)))]
+    [else (define c (command-of-key commands key mods os hidden?)) (and c (menu-command*-enabled? c) c)]))
+;; The command whose key it is, or that ends with it the sequence of one, whether it is on or off
+(define (command-of-key commands key mods os hidden?)
+  (define (hit? s) (and s (eq? #t (shortcut-pressed s key mods #:os os))))
   (define shown-by (if hidden? menu-command-single-key menu-command-shortcut))
   (define shown (findf (lambda (c) (hit? (shown-by c))) commands))
-  (cond
-    [(and first-key? (null? mods) (char? key)) #f]
-    ;; a sequence goes before what its first key does alone
-    [(for*/or ([c (in-list commands)] #:when (menu-command*-enabled? c) [s (in-list (menu-command*-shortcuts c))]) (let ([p (pressed s)]) (and (more-keys? p) p)))]
-    [else
-     (define c (if shown (and (not hidden?) shown) (findf (lambda (c) (ormap hit? (menu-command*-shortcuts c))) commands)))
-     (and c (menu-command*-enabled? c) c)]))
+  (if shown (and (not hidden?) shown) (findf (lambda (c) (ormap hit? (menu-command*-shortcuts c))) commands)))
 (define (bar-items-flat items)
   (define flat
     (append* (for/list ([i (in-list items)])

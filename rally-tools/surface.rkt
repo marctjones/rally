@@ -2,7 +2,7 @@
 ;; Rally's public surface (rally #29): which names a program may rely on, and the module that gives each.
 ;;
 ;; rally-tools/surface.rktd is the table: every public name, under the module of Rally's own that exports it, with the public modules
-;; it goes to and whether it is settled; and the renames. What a module exports and the table does not list is internal. This tool reads
+;; it goes to; which names are stable; and the renames. What a module exports and the table does not list is internal. This tool reads
 ;; what the modules export today and applies the table, so it can run on whatever the tree is at that moment, again and again:
 ;;
 ;;   racket rally-tools/surface.rkt check            what rally-tests/rally-surface-test.rkt checks; prints what is wrong
@@ -25,7 +25,10 @@
   [table-with-rename (-> table? string? symbol? symbol? table?)]
   [module-exports (-> string? (listof export?))]
   [struct export ([module string?] [name symbol?] [origin (cons/c string? symbol?)] [syntax? boolean?])]
-  [struct public ([facade symbol?] [name symbol?] [status symbol?] [export export?])]
+  [struct public ([facade symbol?] [name symbol?] [status (or/c 'stable 'may-change)] [export export?])]
+  [struct promise ([area string?] [facade symbol?] [name symbol?] [options (listof symbol?)])]
+  [stable-names (-> table? (listof promise?))]
+  [stable-options (-> table? (listof symbol?))]
   [surface (-> table? (values (listof public?) (listof string?)))]
   [facade-file (-> table? symbol? string?)]
   [facade-names (-> table? (listof symbol?))]
@@ -103,12 +106,20 @@
 
 ;; ---- the table -------------------------------------------------------------------------------------------------
 
-;; names: (module ((facade ... status) name ...) ...)
-(struct table (facades names renames gone base-ok) #:transparent)
+;; names: (module ((facade ...) name ...) ...)
+
+;; A name that Rally promises not to break, with the options of its own that the promise covers (rally #699)
+(struct promise (area facade name options) #:transparent)
+(define (stable-names t) (table-stable t))
+(define (stable-options t) (table-stable-options t))
+(struct table (facades names stable stable-options renames gone base-ok) #:transparent)
 (define (read-table)
   (define data (call-with-input-file (build-path rally-root "rally-tools" "surface.rktd") read))
   (define (section key) (cdr (or (assq key data) (list key))))
   (table (section 'facades) (section 'names)
+         (for*/list ([area (in-list (section 'stable))] [entry (in-list (cddr area))])
+           (promise (car area) (cadr area) (if (pair? entry) (car entry) entry) (if (pair? entry) (cdr entry) '())))
+         (section 'stable-options)
          (for/hash ([r (in-list (section 'renames))]) (values (cons (car r) (cadr r)) (caddr r)))
          (section 'gone) (section 'shadows-racket-base)))
 
@@ -118,7 +129,6 @@
 (define (facade-file t facade) (cadr (assq facade (table-facades t))))
 (define (gone-in t facade) (sort (for/list ([g (in-list (table-gone t))] #:when (eq? (car g) facade)) (cdr g)) symbol<? #:key car))
 (define (gone-names t facade) (map car (gone-in t facade)))
-(define statuses '(settled may-change))
 (define (listed t module) (append* (map cdr (cdr (or (assoc module (table-names t)) (list module))))))
 
 (struct public (facade name status export) #:transparent)
@@ -129,9 +139,10 @@
   (define (problem! fmt . args) (set! problems (cons (apply format fmt args) problems)))
   (define facades (facade-names t))
   (define used-renames (mutable-set))
+  (define promised (map promise-name (stable-names t)))
   (define (rule-ok? r)
     (match r
-      [(list (? (lambda (f) (memq f facades))) ..1 (? (lambda (s) (memq s statuses)))) #t]
+      [(list (? (lambda (f) (memq f facades))) ..1) #t]
       [_ #f]))
   (let ([twice (check-duplicates (map car (table-names t)))]) (when twice (problem! "the table has ~a twice" twice)))
   (define publics
@@ -140,15 +151,20 @@
                 #:when (or (file-exists? (build-path rally-root m)) (begin (problem! "the table names ~a, which is no module" m) #f))
                 [exports (in-value (for/hasheq ([e (in-list (module-exports m))]) (values (export-name e) e)))]
                 [group (in-list (cdr entry))]
-                #:when (or (rule-ok? (car group)) (begin (problem! "~a: ~s is not (facade ... settled|may-change)" m (car group)) #f))
+                #:when (or (rule-ok? (car group)) (begin (problem! "~a: ~s is not (facade ...)" m (car group)) #f))
                 [name (in-list (cdr group))]
                 [e (in-value (hash-ref exports name #f))]
                 #:when (or e (begin (problem! "the table lists ~a of ~a, which does not export it" name m) #f))
-                [facade (in-list (drop-right (car group) 1))])
+                [facade (in-list (car group))])
       (define key (cons m name))
       (define new (hash-ref (table-renames t) key #f))
       (when new (set-add! used-renames key))
-      (public facade (or new name) (last (car group)) e)))
+      (define its-name (or new name))
+      (public facade its-name (if (memq its-name promised) 'stable 'may-change) e)))
+  (for ([p (in-list (stable-names t))]
+        #:unless (for/or ([q (in-list publics)]) (and (eq? (public-name q) (promise-name p)) (eq? (public-facade q) (promise-facade p)))))
+    (problem! "~a is stable by the table, and ~a does not give it" (promise-name p) (promise-facade p)))
+  (let ([twice (check-duplicates promised)]) (when twice (problem! "~a is among the stable names twice" twice)))
   (for ([k (in-hash-keys (table-renames t))] #:unless (set-member? used-renames k))
     (problem! "the table renames ~a of ~a, which is no public name" (cdr k) (car k)))
   (for ([g (in-list (table-gone t))])
@@ -165,9 +181,7 @@
       (problem! "~a means ~a things: ~a" name (length origins)
                 (string-join (for/list ([p (in-list (remove-duplicates ps #:key (lambda (p) (export-origin (public-export p)))))])
                                (format "~a from ~a (in ~a)" (export-name (public-export p)) (export-module (public-export p)) (public-facade p)))
-                             "; ")))
-    (define status (remove-duplicates (map public-status ps)))
-    (unless (null? (cdr status)) (problem! "~a is settled in one public module and may change in another" name)))
+                             "; "))))
   ;; a name that racket/base has, with another meaning, must be allowed by name in the table
   (define base (parameterize ([current-namespace (make-base-empty-namespace)])
                  (namespace-require '(for-label racket/base))
@@ -469,7 +483,7 @@
      (define-values (publics problems) (surface t))
      (for ([f (in-list (facade-names t))])
        (define mine (filter (lambda (p) (eq? (public-facade p) f)) publics))
-       (printf "~a\t~a names, ~a may still change\n" f (length mine) (count (lambda (p) (eq? (public-status p) 'may-change)) mine)))]
+       (printf "~a\t~a names, ~a stable\n" f (length mine) (count (lambda (p) (eq? (public-status p) 'stable)) mine)))]
     [(list "facades")
      (write-facades! t)
      (for ([f (in-list (facade-names t))]) (printf "wrote ~a (~a)\n" (facade-file t f) f))]

@@ -55,11 +55,10 @@
                (tool 'column "Column after" (lambda (d from _to) (insert-table-column d from)))
                (tool 'no-row "Delete row" (at-caret delete-table-row))
                (tool 'no-column "Delete column" (at-caret delete-table-column))
-               (button "Merge cells" #:key 'merge #:enabled? (signal-map not refusal) #:action (lambda () (text-view-run! view 'merge-cells)))
+               (button "Merge cells" #:key 'merge #:enabled? (signal-map (lambda (why) (if why (off-because why) #t)) refusal) #:action (lambda () (text-view-run! view 'merge-cells)))
                (button "Split cell" #:key 'split #:action (lambda () (text-view-run! view 'split-cell)))
                (checkbox "Merged cells" #:key 'merged-cells #:checked? (signal-map not refusal)
-                         #:on-change (lambda (on?) (signal-set! document (new-letter on?))))
-               (text (signal-map (lambda (why) (or why "")) refusal) #:key 'why #:style-class 'secondary))
+                         #:on-change (lambda (on?) (signal-set! document (new-letter on?)))))
           (row #:gap 8 #:align 'center
                (button "Underline" #:key 'underline #:action (lambda () (text-view-run! view 'underline)))
                (button "Strike" #:key 'strike #:action (lambda () (text-view-run! view 'strike)))
@@ -148,7 +147,7 @@
                   (expect "no merged cell" (text-table-cell-column-span (cell-of el 3 0)) 1)
                   (select-cells! hl el '(1 0) '(2 0)) (click! hl (part el 'merge))
                   (expect "not merged" (text-table-cell-row-span (cell-of el 1 0)) 1)
-                  (expect "why" (state-merged-cells (text-view-document (part el 'view))) reason)))
+                  (expect "why" (off-because-why (element-off-because (part el 'merge))) reason)))
          (check "underline is set on what is selected"
                 (lambda (hl el)
                   (define v (part el 'view))

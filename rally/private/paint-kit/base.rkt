@@ -23,6 +23,7 @@
   [element-look (->* (element?) ((or/c #f symbol?) #:draws element?) look/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-part! (->* (gfx? element? symbol? real? real? real? real?) (box-drawer/c) any)]
+  [draw-style-ground! (-> element? gfx? real? real? any)]
   [draw-look! (->* (gfx? real? real? real? real? look/c) (procedure?) any)]
   [draw-ring! (->* (gfx? element? real? real? real? real?) (look/c) any)]
   [draw-scroll-thumb! (-> gfx? element? real? real? real? real? any/c any)]
@@ -110,6 +111,11 @@
 ;; A part's look may hold a drawer, 'draw, a box-drawer/c: a theme's own. Without one the type's draws it.
 (define (draw-look! g x y w h look [drawer draw-box!])
   ((or (look-ref look 'draw) drawer) g x y w h look))
+;; The #:backdrop of a box, such as a column, whose type has no look: the ground and the edge that the theme gives its #:style.
+(define (draw-style-ground! el g w h)
+  (define t (element-theme el))
+  (define-values (given ruled) (resolve-look t (property el 'style) #f (element-style-states el) (property el 'style-class)))
+  (draw-look! g 0 0 w h (for*/hasheq ([rules (in-list (list ruled given))] [(k v) (in-hash rules)]) (values k (resolve-font t k (theme-value t v))))))
 (define (draw-part! g el part x y w h [drawer (if (eq? part 'focus-ring) draw-focus-ring! draw-box!)])
   (draw-look! g x y w h (if (eq? part 'focus-ring) (ring-look el (element-look el)) (element-look el part)) drawer))
 

@@ -1,9 +1,10 @@
 #lang racket/base
 ;; The system's libraries are loaded from where the system keeps them (rally/platform/private/system-library.rkt).
 (require rackunit racket/file racket/list racket/path racket/port racket/string racket/runtime-path compiler/find-exe
-         "temp.rkt" (only-in "../rally/private/drawing/skia/library.rkt" library-file))
+         "temp.rkt" "start-folder.rkt" (only-in "../rally/private/drawing/skia/library.rkt" library-file))
 (define-runtime-path root "..")
 (define os (system-type 'os))
+(define (resolve p) (normalize-path p))
 (define suffix (bytes->string/utf-8 (system-type 'so-suffix)))
 
 ;; What a Racket started in dir prints
@@ -33,6 +34,29 @@
   (check-regexp-match #rx"1.*234.*5" (written dir))
   (check-equal? (written dir) (written (find-system-path 'temp-dir))))
 
+(test-case "no library is taken from the folder that a program is started in"
+  (define (taken . forms)
+    (taken-from-start-folder (find-exe) (list* "-l" "racket/base" (append* (for/list ([f (in-list forms)]) (list "-e" (format "~s" f)))))
+                             (current-environment-variables)))
+  (define (module-at . parts) `(file ,(path->string (simplify-path (apply build-path root "rally" parts)))))
+  (check-pred pair? (taken '(require ffi/unsafe) '(void (ffi-lib "libother" #:fail (lambda () #f)))) "this test can tell")
+  (when (eq? os 'macosx) (check-pred pair? (taken '(require ffi/unsafe/objc)) "and here too; if not, Racket has changed"))
+  (define of-the-system
+    (for/list ([name (in-list '("files" "locale" "spelling" "paper" "paths" "credentials" "processes"))]) (module-at "platform" (string-append name ".rkt"))))
+  (check-equal? (taken `(require ,(module-at "main.rkt") ,@(for/list ([m (in-list of-the-system)] [i (in-naturals)]) `(prefix-in ,(string->symbol (format "m~a:" i)) ,m)))
+                       '(void (format-number 1234.5)))
+                '())
+  (define host (case os [(windows) '("win32" "ffi.rkt")] [(macosx) '("cocoa" "ffi.rkt")] [else '("gtk" "ffi.rkt")]))
+  (check-equal? (taken `(dynamic-require ',(apply module-at "private" "host" host) #f)) '())
+  ;; a release is looked for: port 9 answers nobody
+  (check-equal? (taken `(require ,(module-at "platform" "updates.rkt")) '(with-handlers ([void void]) (newer-release "1.0" "https://127.0.0.1:9/r.json"))) '()))
+
+(test-case "Racket's modules for Objective-C are loaded by one module, which sees to that"
+  (for* ([folder (in-list '("rally" "rally-kit" "rally-bundle"))]
+         [f (in-directory (build-path root folder) (lambda (d) (not (regexp-match? #rx"compiled$|doc$" (path->string d)))))]
+         #:when (path-has-extension? f #".rkt") #:unless (equal? (path->string (file-name-from-path f)) "system-objc.rkt"))
+    (check-false (regexp-match? #rx"ffi/(unsafe/)?(objc|nsstring|nsalloc)" (regexp-replace* #rx"[;\"][^\n]*" (file->string f) "")) (path->string f))))
+
 (test-case "what ships names a library by its complete path, or asks for the system's"
   ;; these load a file of Rally's own, whose complete path they have
   (define with-a-path '("system-library.rkt" "sqlite-ffi.rkt" "library.rkt" "accesskit.rkt"))
@@ -46,3 +70,17 @@
                 #:unless (regexp-match? #px"\\(ffi-lib (\\(format )?\"/" line))
       (cons (path->string (file-name-from-path f)) (string-trim line))))
   (check-equal? bare '()))
+
+;; On macOS the name is looked for in vain. Linux has no such library either, so the order in which the modules run shows there too
+(unless (eq? os 'windows)
+  (test-case "both folders are the root while Racket's module for Objective-C loads, and what they were afterwards"
+    (define here (make-temporary-directory))
+    (define module-file (path->string (simplify-path (build-path root "rally" "platform" "private" "system-objc.rkt"))))
+    (define said
+      (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
+        (putenv "PLTSTDERR" "debug@ffi-lib")
+        (said-in here "-l" "racket/base" "-l" "ffi/unsafe" "-e" (format "(dynamic-require '(file ~s) #f)" module-file)
+                 "-e" "(write (list 'folders (path->string (current-directory)) (path->string ((get-ffi-obj \"realpath\" #f (_fun _path (_pointer = #f) -> _path)) (string->path \".\")))))")))
+    (check-false (regexp-match? (regexp-quote (path->string (build-path here "libobj"))) said) said)
+    (define-values (ours process) (apply values (cdr (read (open-input-string (car (regexp-match #rx"[(]folders.*" said)))))))
+    (check-equal? (map (lambda (p) (path->directory-path (resolve (string->path p)))) (list ours process)) (let ([h (path->directory-path (resolve here))]) (list h h)))))

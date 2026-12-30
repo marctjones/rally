@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A window as the GTK host has it (layer 3, Linux only): its widgets and what is known of it, and the picture that it shows, which is what
 ;; was presented last, in a Cairo surface of our own at the window's device pixels.
-(require ffi/unsafe/atomic racket/list "ffi.rkt" "../../base/geom.rkt"
+(require (only-in ffi/unsafe memcpy) ffi/unsafe/atomic racket/list racket/math "ffi.rkt" "../../base/geom.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
 (provide (struct-out store) new-store (struct-out gwin) (struct-out visit) gtk-window-widget gtk-window-input-method gtk-window-draw-scale
          gtk-window-draw-times scale-of window-size present! draw-store free-store! keep-frame! request-frame! give-frame!)
@@ -67,18 +67,19 @@
            (set-store-surface! st (cairo_image_surface_create (store-format st) dw dh))
            (set-store-pw! st dw) (set-store-ph! st dh) (set-store-s! st s)
            #t]))
-  (define src (cairo_image_surface_create_for_data (frame-pointer f) CAIRO_FORMAT_ARGB32 dw dh (frame-stride f)))
-  (define cr (cairo_create (store-surface st)))      ; whose units are pixels, as the source's are
-  (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
-  (cairo_set_source_surface cr src 0.0 0.0)
-  (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
+  ;; Row by row, each from where the frame's memory is now: before Racket 9.4 a collection moves memory of 2 MB and more, 'atomic-interior or
+  ;; not, so Cairo must not be given its address for longer than a call.
+  (define to (cairo_image_surface_get_data (store-surface st)))
+  (define to-stride (cairo_image_surface_get_stride (store-surface st)))
+  (define from-stride (frame-stride f))
+  (cairo_surface_flush (store-surface st))
   (for ([d (in-list (if whole? (list (rect 0 0 (/ dw s) (/ dh s))) damage))])
-    (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
-    (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
-    (cairo_rectangle cr (exact->inexact x0) (exact->inexact y0) (exact->inexact (- x1 x0)) (exact->inexact (- y1 y0))))
-  (cairo_fill cr)
-  (cairo_destroy cr)
-  (cairo_surface_destroy src)
+    (define x0 (max 0 (exact-floor (* (rect-x d) s)))) (define y0 (max 0 (exact-floor (* (rect-y d) s))))
+    (define x1 (min dw (exact-ceiling (* (+ (rect-x d) (rect-w d)) s)))) (define y1 (min dh (exact-ceiling (* (+ (rect-y d) (rect-h d)) s))))
+    (when (< x0 x1)
+      (for ([y (in-range y0 y1)])
+        (memcpy to (+ (* y to-stride) (* 4 x0)) (frame-pointer f) (+ (* y from-stride) (* 4 x0)) (* 4 (- x1 x0))))))
+  (cairo_surface_mark_dirty (store-surface st))
   (gtk_widget_queue_draw area)
   (end-atomic))
 

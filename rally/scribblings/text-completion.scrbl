@@ -4,7 +4,6 @@
 
 @title[#:tag "text-completion"]{A list of choices at the caret}
 @declare-exporting[rally/editor]
-@margin-note{Everything here may still change before the first stable release.}
 
 A @racket[text-view] given @racket[#:completions] offers what could be typed, in a list at the caret, while the person
 goes on typing:

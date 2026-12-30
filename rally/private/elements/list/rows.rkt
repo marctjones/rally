@@ -3,7 +3,7 @@
 ;; move the place, and the place is found by the rows' heights.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../mechanisms/items.rkt"
          (only-in "../../tree/signal.rkt" signal-observe-weakly! signal-drop) "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt")
-(provide list-view-rows n-rows sep? enabled-row? height-of viewport-of place keep-scroll! key-at)
+(provide list-view-rows n-rows sep? enabled-row? off-row height-of viewport-of place keep-scroll! key-at)
 
 ;; The rows as the source's data is now. Rows are kept for a source and a set of open rows; where the data
 ;; says how it changes (items.rkt), they are brought up to date by what changed, a tree's too (#137, #221), so that
@@ -157,8 +157,13 @@
 (define (n-rows el) (rows-count (list-view-rows el)))
 
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
+;; Whether row i can be the current one. In a menu one that is off can, where it says why (rally #697): choosing it explains (controls/menu.rkt)
 (define (enabled-row? el i)
-  (and i (< -1 i (n-rows el)) (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
+  (and i (< -1 i (n-rows el))
+       (or (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i))) (and (menu? el) (off-row el i) #t))))
+;; Why row i is off, or #f
+(define (off-row el i)
+  (and i (< -1 i (n-rows el)) (source-off-because (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
 (define (height-of el)
   (define asked (property el 'row-height))
   (define rs (list-view-rows el))

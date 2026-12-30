@@ -17,7 +17,7 @@
   (define name (text-field "Ada" #:name "Name"))
   (define secret (text-field "swordfish" #:name "Password" #:obscured? #t))
   (define keep (checkbox "Keep me signed in" #:checked? #t))
-  (define plan (choice '("Free" "Paid") #:selection 0 #:name "Plan"))
+  (define plan (choice '("Free" "Paid") #:selected "Free" #:name "Plan"))
   (define ok (button "Sign in"))
   (define table (list-view (list-source '(bo cy) #:label symbol->string #:cells (lambda (x) '("36"))) #:columns '(("Who" #f) ("Age" 60)) #:height 90 #:name "People"))
   (define grid (grid-view #:source (vector-grid-source '(("a" "b") ("c" "d"))) #:height 90))

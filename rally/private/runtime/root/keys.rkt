@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The keyboard: where a key goes, and how Tab and the arrows move the focus.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" current-unshifted-key keymap-lookup call-awaiting-keys) (only-in "../../tree/key-profile.rkt" default-text-keymap key-as) (only-in "../../tree/paste-check.rkt" call-as-input call-as-paste) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt")
+         (only-in "../../tree/keys.rkt" current-unshifted-key keymap-lookup call-awaiting-keys) (only-in "../../tree/key-profile.rkt" default-text-keymap key-as) (only-in "../../tree/paste-check.rkt" call-as-input call-as-paste) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt" "off.rkt")
 (provide focus-order root-key! root-text-input! root-caret-rect)
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first; in a group with the
@@ -25,7 +25,9 @@
   (define top (if holding (overlay-element holding) (root-element r)))
   (let walk ([el top] [only #f] [after '()])
     (cond
-      [(not (and (element-visible? el) (property el 'enabled?))) after]
+      [(not (element-visible? el)) after]
+      ;; one that is off is a stop where it says why, and what is in it is none
+      [(not (element-on-itself? el)) (if (and (or (not only) (eq? only el)) (element-focusable? el)) (cons el after) after)]
       [else
        (define below
          (cond [(not (property el 'roving)) only]
@@ -55,7 +57,7 @@
          (when j
            (define to (list-ref its j))
            (root-focus! r to)
-           (when (and (radio? g) (not (memq 'checked (element-style-states to)))) (fire! to (make-pointer-event 'click))))
+           (when (and (radio? g) (element-enabled? to) (not (memq 'checked (element-style-states to)))) (fire! to (make-pointer-event 'click))))
          (and j #t))))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
@@ -98,7 +100,7 @@
   (and (memq command '(paste paste-plain paste-earlier)) #t))
 ;; What a key goes to: the element with the focus, or what there is without one.
 (define (focused-now r) (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-(define (key-target r) (or (focused-now r) (around-focused r)))
+(define (key-target r) (let ([f (focused-now r)]) (if (and f (element-enabled? f)) f (around-focused r))))
 (define (by-hooks? r type key mods) (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t)))
 ;; A key of a sequence after the first: only for what knows the sequence.
 (define (dispatch-later-key! r key mods paste? from)
@@ -113,14 +115,19 @@
   (define f (focused-now r))
   (when (eq? type 'key-down)
     (hide-tooltip! r)
+    (let ([said (root-explained r)]) (when (and said ((of-kind? 'suggestions) (root-element-overlay r (cdr said)))) (close-explained! r)))
     ;; not a shortcut's key: copying what a click selected is still the pointer's work
     (when (null? (remq 'shift mods)) (note-input! r #t)))
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
-  (define target (or f (around-focused r)))
+  ;; what is off hears no key: Space and Return ask why, and the others go to what it is in
+  (define off (and f (not (element-enabled? f)) f))
+  (define target (if (and f (not off)) f (around-focused r)))
+  (define asks? (and off (eq? type 'key-down) (null? (remq 'shift mods)) (memv key '(#\space space enter)) #t))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (and (by-hooks? r type pressed held-mods)
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void #:owner #f (window-watcher-on-event w) e #f) #t)) #t))
+                    (and asks? (root-explain-element! r off))
                     (let ([go! (lambda () (route! r (or keeper target) e))]) (if paste? (call-as-paste go!) (go!)))))
   (cond
     [taken #t]
@@ -142,7 +149,7 @@
         (define i (or (index-of order f eq?) (if (memq 'shift mods) 0 -1)))
         (root-focus! r (list-ref order (modulo (+ i (if (memq 'shift mods) -1 1)) (length order))))
         #t])]
-    [else #f]))
+    [else (explain-key! r (or keeper target) e pressed held-mods)]))
 
 ;; An input method's text: to the focused element, as a key is. #t when something took it.
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
@@ -153,7 +160,7 @@
     [(and (keys-awaited r) (eq? type 'commit) (= 1 (string-length text))) (root-key! r 'key-down (string-ref text 0))]
     [else
      (end-keys! r)
-     (and (route! r (or (focused-now r) (unfocused-target r)) (make-text-event type text #:start start #:length len)) #t)]))
+     (and (route! r (or (let ([f (focused-now r)]) (and f (element-enabled? f) f)) (unfocused-target r)) (make-text-event type text #:start start #:length len)) #t)]))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))

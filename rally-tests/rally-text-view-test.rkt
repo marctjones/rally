@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The text view (elements/text-view.rkt, text-view-state.rkt) on the headless host: typing, moving, selecting,
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
-(require rackunit "pixels.rkt" racket/list racket/string "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" "../rally/private/drawing/text-layout.rkt"
+(require rackunit "pixels.rkt" (only-in "../rally/private/tree/action.rkt" off-because) racket/list racket/string "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" "../rally/private/drawing/text-layout.rkt"
          "../rally/private/tree/text-decoration.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/runtime/root.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/elements/button.rkt" (only-in "../rally/private/elements/text.rkt" text-type) "../rally/private/elements/text-field.rkt" "../rally/private/mechanisms/input.rkt" (only-in "../rally/private/tree/clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text] [as-html c:as-html]) (only-in "../rally/private/tree/keys.rkt" current-key-os) (only-in "../rally/private/tree/key-profile.rkt" default-text-keymap) "../rally/private/tree/signal.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/runtime/display-list.rkt"
          (only-in "../rally/private/base/rich-text.rkt" insert-table table-text rich-text-extension rich-text-transaction state-rich-text text-table-at text-table-rows
@@ -364,7 +364,7 @@
 
 (define (pixel hl x y)
   (define bs (make-bytes 4))
-  (get-argb-pixels (headless-picture hl) (exact-floor* x) (exact-floor* y) 1 1 bs)
+  (get-argb-pixels (window-picture hl) (exact-floor* x) (exact-floor* y) 1 1 bs)
   (bytes->list (subbytes bs 1)))
 (define (exact-floor* v) (inexact->exact (floor v)))
 (define (find-type el type) (for/or ([e (in-list (element-descendants el))]) (and (eq? (element-type e) type) e)))
@@ -508,7 +508,7 @@
 (define (top-of el) (text-view-state-top (text-view-state-of el)))
 (define (line-at el n) (rope-line->offset (editor-state-text (text-view-document el)) n))
 (define (window-bytes hl)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define bs (make-bytes (* 4 (image-width bm) (image-height bm))))
   (get-argb-pixels bm 0 0 (image-width bm) (image-height bm) bs)
   bs)
@@ -734,7 +734,7 @@
   (check-equal? (spans el) '(1 1))
   (define plain (table-view #:styled? #t #:no-merged-cells "Markdown has no merged cells.")) (define hl (show plain))
   (select-cells! plain '(0 0) '(1 1))
-  (check-equal? (text-view-refusal plain 'merge-cells) "Markdown has no merged cells.")
+  (check-equal? (text-view-refusal plain 'merge-cells) (off-because "Markdown has no merged cells."))
   (check-false (text-view-refusal plain 'split-cell))
   (check-false (text-view-run! plain 'merge-cells))
   (set-clipboard! (c:clip (c:as-html "<table><tr><td colspan=2>x<tr><td>y<td>z</table>") (c:as-text "x")))

@@ -50,7 +50,7 @@
   (headless-frame! hl)
   (act hl)
   (headless-frame! hl)
-  (headless-picture hl))
+  (window-picture hl))
 (define ((over x y) hl) (headless-move! hl x y))
 (define ((held x y) hl) (headless-move! hl x y) (headless-down! hl x y))
 (define ((clicked x y) hl) (headless-move! hl x y) (headless-down! hl x y) (headless-up! hl x y) (headless-move! hl 225 115))
@@ -65,7 +65,7 @@
 (define ((a-button class [enabled? #t])) (row (button "Open file" #:style-class class #:enabled? enabled?)))
 (define ((a-toggle class on?)) (row (button "Open file" #:style-class class #:toggle? #t #:checked? on?)))
 (define ((an-icon [enabled? #t])) (row (icon-button 'save #:name "Save" #:enabled? enabled?)))
-(define ((a-choice [enabled? #t])) (row (choice names #:selection 0 #:enabled? enabled? #:name "Folder")))
+(define ((a-choice [enabled? #t])) (row (choice names #:enabled? enabled? #:name "Folder")))
 (define ((a-box checked?)) (checkbox "Wrap lines" #:checked? checked?))
 ;; cells of a grid, as of a grid in a view described as data, which is the same element
 (define goods '(("Tea" "30") ("Coffee" "45")))
@@ -128,13 +128,13 @@
 (define themes
   (append
    (for*/list ([os (in-list '(macos windows linux))] [scheme (in-list '(light dark high-contrast high-contrast-light))])
-     (cons (format "~a on ~a" scheme os) (fluent-theme #:scheme scheme #:os os)))
+     (cons (format "~a on ~a" scheme os) (rally-theme #:scheme scheme #:os os)))
    ;; other accents, a grey one among them (#421)
    (for*/list ([scheme (in-list '(light dark))]
                [accent (in-list '("#8C8C8C" "#FFC600" "#FF5257" "#62BA46" "#A550A7"))])
      (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme) #:accent accent)))
    (for*/list ([f (in-list (remq rally-family theme-families))] [scheme (in-list '(light dark))])
-     (cons (format "~a, ~a" (theme-family-name f) scheme) (fluent-theme #:scheme scheme #:family f)))))
+     (cons (format "~a, ~a" (theme-family-name f) scheme) (rally-theme #:scheme scheme #:family f)))))
 
 (test-case "a tab strip has no scroll bar at its end"
   (define-values (w h pixels) (picture-pixels ((shown strip) light-theme)))
