@@ -47,7 +47,9 @@
   [find-in-work (-> (-> any/c any/c any/c) (-> any/c any/c any/c))]))
 
 ;; What `app` was given, and the windows that are open, the one in front first
-(struct app* (name id start keep commands menus view width height [opened #:mutable])
+;; more: a procedure of the opened that gives other options for its window, as (cons keyword value). begun: one that is called once there is a window.
+;; Only the language gives them.
+(struct app* (name id start keep commands menus view width height more begun [opened #:mutable])
   #:property prop:custom-write (lambda (a out _mode) (fprintf out "#<app ~s>" (app*-name a))))
 (define app? app*?)
 (define (app-opened a) (app*-opened a))
@@ -58,7 +60,11 @@
 (define (app name #:id id #:view view #:start [start #f] #:keep [keep #f] #:commands [commands '()] #:menus [menus #f] #:width [width 640] #:height [height 440])
   (when (and keep (not start))
     (raise-arguments-error 'app "what is kept needs a #:start, which gives the value of a new one" "app" name))
-  (app* name id start keep commands menus view width height '()))
+  (app* name id start keep commands menus view width height (lambda (o) '()) void '()))
+;; For the language (private/language/kept.rkt), whose windows have all of open-window's options
+(module* language #f
+  (provide app-with)
+  (define (app-with a #:more more #:begun begun) (struct-copy app* a [more more] [begun begun])))
 
 ;; ---- where the value is kept --------------------------------------------------------------------------
 
@@ -154,20 +160,25 @@
   (define o (opened a state (and state (signal-map work-value state)) d '() #f))
   (define commands (let ([cs (app*-commands a)]) (if (procedure? cs) (cs o) cs)))
   (set-opened-commands! o commands)
-  (define bar (apply menu-bar (menus-of a o)))
+  (define bar (menus-of a o))
   (define (front! on?)
     (when on? (set-app*-opened! a (cons o (remq o (app*-opened a))))))
   (define (closed!) (set-app*-opened! a (remq o (app*-opened a))))
   (define body (column #:commands commands ((app*-view a) o)))
-  (define-values (width height) (values (app*-width a) (app*-height a)))
-  (define w
-    (cond [(and d (store-file keep))
-           (open-document-window d body #:title (app*-name a) #:edited? #f #:file #f #:width width #:height height #:on-activate front! #:on-close closed! #:menu-bar bar)]
-          [d (open-document-window d body #:width width #:height height #:on-activate front! #:on-close closed! #:menu-bar bar)]
-          [else (open-window body #:title (app*-name a) #:width width #:height height #:on-activate front! #:on-close closed! #:menu-bar bar)]))
+  (define more ((app*-more a) o))
+  (define (both k ours) (define theirs (assq k more)) (if theirs (lambda args (apply ours args) (apply (cdr theirs) args)) ours))
+  (define (window! open . arguments)
+    (define options
+      (hash-set* (make-immutable-hasheq (list* (cons '#:width (app*-width a)) (cons '#:height (app*-height a)) more))
+                 '#:on-activate (both '#:on-activate front!) '#:on-close (both '#:on-close closed!) '#:menu-bar bar))
+    (define named (if (and d (not (store-file keep))) options (hash-set options '#:title (app*-name a))))
+    (define all (sort (hash->list (if (and d (store-file keep)) (hash-set* named '#:edited? #f '#:file #f) named)) keyword<? #:key car))
+    (keyword-apply open (map car all) (map cdr all) arguments))
+  (define w (if d (window! open-document-window d body) (window! open-window body)))
   (set-opened-window! o w)
   (hash-set! by-root (window-root w) o)
   (front! #t)
+  ((app*-begun a) o)
   (if (and d (store-file keep)) (begin-own-file! a keep o) (when d (begin! d)))
   o)
 
@@ -219,7 +230,8 @@
 
 (define (menus-of a o)
   (define-values (d state keep commands) (values (opened-document o) (opened-work o) (app*-keep a) (opened-commands o)))
-  (append
+  (define theirs (and (app*-menus a) ((app*-menus a) o)))
+  (if (menu-bar*? theirs) theirs (apply menu-bar (append
    (if (and d (not (store-file keep)))
        (list (bar-menu (word 'file-menu)
                        (append (document-menu d)
@@ -228,9 +240,9 @@
    (list (bar-menu (word 'edit-menu)
                    (append (if state (list (work-undo-action state) (work-redo-action state) menu-separator) '())
                            (edit-menu #:commands '(cut copy paste select-all)))))
-   (cond [(app*-menus a) => (lambda (menus) (menus o))]
+   (cond [theirs theirs]
          [(null? commands) '()]
-         [else (list (bar-menu (word 'commands-menu) commands))])))
+         [else (list (bar-menu (word 'commands-menu) commands))])))))
 
 ;; ---- running ------------------------------------------------------------------------------------------
 

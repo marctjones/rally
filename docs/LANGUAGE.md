@@ -173,7 +173,7 @@ What was missing, and is there now:
 What still takes plain Racket:
 
 - `document` and `grid-source` want signals: `(signal-of note)`, `#:revision (signal-of ...)`.
-- A table's cells, sorting and steps back are procedures, as in plain Rally. Undo for state is not there.
+- A table's cells, sorting and steps back are procedures, as in plain Rally. Undo for state came later (section 10).
 - Tabs are made again when a label reads state.
 
 ## 9. What stays out
@@ -181,3 +181,54 @@ What still takes plain Racket:
 - Rally's own insides, and drawing.
 - Exact Python syntax.
 - Two-way binding other than a control and the state it is given.
+
+## 10. A whole application: what is kept, and what a person can do (#683)
+
+Not released; its names wait for Marc. A program in the language gets undo, files, recovery and its menus over `rally/work` and `rally/app`, by three words more. The whole of
+`rally-demo/language/matters.rkt`, but for what a matter is:
+
+```racket
+(window "Matters" #:id "org.example.matters" #:files '(("Matters" ("*.matters")))
+  (kept all (hash))                                ; a matter's number -> the matter
+
+  (command (new [title (text-value) "What is it called?"] [due a-day "Until when?"]) "&New Matter…"
+    (set! all (put all (matter (add1 (apply max 0 (hash-keys all))) title due #t))))
+  (command (close [m a-matter "Which matter?"]) "&Close Matter" #:keys '((meta #\k))
+           #:enabled? (or (matter-open? m) (off-because "It is closed already"))
+    (set! all (put all (struct-copy matter m [open? #f]))))
+
+  (column
+    (list-view #:name "Matters" #:source (list-source (in-order all) #:key matter-id #:label matter-title))
+    (text (format "~a open" (count matter-open? (hash-values all))))))
+```
+
+| | |
+|---|---|
+| `(kept name value #:label "Change the Name")` | state of a window that has undo and goes into the window's file. It is read and set as `state` is, so what a program began with as `state` gets undo by the other word. In a window's body only: undo is that of a window |
+| `(command (name [thing kind "Which one?"] ...) "Title" option ... body ...)` | what a person can do. In a window's body it is in the menu Commands, on its keys, in the menu of each thing it works on, and at the door. What it needs and was not given is asked for by pointing, or, for one of `rally/forms`' values, in a dialog. `(close m)` in the program does it to `m`; `close` alone is the command, for a button. The options are `command`'s of `rally/objects`; `#:enabled?` can read state, and the first thing by its name |
+| `(step "Title" body ...)` | what the body changes of what is kept is one step with this name |
+| `this-work`, `this-document` | the window's work, which can be set, and its document: `(work-steps this-work)`, `(set! this-work (work-take-back this-work id))` |
+| `#:files` | the kinds of file that a person can save it as, which gives New, Open, Save and recovery |
+| `#:own-file` `#:folder` `#:earlier-copies?` | in place of that: one file that the program saves by itself |
+| `#:read` `#:write` `#:keep-steps?` | the program's own form of file, and whether the steps are in it |
+| `#:id` | the application's, as in `app` |
+
+**What is one step.** A command is one, named by its title, however much it sets. So is a `step`. By itself each `set!` is one, called "Change the-name" or by `#:label`. What a person types or drags in a control that shows
+something kept is one until something else changes.
+
+**The value** in the work is that of the one name, or with several names a hash by name. So commands of plain Racket (`change-command`), `find-in-work` and the door find what `rally/app` says, and steps that changed different
+names can be taken back in any order.
+
+**The file**, when the program says nothing about it, is a line for each name with its value as Racket writes it. It is read as data and never run. A name that the file lacks begins with its first value, so a newer program opens an older
+file; a name that only the file has stays in the file, so an older program doesn't lose what a newer one wrote. What a file can't hold, as a struct that isn't `#:prefab`, is said with its name before anything is written.
+
+**Scopes.** The first value of something kept, `#:files`, `#:own-file`, `#:folder`, `#:read` and `#:write` are needed before there is a window, and see the module and the window's parameters but not what its body defines. All other options see the body.
+
+**Menus.** File (with `#:files`), Edit and Commands come by themselves. `#:menus` gives a list of menus in place of Commands, or a whole `menu-bar`.
+
+**Choices.** `kept` is a word beside `state` and not an option of it, since it is the first thing a reader wants to know of a value. The application stays a `window` and gets no form of its own, so a program grows into one without being rewritten.
+A command's body sets state and is no function from an old value to a new: that is how the rest of the language reads. What it costs is asking beforehand what a command would do (`change-command-result`); a program that needs this, as one with proposals does, keeps the change
+in a function of its own and calls that in the command.
+
+**Limits.** After a live reload the menu bar still has the commands of before. A list of thousands that is edited in place, as the table of expenses, is better kept as `mutable-items`, which tells the grid what changed; that has no undo yet.
+Only programs with something `kept`, or with a `command`, load what these need. Rhombus's notation doesn't have them: it is frozen.

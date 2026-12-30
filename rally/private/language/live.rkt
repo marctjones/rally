@@ -10,11 +10,14 @@
 ;;   (choose-child which makers)   one of several, by the number that which gives, or none: what is there stays while the number does
 ;;   (live-ref v)              the value now of what a state's, a derived value's or a parameter's name stands for: a signal or a constant
 ;;   (live-set! who v new)     sets it, or says that it can't be set
+;;   (keep-with! s set)        what a signal of something kept is set with (kept.rkt)
+;;   (call-as-step label group thunk)     what thunk changes of what is kept is one step
 ;;   (each-child items key make options)   one element for each item, kept while its key is there; make gets a signal of its item
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
 (require racket/list "../base/site.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
-(provide follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading value-now start-noting! stop-noting!)
+(provide keep-with! call-as-step (rename-out [now-step current-step]) step-label step-group
+         follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading value-now start-noting! stop-noting!)
 
 ;; ---- names ------------------------------------------------------------------------------------------
 
@@ -44,14 +47,32 @@
 (define (live-set! who v new)
   (when (being-read?)
     (raise-arguments-error who "it is set by something that is being shown or derived, which would never end; set it where something happens, as in an #:action" "new value" new))
-  (unless (writable-signal? v)
+  (define kept-by (and (signal? v) (hash-ref keepers v #f)))
+  (unless (or kept-by (writable-signal? v))
     (raise-arguments-error who "it can't be set: what was given for it is not a state" "value" (live-ref v)))
-  (signal-set! v (kept new))
+  (if kept-by (kept-by (kept new) #f) (signal-set! v (kept new)))
   (void))
+;; What is kept with undo (kept.rkt): the signal of its value -> what sets it, a procedure of the new value and whether a control wrote it,
+;; as a field does with each letter
+(define keepers (make-ephemeron-hasheq))
+(define (keep-with! s set) (hash-set! keepers s (lambda (new typed?) (set new typed?))))
+;; What is kept and changes while thunk runs is one step with this name; group: joins it with the last one of the same group
+(struct step (label group))
+(define current-step #f)
+(define (now-step) current-step)
+(define (call-as-step label group thunk)
+  (define was current-step)
+  (dynamic-wind (lambda () (set! current-step (or was (step label (or group (gensym))))))
+                (lambda () (call-with-transaction thunk))
+                (lambda () (set! current-step was))))
 ;; A text that is kept doesn't change by itself: Rhombus's String is only such a one
 (define (kept v) (if (string? v) (string->immutable-string v) v))
 ;; For a control that writes to what it shows: a procedure, or #f when that can't be written to
-(define (writer v) (and (writable-signal? v) (lambda (new) (signal-set! v (kept new)) (void))))
+(define (writer v)
+  (define kept-by (and (signal? v) (hash-ref keepers v #f)))
+  (cond [kept-by (lambda (new) (kept-by (kept new) #t) (void))]
+        [(writable-signal? v) (lambda (new) (signal-set! v (kept new)) (void))]
+        [else #f]))
 
 ;; ---- arguments --------------------------------------------------------------------------------------
 

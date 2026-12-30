@@ -11,6 +11,10 @@
 ;;   (snapshot value)                                  the value of now, on purpose
 ;;   (signal-of value)                                 a signal of it, for a procedure of plain Racket that wants one
 ;;   this-window                                       in a window's body: the window
+;;   (kept name value #:label "Change the Name")       in a window's body: state with undo, which goes into the window's file (kept.rkt)
+;;   this-work  this-document                          there: the work with its steps, as (work-steps this-work), and the document
+;;   (step "Title" body ...)                           what body changes of it is one step with that name. By itself each set! is one
+;;   (command (name [thing kind "Which?"] ...) "Title" option ... body ...)     what a person can do. In a window's body it is in the menus, and what it changes is one step
 ;;
 ;; A window's options are open-window's, and  #:document d (rally/documents)  #:menus (menu-bar ...)  #:focus element  #:on-open procedure
 ;;
@@ -18,9 +22,11 @@
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
-         "live.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
+         (for-label (only-in "../../objects.rkt" [command o:command]))      ; to tell it from this one, not to load it
+         "live.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
+         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon column)))
 (provide state derived window part each snapshot signal-of this-window
+         kept command step this-work this-document
          plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
          (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
                      [open-window* open-window]))
@@ -56,6 +62,8 @@
         [_ (following-real self)])))
 
   (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open))
+  ;; and those of one that keeps something with undo: where that is kept
+  (define keep-options '(id files own-file folder read write keep-steps? earlier-copies?))
   (define (value-of id) (syntax-local-value id (lambda () #f)))
   (define (live-of s) (and (identifier? s) (let ([v (value-of s)]) (and (live? v) v))))
   (define (check-options! stx who args names)
@@ -159,11 +167,16 @@
   (define (checked-body forms)
     (for/list ([f (in-list forms)])
       (define h (head-of f))
+      (when (and h (eq? (syntax-e h) 'command) (free-identifier=? h #'o:command (syntax-local-phase-level) #f))
+        (syntax-case f ()
+          [(_ (name . _) . _) (identifier? #'name)
+                              (raise-syntax-error 'command "here it is the procedure of rally/objects, which hides the language's own: (require (except-in rally/objects command)) leaves that" f)]
+          [_ (void)]))
       (syntax-parse f
         [(d x:id v:expr) #:when (is? #'d define) (quasisyntax/loc f (checked-define x v #,f))]
         [_ f]))))
 
-(define (closer v) (and (writable-signal? v) (lambda () (signal-set! v #f) (void))))
+(define (closer v) (define write! (writer v)) (and write! (lambda () (write! #f))))
 
 ;; What is wrong with a control however the program runs: found while it is compiled
 (define-for-syntax (check-control! who names args stx)
@@ -259,13 +272,60 @@
 
 ;; ---- windows and parts ------------------------------------------------------------------------------
 
+;; A menu's title as the name of a step
+(define (step-title title) (regexp-replace* #rx"\u2026" (menu-label-text title) ""))
+(define-syntax (kept stx) (raise-syntax-error #f "it stands in the body of a window, among its definitions: what it keeps is that window's" stx))
+(define-syntaxes (this-work this-document)
+  (let ([wrong (lambda (stx) (raise-syntax-error #f "it is known only in the body of a window that keeps something with (kept name value)" stx))]) (values wrong wrong)))
+;; What body changes of what is kept is one step, with this name
+(define-syntax step
+  (syntax-rules ()
+    [(_ label #:group group form0 form ...) (call-as-step label group (lambda () form0 form ...))]
+    [(_ label form0 form ...) (call-as-step label #f (lambda () form0 form ...))]))
+
+;; ---- commands ---------------------------------------------------------------------------------------
+
+(begin-for-syntax
+  ;; A command's name: (close m) does it to m, and by itself it is the command, for a button, a menu or a toolbar
+  (struct command-name (variable run)
+    #:property prop:procedure
+    (lambda (self stx)
+      (syntax-parse stx
+        [(x a ...+) (quasisyntax/loc stx (#%app #,(command-name-run self) a ...))]
+        [(x) (quasisyntax/loc stx (#%app #,(command-name-variable self)))]
+        [_ (command-name-variable self)])))
+  (define (mentions? s id)
+    (let look ([s s]) (cond [(identifier? s) (free-identifier=? s id)] [(syntax? s) (look (syntax-e s))] [(pair? s) (or (look (car s)) (look (cdr s)))] [else #f])))
+  (define-splicing-syntax-class option (pattern (~seq k:keyword v:expr)))
+  (define-syntax-class thing #:attributes (name kind prompt [more 1])
+    (pattern [name:id kind:expr prompt:expr more ...]))
+  (define command-options '(keys enabled? press icon help gives)))
+;; (command (name [thing kind "Which one?"] ...) "Title" option ... body ...+)
+(define-syntax (command stx)
+  (syntax-parse stx
+    [(_ (name:id t:thing ...) title:expr o:option ... form:expr ...+)
+     (define things (syntax->list #'(t.name ...)))
+     (define options (append* (map list (syntax->list #'(o.k ...)) (syntax->list #'(o.v ...)))))
+     (check-options! stx #'command (syntax->list #'(o.k ...)) command-options)
+     (define enabled (after-keyword options '#:enabled?))
+     (define rest (let loop ([os options]) (cond [(null? os) '()] [(eq? (syntax-e (car os)) '#:enabled?) (loop (cddr os))] [else (list* (car os) (cadr os) (loop (cddr os)))])))
+     (with-syntax ([bring (if (eq? (syntax-local-context) 'module) #'require #'local-require)])
+       (quasisyntax/loc stx
+         (begin (bring (only-in rally/private/language/command make-command asks))
+                (define run (let ([name (lambda (t.name ...) (call-as-step (step-title title) #f (lambda () form ...)))]) name))
+                (define its (make-command 'name title run (list (asks 't.name t.kind t.prompt t.more ...) ...) #,@rest
+                                          #,@(cond [(not enabled) '()]
+                                                   [(and (pair? things) (mentions? enabled (car things))) #`(#:enabled? (lambda (#,(car things)) #,enabled))]
+                                                   [else #`(#:enabled? #,(follow-one enabled 'value))])))
+                (define-syntax name (command-name #'its #'run)))))]
+    [_ (raise-syntax-error #f "(command (name [thing kind \"Which one?\"] ...) \"Title\" option ... body ...) is wanted" stx)]))
+
 (define-syntax-parameter this-window
   (lambda (stx) (raise-syntax-error #f "it is known only in the body of a window" stx)))
 (define (the-window now)
   (or now (raise-arguments-error 'this-window "the window is not open yet; read it in a procedure that runs later")))
 
 (begin-for-syntax
-  (define-splicing-syntax-class option (pattern (~seq k:keyword v:expr)))
   ;; a parameter as a procedure's, and what its name is bound to in the body
   (define-splicing-syntax-class parameter
     #:attributes (name variable [formal 1] keyword)
@@ -293,6 +353,61 @@
               (define-syntax name (part-name #'its '(keyword ...)))))]
     [(_ (name:id p:parameter ...)) (raise-syntax-error #f "a part needs an element, after its definitions" stx)]))
 
+;; The names of the commands that forms declare, in their order; and an element in which they are
+(define-for-syntax (commands-of forms)
+  (filter values (for/list ([f (in-list forms)])
+                   (syntax-case f () [(c (name . _) . _) (and (identifier? #'c) (is? #'c command) (identifier? #'name)) #'name] [_ #f]))))
+(define-for-syntax (with-commands forms element)
+  (define names (commands-of forms))
+  (if (null? names) element #`(r:column #:commands (list #,@names) #,element)))
+;; What the main submodule calls
+(define-for-syntax (run-name stx) (datum->syntax stx '|run the window|))
+(define-for-syntax (keeps? f) (define h (head-of f)) (and h (is? h kept)))
+
+;; A window that keeps something with undo (kept.rkt) -> its application, an expression, and the definitions that go before. All of it is made here and in
+;; no macro of its own: only so can its names be those that the (require) brings
+(define-for-syntax (kept-window stx title options forms parameters variables place)
+  (define (named k) (string->symbol (keyword->string (syntax-e k))))
+  (define (pick-options keep?) (let loop ([os options]) (cond [(null? os) '()] [(keep? (named (car os))) (list* (car os) (cadr os) (loop (cddr os)))] [else (loop (cddr os))])))
+  (for ([o (in-list options)] #:when (and (keyword? (syntax-e o)) (memq (named o) '(document title edited? file))))
+    (raise-syntax-error 'window (format "this window keeps something with undo, and ~s follows from that: say with #:files or #:own-file where it is kept" (syntax-e o)) stx o))
+  (define (given k) (after-keyword options k))
+  (define-values (names firsts labels)
+    (for/lists (ns fs ls) ([f (in-list (filter keeps? forms))])
+      (syntax-parse f
+        [(_ name:id v:expr (~optional (~seq #:label label:expr))) (values #'name #'v (if (attribute label) #'label #`(change-of 'name)))]
+        [_ (raise-syntax-error 'kept "(kept name value) is wanted, or (kept name value #:label \"Change the Name\")" f)])))
+  (define body
+    (for/list ([f (in-list (drop-right forms 1))])
+      (syntax-parse f
+        [(_ name:id . _) #:when (keeps? f) (with-syntax ([label (for/first ([n names] [l labels] #:when (free-identifier=? n #'name)) l)]
+                                                           [its (car (generate-temporaries #'(name)))])
+                                             #`(begin (define its (kept-signal o '#,names 'name label)) (define-syntax name (live #'its 'yes))))]
+        [_ f])))
+  (define plain (pick-options (lambda (k) (not (memq k (append keep-options '(focus menus on-open)))))))
+  (with-syntax ([this-work* (datum->syntax stx 'this-work)] [this-document* (datum->syntax stx 'this-document)]
+                [(parameter ...) parameters] [(variable ...) variables])
+    (values
+     #`(with-parameters ([parameter variable] ...)
+         (kept-app #,title '#,names (lambda () (list #,@firsts)) (lambda (o b) (reloadable #,place (view o b variable ...)))
+                 #,@(pick-options (lambda (k) (memq k keep-options)))))
+     (list
+      #'(require (only-in rally/private/language/kept kept-app kept-signal open-kept run-kept change-of made opened-window opened-work opened-document))
+      #`(define (view o b parameter ...)
+          (in-window (opened-window o)
+            (let ()
+              (define work (opened-work o))
+              (define-syntax this-work* (live #'work 'yes))
+              (define this-document* (opened-document o))
+              #,@(checked-body body)
+              (define element (child #,(last forms)))
+              (set-box! b (made (list #,@(commands-of forms))
+                                #,(or (given '#:menus) #'#f)
+                                (lambda (now)
+                                  #,(if (given '#:focus) #`(focus! #,(given '#:focus) now) #'(void))
+                                  #,(if (given '#:on-open) #`(#,(given '#:on-open)) #'(void)))
+                                (list #,@(let loop ([os plain]) (if (null? os) '() (cons #`(cons '#,(car os) #,(cadr os)) (loop (cddr os))))))))
+              element)))))))
 (define-syntax (window stx)
   (unless (memq (syntax-local-context) '(module module-begin))
     (raise-syntax-error #f "a window is described at the top of a module, outside every other form" stx))
@@ -300,17 +415,41 @@
     (syntax-parse stx
       [(_ (~optional (_:id . _)) (~optional _:string) o:option ... form:expr ...) (values (append* (map list (syntax->list #'(o.k ...)))) (syntax->list #'(form ...)))]
       [_ (raise-syntax-error #f "(window \"Title\" option ... definition ... element) is wanted, or (window (name parameter ...) \"Title\" option ... definition ... element)" stx)]))
-  (check-options! stx #'window options window-options)
+  (define keeping (filter keeps? forms))
+  (check-options! stx #'window options (append window-options keep-options))
+  (when (null? keeping)
+    (for ([o (in-list options)] #:when (memq (string->symbol (keyword->string (syntax-e o))) keep-options))
+      (raise-syntax-error 'window (format "~s says where a window has what it keeps, and this one keeps nothing: (kept name value) in it does" (syntax-e o)) stx o)))
   (when (null? forms) (raise-syntax-error #f "a window needs an element, after its title, its options and its definitions" stx))
   (syntax-parse stx
+    [(_ (name:id p:parameter ...) title:string o:option ... form:expr ...+)
+     #:when (pair? keeping)
+     (define-values (its-app definitions) (kept-window stx (attribute title) (append* (map list (syntax->list #'(o.k ...)) (syntax->list #'(o.v ...)))) forms #'(p.name ...) #'(p.variable ...) #''name))
+     (quasisyntax/loc stx
+       (begin #,@definitions
+              (define (name p.formal ... ...) (open-kept #,its-app #f))))]
+    [(_ title:string o:option ... form:expr ...+)
+     #:when (pair? keeping)
+     #:with open (datum->syntax stx 'open-main-window)
+     #:with run (run-name stx)
+     (define-values (its-app definitions) (kept-window stx (attribute title) (append* (map list (syntax->list #'(o.k ...)) (syntax->list #'(o.v ...)))) forms #'() #'() #''main))
+     (quasisyntax/loc stx
+       (begin #,@definitions
+              (define its #,its-app)
+              (define (open [path #f]) (open-kept its path))
+              (define (run) (run-kept its))
+              (provide open)))]
+    [_ #:when (pair? keeping) (raise-syntax-error #f "a window that keeps something with undo needs a title: the name of the program, for its menus and its folder" stx)]
     [(_ (name:id p:parameter ...) (~optional title:string) o:option ... form:expr ...+)
      (quasisyntax/loc stx
        (begin (define (view w p.name ...) (let () (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...)))
               (define (name p.formal ... ...) (opened (w) (reloadable 'name (view w p.variable ...))))))]
     [(_ (~optional title:string) o:option ... form:expr ...+)
      #:with open (datum->syntax stx 'open-main-window)
+     #:with run (run-name stx)
      (quasisyntax/loc stx
-       (begin (define (view w) (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...))
+       (begin (define (run) (void (open)) (wait-for-windows))
+              (define (view w) (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...))
               (define (open) (opened (w) (reloadable 'main (view w))))
               (provide open)))]))
 ;; The options are inside the body, so that they can name its definitions. The window is not open yet when they are evaluated: they are kept in w
@@ -324,7 +463,7 @@
      #`(in-window (window-now w)
          (let ()
            #,@(checked-body (drop-right forms 1))
-           (define element (child #,(last forms)))
+           (define element #,(with-commands (drop-right forms 1) #`(child #,(last forms))))
            (set-opening-how! w (lambda (content)
                                  #,(if (given '#:menus) #`(set-menu-bar! #,(given '#:menus)) #'(void))
                                  #,(let ([options (follow-all plain (lambda (k) (and (memq k '(#:title #:edited? #:file)) 'value)))])
@@ -379,4 +518,4 @@
         ;; is the same without rally/startup; a program that writes one keeps it
         #,@(if (ormap configures? forms) '() (list (quote-syntax (module configure-runtime '#%kernel (#%require rally/startup racket/runtime-config) (configure #f)))))
         #,@(checked-body forms)
-        #,@(if (null? mains) '() (with-syntax ([open (datum->syntax (car mains) 'open-main-window)]) (list #'(module+ main (void (open)) (wait-for-windows))))))]))
+        #,@(if (null? mains) '() (with-syntax ([run (run-name (car mains))]) (list #'(module+ main (run))))))]))
