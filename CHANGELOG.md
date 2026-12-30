@@ -5,12 +5,45 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.73, beta (30 December 2026)
+
 **Resizing and scrolling keep up with the hand.** No program has to change anything.
 
 - **Resizing a large window** takes about a third of the time or less (#746): a step in a window of 1440 x 900 points at scale 2 took 46 to 54 ms, and takes 8 to 19. The first frame of a large window comes some 45 ms sooner, for the same reason: a new bitmap was blanked a byte at a time.
 - **Scrolling a large table** (#747): sideways 11.5 ms a frame for 22, down 10 for 14. Plain text and lists scroll in two thirds of the time. A jump through a table, where every cell is new, still takes 47 ms (#748).
 
-These times are from Linux, without a screen. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+These times are from Linux, without a screen. On GitHub's Macs a resize step takes 4 to 11 ms for 25 to 46, and a table scrolls sideways in 6 ms a frame for 17. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.73"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.73"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+RUN
+
+Not tried: the same actions in a real window with a graphics card, and by a person. Then all that 0.72 and the versions before it list as not tried.
+
+## 0.72, beta (30 December 2026)
+
+**No freeze while typing soon after a very long document was opened.** A small correction, alone. No program has to change anything.
+
+- **A letter typed soon after something large was opened no longer waits up to half a second** (#745). While 0.65 to 0.71 put Racket's full collection of memory off, Rally collected newer things itself, and once in a while the middle-aged ones, among which was the whole document. In Rackmac, with a Word file of 141 pages, one letter took 332 to 487 ms about 5 s after typing began. Now a large part waits for a pause while somebody types, and only small ones are collected. Nor can the first page typed meet the limit at which everything is collected whoever is typing.
+- **What opening something large leaves goes back a second after the program rests**, if nobody has typed since, where 0.70 kept it for up to 30 s. Rackmac with that file open: 525 MB, where 0.71 kept 710.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.72"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.72"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.71.
+- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: Rackmac's own packaged program, where the freeze was found: here the document had aged differently, and the longest such collection took 31 ms before and 13 now. Rackmac on macOS and Windows. Then all that 0.71 and the versions before it list as not tried.
 
 ## 0.71, beta (30 December 2026)
 
