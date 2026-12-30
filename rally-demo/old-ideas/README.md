@@ -27,6 +27,8 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
   answers "May we ship Rally in our product, and what has to go along?" and cites each item it used by version and digest; `check.rkt FOLDER ANSWER` looks
   them up again and says which were replaced. There is no AI in it. With `--pass-file`, a pass made at `/.passes` on the company's site, it sees the company's
   part too, and with `--request WHY` it asks for an approval, which waits at `/.waiting` until the person who made the pass says yes.
+  `racket rally-demo/old-ideas/callslip/wikipedia.rkt FOLDER` serves a few Wikipedia articles with their revisions, twice: section by section, and as whole
+  pages. It is an unofficial copy and says so. The articles aren't in this repository: `wikipedia.rkt` says at its top what the folder has to hold.
 - **`base/`**: things with an identity, facts that are proposed or confirmed, and steps with authors, as one immutable value; its file; and putting two copies together. No window.
 - **`rules/`**: rules over confirmed facts with Racket's Datalog, and the reasons for each answer.
 

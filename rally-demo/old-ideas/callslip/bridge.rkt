@@ -38,6 +38,9 @@
                            (if (= (item-version newest) (item-version i)) '()
                                (list (format "THIS IS AN OLD VERSION. Version ~a took its place on ~a.~a" (item-version newest) (substring (item-field newest "Date") 0 10)
                                              (if (item-field newest "Correction") (string-append " Corrected: " (item-field newest "Correction")) ""))))
+                           ;; two of the agents that tried this took the newest version for all there was
+                           (if (and (= 1 (item-version i)) (= 1 (item-version newest))) '()
+                               (list (format "All of its versions can be read, by number: 1 to ~a." (item-version newest))))
                            (for/list ([n '("Source" "Correction" "Effect" "Goes-to" "Undo")] #:when (item-field i n)) (format "~a: ~a" n (item-field i n)))
                            (if (item-field i "Full") (list (format "PAID. This is only the beginning; the whole is ~a bytes, for: ~a." (item-field i "Full-size") (item-field i "Offer"))) '())) "\n"))
     (define body
