@@ -1,10 +1,11 @@
 #lang racket/base
-;; What the stand-in for an assistant notices in a file. It counts and compares, and calls no service; a model that comes in by the same
-;; door can propose whatever changes.rkt can do. Each suggestion has a reason that a person can check.
-(require racket/contract/base racket/list racket/string "../base/store.rkt" "../records/model.rkt" "making.rkt" "changes.rkt")
-(provide (contract-out [notice (-> store? (listof suggestion?))]))
+;; What the stand-in for an assistant notices in a file. It counts and compares, and calls no service. Each suggestion has a reason that a
+;; person can check, and names the fieldbook's own commands to run (commands.rkt), as the door takes them.
+(require racket/contract/base racket/list racket/string json "../base/things.rkt" "model.rkt" "making.rkt")
+(provide (contract-out [notice (-> things? (listof jsexpr?))]))
 
-(define assistant "The assistant")
+(define (suggestion title why . changes) (hasheq 'title title 'why why 'changes changes))
+(define (run command with) (hasheq 'command command 'with with))
 (define (notice s) (append (spellings s) (sums s) (tables-in-fields s)))
 
 ;; Values of a field that is typed as text, each with how often
@@ -30,8 +31,7 @@
         (define r (findf (lambda (r) (equal? (car rare) (record-text s r f))) (table-records s table)))
         (suggestion (format "Write ~a as ~a" (car rare) (car often))
                     (format "~a is ~a in ~a records, and ~a in one. That looks like a slip." (field-label f) (car often) (cdr often) (car rare))
-                    assistant
-                    (list (hasheq 'do "set" 'table (table-name s table) 'record (record-title s (thing-id r)) 'field (field-label f) 'value (car often))))))))
+                    (run "set-value" (hasheq 'record (list (table-name s table) (record-title s (thing-id r))) 'field (list (table-name s table) (field-label f)) 'value (car often))))))))
 ;; Records that lead to others and have a number, with nothing that adds it up
 (define (sums s)
   (for*/list ([t (in-list (tables s))] [link (in-list (table-fields s (thing-id t)))] #:when (and (equal? "link" (field-type link)) (field-to link) (store-thing s (field-to link)))
@@ -42,7 +42,7 @@
               #:unless (or (ormap (lambda (g) (and (equal? "formula" (field-type g)) (string-ci=? formula (formula->text s (field-formula g))))) (table-fields s to)) (field-called s to (format "~a in all" (field-label f)))))
     (suggestion (format "Add up ~a for each of the ~a" (string-downcase (field-label f)) (string-downcase (table-name s to)))
                 (format "Each of the ~a has ~a that lead to it, and nothing adds up their ~a." (string-downcase (table-name s to)) (string-downcase (thing-field t 'name)) (string-downcase (field-label f)))
-                assistant (list (hasheq 'do "add field" 'table (table-name s to) 'field (format "~a in all" (field-label f)) 'formula formula)))))
+                (run "new-field" (hasheq 'table (table-name s to) 'field (format "~a in all = ~a" (field-label f) formula))))))
 (define (tables-in-fields s)
   (each-field s "text"
     (lambda (table f)
@@ -52,5 +52,5 @@
       (if (and (>= times 6) (>= times (* 5/2 (length all))) (not (table-called s name)))
           (list (suggestion (format "Make ~a a table of its own" (string-downcase name))
                             (format "~a names stand in ~a records of ~a. As a table, each is written once and can have an address, and it shows all that belongs to it." (length all) times (table-name s table))
-                            assistant (list (hasheq 'do "table from field" 'table (table-name s table) 'field (field-label f) 'name name))))
+                            (run "field-to-table" (hasheq 'field (list (table-name s table) (field-label f)) 'name name))))
           '()))))

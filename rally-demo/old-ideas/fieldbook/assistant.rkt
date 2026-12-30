@@ -4,11 +4,11 @@
 ;;
 ;;   racket assistant.rkt FOLDER         FOLDER: where the fieldbook wrote its door's address
 (module+ main
-  (require racket/cmdline "../../../rally/door-client.rkt" "../../../rally/door-tools.rkt" "tools.rkt" "open-file.rkt" "changes.rkt" "noticing.rkt")
+  (require racket/cmdline "../../../rally/door-client.rkt" "../../../rally/door-tools.rkt" "tools.rkt" "../../../rally/work.rkt" "open-file.rkt" "noticing.rkt")
   (define folder (command-line #:args (folder) folder))
   (define c (door-connect door-name #:directory folder #:as "The assistant"))
   (define (call tool input) (hash-ref (door-request c (door-tool-name tool) (hasheq 'input input)) 'result))
   (define tables (call read-tables-tool (hasheq)))
-  (for ([x (in-list (notice (jsexpr->fieldbook (hash-set tables 'format "fieldbook 1"))))])
-    (void (call suggest-changes-tool (hasheq 'title (suggestion-title x) 'why (suggestion-why x) 'changes (suggestion-changes x)))))
+  (for ([x (in-list (notice (work-value (jsexpr->fieldbook (hasheq 'format "fieldbook 2" 'tables (hash-ref tables 'tables))))))])
+    (void (call suggest-changes-tool x)))
   (door-disconnect! c))

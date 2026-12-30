@@ -1,15 +1,15 @@
 #lang racket/base
 ;; Rows from another program (comma, semicolon or tab between them, as CSV files have) into a table. A plan says what would come of each
 ;; column, and the person changes it or says yes. Names of records that are there already become links to them.
-(require racket/contract/base racket/list racket/string "../base/store.rkt" "../records/model.rkt" "making.rkt")
+(require racket/contract/base racket/list racket/string "../base/things.rkt" "model.rkt" "making.rkt")
 (provide
  (contract-out
   [struct incoming ([label string?] [kind string?] [to (or/c #f string?)] [field (or/c #f string?)])]      ; field: of the table that it goes into, when it has one
   [struct plan ([table (or/c #f string?)] [name string?] [columns (listof incoming?)] [rows (listof (listof string?))])]
   [text->rows (-> string? (listof (listof string?)))]
-  [plan-import (-> store? string? (listof (listof string?)) (or/c plan? string?))]
-  [run-import (-> store? plan? store?)]
-  [guess-kind (->* (store? string? (listof string?)) ((or/c #f string?)) (values string? (or/c #f string?)))]))
+  [plan-import (-> things? string? (listof (listof string?)) (or/c plan? string?))]
+  [run-import (-> things? plan? things?)]
+  [guess-kind (->* (things? string? (listof string?)) ((or/c #f string?)) (values string? (or/c #f string?)))]))
 
 (struct incoming (label kind to field) #:transparent)
 (struct plan (table name columns rows) #:transparent)

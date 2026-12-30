@@ -1,0 +1,114 @@
+#lang racket/base
+;; What can be done with the things of a fieldbook, each said once: a record, a table, a field, a step and a proposal are kinds, and a
+;; command says which of them it takes. From that come the menus on each thing wherever it shows, and what an assistant may propose.
+;;
+;; An assistant's proposal is a list of runs, {"command": "set-value", "with": {"record": ["Repairs", "New pegs"], ...}}. It is tried by
+;; running it: in a book of its own, made of the file's value, which is then thrown away.
+(require racket/contract/base racket/list racket/string json (except-in "../../../rally/main.rkt" step-number) "../../../rally/objects.rkt" "../../../rally/forms.rkt" "../../../rally/work.rkt"
+         "../base/things.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "book.rkt")
+(provide
+ (contract-out
+  [book-commands (-> book? (listof command?))]
+  [command-called (-> (listof command?) symbol? command?)]
+  [for-assistants (-> (listof command?) (listof jsexpr?))]
+  [runs->proposal (-> string? string? any/c any/c proposal?)]
+  [effects (->* (things? things?) (exact-nonnegative-integer?) (listof string?))]))
+
+(define-record new-field-form
+  [field "Name, or name = formula" (text-value #:placeholder "Deposit = Total / 2")]
+  [holds "What it holds" (choice-value (map car types) #:label (lambda (t) (cdr (assoc t types)))) #:default "text"]
+  [choices "For a list: a line for each" (text-value #:lines 3) #:default ""]
+  [to "For another record: its table" (text-value) #:default ""])
+
+(define (book-commands b)
+  ;; a thing by its id, or by the names that a person sees: a record as ["Repairs", "New frets"], a field as ["Repairs", "Hours"]
+  (define (id-of key by-names)
+    (cond [(string? key) key]
+          [(and (list? key) (= 2 (length key)) (andmap string? key)) (define t (table-called (now b) (first key))) (and t (by-names t (second key)))]
+          [else #f]))
+  (define ((thing-of what) v) (and (thing? v) (eq? what (thing-kind v))))
+  (define (find-thing what id) (define t (and id (store-thing (now b) id))) (and t (eq? what (thing-kind t)) t))
+  (define a-record
+    (kind 'record (thing-of 'record) #:key thing-id #:label (lambda (r) (record-title (now b) (thing-id r)))
+          #:find (lambda (key _) (find-thing 'record (id-of key (lambda (t name) (record-called (now b) t name)))))))
+  (define a-table (kind 'table (thing-of 'table) #:key thing-id #:label (lambda (t) (thing-field t 'name)) #:find (lambda (key _) (and (string? key) (or (find-thing 'table key) (find-thing 'table (table-called (now b) key)))))))
+  (define a-field
+    (kind 'field field? #:key field-id #:label field-label
+          #:find (lambda (key _) (define id (id-of key (lambda (t name) (let ([f (field-called (now b) t name)]) (and f (field-id f)))))) (and id (field-of (now b) id)))))
+  (define a-step (kind 'step moment? #:key moment-id #:label moment-label #:find (lambda (id _) (findf (lambda (m) (eqv? id (moment-id m))) (work-past (signal-peek (book-state b)))))))
+  (define a-proposal (kind 'proposal proposal? #:key proposal-title #:label proposal-title #:find (lambda (t _) (findf (lambda (x) (equal? t (proposal-title x))) (signal-peek (book-proposed b))))))
+
+  (define open? (open-to-change b))
+  (define ((if-open [more (lambda (_) #t)]) v) (let ([o (signal-peek open?)]) (if (eq? o #t) (more v) o)))
+  (define (first-field? f) (equal? (field-id f) (field-id (title-field (now b) (store-value (now b) (field-id f) 'table)))))
+  (define (words name title) (value-need name title (text-value)))
+  (list
+   (command 'open-record "Go to Record" #:help "Shows a record." #:takes (list (need a-record "Which record?")) #:press '(meta click) #:run (lambda (r) (go-to! b (thing-id r))))
+   (command 'new-record "New Record…" #:help "Makes a record in a table, called by a name." #:takes (list (need a-table "In which table?") (words 'name "What is it called?")) #:enabled? (if-open)
+            #:gives a-record #:run (lambda (t name) (new-record! b (thing-id t) name) (signal-peek (book-current b))))
+   (command 'set-value "Set a Field…" #:help "Puts a value into a field of a record, written as a person would type it: a date as 2027-03-18, yes or no, and for a link the name of the record it leads to. A name that is not there yet becomes a record."
+            #:takes (list (need a-record "Of which record?") (need a-field "Which field? Point at its name.") (words 'value "What does it hold?")) #:enabled? (if-open)
+            #:run (lambda (r f v) (write! b (thing-id r) f v)))
+   (command 'delete-record "Delete Record" #:help "Deletes a record." #:takes (list (need a-record "Delete which record?")) #:enabled? (if-open) #:icon 'delete #:run (lambda (r) (delete-record! b (thing-id r))))
+   (command 'new-table "New Table…" #:help "Makes a table with one field, Name." #:takes (list (words 'name "What is the table called?")) #:enabled? open? #:run (lambda (name) (make-table! b name)))
+   (command 'new-field "New Field…" #:help "Makes a field for all records of a table. Its name alone, or a name = a formula, such as Total = Hours * Rate or Spent = sum of Price of Parts."
+            #:takes (list (need a-table "In which table?") (record-need new-field-form-record "New field" #:done "Add")) #:enabled? (if-open)
+            #:run (lambda (t n)
+                    (define to (new-field-form-to n))
+                    (define table (table-called (now b) to))
+                    (cond [(and (not (string=? "" (string-trim to))) (not table)) (off-because (format "There is no table called ~a." to))]
+                          [else (make-field! b (thing-id t) (new-field-form-field n) (new-field-form-holds n) #:to table
+                                             #:choices (filter (lambda (l) (not (string=? l ""))) (map string-trim (string-split (new-field-form-choices n) "\n"))))])))
+   (command 'field-to-table "Make It a Table…" #:help "The names in a field become the records of a new table, each once, and the field leads to them."
+            #:takes (list (need a-field "Which field?") (words 'name "What is the table called?")) #:enabled? (if-open (lambda (f) (if (first-field? f) (off-because "The records are called by this field") #t)))
+            #:run (lambda (f name) (table-of-field! b f name)))
+   (command 'remove-field "Remove Field" #:help "Takes a field out of its table, with what is in it." #:takes (list (need a-field "Which field?"))
+            #:enabled? (if-open (lambda (f) (if (first-field? f) (off-because "The records are called by this field") #t))) #:run (lambda (f) (drop-field! b f)))
+   (command 'look-back "See the File as It Was" #:help "Shows the whole file as it was after a step." #:takes (list (need a-step "After which step?")) #:icon 'clock #:run (lambda (m) (look-back! b m)))
+   (command 'take-back "Take Back This Step" #:help "Takes back one step and leaves the later ones." #:takes (list (need a-step "Which step?")) #:icon 'arrow-undo
+            #:enabled? (lambda (m) (if (moment-stands? m) #t (off-because "This was taken back already"))) #:run (lambda (m) (take-back! b m)))
+   (command 'accept "Do It" #:help "Does what is proposed." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #t)))
+   (command 'refuse "No" #:help "Puts a proposal away." #:takes (list (need a-proposal "Which proposal?")) #:run (lambda (x) (answer! b x #f)))))
+(define (command-called commands id) (or (findf (lambda (c) (eq? id (command-id c))) commands) (raise-arguments-error 'command-called "there is no such command" "id" id)))
+
+;; ---- what an assistant may propose ------------------------------------------------------------------
+
+(define proposable '(new-record set-value delete-record new-table new-field field-to-table remove-field))
+(define (for-assistants commands)
+  (for/list ([id (in-list proposable)])
+    (define c (command-called commands id))
+    (hasheq 'command (symbol->string id) 'help (command-help c) 'with (command-schema c))))
+
+(define (runs->proposal title why author runs) (proposal title why author (lambda (v) (try v runs))))
+;; The value after all of the runs, or why one of them can't be done: then none is
+(define (try v runs)
+  (define b (make-book (work v) #:author "Nobody"))
+  (define commands (book-commands b))
+  (define (one r)
+    (define id (and (hash? r) (string? (hash-ref r 'command #f)) (string->symbol (hash-ref r 'command))))
+    (define with (and (hash? r) (hash-ref r 'with (hasheq))))
+    (cond [(not (and (memq id proposable) (hash? with))) (format "~s is nothing that can be proposed." (if id (symbol->string id) r))]
+          [else (define said (with-handlers ([exn:fail:command-input? (lambda (e) (off-because (exn-message e)))]) (command-run-with (command-called commands id) #f with)))
+                (and (off-because? said) (off-because-why said))]))
+  (if (and (list? runs) (pair? runs) (<= (length runs) 500)) (or (ormap one runs) (now b)) "There is nothing to do."))
+
+;; What is another than before, in words: tables and fields that came, records that came or went, and results that changed
+(define (effects before after [most 8])
+  (define (new-in things) (filter (lambda (t) (not (store-thing before (thing-id t)))) things))
+  (define (some n) (if (= n 1) "" "s"))
+  (define came
+    (append
+     (for/list ([t (in-list (new-in (tables after)))])
+       (define rs (map (lambda (r) (record-title after (thing-id r))) (table-records after (thing-id t))))
+       (format "~a: a table~a" (thing-field t 'name) (if (null? rs) "" (format " of ~a: ~a" (length rs) (string-join (shortened (sort rs string-ci<?) 5) ", ")))))
+     (for/list ([t (in-list (tables before))] #:do [(define n (length (new-in (table-records after (thing-id t)))))] #:when (positive? n)) (format "~a: ~a new record~a" (thing-field t 'name) n (some n)))
+     (for*/list ([t (in-list (tables before))] [r (in-list (table-records before (thing-id t)))] #:unless (store-thing after (thing-id r))) (format "~a: ~a is deleted" (thing-field t 'name) (record-title before (thing-id r))))
+     (for*/list ([t (in-list (tables before))] [f (in-list (table-fields before (thing-id t)))] #:unless (store-thing after (field-id f))) (format "~a: ~a is removed" (thing-field t 'name) (field-label f)))))
+  (define cells
+    (for*/list ([t (in-list (tables before))] [f (in-list (table-fields after (thing-id t)))] [r (in-list (table-records before (thing-id t)))]
+                [now (in-value (store-thing after (thing-id r)))] #:when now
+                [old (in-value (let ([g (findf (lambda (g) (equal? (field-id f) (field-id g))) (table-fields before (thing-id t)))]) (if g (record-text before r g) "")))]
+                [new (in-value (record-text after now f))] #:unless (string=? old new))
+      (format "~a, ~a: ~a" (record-title after (thing-id r)) (field-label f) (if (string=? old "") new (format "~a, and was ~a" (if (string=? new "") "empty" new) old)))))
+  (append came (shortened cells (max 1 (- most (length came))))))
+(define (shortened xs n) (if (<= (length xs) n) xs (append (take xs n) (list (format "and ~a more" (- (length xs) n))))))

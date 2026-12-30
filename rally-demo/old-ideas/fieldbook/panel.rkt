@@ -3,8 +3,7 @@
 ;; proposed. While rows are taken in, what would come of them.
 (require racket/contract/base racket/list racket/string
          (except-in "../../../rally/main.rkt" step-number) "../../../rally-kit/card.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/badge.rkt"
-         "../base/store.rkt" "../base/formula.rkt" "../records/model.rkt" "../records/desk.rkt" (only-in "../records/window.rkt" clock-text) (only-in "../records/two-copies.rkt" disagreements)
-         "making.rkt" "changes.rkt" "importing.rkt" "book.rkt")
+         "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "importing.rkt" "book.rkt" "commands.rkt" (only-in "page.rkt" clock-text))
 (provide (contract-out [side-panel (-> book? action? element?)] [reasons-view (-> how? string? (-> string? any) element?)] [import-view (-> book? element?)]))
 
 (define (quiet t) (text t #:style-class 'secondary #:wrap? #t))
@@ -13,7 +12,6 @@
 
 (define (side-panel b ask-assistant)
   (define pages '(field history proposed))
-  (define d (book-desk b))
   (column #:width 340 #:align 'stretch
     (row #:padding 10 #:align 'center
          (segmented pages #:name "Beside the record" #:label (lambda (p) (case p [(field) "Field"] [(history) "History"] [else "Proposals"])) #:selected (book-panel b) #:on-change (lambda (p) (signal-set! (book-panel b) p)))
@@ -23,8 +21,7 @@
       (lambda (p)
         (scroll-area #:grow 1
           (column #:padding 16 #:gap 22 #:align 'stretch
-            (case p [(field) (signal-view (book-then b) #:align-self 'stretch (lambda (t) (if t (quiet "This is the past. Go back to now to see and change what the fields are.") (field-page b))))] [(history) (list (conflicts d) (steps-page b))] [else (proposals-page b ask-assistant)])))))))
-(define (conflicts d) (column #:align 'stretch #:visible? (signal-map pair? (desk-conflicts d)) (disagreements d)))
+            (case p [(field) (signal-view (book-then b) #:align-self 'stretch (lambda (t) (if t (quiet "This is the past. Go back to now to see and change what the fields are.") (field-page b))))] [(history) (steps-page b)] [else (proposals-page b ask-assistant)])))))))
 
 ;; ---- the field --------------------------------------------------------------------------------------
 
@@ -36,29 +33,28 @@
     (lambda (f) (if f (one-field b kept (second f)) (quiet "Press the name of a field to see what it is, how a result came about, and what the field held before.")))))
 
 (define (one-field b f type)
-  (define d (book-desk b))
   (define (field) (signal-peek f))
-  (define first? (equal? (field-id (field)) (field-id (title-field (desk-now d) (signal-peek (desk-table d))))))
+  (define first? (equal? (field-id (field)) (field-id (title-field (now b) (signal-peek (book-table b))))))
   (define formula? (equal? type "formula"))
-  (define box (signal-map (lambda (id ps) (or (findf (lambda (p) (equal? id (part-id p))) ps) (first ps))) (desk-part d) (desk-parts d)))
+  (define box (signal-map (lambda (id ps) (or (findf (lambda (p) (equal? id (part-id p))) ps) (first ps))) (book-part b) (book-parts b)))
   (column #:gap 22 #:align 'stretch
     (part #f
-      (labelled "Name" (text-field (signal-map field-label f) #:name "Name of the field" #:on-change (lambda (t) (set-field-part! d (field) 'label t "Name a Field"))))
+      (labelled "Name" (text-field (signal-map field-label f) #:name "Name of the field" #:on-change (lambda (t) (set-field-part! b (field) 'label t "Name a Field"))))
       (and formula? (formula-editor b f)))
     (and formula? (how-part b f))
     (part "What it holds"
       (choice (map car types) #:label (lambda (t) (cdr (assoc t types))) #:name "What it holds" #:align-self 'stretch #:selected (signal-map field-type f) #:enabled? (not first?)
-              #:on-change (lambda (t) (set-kind! b (field) t (and (equal? t "link") (likely-table (desk-now d) (signal-peek (desk-table d)) (field))))))
+              #:on-change (lambda (t) (set-kind! b (field) t (and (equal? t "link") (likely-table (now b) (signal-peek (book-table b)) (field))))))
       (and (equal? type "link")
-           (labelled "Records of" (choice (map thing-id (tables (desk-now d))) #:label (lambda (id) (table-name (desk-now d) id)) #:name "Records of" #:align-self 'stretch #:selected (signal-map field-to f)
+           (labelled "Records of" (choice (map thing-id (tables (now b))) #:label (lambda (id) (table-name (now b) id)) #:name "Records of" #:align-self 'stretch #:selected (signal-map field-to f)
                                           #:on-change (lambda (id) (set-kind! b (field) "link" id)))))
       (and (equal? type "choice")
            (labelled "The list, a line for each" (text-area (signal-map (lambda (f) (string-join (field-choices f) "\n")) f) #:name "The list" #:height 84
-                                                            #:on-change (lambda (t) (set-field-part! d (field) 'choices (filter (lambda (l) (not (string=? l ""))) (string-split t "\n" #:trim? #f)) "Change a List")))))
+                                                            #:on-change (lambda (t) (set-field-part! b (field) 'choices (filter (lambda (l) (not (string=? l ""))) (string-split t "\n" #:trim? #f)) "Change a List")))))
       (and (member type '("text" "choice")) (not first?)
            (button "Make It a Table of Its Own" #:align-self 'start #:tooltip "Each name becomes a record, once, and this field leads to it" #:action (lambda () (table-of-field! b (field)))))
       (labelled "Width" (slider #:name "Width" #:min 2 #:max grid-columns #:step 1 #:value (signal-map part-width box)
-                                #:on-change (lambda (w) (define p (signal-peek box)) (size-box! d (part-id p) (inexact->exact (round w)) (part-lines p))))))
+                                #:on-change (lambda (w) (define p (signal-peek box)) (size-box! b (part-id p) (inexact->exact (round w)) (part-lines p))))))
     (and (not formula?) (before-part b f))
     (and (not first?) (button "Remove This Field" #:align-self 'start #:action (lambda () (drop-field! b (field)))))))
 ;; The table that has most of the names, or the first that is another one
@@ -70,8 +66,7 @@
 
 ;; What can't be read stays in the box, and the formula is as it was until it can be
 (define (formula-editor b f)
-  (define d (book-desk b))
-  (define kept (signal-map (lambda (s f) (formula->text s (field-formula f))) (desk-store d) f))
+  (define kept (signal-map (lambda (s f) (formula->text s (field-formula f))) (book-value b) f))
   (define typed (signal #f))
   (define wrong (signal-map (lambda (t) (define r (and t (parse-formula t))) (and (wrong? r) (wrong-words r))) typed))
   (column #:gap 4 #:align 'stretch
@@ -83,10 +78,9 @@
 ;; ---- how a result came about ------------------------------------------------------------------------
 
 (define (how-part b f)
-  (define d (book-desk b))
-  (define h (computed (lambda () (define s (signal-ref (desk-store d))) (define r (signal-ref (desk-current d))) (define x (signal-ref f)) (and r x (equal? "formula" (field-type x)) (record-how s (thing-id r) x)))))
+  (define h (computed (lambda () (define s (signal-ref (book-value b))) (define r (signal-ref (book-current b))) (define x (signal-ref f)) (and r x (equal? "formula" (field-type x)) (record-how s (thing-id r) x)))))
   (part "How it came about"
-    (signal-view h #:align-self 'stretch (lambda (h) (if h (reasons-view h (field-label (signal-peek f)) (lambda (id) (go-to! d id))) (quiet "No record is chosen."))))))
+    (signal-view h #:align-self 'stretch (lambda (h) (if h (reasons-view h (field-label (signal-peek f)) (lambda (id) (go-to! b id))) (quiet "No record is chosen."))))))
 
 (define most 40)
 (define (reasons-view h name go!)
@@ -118,8 +112,7 @@
 ;; ---- the past ---------------------------------------------------------------------------------------
 
 (define (before-part b f)
-  (define d (book-desk b))
-  (define past (computed (lambda () (define s (signal-ref (desk-store d))) (define r (signal-ref (desk-current d))) (define x (signal-ref f)) (if (and r x) (field-past s (thing-id r) x) '()))))
+  (define past (computed (lambda () (define r (signal-ref (book-current b))) (define x (signal-ref f)) (if (and r x) (field-past (signal-ref (book-state b)) (thing-id r) x) '()))))
   (part "What it held"
     (signal-view past #:align-self 'stretch
       (lambda (past)
@@ -128,70 +121,68 @@
               (for/list ([p (in-list (take past (min 8 (length past))))])
                 (define x (first p))
                 (row #:gap 8 #:align 'center
-                     (column #:grow 1 #:align 'stretch (text (if (string=? "" (second p)) "(empty)" (second p)) #:wrap? #t) (text (format "~a, ~a" (step-author x) (clock-text (step-time x))) #:font 'caption #:style-class 'secondary))
+                     (column #:grow 1 #:align 'stretch (text (if (string=? "" (second p)) "(empty)" (second p)) #:wrap? #t) (text (format "~a, ~a" (moment-author x) (clock-text (moment-time x))) #:font 'caption #:style-class 'secondary))
                      (icon-button 'clock #:name (format "See the file as it was with ~a" (second p)) #:action (lambda () (look-back! b x)))))))))))
 
 (define most-steps 40)
 (define (steps-page b)
-  (define d (book-desk b))
   (define refused (signal #f))
-  (define problem (signal-map (lambda (r s) (and r (eq? (car r) s) (cdr r))) refused (desk-store d)))
+  (define problem (signal-map (lambda (r w) (and r (eq? (car r) w) (cdr r))) refused (book-state b)))
   (part "What was done"
     (quiet "Press the clock to see the whole file as it was then, or the arrow to take back that step alone.")
     (text (signal-map (lambda (p) (or p "")) problem) #:foreground 'caution #:wrap? #t #:live 'polite #:visible? (signal-map string? problem))
-    (signal-view (computed (lambda () (cons (signal-ref (desk-store d)) (signal-ref (book-then b))))) #:align-self 'stretch
-      (lambda (now)
-        (define s (car now))
-        (define seen (and (cdr now) (step-id (cadr now))))
-        (define steps (store-steps s))
+    (signal-view (computed (lambda () (cons (work-past (signal-ref (book-state b))) (signal-ref (book-then b))))) #:align-self 'stretch
+      (lambda (both)
+        (define past (car both))
+        (define seen (and (cdr both) (moment-id (cadr both))))
         (column #:gap 10 #:align 'stretch
-          (for/list ([x (in-list (take steps (min most-steps (length steps))))])
-            (define about (step-about s x))
-            (define standing? (step-standing? s x))
-            (row #:gap 6 #:align 'center
+          (for/list ([m (in-list (take past (min most-steps (length past))))])
+            (define about (moment-about m))
+            (define back? (pair? (moment-undoes m)))
+            (define label (string-append (if back? "Taken back: " "") (let ([name (if about (record-title (moment-value m) about) "")]) (if (or (string=? name "") (string-prefix? (moment-label m) name)) "" (string-append name ": "))) (moment-label m)))
+            (row #:gap 6 #:align 'center #:presents m
                  (column #:grow 1 #:align 'stretch
-                   (text (if about (format "~a: ~a" (record-title s about) (step-label x)) (step-label x)) #:wrap? #t #:foreground (cond [(equal? seen (step-id x)) 'accent] [standing? 'text] [else 'text-2]))
-                   (text (format "~a, ~a~a" (step-author x) (clock-text (step-time x)) (if standing? "" ", taken back")) #:font 'caption #:style-class 'secondary))
-                 (icon-button 'clock #:name (format "See the file after ~a" (step-label x)) #:action (lambda () (look-back! b x)))
-                 (icon-button 'arrow-undo #:name (format "Take back ~a" (step-label x)) #:enabled? standing?
-                              #:action (lambda () (back-to-now! b) (define wrong (take-back! d x)) (signal-set! refused (and wrong (cons (desk-now d) wrong))))))))))))
+                   (text label #:wrap? #t #:foreground (cond [(equal? seen (moment-id m)) 'accent] [(moment-stands? m) 'text] [else 'text-2]))
+                   ;; Work keeps neither who took a step back nor when: the two are those of the step itself
+                   (text (if back? "Who took it back is not kept" (format "~a, ~a" (moment-author m) (clock-text (moment-time m)))) #:font 'caption #:style-class 'secondary))
+                 (icon-button 'clock #:name (format "See the file after ~a" (moment-label m)) #:action (lambda () (look-back! b m)))
+                 (icon-button 'arrow-undo #:name (format "Take back ~a" (moment-label m)) #:enabled? (moment-stands? m)
+                              #:action (lambda () (define r (take-back! b m)) (signal-set! refused (and (off-because? r) (cons (signal-peek (book-state b)) (off-because-why r)))))))))))))
 
 ;; ---- what is proposed -------------------------------------------------------------------------------
 
 (define (what-it-does before after most)
   (column #:gap 3 #:align 'stretch (for/list ([w (in-list (effects before after most))]) (text w #:font 'caption #:wrap? #t))))
 (define (proposals-page b ask)
-  (define d (book-desk b))
   (part "Proposed, and not done"
     (quiet "The assistant can read this file and propose. Nothing changes before you say yes, and each yes is one step that can be taken back.")
     (button #:action ask #:align-self 'start)
-    (signal-view (computed (lambda () (cons (signal-ref (desk-store d)) (signal-ref (book-proposed b))))) #:align-self 'stretch
+    (signal-view (computed (lambda () (cons (signal-ref (book-value b)) (signal-ref (book-proposed b))))) #:align-self 'stretch
       (lambda (now)
         (define s (car now))
         (column #:gap 12 #:align 'stretch
           (for/list ([x (in-list (cdr now))])
-            (define after (apply-changes s (suggestion-changes x)))
-            (card #:gap 8
-              (text (suggestion-title x) #:font 'body-strong #:wrap? #t)
-              (text (suggestion-why x) #:wrap? #t #:style-class 'secondary)
+            (define after ((proposal-change x) s))
+            (card #:gap 8 #:presents x
+              (text (proposal-title x) #:font 'body-strong #:wrap? #t)
+              (text (proposal-why x) #:wrap? #t #:style-class 'secondary)
               (if (string? after)
                   (text (format "This can't be done any more. ~a" after) #:foreground 'caution #:wrap? #t)
                   (column #:gap 3 #:align 'stretch (text "What it would do" #:font 'caption #:style-class 'secondary) (what-it-does s after 6)))
               (row #:gap 8
-                   (button "Do It" #:name (format "Do it: ~a" (suggestion-title x)) #:style-class 'accent #:enabled? (store? after) #:action (lambda () (answer! b x #t)))
-                   (button "No" #:name (format "No: ~a" (suggestion-title x)) #:action (lambda () (answer! b x #f)))))))))))
+                   (button "Do It" #:name (format "Do it: ~a" (proposal-title x)) #:style-class 'accent #:enabled? (things? after) #:action (lambda () (answer! b x #t)))
+                   (button "No" #:name (format "No: ~a" (proposal-title x)) #:action (lambda () (answer! b x #f)))))))))))
 
 ;; ---- rows from elsewhere ----------------------------------------------------------------------------
 
 (define (import-view b)
-  (define d (book-desk b))
   (scroll-area #:grow 1
     (signal-view (book-plan b) #:align-self 'stretch
       (lambda (p)
         (cond
           [(not p) (row)]
           [else
-           (define s (desk-now d))
+           (define s (now b))
            (define kinds (remove "formula" (map car types)))
            (define n (length (plan-rows p)))
            (column #:padding 20 #:align 'stretch

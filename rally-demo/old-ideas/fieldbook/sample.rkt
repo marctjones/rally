@@ -1,8 +1,8 @@
 #lang racket/base
 ;; A made-up file for the demo: a workshop that repairs guitars and fiddles, kept by two people for some days. Nobody and nothing in
 ;; it is real.
-(require racket/contract/base racket/list "../base/store.rkt" "../records/model.rkt" "making.rkt")
-(provide (contract-out [sample-fieldbook (-> store?)] [people (listof string?)] [sample-rows string?]))
+(require racket/contract/base racket/list "../../../rally/work.rkt" "../base/things.rkt" "model.rkt" "making.rkt")
+(provide (contract-out [sample-fieldbook (-> work?)] [people (listof string?)] [sample-rows string?]))
 
 (define people '("Ines Hollis" "Tom Arkwright"))
 (define start-time 1804662000)      ; 10 March 2027, 07:00 UTC
@@ -42,13 +42,16 @@
       (define f (field-called s table l))
       (if (string? v) (put-text s id f v) (set-field s id (field-key f) v)))))
 
+;; Work gives every step the time at which it is made, so the times of these days are written into the steps, as a file would have them
 (define (sample-fieldbook)
   (define-values (ines tom) (values (first people) (second people)))
-  (define (at s day hour minute who label proc)
-    (parameterize ([current-clock (lambda () (+ start-time (* 86400 day) (* 3600 hour) (* 60 minute)))]) (store-change s label proc #:author who)))
+  (define times '())
+  (define (at w day hour minute who label proc)
+    (set! times (cons (+ start-time (* 86400 day) (* 3600 hour) (* 60 minute)) times))
+    (work-change w label proc #:author who))
   (define ((put table record label words) s) (define t (table-called s table)) (put-text s (record-called s t record) (field-called s t label) words))
   (define s0
-    (at (empty-store) 0 0 0 ines "Begin the file"
+    (at (work no-things #:check problem-in) 0 0 0 ines "Begin the file"
         (lambda (s)
           (define-values (s1 r) (new-table s "Repairs"))
           (define-values (s2 c) (new-table s1 "Customers"))
@@ -72,7 +75,7 @@
          [s (at s 2 1 4 tom "Edit Hours" (put "Repairs" "New frets" "Hours" "5.25"))]
          [s (at s 2 1 6 tom "Edit Notes" (put "Repairs" "New frets" "Notes" "Frets 1 to 7 are worn through. She wants jumbo frets this time. The board had to be levelled first."))]
          [s (at s 2 3 48 ines "Edit Due" (put "Repairs" "New frets" "Due" "2027-03-18"))])
-    s))
+    (work-restart s (work-value s) #:steps (for/list ([x (in-list (work->steps-data s))] [t (in-list times)]) (list-set x 2 t)))))
 
 ;; What a spreadsheet of a friend's workshop might give: a first line with names, one customer who is known and two who are not
 (define sample-rows

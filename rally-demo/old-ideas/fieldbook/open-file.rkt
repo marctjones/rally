@@ -1,15 +1,16 @@
 #lang racket/base
 ;; The file of a fieldbook, which other programs can read and change (FORMAT.md says how): JSON, first the tables as anybody would write
-;; them, with names and plain values, a record on each line, and then the history, from which this program works. When the tables say
-;; something else than the history does, another program or a person with a text editor changed them. That becomes a step like any
-;; other: it has an author, it is in the list, and it can be taken back.
-(require racket/contract/base racket/file racket/list racket/string json "../base/store.rkt" "../base/file.rkt" "../records/model.rkt" "making.rkt" "importing.rkt")
-(provide (contract-out [write-fieldbook! (->* (store? path-string?) (#:history? boolean?) void?)]
-                       [read-fieldbook (-> path-string? store?)]
-                       [tables->jsexpr (-> store? (listof jsexpr?))]
-                       [jsexpr->fieldbook (-> any/c store?)]))
+;; them, with names and plain values, a record on each line, and then what this program works from: the things and the steps, as
+;; ../base/things.rkt writes them. When the tables say something else than the things do, another program or a person with a text editor
+;; changed them. That becomes a step like any other: it has an author, it is in the list, and it can be taken back.
+(require racket/contract/base racket/file racket/list racket/string json "../../../rally/work.rkt" "../base/things.rkt" "model.rkt" "making.rkt" "importing.rkt")
+(provide (contract-out [write-fieldbook! (-> work? path-string? void?)]
+                       [read-fieldbook (-> path-string? work?)]
+                       [tables->jsexpr (-> things? (listof jsexpr?))]
+                       [without-history (-> work? work?)]
+                       [jsexpr->fieldbook (-> any/c work?)]))
 
-(define format-name "fieldbook 1")
+(define format-name "fieldbook 2")
 (define (bad what . more) (raise-user-error (format "This file can't be used: ~a." (apply format what more))))
 
 ;; ---- writing ----------------------------------------------------------------------------------------
@@ -40,8 +41,12 @@
             'records (for/list ([r (in-list (table-records s (thing-id t)))]) (make-hasheq* (record-pairs s r names))))))
 (define (make-hasheq* pairs) (for/hasheq ([p (in-list pairs)]) (values (car p) (cdr p))))
 
-;; Without the history there is nothing in the file of what was there before, nor of who did what
-(define (write-fieldbook! s path #:history? [history? #t])
+;; For somebody else: nothing in it of what was there before, nor of who did what
+(define (without-history w) (work-forget-steps (work-restart w (without-strays (work-value w)))))
+
+(define (write-fieldbook! w path)
+  (define s (work-value w))
+  (define inside (work->jsexpr w))
   (call-with-atomic-output-file path
     (lambda (out _)
       (define (say . words) (for ([w (in-list words)]) (write-string w out)))
@@ -56,9 +61,9 @@
         (say "   ],\n   \"records\": [\n")
         (lines (for/list ([r (in-list (table-records s (thing-id t)))]) (object (record-pairs s r names))) "    ")
         (say "   ]}" (if (= i (length (tables s))) "\n" ",\n")))
-      (say "],\n\"history\": [\n")
-      (when history? (lines (map json (hash-ref (store->jsexpr s) 'steps)) "  "))
-      (say "]\n}\n"))))
+      (say "],\n\"inside\": {\n\"format\": " (json (hash-ref inside 'format)))
+      (for ([part '(things steps)]) (say ",\n\"" (symbol->string part) "\": [\n") (lines (map json (hash-ref inside part)) "  ") (say "]"))
+      (say "\n}\n}\n"))))
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
@@ -67,13 +72,15 @@
 
 (define (jsexpr->fieldbook j)
   (unless (and (hash? j) (equal? format-name (hash-ref j 'format #f))) (bad "it does not say that it is a fieldbook"))
-  (define history (hash-ref j 'history '()))
-  (define s (if (null? history) (empty-store) (jsexpr->store (hash-set (store->jsexpr (empty-store)) 'steps history))))
+  (define inside (hash-ref j 'inside #f))
+  (define w (if inside (jsexpr->work inside #:check problem-in) (work no-things #:check problem-in)))
   (define told (hash-ref j 'tables '()))
   (define who (hash-ref j 'changed-by "Another program"))
   (unless (string? who) (bad "changed-by is no name"))
   (unless (and (list? told) (andmap hash? told)) (bad "the tables are not right"))
-  (store-change s (if (null? history) "Begin the file" "Change the file from outside") (lambda (s) (take-in-tables s told)) #:author who))
+  (define new (work-change w (if inside "Change the file from outside" "Begin the file") (lambda (s) (take-in-tables s told)) #:author who))
+  (when (null? (tables (work-value new))) (bad "it has no table"))
+  new)
 
 (define (get h k ok? what) (define v (hash-ref h k #f)) (if (ok? v) v (bad "~a is not right" what)))
 (define (take-in-tables s told)
@@ -136,6 +143,6 @@
                 (put-text s id f words)]))
        (hash-set used id #t))))
   (define kept (for/hash ([r (in-list rows)]) (values (hash-ref r 'id #f) #t)))
-  (for/fold ([s s2]) ([r (in-list (table-records before table))] #:unless (hash-ref kept (thing-id r) #f)) (remove-entry s (thing-id r))))
+  (for/fold ([s s2]) ([r (in-list (table-records before table))] #:unless (hash-ref kept (thing-id r) #f)) (remove-thing s (thing-id r))))
 (define (rassoc-field f names) (findf (lambda (n) (equal? (field-id f) (field-id (cdr n)))) names))
 (define (same? a b) (or (equal? a b) (and (real? a) (real? b) (= a b)) (and (member a '("" null #f)) (member b '("" null #f)) #t)))

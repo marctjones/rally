@@ -1,30 +1,31 @@
 #lang racket/base
 ;; What a person does to a file of records besides typing in it: a field gets another kind and what was typed in it comes along, a
-;; name typed in a field becomes a record of its own, a list of names becomes a table. And the past: what a field held, and the
-;; whole file as it was after any step. All of it over ../records/model.rkt, without a window.
-(require racket/contract/base racket/list racket/string "../base/store.rkt" "../base/formula.rkt" "../records/model.rkt")
+;; name typed in a field becomes a record of its own, a list of names becomes a table. And the past: what a field held. All of it over model.rkt, without a window.
+(require racket/contract/base racket/list racket/string "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt")
 (provide
  (contract-out
-  [field-of (-> store? string? (or/c #f field?))]
-  [table-name (-> store? string? string?)]
-  [table-called (-> store? string? (or/c #f string?))]
-  [field-called (-> store? string? string? (or/c #f field?))]
-  [record-called (-> store? string? string? (or/c #f string?))]
-  [title-field (-> store? string? (or/c #f field?))]
-  [new-table (-> store? string? (values store? string?))]
-  [new-field (->* (store? string? string? string?) (#:to (or/c #f string?) #:choices (listof string?) #:formula string? #:width exact-positive-integer?) (values store? string?))]
-  [remove-field (-> store? string? store?)]
-  [remove-table (-> store? string? store?)]
-  [called-or-new (-> store? string? string? (values store? string?))]
-  [put-text (-> store? string? field? string? store?)]
-  [set-field-kind (->* (store? string? string?) ((or/c #f string?)) store?)]
-  [kinds-lost (->* (store? string? string?) ((or/c #f string?)) exact-nonnegative-integer?)]
-  [table-from-field (-> store? string? string? (values store? string?))]
+  [field-of (-> things? string? (or/c #f field?))]
+  [table-name (-> things? string? string?)]
+  [table-called (-> things? string? (or/c #f string?))]
+  [field-called (-> things? string? string? (or/c #f field?))]
+  [record-called (-> things? string? string? (or/c #f string?))]
+  [title-field (-> things? string? (or/c #f field?))]
+  [new-table (-> things? string? (values things? string?))]
+  [new-field (->* (things? string? string? string?) (#:to (or/c #f string?) #:choices (listof string?) #:formula string? #:width exact-positive-integer?) (values things? string?))]
+  [remove-field (-> things? string? things?)]
+  [problem-in (-> any/c (or/c #f string?))]
+  [without-strays (-> things? things?)]
+  [record-names (-> things? (hash/c string? thing?))]
+  [mentions (-> things? string? (listof thing?))]
+  [called-or-new (-> things? string? string? (values things? string?))]
+  [put-text (-> things? string? field? string? things?)]
+  [set-field-kind (->* (things? string? string?) ((or/c #f string?)) things?)]
+  [kinds-lost (->* (things? string? string?) ((or/c #f string?)) exact-nonnegative-integer?)]
+  [table-from-field (-> things? string? string? (values things? string?))]
   [read-new-field (-> string? (values string? (or/c #f string?)))]
   ;; ---- the past
-  [store-after (-> store? step? store?)]
-  [step-about (-> store? step? (or/c #f string?))]
-  [field-past (-> store? string? field? (listof (list/c step? string?)))]))
+  [moment-about (-> moment? (or/c #f string?))]
+  [field-past (-> work? string? field? (listof (list/c moment? string?)))]))
 
 ;; ---- by name ----------------------------------------------------------------------------------------
 
@@ -56,12 +57,21 @@
   (values s2 f))
 (define (remove-field s id)
   (define boxes (filter (lambda (p) (equal? id (thing-field p 'field))) (store-things s 'part)))
-  (for/fold ([s (remove-entry s id)]) ([p (in-list boxes)]) (remove-entry s (thing-id p))))
-(define (remove-table s id)
-  (define layouts (map thing-id (filter (lambda (l) (equal? id (thing-field l 'table))) (store-things s 'layout))))
-  (define gone
-    (for/list ([t (in-list (store-things s '(record field layout part)))] #:when (or (equal? id (thing-field t 'table)) (member (thing-field t 'layout) layouts))) (thing-id t)))
-  (for/fold ([s (remove-entry s id)]) ([id (in-list gone)]) (remove-entry s id)))
+  (for/fold ([s (remove-thing s id)]) ([p (in-list boxes)]) (remove-thing s (thing-id p))))
+
+;; What a file can't do without: the check of a fieldbook's work, for a file that is read and for a step that is to be taken back
+(define (problem-in s)
+  (define stray (for/first ([t (in-list (store-things s '(record field layout)))] #:unless (let ([o (store-thing s (thing-field t 'table))]) (and o (eq? 'table (thing-kind o))))) t))
+  (cond [(null? (tables s)) "A fieldbook needs a table"]
+        [stray (format "It would leave a ~a without its table" (thing-kind stray))]
+        [(findf (lambda (t) (not (= 1 (count (lambda (l) (equal? (thing-id t) (thing-field l 'table))) (store-things s 'layout))))) (tables s)) "A table needs its form"]
+        [else #f]))
+;; Records keep what is under a field that was removed, so that it can come back. A copy for others has none of that.
+(define (without-strays s)
+  (define known (for/hash ([t (in-list (store-things s 'field))]) (values (string->symbol (thing-field t 'key)) #t)))
+  (for/fold ([s s]) ([r (in-list (store-things s 'record))])
+    (define e (hash-ref s (thing-id r)))
+    (hash-set s (thing-id r) (for/hasheq ([(k v) (in-hash e)] #:when (or (memq k '(kind order table)) (hash-ref known k #f))) (values k v)))))
 
 ;; The record of that name, which is made when there is none: a relation is made by typing a name
 (define (called-or-new s table name)
@@ -113,15 +123,30 @@
   (define m (regexp-match #px"^([^=]+)=(.*)$" words))
   (if m (values (string-trim (second m)) (string-trim (third m))) (values (string-trim words) #f)))
 
+;; ---- names in what is written -----------------------------------------------------------------------
+
+;; The names by which records are found in a longer text, each with its record: not a number, nor a word of two letters
+(define (record-names s)
+  (for*/hash ([t (in-list (tables s))] [r (in-list (table-records s (thing-id t)))] [name (in-value (record-title s (thing-id r)))]
+              #:when (and (> (string-length name) 2) (regexp-match? #px"\\p{L}" name) (not (string=? name "Untitled"))))
+    (values name r)))
+;; The records in whose longer texts the name of this one stands
+(define (mentions s id)
+  (define name (record-title s id))
+  (define rx (and (hash-ref (record-names s) name #f) (pregexp (format "(?<!\\p{L})(?<!\\p{N})~a(?!\\p{L})(?!\\p{N})" (regexp-quote name)))))
+  (if rx
+      (for*/list ([t (in-list (tables s))] [long (in-value (filter (lambda (f) (equal? "long" (field-type f))) (table-fields s (thing-id t))))] #:when (pair? long)
+                  [r (in-list (table-records s (thing-id t)))] #:when (and (not (equal? id (thing-id r))) (ormap (lambda (f) (regexp-match? rx (record-text s r f))) long)))
+        r)
+      '()))
+
 ;; ---- the past ---------------------------------------------------------------------------------------
 
-;; The file as it was when that step had been made, as it came to be in this copy
-(define (store-after s x) (store-from-steps (reverse (memf (lambda (y) (equal? (step-id x) (step-id y))) (store-steps s)))))
 ;; The one record that a step is about, or #f
-(define (step-about s x)
-  (define ids (remove-duplicates (map change-id (step-changes x))))
-  (and (= 1 (length ids)) (eq? 'record (store-value s (car ids) 'kind)) (car ids)))
-;; The steps that changed a field of a record, the newest first, each with what it held from then on
-(define (field-past s id f)
-  (for*/list ([x (in-list (store-steps s))] [c (in-list (step-changes x))] #:when (and (equal? id (change-id c)) (eq? (field-key f) (change-field c))))
-    (list x (value-text s f (change-after c)))))
+(define (moment-about m)
+  (define ids (moment-touched m))
+  (and (= 1 (length ids)) (record-table-id (moment-value m) (car ids)) (car ids)))
+;; The moments that changed a field of a record, the newest first, each with what it held from then on
+(define (field-past w id f)
+  (for/list ([m (in-list (work-past w))] #:when (moment-changed? m id (field-key f)))
+    (list m (value-text (moment-value m) f (store-value (moment-value m) id (field-key f))))))
