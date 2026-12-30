@@ -44,10 +44,15 @@
             [else d])))
   ;; its default, as the code writes it
   (define (default-datum p) (property-of p 'default-source))
+  ;; Scribble before Racket 9.3 subtracts from the span of an inexact number, to see whether #i was written, and fails without one
+  (define (with-spans d)
+    (cond [(pair? d) (cons (with-spans (car d)) (with-spans (cdr d)))]
+          [(and (number? d) (inexact? d)) (datum->syntax #f d (vector #f #f #f #f 0))]
+          [else d]))
   (define ((keyword-clause stx) p)
     (define name (name-of p))
-    (datum->syntax stx (append (list (string->keyword (symbol->string name)) name (contract-datum p))
-                               (if (property-of p 'required?) '() (list (default-datum p)))))))
+    (datum->syntax stx (append (list (string->keyword (symbol->string name)) name (with-spans (contract-datum p)))
+                               (if (property-of p 'required?) '() (list (with-spans (default-datum p))))))))
 
 (define-syntax (constructor-entry stx)
   (syntax-case stx ()
@@ -71,7 +76,7 @@
             [ps (filter (lambda (p) (memq (name-of p) names)) ((get constructor-module 'constructor-properties) c))])
        (with-syntax ([((kw contract default) ...)
                       (for/list ([p (in-list ps)])
-                        (datum->syntax #'name (list (string->keyword (symbol->string (name-of p))) (contract-datum p) (default-datum p))))])
+                        (datum->syntax #'name (list (string->keyword (symbol->string (name-of p))) (with-spans (contract-datum p)) (with-spans (default-datum p)))))])
          #'(tabular #:sep (hspace 2) #:column-properties '(top top top)
                     (list (list (bold "Keyword") (bold "Contract") (bold "Default"))
                           (list (racket kw) (racket contract) (racket default)) ...))))]))

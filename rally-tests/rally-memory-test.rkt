@@ -37,7 +37,8 @@
     (define usual (tried '(void)))
     (define rally `(dynamic-require (string->path ,(path->string main)) #f))
     (define (from name) `(dynamic-require (string->path ,(path->string main)) ',name))
-    (define (allocate mb) `(for ([_ ,mb]) (make-bytes 1000000)))
+    ;; in small pieces: Racket 9.0 collects far less often for large ones
+    (define (allocate mb) `(for ([_ ,(* mb 1000)]) (make-bytes 1000)))
     (define megabyte (* 1024 1024))
     (define count-large '(begin (define large 0) (define heard (make-log-receiver (current-logger) 'debug 'GC))
                                 (define (count!) (let loop () (define v (sync/timeout 0 heard)) (when v (when (regexp-match? #rx"MAJ|min[1-9]" (vector-ref v 1)) (set! large (add1 large))) (loop))))))
