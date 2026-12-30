@@ -1642,6 +1642,8 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **Owners** (section 5) may not list or look. They may ask, with a predicate the program allowed that owner (`allow-asking-for!`): one of their own
   would be called with every value in sight. The person's choice is what grants the value.
 - **Staleness is the program's.** The value is that of the frame it was drawn in; the program looks it up again before it acts.
+- **A kind is what Rally has to know of a kind of thing** (#706, `tree/kind.rkt`): a name, a test, a label, and a way to a key and back. It is no type system: kinds are not related to each other, and a thing may be of several. The key is plain data, since it is
+  what a script, a recording and a client of the door can hold. `find` is told where it is asked from, because one key may name a thing in each open document. Its procedures run as the code that made it.
 - **A command is declared once** (#653): `command` says what it takes, as `need`s, each a predicate with a prompt. `#:commands`, on any element, has a list of them. `runtime/root/offers.rkt` reads it where a menu, a key or a click
   asks, and nothing is kept. The struct (`tree/command.rkt`) has a procedure that starts it, given by `controls/commands.rkt`, so the root needs nothing of the layer that asks questions. The commands of all elements around a thing
   count, the nearest first, while of `#:object-menu` only the nearest does. A key alone is only taken for a thing that has the focus; a shortcut asks.

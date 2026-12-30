@@ -68,6 +68,9 @@
   ("rally/private/controls/commands.rkt"   ; #653, #654: new
    ((rally/objects)
     command command-id command-title command? conversion conversion? need need?))
+  ("rally/private/tree/kind.rkt"   ; #706: new
+   ((rally/objects)
+    key-data? kind kind-find kind-key kind-keyed? kind-label kind-name kind-of? kind?))
   ("rally/private/runtime/shown-objects.rkt"   ; #647: new
    ((rally/objects)
     shown-object-bounds shown-object-name shown-object-value shown-object?))

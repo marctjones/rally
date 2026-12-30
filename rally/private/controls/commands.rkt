@@ -9,12 +9,13 @@
 ;;       after the other. run gets them all, and is not called when the person gives up
 ;;       #:enabled? is an action's, or a procedure of the first thing: (lambda (i) (if (sent? i) (off-because "This invoice is already sent") #t))
 ;;   (need accepts? prompt #:conversions cs #:more a)     prompt: a string, or a procedure of the things so far that gives one
+;;       accepts?: a test, or a kind (tree/kind.rkt)
 ;;   (conversion title from? to)      (to v) leads from a thing that from? takes to another, or to #f
 ;;   (command-action c where)         an action: on the thing that the keyboard is on, and else it asks. (where) gives the root
 ;;
 ;; A command that an owner's code declares is asked for as ask-for-object! is: only with tests and conversions that the program let it.
 (require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/owner.rkt" "../tree/signal.rkt" (rename-in "../tree/command.rkt" [command command*] [need need*] [conversion conversion*])
-         (only-in "../tree/keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" (only-in "../runtime/element-services.rkt" root-explain-here!) "../runtime/shown-objects.rkt" "ask-object.rkt")
+         (only-in "../tree/kind.rkt" kind? kind-test) (only-in "../tree/keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" (only-in "../runtime/element-services.rkt" root-explain-here!) "../runtime/shown-objects.rkt" "ask-object.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: a test is known by eq?
 (provide
  command? command-id command-title need? conversion?
@@ -22,13 +23,14 @@
   [command (->* (symbol? string? #:run procedure?)
                 (#:takes (listof need?) #:keys (listof key-spec/c) #:enabled? (or/c enabled/c signal? (procedure-arity-includes/c 1)) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
                 command?)]
-  [need (->* (accepts/c (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?)) need?)]
+  [need (->* ((or/c accepts/c kind?) (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?)) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]
   [command-action (-> command? (-> root?) action?)]))
 
 (define (need accepts? prompt #:conversions [conversions '()] #:more [more #f])
-  (check-may-ask 'need accepts? conversions)
-  (need* accepts? prompt conversions more))
+  (define test (if (kind? accepts?) (kind-test accepts?) accepts?))
+  (check-may-ask 'need test conversions)
+  (if (kind? accepts?) (kind-need test prompt conversions more accepts?) (need* test prompt conversions more)))
 (define (conversion title from? to)
   (check-program 'conversion)
   (conversion* title from? to))

@@ -16,9 +16,10 @@
 ;;
 ;; A need's accepts? says which things will do. A conversion leads from another thing to one: (to thing) gives it, or #f.
 (require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on))
-(provide press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
+(provide press/c press-is? (struct-out need) (struct-out kind-need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
 
 (struct need (accepts? prompt conversions more))
+(struct kind-need need (kind))      ; for a thing of a kind (kind.rkt), whose test is accepts?
 (struct asked-need need (ask right?))
 (struct conversion (title from? to))
 (struct command (id title takes keys enabled? press icon owner start))
