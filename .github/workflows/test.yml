@@ -10,6 +10,7 @@ on:
       machines: { description: 'The machines, as a JSON list', default: '[1, 2]' }
       only: { description: 'What is measured', default: 'small,grid,gallery,work,rich' }
       steps: { description: 'Only these steps of the work', default: '' }
+      script: { description: 'A script of release-speed that runs in place of the rounds', default: '' }
 permissions:
   contents: read
 defaults:
@@ -30,6 +31,7 @@ jobs:
       ROUNDS: ${{ inputs.rounds }}
       ONLY: ${{ inputs.only }}
       STEPS: ${{ inputs.steps }}
+      SCRIPT: ${{ inputs.script }}
       RALLY_ON_SCREEN: '1'   # nobody is at this screen
     steps:
       - uses: actions/checkout@v7
@@ -51,17 +53,21 @@ jobs:
             tail -n 1 logs/setup-$v.txt
           done
           grep compiled logs/setup-*.txt
+      - name: The script
+        if: ${{ inputs.script != '' }}
+        run: bash "rally-tools/release-speed/$SCRIPT" /tmp/v
       - name: The rounds
+        if: ${{ inputs.script == '' }}
         run: |
           for n in $(seq 1 $ROUNDS); do echo "round $n"; python3 rally-tools/release-speed/round.py $((n + ${{ matrix.machine }} * 10)) "$PWD/logs/figures.jsonl" /tmp/v $VERSIONS; done
           grep failed logs/figures.jsonl | cut -c1-400 || true
       - name: A small window at rest, for longer
-        if: ${{ !cancelled() && inputs.steps == '' }}
+        if: ${{ !cancelled() && inputs.steps == '' && inputs.script == '' }}
         run: |
           for n in 1 2 3; do for stay in 4 20 45; do for v in $VERSIONS; do
             echo "STAY $stay $v $(rally-tools/release-speed/one.sh /tmp/v/$v $stay zz/small.rkt | tail -n 1)"; done; done; done
       - name: The figures, in the log, which can be read from where artifacts can't
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.script == '' }}
         run: sed 's/^/FIGURE /' logs/figures.jsonl
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

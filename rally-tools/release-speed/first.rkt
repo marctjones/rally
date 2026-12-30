@@ -27,6 +27,7 @@
              (define t (- (current-inexact-milliseconds) began))
              (define cpu (current-process-milliseconds #f)) (define allocated (/ (current-memory-use 'cumulative) 1e6)) (define first (figures))
              (sleep stay)
+             (when (getenv "PROBE") (dynamic-require (build-path root "zz" "probe.rkt") #f))
              (printf "~s\n" (list 'first t 'cpu cpu 'allocated allocated 'first-memory first 'rest-memory (figures)))
              (flush-output) (exit 0)]
             [else (wait)])))))
