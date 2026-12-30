@@ -77,7 +77,7 @@
       [(scroll) (scroll-area (column kids) #:width 120 #:height (+ 20 (* 10 (car o))))]))
   (hash-set! made node el)
   el)
-(define (pixels hl) (call-with-values (lambda () (picture-pixels (headless-picture hl))) list))
+(define (pixels hl) (call-with-values (lambda () (picture-pixels (window-picture hl))) list))
 (define (places el) (cons (element-bounds el) (map places (element-children el))))
 (define (nodes-in node) (cons node (append-map nodes-in (vector-ref node 2))))
 

@@ -7882,6 +7882,15 @@ drawn, and its dashes, in a recorded operation. @racket[stroke-path!]'s keywords
 
 @defproc[(root-set-drag-out! [r root?] [take (-> drag? any/c)]) void?]{See @racket[root-drag-ended!].}
 
+@defproc[(root-explain! [r root?] [el element?] [why off-because?] [#:anchor anchor (or/c rect? (-> rect?)) (lambda () (element-absolute-bounds el))] [#:placement placement (or/c 'below 'right 'pointer) 'below]
+                        [#:focus? focus? any/c #t] [#:before-offer before-offer (-> any) void]) void?]{Says at once why something is off (@secref["why-off"]): as a tooltip, or in a panel with a button when
+@racket[why] has an offer. @racket[el] is what it is said of, and @racket[anchor] gives where. The panel takes the focus unless @racket[focus?] is @racket[#f]. @racket[before-offer] is called before the step is taken, as to close a menu.}
+@deftogether[(@defproc[(root-explain-element! [r root?] [el element?]) boolean?]
+              @defproc[(root-explain-here! [r root?] [why off-because?]) void?]
+              @defproc[(root-note-off! [r root?] [el element?] [why (or/c #f off-because?)] [where rect?]) void?])]{
+The first says why @racket[el] itself is off, and gives @racket[#f] when it gives no reason. The second is for what is not shown, such as a shortcut's command: it is said at the caret, and the focus stays. The third is told when the keyboard
+comes to a part of @racket[el], as a menu's row: a reason shows after the delay of a tooltip, and @racket[#f] takes away what was said.}
+
 @defproc[(root-accessibility-dirty? [r root?]) boolean?]{See @racket[root-accessibility-changed!].}
 
 @defproc[(set-root-accessibility-dirty?! [r root?] [dirty? boolean?]) void?]{See @racket[root-accessibility-changed!].}
