@@ -67,7 +67,7 @@
     allow-asking-for!))
   ("rally/private/controls/commands.rkt"   ; #653, #654: new
    ((rally/objects)
-    command command-id command-title command? conversion conversion? need need?))
+    command command-help command-id command-press command-takes command-title command? conversion conversion? current-place need need-kind need-prompt need?))
   ("rally/private/tree/kind.rkt"   ; #706: new
    ((rally/objects)
     key-data? kind kind-find kind-key kind-keyed? kind-label kind-name kind-of? kind?))

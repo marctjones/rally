@@ -27,6 +27,8 @@
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
    'paste-plain "Paste as Plain Text" 'bold "Bold" 'italic "Italic"
    'underline "Underline" 'strike "Strikethrough" 'code "Code"
+   ;; why a command does not run, where the program gives no reason
+   'no-longer-there "This is no longer there" 'off-now "This can\u2019t be done now"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
