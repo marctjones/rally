@@ -8,7 +8,7 @@ description: Racket, the native libraries and Rally's packages
 inputs:
   racket:
     description: The version of Racket
-    default: '9.3'
+    default: '9.4'
   compile:
     description: 'all: everything, as an install does and then the rest. none: leaves the compiling to the caller'
     default: all

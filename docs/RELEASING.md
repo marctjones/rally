@@ -38,7 +38,7 @@ of them brought.
 3. If the native libraries are new, start their trial at the same time:
    `gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=BRANCH`.
 
-The round uses the newest Racket that Rally is tested with (`RACKET_VERSION` in `test.yml`) on all three systems, and runs the suite on Linux on
+The round uses the newest Racket that Rally is tested with (`RACKET_VERSION` and `RACKET_ON_WINDOWS` in `test.yml`) on all three systems, and runs the suite on Linux on
 the oldest one that Rally promises to work with too.
 
 When something fails:
@@ -108,4 +108,6 @@ A trial of the native libraries takes 22 minutes, and 64 of all machines togethe
 1. The whole Linux suite on it, on a cloud machine, and on the versions between it and the oldest: a fault may show only there (#705).
    Compare start, memory and typing with the version before.
 2. A round on it, on all three systems: `-f 'inputs[system]=all' -f 'inputs[racket]=VERSION'`.
-3. When that passes, the version changes in `.github/workflows/*.yml` and `.github/actions/setup/action.yml`.
+3. When that passes, the version changes in `test.yml`, `.github/actions/setup/action.yml` and `README.md`. The workflows that publish
+   (`libraries.yml`, `programs.yml`, `manual.yml`) and `bench.yml` have versions of their own: change one when its next trial can show that it works.
+4. Look whether the licence files of the new Racket and its version of Chez Scheme still fit `rally-bundle/licenses/chez-scheme`.

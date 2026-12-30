@@ -37,7 +37,7 @@ for each version what was not tried.
 
 ## Install
 
-Rally needs Racket 9.0 or later. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
+Rally needs Racket 9.0 or later. Each release is tested with 9.4 on all three systems, and with 9.0 on Linux. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
 install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). A program that shows web pages (`rally/web-page`) needs WebKitGTK there too, `libwebkit2gtk-4.1-0` on Debian and Ubuntu. macOS and
 Windows need nothing more.
 
