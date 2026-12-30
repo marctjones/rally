@@ -67,10 +67,14 @@
     allow-asking-for!))
   ("rally/private/controls/commands.rkt"   ; #653, #654: new
    ((rally/objects)
-    command command-help command-id command-press command-takes command-title command? conversion conversion? current-place need need-kind need-prompt need?))
+    command command-gives command-help command-id command-press command-takes command-title command? conversion conversion? current-place need need-kind need-prompt need?))
   ("rally/private/tree/kind.rkt"   ; #706: new
    ((rally/objects)
     key-data? kind kind-find kind-key kind-keyed? kind-label kind-name kind-of? kind?))
+  ("rally/private/tree/command-data.rkt"   ; #706: new
+   ((rally/objects)
+    command-gave command-input-kind command-input-label command-input-name command-input-optional? command-input? command-inputs command-run-with command-schema
+    command-thing-key command-thing-kind command-thing-label command-thing-value command-thing? exn:fail:command-input exn:fail:command-input?))
   ("rally/private/runtime/shown-objects.rkt"   ; #647: new
    ((rally/objects)
     shown-object-bounds shown-object-name shown-object-value shown-object?))
@@ -115,7 +119,7 @@
     current-locale-backend current-paths-backend make-test-locale-backend make-test-paths-backend))
   ("rally-text/main.rkt"
    ((rally/editor rally/text)
-    add-to-history-annotation annotation-type annotation-type? apply-transaction bytes->rope caret change-apply change-compose change-empty?
+    add-to-history-annotation author-annotation annotation-type annotation-type? apply-transaction bytes->rope caret change-apply change-compose change-empty?
     change-joins? change-map-selection change-rebase change? changes changes-apply changes-between changes-compose changes-compose* changes-empty
     changes-empty? changes-invert changes-length changes-map-pos changes-new-length changes-rebase changes-replacements changes-sections
     changes-single changes-touches? changes? decoration decoration-from decoration-kind decoration-line decoration-mark decoration-provider
@@ -126,7 +130,7 @@
     effect? empty-decoration-set empty-history empty-marker-set empty-property-set empty-rangeset empty-rope ent ent-from ent-to ent-value ent?
     gen:change grapheme-floor grapheme-next grapheme-previous group-annotation history-boundary-transaction history-can-redo? history-can-undo?
     history-children history-current history-extension history-field history-limit history-map history-node-count history-node-label
-    history-node-source history-node-time history-node-undoes history-obstacle history-record history-redo history-redo-step history-undo
+    history-node-author history-node-source history-node-time history-node-undoes history-obstacle history-record history-redo history-redo-step history-undo
     history-undo-step history? label-annotation list->rangeset make-editor-state make-history make-selection make-transaction marker marker-map
     marker-pos marker-set->list marker-set-add marker-set-count marker-set-map marker-set-position marker-set-ref marker-set-remove marker-set?
     marker-side marker? multi-edit multi-insert-transaction multi-transaction property-set->list property-set-at property-set-count property-set-in
@@ -185,7 +189,7 @@
     record-problems? text-value value-kind?))
   ("rally/private/controls/ask-record.rkt"   ; #595: new
    ((rally/forms)
-    record-need))
+    record-need value-need))
   ("rally/private/windows/records.rkt"   ; #595: new
    ((rally/forms)
     ask-for-record!))
@@ -610,6 +614,9 @@
   ("rally/private/theme/families.rkt"
    ((rally rally/test)
     find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?))
+  ("rally/private/tree/request.rkt"   ; who asked (#700): new
+   ((rally)
+    author author-kind author-name author? call-as-author current-author))
   ("rally/private/tree/action.rkt"
    ((rally)
     action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
@@ -749,7 +756,7 @@
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"
    ((rally/door rally/extensions)
-    door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
+    command-door-tool door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
   ("rally/private/windows/door.rkt"
    ((rally/door)
     door-clients door-close! door-file door-port door-version door? open-door))

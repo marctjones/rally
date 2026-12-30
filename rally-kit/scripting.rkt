@@ -16,7 +16,11 @@
 ;; value that a command gave, unless a command does that for it. So the list is the security of it: a command that runs any text as a
 ;; program, or writes any file, gives all of that away.
 ;;
-;; The list takes actions too, as a menu does, each a command without arguments under its id. One that is off ends the script with the reason,
+;; The list takes the application's commands (rally/objects), as a menu does. A script says a thing by its key, as (send 1042), or hands on one that
+;; a command gave, and the parts of a record after it, in their order: (new-invoice "Birch" 30). Nobody is asked for what is missing. #:place says where a
+;; command is run from, for an application with several documents; the first window unless given.
+;;
+;; It takes actions too, each a command without arguments under its id. One that is off ends the script with the reason,
 ;; where it has one, and names the command that would allow it, where that is in the list (rally's off-because).
 ;;
 ;; A script runs on a thread of its own, so the windows stay in use; each command runs on the interface thread, as an action does. A script
@@ -25,7 +29,7 @@
 ;;
 ;; A module of its own, not in rally-kit: `raco rally-bundle` packs it only when the description says (scripting #t), so an application
 ;; cannot have a prompt without its author knowing.
-(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "console.rkt" "words.rkt"
+(require racket/contract/base racket/list (rename-in "../rally/objects.rkt" [command rally-command] [command? rally-command?] [command-help rally-command-help]) "../rally/main.rkt" "../rally/element.rkt" "console.rkt" "words.rkt"
          "private/asked-switch.rkt" "private/script.rkt" (only-in "private/transcript.rkt" transcript-pasted?))
 (provide
  script-command?
@@ -33,7 +37,7 @@
   [rename make-command script-command
           (->i ([name (and/c symbol? (not/c reserved-name?))] [proc procedure?]) (#:arguments [arguments (listof string?)] #:help [help string?]) [_ script-command?])]
   [make-scripting (->* (string? (listof (or/c script-command? action?)) (-> (listof window?)))
-                       (#:on? boolean? #:on-change (-> boolean? any) #:history (listof string?) #:memory exact-positive-integer?)
+                       (#:place (-> any/c) #:on? boolean? #:on-change (-> boolean? any) #:history (listof string?) #:memory exact-positive-integer?)
                        scripting?)]
   [scripting? (-> any/c boolean?)]
   [scripting-on? (-> scripting? signal?)]
@@ -47,18 +51,36 @@
 (define script-command? command?)
 (define (make-command name proc #:arguments [arguments '()] #:help [help ""]) (command name proc arguments help))
 
-;; An action as a command
-(define (as-command c ids windows)
+;; Of a script's arguments the ones at the end may be left out, where the command has a value for them
+(define (as-script-command c off place)
+  (define inputs (command-inputs c))
+  (define may-lack (length (takef-right inputs command-input-optional?)))
+  (define (run . vs)
+    (define h (for/hasheq ([i (in-list inputs)] [v (in-list vs)]) (values (command-input-name i) v)))
+    (define gave (command-run-with c (place) h))
+    (if (off-because? gave) (off gave) (named (command-gave c gave))))
+  (define n (length inputs))
+  (command (action-id c) (procedure-reduce-arity run (range (- n may-lack) (add1 n)))
+           (for/list ([i (in-list inputs)] [at (in-naturals)]) (format (if (>= at (- n may-lack)) "[~a]" "~a") (command-input-name i)))
+           (if (string=? (rally-command-help c) "") (menu-label-text (action-title c)) (rally-command-help c))))
+(define (named v)
+  (cond [(command-thing? v) (thing (command-thing-value v) (format "~a ~a: ~a" (kind-name (command-thing-kind v)) (value->text (command-thing-key v)) (command-thing-label v)))]
+        [(and (pair? v) (list? v)) (map named v)]
+        [else v]))
+
+;; What the application lists, as a script has it. ids: of all in the list. place: where a command is run from
+(define (as-command c ids windows place)
+  (define (off why)
+    (define offer (off-because-offer why))
+    (error (string-append (off-because-why why) (if (and offer (memq (action-id offer) ids)) (string-append "\n" (kit-word 'allowed-by (symbol->string (action-id offer)))) ""))))
   (cond
+    [(rally-command? c) (as-script-command c off place)]
     [(action? c)
      (define (run)
        (define w (let ([ws (windows)]) (and (pair? ws) (car ws))))
        (cond [(action-offered? c) (if w (root-perform! (window-root w) c) (perform c)) (void)]
-             [else
-              (define why (action-off-because c))
-              (define offer (and why (off-because-offer why)))
-              (error (string-append (if why (off-because-why why) (kit-word 'command-off (symbol->string (action-id c))))
-                                    (if (and offer (memq (action-id offer) ids)) (string-append "\n" (kit-word 'allowed-by (symbol->string (action-id offer)))) "")))]))
+             [(action-off-because c) => off]
+             [else (error (kit-word 'command-off (symbol->string (action-id c))))]))
      (command (action-id c) run '() (menu-label-text (action-title c)))]
     [else c]))
 
@@ -70,10 +92,10 @@
 ;; ended: why it was ended from outside, 'stopped, or #f
 (struct run (custodian [thread #:mutable] [ended #:mutable] [done? #:mutable]))
 
-(define (make-scripting name commands windows #:on? [on? #f] #:on-change [on-change void] #:history [history '()] #:memory [memory (* 256 1024 1024)])
+(define (make-scripting name commands windows #:place [place (lambda () (let ([ws (windows)]) (and (pair? ws) (car ws))))] #:on? [on? #f] #:on-change [on-change void] #:history [history '()] #:memory [memory (* 256 1024 1024)])
   (define running (signal #f #:equal? eq?))
   (define on* (signal on?))
-  (define s (scripting name (make-world (for/list ([c (in-list commands)]) (as-command c (filter values (map (lambda (c) (and (action? c) (action-id c))) commands)) windows))) windows on* (computed (lambda () (signal-ref on*))) on-change memory running (computed (lambda () (and (signal-ref running) #t)))
+  (define s (scripting name (make-world (for/list ([c (in-list commands)]) (as-command c (filter values (map (lambda (c) (and (action? c) (action-id c))) commands)) windows place))) windows on* (computed (lambda () (signal-ref on*))) on-change memory running (computed (lambda () (and (signal-ref running) #t)))
                        (current-parameterization) #f))
   (set-scripting-transcript! s
     (make-transcript #:history history #:complete? whole? #:on-enter (lambda (text) (entered s text))))
@@ -132,7 +154,8 @@
      (lambda ()
        ;; one that waited for its turn while the script was ended does nothing any more
        (when (run-ended r) (error (kit-word 'script-stopped)))
-       (call-with-parameterization (scripting-settings s) (lambda () (apply (command-proc c) arguments))))))
+       (call-with-parameterization (scripting-settings s)
+         (lambda () (call-as-author (author 'script (scripting-name s)) (lambda () (apply (command-proc c) arguments))))))))
   (with-handlers ([exn:break? void]
                   [exn:fail? (lambda (e) (unless (run-ended r) (tell-error s (exn-message e)) (set-run-done?! r #t)))])
     (define v (run-script (scripting-world s) (read-script text) call say))

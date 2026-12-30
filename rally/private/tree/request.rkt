@@ -7,7 +7,7 @@
 ;;   (current-author)    'person, or an author: (author kind name), kind 'script, 'client or 'extension. A client's name is its own word and proves
 ;;                       nothing, so it is there to be shown
 ;;   (call-at place thunk)   (call-as-author author thunk)
-(require racket/contract/base)
+(require racket/contract/base (only-in "owner.rkt" check-program))
 (provide
  author/c
  (contract-out
@@ -24,4 +24,6 @@
 (define (current-place) (place))
 (define (current-author) (asker))
 (define (call-at p thunk) (parameterize ([place p]) (thunk)))
-(define (call-as-author a thunk) (parameterize ([asker a]) (thunk)))
+(define (call-as-author a thunk)
+  (check-program 'call-as-author)      ; an owner's code would say that another did it
+  (parameterize ([asker a]) (thunk)))

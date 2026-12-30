@@ -31,6 +31,8 @@
   [door-tool-input (-> door-tool? any/c any)]
   [struct wrong-input ([what string?])]
   [door-inputs/c flat-contract?]
+  [record-schema (-> record-declaration? hash?)]
+  [hash->input (-> record-declaration? (hash/c symbol? any/c) any)]      ; v: of the types that the schema says
 ))
 
 ;; What Rally's own requests and tools are called: a program's own take none of these names

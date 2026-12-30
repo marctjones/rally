@@ -56,7 +56,7 @@
         [(= k (last-place steps)) "The beginning"]
         [else
          (define what (step-label h step))
-         (string-append (who (history-node-source h step)) ": "
+         (string-append (let ([by (history-node-author h step)]) (if (author? by) (author-name by) (who (history-node-source h step)))) ": "
                         (if (pair? (history-node-undoes h step)) (string-append "Undo of " what) what)
                         (if time-of (string-append ", " (time-of (history-node-time h step))) ""))]))
     (define place (signal-map (lambda (steps step) (- (last-place steps) (back-to steps step))) path at))

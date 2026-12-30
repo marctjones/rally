@@ -73,6 +73,7 @@
  (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-off-because action-title action-with action? edit/c off-because off-because-offer off-because-why off-because? shortcut/c)
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in (submod "private/tree/keys.rkt" checked) current-key-os default-text-keymap key-spec/c)
+ (only-in "private/tree/request.rkt" author author-kind author-name author? call-as-author current-author)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" signal-drop with-transaction)
  (only-in (submod "private/tree/signal.rkt" checked) call-with-transaction computed signal signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? writable-signal?)
@@ -101,6 +102,10 @@
  arriving-items-state
  arriving-items?
  ask-choice
+ author
+ author-kind
+ author-name
+ author?
  auto
  bar-menu
  button
@@ -109,6 +114,7 @@
  button-type
  button?
  call-after
+ call-as-author
  call-now
  call-soon
  call-with-theme
@@ -135,6 +141,7 @@
  cubic-bezier
  cubic-bezier?
  current-application
+ current-author
  current-format-locale
  current-key-os
  current-theme

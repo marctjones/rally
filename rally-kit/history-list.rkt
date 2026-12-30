@@ -61,7 +61,7 @@
                       #:label (lambda (id) (step-label h id))
                       #:icon (lambda (id) (and (hash-has-key? going id) 'arrow-undo))
                       #:cells (lambda (id)
-                                (cons (who (history-node-source h id))
+                                (cons (step-who h id who)
                                       (if time-of (list (time-of (history-node-time h id))) '())))))
        now plan #:equal? eq?))
     ;; what the button's count does not say
