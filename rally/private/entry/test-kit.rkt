@@ -27,7 +27,7 @@
 ;; Each act runs the frames it asks for before it returns.
 (require "../base/contract.rkt" racket/list racket/pretty racket/string rackunit
          "../base/geom.rkt" "../mechanisms/accessibility.rkt" "../runtime/accessibility-bridge.rkt" "../tree/keys.rkt" "../tree/element.rkt" (only-in "../base/accessibility-words.rkt" wanted-role/c state/c) "../runtime/root.rkt"
-         "../tree/signal.rkt" "../tree/drag.rkt" "../drawing/theme.rkt" "../drawing/fonts.rkt" (only-in "../theme/default.rkt" fluent-theme)
+         "../tree/signal.rkt" "../tree/drag.rkt" "../drawing/theme.rkt" "../drawing/fonts.rkt" (only-in "../theme/default.rkt" rally-theme)
          (only-in "../host/native/driver.rkt" native-window? native-window-handle native-window-root native-window-backend native-host-step! native-host-queue!)
          (only-in "../host/native/backend.rkt" make-host-pointer host-key host-text)
          (only-in "../host/native/test-backend.rkt" test-backend-control))
@@ -261,7 +261,7 @@
 (define (test-theme)
   (unless the-test-theme
     (unless (ensure-inter!) (error 'test-theme "the bundled font, Inter, cannot be used on this system"))
-    (set! the-test-theme (fluent-theme #:os 'linux #:font-face "Inter" #:reduced-motion? #t)))
+    (set! the-test-theme (rally-theme #:os 'linux #:font-face "Inter" #:reduced-motion? #t)))
   the-test-theme)
 
 ;; ---- snapshots --------------------------------------------------------------------------------------

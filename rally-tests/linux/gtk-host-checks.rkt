@@ -590,7 +590,7 @@
                                               (slider #:name "Height" #:value 1 #:max 4 #:orientation 'vertical)
                                               (progress #:name "Copying" #:value 0.4)
                                               (progress #:name "Searching" #:value #f)
-                                              (radio-group '("Small" "Large") #:name "Size" #:selection 1)
+                                              (radio-group '("Small" "Large") #:name "Size" #:selected "Large")
                                               (switch "Wifi" #:checked? #t)
                                               (switch "Bluetooth")
                                               hint secret port why code files

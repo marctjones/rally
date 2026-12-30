@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require scribble/example "constructor-entry.rkt" "include-subsection.rkt" "version.rkt"
+@(require scribble/example "constructor-entry.rkt" "stable-names.rkt" "include-subsection.rkt" "version.rkt"
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
@@ -98,14 +98,15 @@ everywhere, and @racketmodname[rally/owners] for a program that runs other peopl
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
 gives a model tools for that. The reference has a section
-for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
-new, and may be different in the first stable release; the others are settled.
+for each, and a name's entry is in the section of the module that provides it. The names that nearly every program uses are
+stable: @secref["stable-names"] lists them, and says what is promised. Every other name may still change.
 
 New here? Start with @secref["tutorial"], which makes a small application step by step. @secref["language"] is a shorter way to write the same programs. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
 @include-section["language.scrbl"]
 @include-section["coming-from.scrbl"]
+@include-section["stable.scrbl"]
 @include-section["bundle.scrbl"]
 
 @section[#:tag "module-rally"]{Applications: @racketidfont{rally}}
@@ -115,6 +116,8 @@ An application: signals, actions, layout, controls and views, menus, data, windo
 
 @subsection{Signals}
 @declare-exporting[rally]
+@stable[signal signal? writable-signal? signal-ref signal-peek signal-set! signal-update! signal-post! computed signal-map signal-observe!
+        with-transaction]
 
 A @deftech{signal} is a value that tells whatever depends on it when it changes. State is a
 writable signal; a value derived from others is a @racket[computed] signal, which can be read but
@@ -261,8 +264,6 @@ of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that end
 
 @subsubsection[#:tag "why-off"]{Why a command is off}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[off-because], @racket[off-because?], @racket[off-because-why], @racket[off-because-offer],
-@racket[action-off-because].}
 
 A command that is grey leaves a person to guess. One that is off for a reason can say it, and offer the step that would allow it. Whatever takes @racket[#:enabled?] takes the reason in place of @racket[#f]: an
 @racket[action], a @racket[command], a @racket[submenu], the rows of a @racket[list-source], and every element.
@@ -318,7 +319,6 @@ same and offer the same are @racket[equal?].}
 
 @subsubsection[#:style 'unnumbered]{Actions, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
-@margin-note{May still change before the first stable release: @racket[menu-label-text].}
 
 What a control asks of an action it was given, and how it runs one.
 
@@ -377,13 +377,12 @@ To show the result of slow work, use @racket[task-view].
 
 @subsection[#:tag "motion"]{Transitions}
 @declare-exporting[rally/element rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 A look changes at once unless the style says that it takes time. The property @racket['transition] of a rule says so: its value
 is a @deftech{transition}, or a list of them, of which the first that covers a property counts.
 Numbers and colours go from the old value to the new one. A change on the way turns
 back from what is on the screen. The first showing and a change of theme are at once, and so is everything
-in a theme for reduced motion (@racket[fluent-theme]). The window draws only while something moves, and only that.
+in a theme for reduced motion (@racket[rally-theme]). The window draws only while something moves, and only that.
 
 @defproc[(transition [duration (or/c symbol? (>=/c 0))] [#:of of (or/c #t (listof symbol?)) #t]
                      [#:easing easing easing/c 'decelerate]) transition?]{The properties named in @racket[of], or all of them, take
@@ -405,10 +404,10 @@ in a theme for reduced motion (@racket[fluent-theme]). The window draws only whi
 (void (headless-move! soft-window 20 10))
 (set! now 80)
 (void (headless-frame! soft-window))
-(headless-picture soft-window)
+(window-picture soft-window)
 (set! now 200)
 (void (headless-frame! soft-window))
-(headless-picture soft-window)
+(window-picture soft-window)
 (root-needs-frame? (headless-root soft-window))]
 
 @defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['decelerate], fast and then slow, which suits
@@ -435,7 +434,6 @@ all, so either comes out of nothing. Two gradients mix when they run the same wa
 
 @subsection[#:tag "themes"]{Themes}
 @declare-exporting[rally/element rally]
-@margin-note{May still change before the first stable release: @racket[theme-effects].}
 
 A @deftech{theme} is an immutable value with the colours, fonts and measures everything is drawn with. Colours have names
 that say what they are for, their @italic{roles}. Rally's own themes, light, dark and of high contrast, all have these and more, and
@@ -518,9 +516,9 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 
 @subsection{Rally's own themes}
 @declare-exporting[rally/test rally]
-@margin-note{May still change before the first stable release: @racket[effect-names], @racket[theme-family], @racket[theme-family?], @racket[theme-family-id], @racket[theme-family-name], @racket[rally-family], @racket[theme-families], @racket[find-theme-family].}
+@stable[light-theme dark-theme high-contrast-theme system-theme rally-theme]
 
-@defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
+@defproc[(rally-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
                        [#:family family theme-family? rally-family]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
@@ -591,7 +589,6 @@ its movements take, in milliseconds.}
 
 @subsection{What the desktop asks for}
 @declare-exporting[rally/system]
-@margin-note{May still change before the first stable release: @racket[system-look], @racket[make-system-look].}
 
 @defstruct*[system-look ([scheme (or/c 'light 'dark)] [high-contrast? boolean?] [accent (or/c #f string?)]
                          [font-face (or/c #f string?)] [text-scale (real-in 1/2 4)] [reduced-motion? boolean?]
@@ -600,7 +597,7 @@ its movements take, in milliseconds.}
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
 gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme]. Its constructor is not public, so
-@racket[struct-copy] can't change a part of it: make another with @racket[make-system-look], or give @racket[fluent-theme] what it is to have.
+@racket[struct-copy] can't change a part of it: make another with @racket[make-system-look], or give @racket[rally-theme] what it is to have.
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
 all of them. Under one of Windows' contrast themes the accent is the theme's colour for what is selected.}
@@ -612,7 +609,7 @@ all of them. Under one of Windows' contrast themes the accent is the theme's col
 
 @subsection{Layout}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[wrap-row], @racket[wrap-row?].}
+@stable[row column stack wrap-row grid fr]
 
 @constructor-entry[(rally/private/mechanisms/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
@@ -660,7 +657,7 @@ that compose them.
 
 @subsection{Text}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[text-span], @racket[text-link], @racket[text-span?], @racket[text-span-text], @racket[text-span-style], @racket[text-span-action], @racket[text-content/c], @racket[text-content-string].}
+@stable[text]
 
 @constructor-entry[(rally/private/elements/text text) #:content (text) ([content (or/c text-content/c signal?)])
                    element?]{A line or paragraph of text, in the
@@ -713,6 +710,7 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @declare-exporting[rally]
+@stable[image icon canvas]
 
 @constructor-entry[(rally/private/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
@@ -739,6 +737,7 @@ picture in the middle of a box, an icon in the look's foreground.}
 
 @subsection{Buttons}
 @declare-exporting[rally]
+@stable[button]
 
 @constructor-entry[(rally/private/elements/button button) ([content (or/c #f string? signal? element?)] ...)
                    element?]{Something a person presses with a click, Space or Return. Its content is any
@@ -761,6 +760,7 @@ no @racket[#:name].}
 
 @subsection{Text fields}
 @declare-exporting[rally]
+@stable[text-field text-field-text text-field-value]
 
 @constructor-entry[(rally/private/elements/text-field text-field) #:content (value) ([value any/c ""])
                    element?]{One line of editable text, with selection, the clipboard, undo and inline input
@@ -892,6 +892,7 @@ it, so what it steps must have keys for the same.}
 
 @subsection{Scrolling}
 @declare-exporting[rally]
+@stable[scroll-area]
 
 @constructor-entry[(rally/private/elements/scroll-area scroll-area) ([child element?])
                    element?]{Shows part of a
@@ -922,6 +923,7 @@ moved.}
 
 @subsection{Sliders}
 @declare-exporting[rally]
+@stable[slider slider-value]
 
 @constructor-entry[(rally/private/elements/slider slider) ()
                    element?]{A value picked along a track, from @racket[#:min] to @racket[#:max] in steps of @racket[#:step], or
@@ -945,6 +947,7 @@ three parts; the least is at the right or the bottom with @racket[from-end?].}
 
 @subsection{Progress bars}
 @declare-exporting[rally]
+@stable[progress]
 
 @constructor-entry[(rally/private/elements/progress progress) ()
                    element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
@@ -965,6 +968,7 @@ With no @racket[value], @racket[phase] is how far the moving part has come, or @
 
 @subsection{Content that opens and closes}
 @declare-exporting[rally]
+@stable[reveal]
 
 @constructor-entry[(rally/private/elements/reveal reveal) ([child (or/c #f element?)] ...)
                    element?]{A column of the children that shows while @racket[#:open?] is true: the inside of an expander, or a line that says what
@@ -979,11 +983,12 @@ neither Tab nor a screen reader comes to it. The transition of the element style
           (reveal #:open? more? #:gap 4 (checkbox "Keep a copy") (checkbox "Tell me when it is done"))))
 (define h (make-headless options #:width 200 #:height 100 #:theme light-theme))
 (void (headless-click! h 20 10))
-(headless-picture h)]
+(window-picture h)]
 @deftogether[(@defproc[(reveal? [v any/c]) boolean?])]{}
 
 @subsection{Split panes}
 @declare-exporting[rally]
+@stable[split-pane]
 
 @constructor-entry[(rally/private/elements/split-pane split-pane) ([first element?] [second element?])
                    element?]{Two panes with a divider a person can drag or move with the arrow keys. Each pane is
@@ -1163,7 +1168,6 @@ has been made. For tests and tools, as are the next two.}
 
 @subsection{Popups}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 @constructor-entry[(rally/private/elements/popup popup) ([content element?])
                    element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
@@ -1186,7 +1190,6 @@ as for a press outside when the person turns to the window's title bar or to ano
 
 @subsection{Dialogs inside the window}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 @constructor-entry[(rally/private/elements/dialog dialog) ([content (or/c #f element? list?)] ...)
                    element?]{A box in the middle of the window, over all of it, while @racket[open?] is true. What is behind
@@ -1219,6 +1222,7 @@ window in a @racket[scroll-area]. The menu bar's shortcuts go on working: give a
 
 @subsection{Lists, trees and menus}
 @declare-exporting[rally]
+@stable[list-view]
 
 @constructor-entry[(rally/private/elements/list-view list-view) ()
                    element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
@@ -1429,7 +1433,8 @@ drags nothing.
 
 @subsection{Items}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[items-arriving].}
+@stable[mutable-items items? items-count items-ref items->list items-set! items-insert! items-append! items-remove! items-move!
+        items-reset! items-revision]
 
 @deftech{Items} are the data under a list, a tree or a grid: so many values, read by position. Rally
 reads them through a generic interface, so a view can show data where it is kept (rally #137).
@@ -1497,7 +1502,7 @@ their rows are drawn again.}
 the items.}
 
 @subsubsection{Items made from other items}
-@margin-note{May still change before the first stable release: @racket[items-filter], @racket[items-sort], @racket[items-map], @racket[items-index-after].}
+@stable[items-filter items-sort]
 What other toolkits call a filter or sort model. Each of these gives @tech{items} that follow their source: it tells
 its own changes from the source's, so a list over it keeps its selection and its place while the data is searched,
 sorted or added to. Nothing is computed until something reads the result, and they chain (rally #255).
@@ -1546,7 +1551,6 @@ last.
 
 @subsection{Items that arrive over time}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 A folder, a search or a server's answer comes a part at a time, and may never say how much is left. Arriving items are
 @tech{items} that work on a thread of its own fills, so a list, a tree or a sorted list shows them as they come, and
@@ -1729,7 +1733,6 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally/grid]
-@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color], @racket[cell-drawing], @racket[cell-drawing?], @racket[cell-drawing-draw], @racket[cell-drawing-text?], @racket[grid-source-cell-drawing].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
@@ -1989,6 +1992,7 @@ every cell of @racket[range], but for those that a merged cell covers: @racket[g
 
 @subsection{Views of a signal}
 @declare-exporting[rally]
+@stable[signal-view keyed-view]
 
 @constructor-entry[(rally/private/elements/signal-view signal-view) ([value signal?] [make (-> any/c (or/c element? inputs?))])
                    signal-view?]{
@@ -2021,6 +2025,7 @@ built on: a @racket[text-area] those of a @racket[text-view], such as @racket[#:
 
 @subsection[#:tag "simple-controls"]{Checkboxes, switches and radio buttons}
 @declare-exporting[rally]
+@stable[checkbox switch radio-group]
 
 @constructor-entry[(rally/private/controls/simple checkbox) ([content (or/c string? signal? element?)])
                    element?]{A toggle button with a check mark;
@@ -2032,18 +2037,21 @@ see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
 reads as a switch; a checkbox suits a choice that waits for a button such as Save.}
 @defproc[(switch? [v any/c]) boolean?]{}
 
-@constructor-entry[(rally/private/controls/simple radio-group) ([choices (listof string?)])
+@constructor-entry[(rally/private/controls/simple radio-group) ([choices list?])
                    element?]{A few choices, all in view, of which one is chosen; @racket[choice] is for more. It is a
 @racket[stack] and one stop in the Tab order, at the chosen one, where the arrow keys choose.
-@racket[#:selection] is an index or a signal of one, or @racket[#f] while none is chosen. Give it a @racket[#:name].}
+The choices are any values, and @racket[#:label] says what each is shown as. @racket[#:selected] is one of them or a signal of one,
+compared by @racket[equal?]; a value that is none of them, such as @racket[#f], shows as nothing chosen, and the first is chosen when it is not given.
+@racket[#:on-change] gets the value chosen. Give it a @racket[#:name].}
 
 @examples[#:eval ev #:label #f
-(define chosen-size (signal 1))
-(define sizes (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection chosen-size
-                           #:on-change (lambda (i) (signal-set! chosen-size i))))
-(radio-group-selection sizes)]
+(define chosen-size (signal 12))
+(define (size-name points) (format "~a points" points))
+(define sizes (radio-group '(10 12 14) #:label size-name #:name "Size" #:selected chosen-size
+                           #:on-change (lambda (points) (signal-set! chosen-size points))))
+(radio-group-selected sizes)]
 @deftogether[(@defproc[(radio-group? [v any/c]) boolean?]
-              @defproc[(radio-group-selection [g radio-group?]) (or/c #f exact-nonnegative-integer?)])]{The last is which one is chosen.}
+              @defproc[(radio-group-selected [g radio-group?]) any/c])]{The last is the value chosen.}
 
 @subsubsection[#:style 'unnumbered]{Checkboxes, switches and radio buttons, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
@@ -2061,13 +2069,14 @@ for on, 1; the off side is the right with @racket[from-end?].}
 
 @subsection{Choices}
 @declare-exporting[rally]
+@stable[choice]
 
-@constructor-entry[(rally/private/controls/choice choice) ([choices (listof string?)])
+@constructor-entry[(rally/private/controls/choice choice) ([choices list?])
                    element?]{A button that shows the chosen item and opens the choices in a popup. Up and
-Down on the closed choice step through them.}
+Down on the closed choice step through them. @racket[#:label], @racket[#:selected] and @racket[#:on-change] are as those of a @racket[radio-group].}
 @defproc[(choice? [v any/c]) boolean?]{}
 @defproc[(choice-open? [c choice?]) boolean?]{}
-@defproc[(choice-selection [c choice?]) (or/c #f exact-nonnegative-integer?)]{}
+@defproc[(choice-selected [c choice?]) any/c]{The value chosen.}
 
 @subsection{Menus}
 @declare-exporting[rally]
@@ -2123,6 +2132,7 @@ is spliced in. An item may also be a signal of a list of them, which the menu fo
 
 @subsection{Icon buttons}
 @declare-exporting[rally]
+@stable[icon-button]
 
 @constructor-entry[(rally/private/controls/icon-button icon-button) ([icon (or/c symbol? picture?)])
                    element?]{A subtle button showing an icon. An icon alone must have a name, which
@@ -2131,6 +2141,7 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 
 @subsection{Toolbars}
 @declare-exporting[rally]
+@stable[toolbar]
 
 @constructor-entry[(rally/private/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator submenu*? (listof any/c))] ...)
                    element?]{A band of
@@ -2147,6 +2158,7 @@ with its title that opens its menu below it.}
 
 @subsection{Tabs}
 @declare-exporting[rally]
+@stable[tabs tab]
 
 @constructor-entry[(rally/private/controls/tabs tabs) ([entries (listof tab?)])
                    element?]{A strip of labels over one page at a time. A page made from a thunk is made
@@ -2167,6 +2179,7 @@ which is what takes the focus.}
 
 @subsection{Trees}
 @declare-exporting[rally]
+@stable[tree]
 
 @constructor-entry[(rally/private/controls/tree tree) ([roots (or/c list? signal?)] [children (-> any/c list?)])
                    element?]{A @racket[list-view] with the @racket['tree] role over a
@@ -2179,6 +2192,7 @@ gives the later columns, as a list with columns does (rally #587).}
 
 @subsection{Number fields}
 @declare-exporting[rally]
+@stable[number-field]
 
 @constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c #f rational? signal?)])
                    element?]{A @racket[text-field] for a number from @racket[#:min] to @racket[#:max], with a
@@ -2209,7 +2223,7 @@ number's text and back, as the field has them: written as the person's system wr
 
 @subsection{Combo boxes}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
+@stable[combo-box]
 
 @constructor-entry[(rally/private/controls/combo-box combo-box) ([value (or/c any/c signal?)] [choices (or/c list? signal?)])
                    element?]{A @racket[text-field] that takes any text, with a list of values to choose from. Typing opens the list
@@ -2244,6 +2258,7 @@ no other, use @racket[choice].}
 
 @subsection{A field of several lines}
 @declare-exporting[rally]
+@stable[text-area text-area-text]
 
 @constructor-entry[(rally/private/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
 string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
@@ -2266,7 +2281,6 @@ what a search finds (@secref["find-in-text"]).}
 @subsection{Forms over a record}
 @declare-exporting[rally/forms]
 @defmodule[rally/forms #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
 A record declared with @racket[define-record] has its fields already.
@@ -2333,7 +2347,6 @@ Unlike @racket[record-form-check!] it shows nothing, so a title or a question on
 @subsection[#:tag "records"]{Records, declared once}
 @declare-exporting[rally/records rally/forms]
 @defmodule[rally/records #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 One declaration says what a record holds, and gives its struct, its checks and what a person reads of each part. A form shows it, a dialog
 asks for one, and a script reads it: this module loads nothing that draws. @racketmodname[rally/forms] gives the same names.
@@ -2375,7 +2388,6 @@ defaults, or a @racket[record-problems].}
 
 @subsection{Asking for a record}
 @declare-exporting[rally/forms]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(ask-for-record! [place (or/c window? root? element?)] [declaration record-declaration?] [#:title title string?]
                           [#:on-answer on-answer (-> any/c any)]
@@ -2426,7 +2438,6 @@ are the data grid's own; the rest are its @racket[grid-view]'s.
 
 @subsection{Tables of records}
 @declare-exporting[rally/grid]
-@margin-note{Everything here may still change before the first stable release.}
 
 @constructor-entry[(rally/private/controls/record-table record-table) ([declaration record-declaration?] [records (or/c list? signal?)])
                    record-table?]{A table of records that a person sorts and edits: a @racket[grid-view] with a row for each of @racket[records] and a
@@ -2458,6 +2469,7 @@ they were declared in, and texts without regard to case; @racket[orders] gives a
 
 @subsection{Showing the result of slow work}
 @declare-exporting[rally]
+@stable[task-view]
 
 @constructor-entry[(rally/private/controls/task-view task-view) ([input signal?] [work (-> any/c any/c)])
                    signal-view?]{
@@ -2495,6 +2507,7 @@ after a failure, make the attempt part of the input: @racket[(signal-map list pa
 
 @subsection[#:tag "windows"]{Windows}
 @declare-exporting[rally]
+@stable[open-window window? window-close! window-closed? window-content window-to-front! focus!]
 
 What an application uses to open windows and to ask the system for things. The operations are the same on every
 @deftech{host}: @racket['cocoa] on macOS, @racket['gtk] (GTK 4) on Linux and @racket['win32] on Windows, each the
@@ -2710,6 +2723,7 @@ GTK files recent documents under it. Call it before the first window opens. It d
 
 @subsection{The loop and timers}
 @declare-exporting[rally]
+@stable[wait-for-windows call-soon call-now call-after]
 
 @defproc[(wait-for-windows) any]{Returns when all windows are closed. On the @racket['headless] host it also runs the loop, on
 the thread that calls it.}
@@ -2754,10 +2768,10 @@ A program that shows a button to stop what hangs, in a process of its own, or th
 (current-watchdog-limit 10000)
 (current-watchdog-action (lambda (s) (report-stall s) (end-stalled-call! s)))]
 
-@margin-note{May still change before the first stable release: @racket[current-watchdog-limit], @racket[current-watchdog-action], @racket[report-stall], @racket[end-stalled-call!], @racket[stall?], @racket[stall-ms], @racket[stall-thread], @racket[stall-invocation], @racket[stall-overdue?].}
 
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
+@stable[run-host-step!]
 
 @defproc[(run-host-step! [#:timeout timeout (or/c #f (>=/c 0)) 0]) any]{One turn of the loop, for a test: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
 @racket[#f], and does what there is. The thread that calls it is the @tech{interface thread} from then on. It is an error where the
@@ -2768,6 +2782,7 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
 
 @subsection{Dialogs, the clipboard and displays}
 @declare-exporting[rally]
+@stable[ask-choice choose-file request-clipboard-text set-clipboard-text!]
 
 @defproc[(choose-file [window (or/c #f window?)] [mode (or/c 'open 'save 'folder)]
                       [on-done (-> (or/c #f (listof path?)) any)]
@@ -2936,7 +2951,6 @@ that takes what is put in and returns the text, for a language with more plurals
 
 @subsection[#:tag "drag"]{Drag and drop}
 @declare-exporting[rally/element rally/transfer]
-@margin-note{Everything here may still change before the first stable release.}
 
 Any element can be dragged from, and any element can take what is dropped on it. @racket[#:drag] is asked when a left press in the
 element has moved a few pixels, with the place of the press, and answers with a @racket[drag] or @racket[#f]. @racket[#:drop] is a
@@ -3017,7 +3031,6 @@ while the system's key for it is held, Option on macOS and Control elsewhere, or
 @subsection[#:tag "owners"]{Views from other code}
 @declare-exporting[rally/owners]
 @defmodule[rally/owners #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program may show views that it did not write: an extension's panel, or a preview that somebody else's module draws. Give each
 such part an @deftech{owner}, a value that says whose code it is, and show its view with @racket[owned-view]. Then
@@ -3081,7 +3094,6 @@ files, notifications and windows of its own are open to an owner's code too. The
 
 @subsubsection[#:style 'unnumbered]{Owners, from @racketmodname[rally] and @racketmodname[rally/element]}
 @declare-exporting[rally/element rally/owners]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(make-owner [name any/c] [#:custodian custodian custodian? (make-custodian)] [#:limit limit (or/c #f (and/c real? positive?)) #f])
          owner?]{An owner. @racket[name] is for the program's reports. The owner's code runs under @racket[custodian], so its threads and
@@ -3223,7 +3235,6 @@ the windows; @DFlag{door-directory} @italic{folder} says where its file goes; @D
 
 @subsection[#:tag "module-rally-prompt"]{A prompt of your own: @racketidfont{rally/prompt}}
 @defmodule[rally/prompt]
-@margin-note{Everything here may still change before the first stable release.}
 
 What the prompt is made of, for another place to type in (rally #474). A program that requires this module is refused by @exec{raco rally-bundle}.
 
@@ -3240,7 +3251,6 @@ An evaluation that holds up the windows for more than @racket[limit] millisecond
 
 @subsection{Views and state that can be reloaded}
 @declare-exporting[rally/dev]
-@margin-note{May still change before the first stable release: @racket[reloadable], @racket[view-state], @racket[define-once].}
 
 @defform[(reloadable id body ...+)]{What @racket[body] makes, an element or an element's inputs, in a place of its own.
 The place is made again when code that the names in @racket[body] lead to has changed. It is laid out as the element in it
@@ -3263,7 +3273,6 @@ module is loaded again, until this definition is edited. For a cache or a connec
 
 @subsection{Loading and reloading}
 @declare-exporting[rally/dev]
-@margin-note{Everything here may still change before the first stable release.}
 
 These are what @exec{rally/live} is made of, for a program that reloads parts of itself, such as its extensions.
 
@@ -3316,7 +3325,6 @@ call of its constructor, or of the control that it is a part of. Errors say that
 
 @subsection{Running an application so}
 @declare-exporting[rally/dev]
-@margin-note{May still change before the first stable release: @racket[run-live].}
 
 @defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
                    [#:arguments arguments (listof string?) '()]
@@ -3327,7 +3335,6 @@ included, with @racket[arguments] as its command line, and calls @racket[rally-r
 
 @subsection[#:tag "inspector"]{Looking inside a window}
 @declare-exporting[rally/dev]
-@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[record-changes!], @racket[current-source-opener].}
 
 The inspector is a second window that shows what a window of your program is made of. In a program run with
 @exec{rally/live}, press Command-Option-I on macOS, or Ctrl-Alt-I elsewhere, in the window you want to look at. The same keys close it.
@@ -3385,17 +3392,6 @@ that has changes (@racket[gen:change]), and there are kinds of change for lists,
 requires that one alone. Only @racket[edit], @racket[normalize-edits], @racket[apply-edits] and @racket[map-position], which work on strings, are
 here and not there. Decorations are what a view shows of a text; a program with no window can compute them for a view elsewhere.
 
-Ropes, change sets, markers, selections, properties, decorations, range sets, editor states with their transactions, and the history itself
-are settled. These are new and may still change:
-@itemlist[
- @item{rich text: every name of the text model's chapter on it that is here;}
- @item{styled text, HTML and RTF: @racket[styled-text] and what goes with it, @racket[html->styled-text], @racket[rtf->styled-text];}
- @item{queues and undo of any step: @racket[undo-queue], @racket[history-undo-at], @racket[undo-at-transaction], @racket[history-past] and
-       what goes with them;}
- @item{the kinds of change for data: @racket[list-change], @racket[keyed-change], @racket[value-change], @racket[parts-change];}
- @item{finding and replacing: @racket[text-search] and the names that begin with @racketidfont{search-};}
- @item{edits of a string: @racket[edit], @racket[normalize-edits], @racket[apply-edits] and @racket[map-position].}]
-
 @examples[#:eval ev #:label "A letter with a table, made and changed with no editor in sight:"
 (define letter-text
   (rich-text (string->rope "Prices:\n") empty-property-set))
@@ -3414,7 +3410,6 @@ An application that edits text: the text view, its styles, decorations and keys.
 
 @subsection[#:tag "text-view"]{Texts of many lines}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[text-view-styles], @racket[text-view-refusal].}
 
 A text view shows a document of the @racketmodname[rally-text/main] package, of any size, to read and to edit.
 Only the rows in view are laid out and drawn. It has selection, the clipboard, undo, inline input methods and text of
@@ -3521,8 +3516,7 @@ no line, one who can edit the text sees a faint one, in the look of the part @ra
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
 table it hears how large the table is, and then the row and column of each cell that the caret goes to. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
-reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
-names of rich text may still change.}
+reason, for a button to show, and a table is pasted with its cells apart.
 
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
@@ -3597,7 +3591,6 @@ characters they were at, and so they do when that edit is undone.}
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text-source], @racket[paragraph-source].}
 
 A @deftech{decoration} says how a place in a text looks or what is shown there. The text itself is not changed, so what
 is copied, saved and read aloud stays what was written. Decorations go to a view in a @racket[decoration-set], which
@@ -3614,7 +3607,7 @@ them, asked only about the stretches of text around the lines laid out.
              #:gutter '((numbers . 3))))
 (define program-window (make-headless program #:width 240 #:height 60 #:theme light-theme))
 (headless-paint-all! program-window)
-(headless-picture program-window)]
+(window-picture program-window)]
 
 @defproc[(style-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [style (or/c symbol? text-style?)]
                       [#:priority priority real? 0]) decoration?]{Gives a range a style, by its name in the theme or as a
@@ -3653,7 +3646,7 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
                                   (virtual-text 23 (inline-view (inputs text-field-type #:key 'name #:width 80 "Marie")))))))
 (define letter-window (make-headless letter #:width 300 #:height 50 #:theme light-theme))
 (headless-paint-all! letter-window)
-(headless-picture letter-window)]}
+(window-picture letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
                           [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0) wrap-under?) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]
@@ -3687,17 +3680,16 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
                             (list (line-decoration 0 #:align 'center #:space-after 8)
                                   (line-decoration 40 #:align 'end #:space-before 8)))))
 (define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
-(headless-picture notice-window)]
+(window-picture notice-window)]
 @defstruct*[wrap-under ([count exact-nonnegative-integer?])]{A place in a line, for @racket[line-decoration]'s @racket[#:wrap-prefix]:
 @racket[count] characters after the line's start. The rows after the first start there: after the prefix, and as far in as those characters
 are wide as they are shown, with their styles, what stands in the place of some of them, and the line's tabs. In a narrow view that is no more than half of the width.}
-@margin-note{May still change before the first stable release: @racket[wrap-under].}
 @examples[#:eval ev #:label "The rows of an item start under its first word:"
 (define item
   (text-view (text-document "10. Bring the tent, the stove and enough water for two days.")
              #:decorations (decoration-set (list (line-decoration 0 #:wrap-prefix (wrap-under 4))))))
 (define item-window (make-headless item #:width 220 #:height 80 #:theme light-theme))
-(headless-picture item-window)]
+(window-picture item-window)]
 @racket[line-spacing] is how many times the height that its letters need each row has, in place of the view's. @racket[tab-stops] are as the attribute
 @racket['tab-stops] of a paragraph has them in the manual of @racketmodname[rally-text/main], under rich text. @racket[borders] is a list for the top, the end,
 the bottom and the start, each @racket[#f], a width or a width with a color, and @racket[background] fills the box in them; lines next to each
@@ -3722,7 +3714,7 @@ document already; this is for the properties of a text shown elsewhere.}
 (define next (search-next a-search (editor-state-text fish) 5))
 (text-view-select! found (car next) (cdr next))
 (define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
-(headless-picture found-window)]
+(window-picture found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations. The procedure is asked about the lines that are laid out, again after each edit. While a view is given the same
 procedure, what it said of a line that did not change is taken to hold for the scroll bar; one that would say something else gives the view another procedure.}
@@ -3777,7 +3769,6 @@ style leaves one as it is.}
 
 @subsection{Keys and commands of a text view}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text->clip], @racket[view-context-styles], @racket[view-context-typed].}
 
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
@@ -3880,6 +3871,7 @@ applied underneath.
 
 @subsection{Geometry}
 @declare-exporting[rally/element rally/draw]
+@stable[rect rect? rect-x rect-y rect-w rect-h]
 
 @deftogether[(@defstruct*[size ([w real?] [h real?]) #:transparent]
               @defstruct*[rect ([x real?] [y real?] [w real?] [h real?]) #:transparent])]{A size and a rectangle.}
@@ -3925,7 +3917,6 @@ same area, and maybe some more, as at most @racket[max-damage] rectangles.}
 
 @subsection{Gradients and shadows}
 @declare-exporting[rally/draw]
-@margin-note{Everything here may still change before the first stable release.}
 
 A shape is filled, or outlined, with a @deftech{paint}: a colour or a gradient. What an element throws on what is behind it is
 a shadow, or a list of them, the nearest first. All are immutable values. In a theme and in an element style their colours
@@ -4002,7 +3993,8 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[call-with-mask].}
+@stable[fill-rect! fill-rounded-rect! fill-path! stroke-rect! stroke-rounded-rect! stroke-line! draw-image! call-with-clip
+        call-with-translation]
 
 Every call names its colour and its line's width, so none depends on what an earlier one left behind. A colour is a
 @racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
@@ -4097,7 +4089,7 @@ many device pixels each is.}
 
 @subsection{Paths}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[path-rule].}
+@stable[path]
 
 @defproc[(path [steps list?] [#:rule rule (or/c 'nonzero 'evenodd) 'nonzero]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
 @itemlist[
@@ -4119,7 +4111,7 @@ the steps and the rule it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[write-pdf] and @racket[current-picture-limit].}
+@stable[picture? render-picture read-picture write-picture picture-size]
 
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
@@ -4171,7 +4163,6 @@ is partly transparent may come back a little different.
 
 With @racket[stored?] the pixels are as a picture keeps them: blue, green, red and alpha, each colour already multiplied by the
 alpha and so never more than it. Nothing is worked out then, and immutable bytes are kept as they are, without a copy.}
-@margin-note{May still change before the first stable release: @racket[#:stored?].}
 
 @subsection{What draws}
 
@@ -4191,7 +4182,6 @@ does that with @racket[collect-garbage] when it has the time.
 
 @subsection[#:tag "startup"]{A faster start}
 @defmodule[rally/startup]
-@margin-note{May still change before the first stable release: @racketmodname[rally/startup].}
 
 Most of a start is Racket reading the program's modules, and it reads all of them before any of them runs, Rally's too. @racketmodname[rally/startup] gives no names. It has
 the collector work as above from the moment it runs, and it is small, so let it run before the rest is read. Racket runs a program's submodule
@@ -4211,7 +4201,7 @@ so after 436 ms, and without it after 519 (2026-12-29).
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[font-names], @racket[register-font-file!].}
+@stable[font font?]
 
 @defproc[(font [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) 'system] [#:size size (>/c 0) 14]
                [#:weight weight (or/c (integer-in 100 1000) symbol?) 'normal] [#:slant slant (or/c 'normal 'slant 'italic) 'normal]
@@ -4288,6 +4278,7 @@ one in a view, use @racket[image].}
 
 @subsection[#:tag "text-layout"]{Text layout}
 @declare-exporting[rally/draw]
+@stable[draw-text-layout! lay-out-text styled-run text-layout-width text-layout-height]
 
 This section is for authors of elements that draw text a person can point at or edit. An application uses
 @racket[text] and @racket[text-field], which need none of it. Every control draws its text as a text
@@ -4412,7 +4403,7 @@ never pays for them.}
 
 @subsection{The shared look: the public part}
 @declare-exporting[rally/draw]
-@margin-note{Everything here may still change before the first stable release.}
+@stable[draw-label! text-size]
 
 @deftogether[(@defproc[(text-size [s string?] [font font? (theme-font (current-theme))]) (values real? real?)]
               @defproc[(fit-text [s string?] [width real?] [font font? (theme-font (current-theme))]) string?]
@@ -4426,7 +4417,6 @@ text, which is @racket['text-disabled] when the state is not enabled.}
 
 @section[#:tag "module-rally-objects"]{Names linked to things: @racketidfont{rally/objects}}
 @defmodule[rally/objects]
-Everything here may still change.
 
 A program shows the name of a client or a file in a table, a sentence and a drawing. With this module each stays linked to the thing it stands for: a right click offers
 what can be done with it, and a command that needs one lights up every one in sight, so that the person points at it.
@@ -4549,7 +4539,6 @@ keywords of every element. Give it a width, or room to grow, so that what it say
 
 @section[#:tag "module-rally-diagram"]{Diagrams: @racketidfont{rally/diagram}}
 @defmodule[rally/diagram]
-Everything here may still change.
 
 A diagram shows a program's things as parts, and a line from each to what it leads to: who reports to whom, the parts of an agreement, the steps of some work. What it stands for is the program's.
 The diagram finds places for the parts, and a person chooses one, opens its menu and moves it.
@@ -4608,7 +4597,6 @@ some @racket[color] is written in black or white, whichever can be read. @racket
 
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
 @defmodule[rally/pictures]
-Everything here may still change.
 
 A picture's file is read by a large library, and one made to harm can use a fault in it to take over the program that reads it. So a program that shows
 pictures from anywhere, such as attachments, downloads or what is pasted, can have them decoded in another program, which the
@@ -4699,7 +4687,6 @@ Calls @racket[proc] through @racket[current-invoker], as code of @racket[owner].
 
 @subsubsection[#:style 'unnumbered]{What an invoker is told, from @racketmodname[rally], @racketmodname[rally/element] and @racketmodname[rally/test]}
 @declare-exporting[rally/test rally/element rally/owners]
-@margin-note{Everything here may still change before the first stable release.}
 
 @deftogether[(@defproc[(invocation? [v any/c]) boolean?]
               @defproc[(invocation-kind [i invocation?]) invocation-kind/c]
@@ -4724,7 +4711,6 @@ whose code was called:
 
 @subsubsection{Failures that a person can do something about}
 @declare-exporting[rally/element]
-@margin-note{Everything here may still change before the first stable release.}
 
 An invoker that keeps what failed, so that it can be shown and run again (rally #656). @racketidfont{rally-kit/failure-bar} shows it.
 
@@ -4743,6 +4729,7 @@ An invoker that keeps what failed, so that it can be shown and run again (rally 
 
 @subsection[#:tag "common-properties"]{Elements and their properties}
 @declare-exporting[rally/element rally]
+@stable[element?]
 
 Every element is made by a constructor that takes its @deftech{properties} as keyword arguments,
 checked by each property's contract, and its children as positional arguments; @racket[#f]
@@ -4816,7 +4803,6 @@ slant and family and may give nothing else. A signal of a style is how an applic
 
 @subsection{Defining an element}
 @declare-exporting[rally/element]
-@margin-note{May still change: @racket[row-texts], @racket[row-texts-line], @racket[row-texts->string], @racket[element-row-texts].}
 
 An application composes the elements this manual lists. A new kind of element, with its own painting,
 layout or input, is defined with @racket[define-element]; do that when no composition can do the job.
@@ -4991,7 +4977,6 @@ hash for the element's own state, made when it is first asked for. @racket[eleme
 whatever its style, or @racket[#f] when no control made it. @racket[element-off-because] is why the element is off (@secref["why-off"]), its own reason or that of the outermost element around it that is off,
 and @racket[#f] when that gives none or the element is on.}
 
-@margin-note{May still change before the first stable release: @racket[element-owner], @racket[element-control], @racket[element-off-because].}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]
@@ -5058,6 +5043,7 @@ they now stand, so reordering a long list lays out only its parent. An element g
 
 @subsection[#:tag "lifetimes"]{What lives as long as a view}
 @declare-exporting[rally/element rally]
+@stable[while-attached!]
 
 @defproc[(while-attached! [el element?] [start (-> any)]) element?]{Ties an application's work to @racket[el]
 and returns @racket[el], so a function that makes a view can wrap what it returns. @racket[start] runs each
@@ -5112,7 +5098,6 @@ owner differs, or a constructor made @racket[el], the result is a new element fo
 @racket[el] was last given, or @racket[#f] when a constructor made it.}
 @defproc[(inputs-with-key [i inputs?] [key any/c]) inputs?]{The same inputs under another key, for code that is given inputs and shows them in a place that
 needs one: a list that names each of its items, or a text that shows each as an @racket[inline-view].}
-@margin-note{May still change before the first stable release: @racket[inputs-with-key].}
 
 @examples[#:eval ev
 (define (person name age)
@@ -5125,6 +5110,7 @@ needs one: a list that names each of its items, or a text that shows each as an 
 
 @subsubsection[#:style 'unnumbered]{Rebuilding without redoing, from @racketmodname[rally] and @racketmodname[rally/element]}
 @declare-exporting[rally/element rally]
+@stable[inputs]
 
 @defproc[(inputs [type element-type?] [arg any/c] ...) inputs?]{Takes the keywords, the content and the
 children that @racket[type]'s constructor takes, and checks them the same way, but makes nothing. A
@@ -5186,7 +5172,6 @@ element's own with a @racket[text-range].}
 @deftogether[(@defthing[semantic-actions/c flat-contract?]
               @defthing[semantic-text/c flat-contract?] @defthing[live/c flat-contract?])]{
 @racket[live/c] is @racket[#f], @racket['polite] or @racket['assertive].}
-@margin-note{May still change before the first stable release: @racket[role/c], @racket[state/c], @racket[action-name/c].}
 @deftogether[(@defthing[role/c flat-contract?] @defthing[state/c flat-contract?] @defthing[action-name/c flat-contract?])]{The words that the tree may use. Each is
 in one list, and what a window tells macOS, AccessKit and a door is made from it, so a word outside it is an error where it is written.
 
@@ -5212,7 +5197,6 @@ Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @
 
 @subsection{Reading the tree}
 @declare-exporting[rally/test rally/element]
-@margin-note{May still change: @racket[root->text], @racket[root-text], @racket[root-text-at], @racket[root-text-range], @racket[text-place].}
 
 @defproc[(element-semantics [el element?]) semantics?]{The element's semantics, with its own
 @racket[#:name], @racket[#:role], @racket[#:presents], @racket[#:live] and labels.}
@@ -5284,7 +5268,6 @@ extra property @racket[text-range].}
 @racket[inline-view] stands in the text that shows it, for the element itself and for all that is in it, such as a button that changes the text
 there: the range it is shown in place of, or a place twice for one that is beside the text. @racket[#f] for an element that is in no text, or is out of
 view. The view says it when it is laid out, so after an edit it is right from the next layout on.}
-@margin-note{May still change before the first stable release: @racket[element-text-range].}
 @defproc[(vnode? [v any/c]) boolean?]{}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
@@ -5293,7 +5276,6 @@ view. The view says it when it is laid out, so after an edit it is right from th
                                 [control (or/c #f symbol?)])]{
 An element or a row as a host's adapter reads it. @racket[control] is what the program made: the control's name, such as @racket['tabs] or
 @racket['checkbox], or the element type's where it is no control; @racket[#f] for a row.}
-@margin-note{May still change before the first stable release: @racket[accessibility-node-control].}
 @deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
               @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]
               @defproc[(accessibility-node-ids [el element?]) (listof exact-positive-integer?)]
@@ -5388,7 +5370,7 @@ The rectangle of @racket[focus-ring] is that of what has the focus, and there is
 (define diamonds
   (theme-refine light-theme 'slider (element-style #:for slider [#:part thumb draw draw-diamond!])))
 (define h (make-headless (slider #:name "Zoom" #:value 40) #:width 160 #:height 24 #:theme diamonds))
-(headless-picture h)]
+(window-picture h)]
 
 To draw a whole control, give its style no @racket[background] and no @racket[border], and a @racket[backdrop]:
 @racket[(lambda (el g w h) ...)], called with the element before it draws the rest. An element that was made with a
@@ -5399,7 +5381,6 @@ inside the procedure that makes the theme.
 
 @subsection[#:tag "style-names"]{What a style may name in Rally's controls}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[menu-strip-style-names], @racket[dialog-layer-style-names].}
 
 Give the control's name to @racket[element-style] as @racket[#:for], as in @racket[(element-style #:for slider [#:part thumb
 foreground 'success])]. These are the names that it finds, one for each element style that has parts or states of its own. A
@@ -5441,7 +5422,6 @@ second text or its shortcut, @racket[indicator], the mark on the selected one, a
 
 @subsection{Moving an element's own parts}
 @declare-exporting[rally/element]
-@margin-note{May still change before the first stable release: @racket[motion-value], @racket[motion-phase], @racket[moving-look].}
 
 For authors of elements. A painter that reads its look with @racket[element-look] has done all that a style's transitions ask. These
 are for what no style's property says, such as where a knob is. Call them in a @racket[#:paint] or @racket[#:layout] hook. They
@@ -5475,7 +5455,7 @@ nothing may move, and the painter draws a picture that stands still.}
 (void (headless-frame! lamp-window))
 (set! now 50)
 (void (headless-frame! lamp-window))
-(headless-picture lamp-window)]
+(window-picture lamp-window)]
 
 @subsection{Laying out an element's children}
 @declare-exporting[rally/element]
@@ -5601,6 +5581,7 @@ keyword of @racket[list-source] gave.}
 
 @subsubsection[#:style 'unnumbered]{Item sources, from @racketmodname[rally]}
 @declare-exporting[rally]
+@stable[list-source]
 
 @defproc[(list-source [items (or/c list? items?)]
                       [#:label label (-> any/c any/c) ~a]
@@ -5746,7 +5727,7 @@ without room for the ring, so that boxes, labels and headings in a column share 
   [background 'accent foreground 'on-accent radius 'radius-md])
 (define h (make-headless (row #:padding 6 (tag "Draft")) #:width 80 #:height 34
                          #:theme (theme-refine light-theme 'tag tag-style)))
-(headless-picture h)]
+(window-picture h)]
 
 @subsection{The pointer's shape}
 @declare-exporting[rally/element]
@@ -5806,7 +5787,6 @@ fingers part, and @racket[angle] is the turn in a @racket['rotate], in degrees, 
 (match e
   [(struct* gesture-event ([type 'pinch] [scale s])) (zoom-by! el s) #t]
   [_ #f])]}
-@margin-note{May still change before the first stable release: @racket[gesture-event], @racket[make-gesture-event], @racket[gesture-type/c], @racket[gesture-phase/c], @racket[swipe-direction/c], @racket[pointer-event-device], @racket[pointer-event-id], @racket[pointer-event-pressure], @racket[device/c], @racket[pressure/c], @racket[wheel-event-phase], @racket[wheel-phase/c].}
 @deftogether[(@defthing[gesture-type/c flat-contract? #:value (or/c 'pinch 'rotate 'swipe)]
               @defthing[gesture-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended)]
               @defthing[swipe-direction/c flat-contract? #:value (or/c #f 'left 'right 'up 'down)])]{The kinds of gesture; where in
@@ -5917,7 +5897,6 @@ until a handler takes it.}
 that now gives another.}
 
 @subsubsection{Driving a root}
-@margin-note{May still change before the first stable release: @racket[root-gesture!].}
 What a host calls. Coordinates are logical pixels in the window. An application has no use for these, and a test uses the
 headless host's.
 @deftogether[(@defproc[(root-element [r root?]) element?] @defproc[(root-width [r root?]) (>=/c 0)]
@@ -6110,7 +6089,6 @@ keeps the scale and its limits.}
 
 @subsection[#:tag "element-types"]{Element types}
 @declare-exporting[rally/element rally rally/grid rally/dock rally/owners]
-@margin-note{Everything here may still change before the first stable release.}
 
 An element type names a kind of element where no element is made yet: @racket[inputs] takes one, so a list whose
 @racket[#:row] gives inputs writes @racket[(inputs button-type (inputs text-type "Go"))]. A theme's rules name a type by its symbol instead,
@@ -6158,7 +6136,6 @@ for @racket[inputs].}
 
 @subsubsection[#:style 'unnumbered]{Element types, from @racketmodname[rally/editor] and @racketmodname[rally/element]}
 @declare-exporting[rally/element rally/editor]
-@margin-note{May still change before the first stable release: @racket[text-view-type].}
 
 @defthing[text-view-type element-type?]{}
 
@@ -6169,6 +6146,7 @@ Tests: the headless host, handles by role and name, and the accessibility tree.
 
 @subsection{Testing an application's windows}
 @declare-exporting[rally/test]
+@stable[headless-close-box! current-choice-answer current-file-choice]
 
 With @envvar{RALLY_HOST} set to @tt{headless} before the first use of a window, an application's own windows run with
 no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-windows] runs, and the clipboard is in
@@ -6202,7 +6180,6 @@ kept: with @racket[(make-test-paths-backend folder)] in that folder, and with @r
                                                  [#:date-patterns patterns hash? (hash)] [#:first-day day (or/c #f (integer-in 0 6)) #f])
                        any/c]{})]{How numbers are written: with a test's backend, as in the locale @racket[formats], such as @racket["de-DE"],
 and with @racket[#f], the default, as the person's system says.}
-@margin-note{May still change before the first stable release: @racket[current-paths-backend], @racket[make-test-paths-backend], @racket[current-locale-backend], @racket[make-test-locale-backend].}
 
 @examples[#:eval win-ev
 (current-host)
@@ -6228,6 +6205,7 @@ and with @racket[#f], the default, as the person's system says.}
 
 @subsection{Tests that find by role and name}
 @declare-exporting[rally/test]
+@stable[find find-all click! press! type! wait-until]
 
 A test names what it acts on as a screen reader does, by role and name, and acts on it as a person does. So it does not break when
 a button moves, and it fails when a person could not reach the button.
@@ -6302,6 +6280,7 @@ font, one system's measures, and no motion.}
 
 @subsection{The headless host}
 @declare-exporting[rally/test]
+@stable[make-headless headless-frame! window-picture]
 
 Runs a tree with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
@@ -6311,7 +6290,7 @@ Runs a tree with no window, for tests.
 sets, and run a frame at each time to look at.}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
-@defproc[(headless-picture [h (or/c headless? window?)]) picture?]{What the window would show now. It takes an open window too, of a program
+@defproc[(window-picture [h (or/c headless? window?)]) picture?]{What the window would show now. It takes an open window too, of a program
 that runs with @envvar{RALLY_HOST} set to @tt{headless}; @racket[write-picture] gives what a file of it holds.}
 @defproc[(headless-frame! [h headless?]) (listof rect?)]{One frame, after a change that no input made: styles and lays
 out what changed and paints it. Returns what was painted, so an empty list says that nothing needed it.}
@@ -6402,7 +6381,6 @@ with that symbol as its @racket[id].
 @subsection{Describing a view}
 @defmodule[rally/describe #:no-declare]
 @declare-exporting[rally/description rally/describe]
-@margin-note{Everything here may still change before the first stable release.}
 
 The constructors are also in @racketmodname[rally/describe], which loads no element and no drawing library: a place that
 only describes a view starts faster with that one.
@@ -6699,7 +6677,6 @@ Outside a pattern it is no expression: a description is made with the constructo
 
 @subsection{Showing a description}
 @declare-exporting[rally/description]
-@margin-note{May still change before the first stable release: @racket[description-view], @racket[render-view].}
 
 @constructor-entry[(rally/private/description/description-view description-view) ([description (or/c description? signal?)])
                    signal-view?]{Draws @racket[description], or the one the signal holds, and calls @racket[on-event]
@@ -6757,7 +6734,6 @@ A table that is sorted by its headings:
 
 @subsection{Showing a view from another place}
 @declare-exporting[rally/description]
-@margin-note{May still change before the first stable release: @racket[place-view].}
 
 @constructor-entry[(rally/private/description/place-view place-view) ([channel place-channel?])
                    signal-view?]{Shows the last @tech{description} put on the other

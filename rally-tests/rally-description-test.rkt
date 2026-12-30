@@ -88,7 +88,7 @@
          (text-field "36" #:name "Age" #:grid-row 1 #:grid-column 1)
          (checkbox "Active" #:checked? #t #:name "Active" #:on-change void #:grid-row 2 #:grid-column 1)
          (text "Plan" #:grid-row 3 #:grid-column 0)
-         (choice '("Free" "Paid") #:selection 1 #:name "Plan" #:grid-row 3 #:grid-column 1))))
+         (choice '("Free" "Paid") #:selected "Paid" #:name "Plan" #:grid-row 3 #:grid-column 1))))
 
 (test-case "a list, a tree and a table are list views over their items"
   (check-same-tree
@@ -137,7 +137,7 @@
   (check-equal? (events) (list (view-event 'wrapped 'wrap #t)))
   (focus! hl plan) (headless-key! hl 'down)
   (check-equal? (events) (list (view-event 'planned 'plan 'b)))
-  (check-equal? (choice-selection plan) 1))
+  (check-equal? (choice-selected plan) 'b))
 
 (test-case "a list reports rows by key, and its actions run on the selection, by key and from its menu"
   (define-values (s hl child events)
@@ -292,13 +292,13 @@
   (focus! hl on) (headless-key! hl #\space) (headless-key! hl #\space)
   (focus! hl pick) (headless-key! hl 'down) (headless-key! hl 'down)
   (focus! hl rows) (headless-key! hl 'down) (headless-key! hl 'down)
-  (define (now) (list (text-field-value f) (text-field-value n) (property on 'checked?) (choice-selection pick) (property rows 'selected)))
-  (define after '("abc" "4." #f 2 2))
+  (define (now) (list (text-field-value f) (text-field-value n) (property on 'checked?) (choice-selected pick) (property rows 'selected)))
+  (define after '("abc" "4." #f c 2))
   (check-equal? (now) after)
   (set hl s (view "a" 4 #t 'b 1)) (check-equal? (now) after)
   (set hl s (view "ab" 4 #f 'c 2)) (check-equal? (now) after)
   (set hl s (view "abc" 4 #f 'c 2)) (check-equal? (now) after)
-  (set hl s (view "ABC" 5 #t 'a 3)) (check-equal? (now) '("ABC" "5" #t 0 3))
+  (set hl s (view "ABC" 5 #t 'a 3)) (check-equal? (now) '("ABC" "5" #t a 3))
   (set hl s (view "a" 5 #t 'a 3)) (check-equal? (text-field-value f) "a" "nothing is waiting, so this is a request"))
 
 (test-case "check and choice fields change in place; a new label or other choices make a new one"
@@ -311,10 +311,10 @@
   (check-equal? (element-children (child)) (list c p))
   (check-true (property c 'checked?))
   (check-false (element-enabled? c))
-  (check-equal? (choice-selection p) 1)
+  (check-equal? (choice-selected p) 2)
   (set hl s (view #t 2 #:choices '((2 . "Two")) #:enabled? #f))
   (check-eq? (first (element-children (child))) c)
-  (check-equal? (choice-selection (second (element-children (child)))) 0)
+  (check-equal? (choice-selected (second (element-children (child)))) 2)
   (set hl s (view #t 2))
   (check-true (element-enabled? (first (element-children (child)))) "an argument no longer given"))
 

@@ -2,7 +2,7 @@
 ;; Why something is off, in the program's words, and the step that would allow it (rally #697; docs/DESIGN.md section 11): on a button, in
 ;; menus, at a shortcut, on things with commands, in lists, a toolbar, a dialog, the palette, the scripting prompt and at the door.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/list racket/string rally rally/objects rally-kit rally-kit/scripting
+(require "temp.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!) racket/file rally/door rally/door-client rally/description rackunit racket/list racket/string rally rally/objects rally-kit rally-kit/scripting
          (only-in rally/draw rect-x rect-y rect-w rect-h) (except-in rally/test text-run) (except-in rally/element text-run))
 
 (define sent? (signal #t))
@@ -250,3 +250,46 @@
   (run! "(reopen) (send)" #rx"")
   (check-equal? done '(send reopen))
   (window-close! window))
+
+(test-case "a description says why, without an offer"
+  (define h (show (render-view (button/data "Send" #:action (quote send) #:enabled? (off-because why)))))
+  (check-equal? (description (node-named h "Send")) why))
+
+(test-case "at the door: the reason is read in the tree, a press is answered with it, and the step can be taken"
+  (reset!)
+  (define dir (make-temporary-directory))
+  (define w (open-window (button "Send" #:action send) #:title "Bill"))
+  (define door (open-door (list w) #:name "Bills" #:directory dir))
+  ;; what a client asks waits for this thread, which has the windows
+  (define-syntax-rule (outside e) (outside* (lambda () e)))
+  (define (outside* thunk)
+    (define answer #f)
+    (define t (thread (lambda () (set! answer (with-handlers ([exn:fail? values]) (thunk))))))
+    (let turn ([left 3000]) (unless (or (thread-dead? t) (zero? left)) (run-host-step! #:timeout 0.01) (turn (sub1 left))))
+    answer)
+  (define c (outside (door-connect "Bills" #:directory dir)))
+  (define dw (first (outside (door-windows c))))
+  (define b (outside (door-find c dw #:role 'button #:name "Send")))
+  (check-regexp-match #rx"already sent" (hash-ref (hash-ref b 'extras) 'description))
+  (define answer (outside (door-act! c dw b 'press)))
+  (check-equal? (exn:fail:door-code answer) "no-such-action")
+  (check-regexp-match (regexp why) (exn-message answer))
+  (outside (door-act! c dw b 'reopen))
+  (check-equal? done '(reopen))
+  (outside (door-act! c dw (door-find c dw #:role 'button #:name "Send") 'press))
+  (check-equal? done '(send reopen))
+  (door-disconnect! c) (door-close! door) (window-close! w) (delete-directory/files dir))
+
+(module bill rally/language
+  (state typed "")
+  (window "Bill" #:width 240 #:height 160
+    (column (text-field typed #:name "Client")
+            (button "Send" #:enabled? (if (string=? typed "") (off-because "Nothing is typed yet") #t) #:action (lambda () (set! typed ""))))))
+(require (prefix-in bill: (submod "." bill)))
+(test-case "in the language: the reason follows state"
+  (define w (bill:open-main-window))
+  (define (button-node) (handle-node (find w #:role 'button #:name "Send")))
+  (check-equal? (description (button-node)) "Nothing is typed yet")
+  (type! (find w #:name "Client") "Ada")
+  (check-false (description (button-node)))
+  (window-close! w))

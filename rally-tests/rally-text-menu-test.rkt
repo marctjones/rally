@@ -49,7 +49,7 @@
   (root-focus! (headless-root hl) f) (text-field-select-all! f) (headless-frame! hl)
   (define (top-of-field)
     (define px (make-bytes (* 4 200 13)))
-    (get-argb-pixels (headless-picture hl) 0 0 200 13 px)
+    (get-argb-pixels (window-picture hl) 0 0 200 13 px)
     px)
   (define before (top-of-field))
   (right-press! hl f field-edges)

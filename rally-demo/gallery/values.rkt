@@ -10,7 +10,7 @@
 (define sizes '("Small" "Medium" "Large"))
 
 (define (values-view)
-  (define done (signal 40)) (define known? (signal #t)) (define level (signal 1/2)) (define size (signal 1)) (define secret (signal "")) (define guests (signal 2)) (define wrong (signal "")) (define dose (signal 0.5))
+  (define done (signal 40)) (define known? (signal #t)) (define level (signal 1/2)) (define size (signal "Medium")) (define secret (signal "")) (define guests (signal 2)) (define wrong (signal "")) (define dose (signal 0.5))
   (define (keep! s) (lambda (v) (signal-set! s v)))
   (scroll-area #:grow 1
     (column #:gap 16 #:padding 4 #:align 'start
@@ -21,8 +21,8 @@
                (switch "The amount is known" #:key 'known #:checked? known? #:on-change (keep! known?)))
       (row #:gap 48
            (section "One of a few choices"
-                    (radio-group sizes #:key 'size #:name "Size" #:selection size #:on-change (keep! size))
-                    (text (signal-map (lambda (i) (string-append "Chosen: " (list-ref sizes i))) size) #:key 'size-text))
+                    (radio-group sizes #:key 'size #:name "Size" #:selected size #:on-change (keep! size))
+                    (text (signal-map (lambda (s) (string-append "Chosen: " s)) size) #:key 'size-text))
            (section "An upright slider, without steps"
                     (row #:gap 12 #:align 'center
                          (slider #:key 'level #:name "Level" #:orientation 'vertical #:height 120 #:min 0 #:max 1 #:step #f #:value level #:on-change (keep! level))
@@ -128,7 +128,7 @@
 (define (words n) (cond [(>= n 1000000) (format "~a million" (quotient n 1000000))] [else (number->string n)]))
 
 ;; A picture file that is read under a limit the person sets (rally #410).
-(define limits '(10000 100000 100000000))
+(define limits '((10000 . "10,000 pixels") (100000 . "100,000 pixels") (100000000 . "100 million pixels")))
 (define (sample-file)
   (write-picture (render-picture 320 200 (lambda (g)
                                            (fill-rect! g (linear-gradient '((0 . "lightskyblue") (1 . "white"))) 0 0 320 200)
@@ -139,16 +139,16 @@
   (define by (min 1 (/ w wide) (/ h high)))
   (draw-image-scaled! g p 0 0 (* by wide) (* by high)))
 (define (open-picture-section)
-  (define limit (signal 0))
+  (define limit (signal 10000))
   (define opened (signal #f))     ; a picture, the size of one too large, 'none or, before the first, #f
   (define (open! from)
-    (signal-set! opened (parameterize ([current-picture-limit (list-ref limits (signal-ref limit))])
+    (signal-set! opened (parameterize ([current-picture-limit (signal-ref limit)])
                           (or (read-picture from #:too-large cons) 'none))))
   (section "A picture file, read under a limit that you set"
            (row #:gap 12 #:align 'center
                 (text "At most")
-                (choice '("10,000 pixels" "100,000 pixels" "100 million pixels") #:key 'limit #:name "Limit" #:selection limit
-                        #:on-change (lambda (i) (signal-set! limit i)))
+                (choice (map car limits) #:label (lambda (n) (cdr (assv n limits))) #:key 'limit #:name "Limit" #:selected limit
+                        #:on-change (lambda (n) (signal-set! limit n)))
                 (button "Open the sample" #:key 'open-sample #:action (lambda () (open! (sample-file))))
                 (button "Open a file..." #:key 'open-file
                         #:action (lambda () (choose-file #f 'open (lambda (paths) (when paths (open! (car paths))))
@@ -166,7 +166,7 @@
   (define numbers (signal '(3 7 4 9 6)))
   (define names (signal '("Ada" "Grace" "Alan")))
   (define added (signal 0))
-  (define amount (signal 0))
+  (define amount (signal (car amounts)))
   (define (add!)
     (with-transaction (signal-update! added add1)
                       (signal-update! names (lambda (l) (append l (list (format "Guest ~a" (signal-ref added))))))))
@@ -194,8 +194,8 @@
       (section "Slow work, which the window does not wait for"
                (row #:gap 12 #:align 'center
                     (text "How many primes are below")
-                    (choice (map words amounts) #:key 'amount #:name "Below" #:selection amount #:on-change (lambda (i) (signal-set! amount i)))
-                    (task-view (signal-map (lambda (i) (list-ref amounts i)) amount) primes-below #:key 'primes
+                    (choice amounts #:label words #:key 'amount #:name "Below" #:selected amount #:on-change (lambda (n) (signal-set! amount n)))
+                    (task-view amount primes-below #:key 'primes
                                #:pending (lambda () (progress #:name "Counting" #:value #f #:width 100))
                                #:done (lambda (n) (text (format "~a" n)))
                                #:failed (lambda (e) (text (exn-message e) #:style-class 'error))))))))

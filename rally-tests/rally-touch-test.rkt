@@ -7,7 +7,7 @@
 
 (define log '())
 (define (did! what) (lambda _ (set! log (cons what log))))
-(define calm (fluent-theme #:reduced-motion? #t))
+(define calm (rally-theme #:reduced-motion? #t))
 (define (show el #:theme [theme light-theme]) (set! log '()) (make-headless el #:width 200 #:height 100 #:theme theme))
 (define (center el) (define b (element-absolute-bounds el)) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
 (define (down! hl x y [id 1]) (headless-down! hl x y #:device 'touch #:id id))
@@ -78,7 +78,7 @@
   (check-equal? log '() "the finger that stopped it tapped nothing"))
 
 (test-case "under the touch density controls are large enough for a finger"
-  (define touch (fluent-theme #:density 'touch))
+  (define touch (rally-theme #:density 'touch))
   (define (extent el) (show el #:theme touch) (intrinsic-size (if (pair? (element-children el)) (car (element-children el)) el)))
   (for ([(name el) (in-hash (hash "button" (button "OK") "checkbox" (checkbox "Wrap") "switch" (switch "Dark") "slider" (slider #:value 1)
                                   "stepper" (stepper #:on-step void) "text field" (text-field "x")))])
@@ -94,7 +94,7 @@
   (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 25 wide"))
 
 (test-case "under the touch density the small parts of controls are large enough too, and otherwise as they look (#554)"
-  (define (themed density) (fluent-theme #:density density))
+  (define (themed density) (rally-theme #:density density))
   ;; a stepper's halves stand beside one another, each as wide as a finger
   (define (steps density x-of)
     (define by '())

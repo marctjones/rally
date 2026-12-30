@@ -5,7 +5,13 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+**130 names are now stable: a program that uses only these, as the manual describes them, keeps working with later versions** (#699). They are signals, windows, layout, the usual controls, lists, drawing and tests. The manual has the list under
+"Stable names", with the options that are promised, and says in each section which names are stable. One is taken back only when Rally's owner decides so for that name, and the old way then works for at least a year; a fault in security is the one exception.
+Everything else may still change. Nothing is called "settled" any more. Three things are put right before the promise begins, so a program that uses them has to change once; [docs/MIGRATION.md](docs/MIGRATION.md) says how:
+
+- `choice` and `radio-group` take any values, with `#:label` for what each is shown as, and tell the value that was chosen and not its position. `#:selection` is now `#:selected`. So choices can be put in another order without a program taking the wrong one. `segmented`, of rally-kit, does the same (#699).
+- `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
+- A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
 
 ## 0.57, beta (29 December 2026)
 

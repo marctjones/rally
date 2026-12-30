@@ -59,7 +59,7 @@
           'stepper (lambda (f) (f))
           'checkbox (lambda (f) (f "a"))
           'radio-group (lambda (f) (f '("a" "b" "c")))
-          'choice (lambda (f) (f '("a" "b" "c") #:selection 1))
+          'choice (lambda (f) (f '("a" "b" "c") #:selected "b"))
           'combo-box (lambda (f) (f "" (list "one" "two" "three")))
           'number-field (lambda (f) (f 5 #:min 0 #:max 90))
           'icon-button (lambda (f) (f 'folder #:name "Open"))
@@ -137,7 +137,7 @@
 (define (seen hl)
   (headless-paint-all! hl)
   (define pixels (make-bytes (* 4 w h)))
-  (get-argb-pixels (headless-picture hl) 0 0 w h pixels)
+  (get-argb-pixels (window-picture hl) 0 0 w h pixels)
   (list (semantics-snapshot hl) pixels))
 
 ;; -> #f, or what was done to it that was lost; and whether anything that was done shows

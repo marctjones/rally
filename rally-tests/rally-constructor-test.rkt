@@ -24,7 +24,7 @@
         (cons list-view (lambda (f) (f #:source (list-source '(1 2))))) (cons grid-view (lambda (f) (f #:frozen-rows 1)))
         (cons signal-view (lambda (f) (f (signal "a") text #:keep? #t))) (cons keyed-view (lambda (f) (f (signal '("a")) text #:key values)))
         (cons dock (lambda (f) (f #:pane text))) (cons dock-tab (lambda (f) (f "a")))
-        (cons checkbox (lambda (f) (f "a" #:checked? #t))) (cons choice (lambda (f) (f '("a" "b") #:selection 1)))
+        (cons checkbox (lambda (f) (f "a" #:checked? #t))) (cons choice (lambda (f) (f '("a" "b") #:selected "b")))
         (cons icon-button (lambda (f) (f 'folder #:name "Open"))) (cons toolbar (lambda (f) (f (button "a") 'separator)))
         (cons tabs (lambda (f) (f (list (tab "a" (text "a"))) #:name "Pages"))) (cons tree (lambda (f) (f '(1) (lambda (v) '()))))
         (cons data-grid (lambda (f) (f #:cell-bar? #f #:grow 1))) (cons description-view (lambda (f) (f (text/data "a"))))

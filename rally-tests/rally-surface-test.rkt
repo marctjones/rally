@@ -14,10 +14,8 @@
   (check-equal? (length problems) 1)
   (check-regexp-match #rx"^text[?] means 2 things" (car problems)))
 
-(test-case "a name is in a public module once, and with one status"
-  (check-false (check-duplicates publics #:key (lambda (p) (cons (public-facade p) (public-name p)))))
-  (for ([group (in-list (group-by public-name publics))])
-    (check-equal? (length (remove-duplicates (map public-status group))) 1 (format "~a" (public-name (car group))))))
+(test-case "a name is in a public module once"
+  (check-false (check-duplicates publics #:key (lambda (p) (cons (public-facade p) (public-name p))))))
 
 (test-case "the public modules, once written, are what the table gives today"
   (for ([f (in-list (facade-names t))])

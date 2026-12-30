@@ -4,7 +4,6 @@
 
 @title[#:tag "text-selections"]{Several selections at once}
 @declare-exporting[rally/editor]
-@margin-note{Everything here may still change before the first stable release.}
 
 A @racket[text-view] can have several carets and selections. What is typed goes in at each of them, and so do
 deleting, new lines and the movements; Shift with a movement extends each. An edit at several places is one transaction,

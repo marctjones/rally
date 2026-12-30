@@ -1,3 +1,39 @@
+# From 0.61 to 0.62
+
+A program that gives `#:enabled?` a boolean needs no change (#697). Four things can be noticed:
+
+- **`text-view-refusal`** answers an `off-because` where it gave a string. Its words are `(off-because-why ...)`, and it can be given to the button's `#:enabled?` as it is.
+- **A tooltip** longer than the window allows goes on in further lines, and tooltips show for what is in a dialog too.
+- **A long detail in a list's row** leaves the label its room, up to half of the row, and is cut instead of the label.
+- **A program with names of its own like the new ones:** `rally` has `off-because`, `off-because?`, `off-because-why`, `off-because-offer` and `action-off-because`, and `rally/element` has `element-off-because`.
+
+Where a program reads an action's `action-enabled?` itself, it may now find an `off-because` there, which is true to `if`. Only a program that gives reasons gets any. `action-enabled-now?` says yes or no.
+
+An extension in a program of its own has to be built with the same Rally as the application, as ever: reasons cross between them in a new form.
+
+# From 0.60 to 0.61
+
+130 names are stable from this version on; the manual lists them under "Stable names" (#699). Three things changed before that, once:
+
+- **`choice`, `radio-group` and rally-kit's `segmented`** take values and tell the value chosen, not its position. `#:selection` is now `#:selected`, `choice-selection` is `choice-selected` and `radio-group-selection` is `radio-group-selected`. For
+
+  ```racket
+  (choice (map person-name people) #:selection index #:on-change (lambda (i) (signal-set! index i)))
+  ```
+
+  write
+
+  ```racket
+  (choice people #:label person-name #:selected person #:on-change (lambda (p) (signal-set! person p)))
+  ```
+
+  where `person` holds one of `people`, or `#f` for none. Choices that are strings need no `#:label`. An old `#:selection` is an error that names the options there are, but **a procedure given to `#:on-change` alone is not found that way: it now gets the value**.
+  A position that a program saved in its settings has to be read as the value it stood for.
+- **`fluent-theme`** is `rally-theme`, with the same arguments.
+- **`headless-picture`** is `window-picture`.
+- **A program with names of its own like the new ones:** `rally` has `rally-theme`, `choice-selected` and `radio-group-selected`, and `rally/test` has `window-picture`. A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+- **`names.txt` of the plain manual** says `stable` or `may-change` for each name, and no longer `settled`.
+
 # From 0.56 to 0.57
 
 Nothing changes for a program that does none of these:

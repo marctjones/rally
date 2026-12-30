@@ -8,7 +8,7 @@
  (only-in "private/base/platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number format-time locale-tag? parse-number plural)
  (only-in (submod "private/base/words.rkt" checked) current-words english-words words/c)
  (only-in "private/controls/choice.rkt" choice)
- (only-in (submod "private/controls/choice.rkt" checked) choice-open? choice-selection choice?)
+ (only-in (submod "private/controls/choice.rkt" checked) choice-open? choice-selected choice?)
  (only-in "private/controls/combo-box.rkt" combo-box)
  (only-in (submod "private/controls/combo-box.rkt" checked) combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "private/controls/icon-button.rkt" icon icon-button icon-button-style-names)
@@ -18,7 +18,7 @@
  (only-in "private/controls/number-field.rkt" number-field)
  (only-in (submod "private/controls/number-field.rkt" checked) number->text number-field-text-field number-field? step-number text->number)
  (only-in "private/controls/simple.rkt" button checkbox checkbox-style-names radio-button-style-names radio-group switch switch-style-names text text-type)
- (only-in (submod "private/controls/simple.rkt" checked) checkbox? radio-group-selection radio-group? switch?)
+ (only-in (submod "private/controls/simple.rkt" checked) checkbox? radio-group-selected radio-group? switch?)
  (only-in "private/controls/tabs.rkt" tabs)
  (only-in (submod "private/controls/tabs.rkt" checked) tab tab-icon tab-label tab-page tab? tabs-current-page tabs-selected tabs-strip tabs?)
  (only-in "private/controls/task-view.rkt" task-view)
@@ -68,7 +68,7 @@
  (only-in (submod "private/mechanisms/layout.rkt" checked) column? fr fr-weight fr? grid? px row? stack? wrap-row?)
  (only-in (submod "private/mechanisms/menu-bar.rkt" checked) bar-menu menu-bar menu-entry? menu-separator? shortcut->string submenu)
  (only-in (submod "private/runtime/root.rkt" checked) element-root-of root?)
- (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
+ (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names high-contrast-theme light-theme motion-durations rally-theme semantic-roles system-theme type-sizes)
  (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
  (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-off-because action-title action-with action? edit/c off-because off-because-offer off-because-why off-because? shortcut/c)
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
@@ -121,7 +121,7 @@
  checkbox?
  choice
  choice-open?
- choice-selection
+ choice-selected
  choice?
  choose-file
  column
@@ -164,7 +164,6 @@
  fetch-while-attached!
  find-theme-family
  first-day-of-week
- fluent-theme
  focus!
  forget-recent-files!
  format-date
@@ -296,9 +295,10 @@
  quit-application!
  radio-button-style-names
  radio-group
- radio-group-selection
+ radio-group-selected
  radio-group?
  rally-family
+ rally-theme
  recent-files
  recent-files-menu
  remove-child!
@@ -465,5 +465,8 @@
  writable-signal?)
 ;; no longer here: using one is an error that says what to write instead
 (provide-gone
+ [choice-selection "choice-selected, which is the choice itself"]
+ [fluent-theme "rally-theme"]
  [page-break "#:page-break-before? #t, on the element that starts the page"]
- [page-break? "(property element 'page-break-before?), of rally/element"])
+ [page-break? "(property element 'page-break-before?), of rally/element"]
+ [radio-group-selection "radio-group-selected, which is the choice itself"])

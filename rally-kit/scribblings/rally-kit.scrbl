@@ -125,13 +125,14 @@ selected. @racket[#:peek-keys] gives other keys.}
 @section{Choosing}
 @declare-exporting[rally-kit/main]
 
-@constructor-entry[(rally-kit/segmented segmented) ([labels (listof string?)])
+@constructor-entry[(rally-kit/segmented segmented) ([choices list?])
                    element?]{One of a few choices, all of them shown side by side. It is a radio group: one stop for Tab, at the
-chosen one, where the arrows choose. @racket[#:selection] is the index of the chosen one, or @racket[#f].
+chosen one, where the arrows choose. The choices are any values, as
+those of a @racket[radio-group], with the same @racket[#:label], @racket[#:selected] and @racket[#:on-change].
 
 @racketblock[
-(segmented '("Day" "Week" "Month") #:name "Show" #:selection shown
-           #:on-change (lambda (i) (signal-set! shown i)))]}
+(segmented '("Day" "Week" "Month") #:name "Show" #:selected shown
+           #:on-change (lambda (s) (signal-set! shown s)))]}
 
 @constructor-entry[(rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
                    element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a

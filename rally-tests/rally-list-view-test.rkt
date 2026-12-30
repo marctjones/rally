@@ -258,7 +258,7 @@
     (define lv (list-view #:source (list-source '(x) #:label (lambda (_) "") #:cells (lambda (_) '("i"))) #:row-height 30
                           #:columns `(("" #f) ("i" 100 ,align)) #:sorted sorted #:direction direction))
     (define hl (make-headless (column #:padding 0 lv) #:width 300 #:height 60 #:theme light-theme))
-    (define bm (headless-picture hl))
+    (define bm (window-picture hl))
     (define w (image-width bm))
     (define scale (/ w 300))
     (define inset (theme-metric light-theme 'list-inset))
@@ -309,11 +309,11 @@
 
 (test-case "the mark of a chosen row is clear of the row's focus ring (#438)"
   (define el (list-view #:name "L" #:source (list-source '("a" "b")) #:selected "a" #:width 160 #:height 80))
-  (define hl (make-headless el #:width 160 #:height 80 #:theme (fluent-theme #:scheme 'light #:os 'linux)))
+  (define hl (make-headless el #:width 160 #:height 80 #:theme (rally-theme #:scheme 'light #:os 'linux)))
   (root-focus! (headless-root hl) el)
   (headless-frame! hl)
   (define y (let ([r (list-view-row-rect el 0)]) (exact-floor (+ (rect-y r) (/ (rect-h r) 2)))))
-  (define (pixel x) (let ([px (make-bytes 4)]) (get-argb-pixels (headless-picture hl) x y 1 1 px) px))
+  (define (pixel x) (let ([px (make-bytes 4)]) (get-argb-pixels (window-picture hl) x y 1 1 px) px))
   (check-equal? (pixel 5) (pixel 120) "the row's ground between the ring and the mark")
   (check-not-equal? (pixel 8) (pixel 120) "the mark"))
 

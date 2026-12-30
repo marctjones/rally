@@ -15,7 +15,7 @@
 ;; Of each half its window, a page on it, two lines of text and a button. The themes are made when it is first drawn.
 (define (preview family)
   (define (half scheme left)
-    (define made (delay (fluent-theme #:family family #:scheme scheme)))
+    (define made (delay (rally-theme #:family family #:scheme scheme)))
     (lambda (g)
       (define t (force made))
       (define (color role) (theme-color t role))

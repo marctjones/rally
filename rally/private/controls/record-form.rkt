@@ -84,9 +84,7 @@
 ;; One of some values, each shown by its label.
 (define (choice-entry options #:label [label-of (lambda (v) (format "~a" v))])
   (form-entry (lambda (value label report! problem!)
-                (choice (map label-of options) #:name label
-                        #:selection (signal-map (lambda (v) (index-of options v)) value)
-                        #:on-change (lambda (i) (report! (list-ref options i)))))
+                (choice options #:label label-of #:name label #:selected value #:on-change report!))
               'beside))
 
 ;; The control for a part, by its kind. In a dialog a part may be `unset`, which shows as nothing.

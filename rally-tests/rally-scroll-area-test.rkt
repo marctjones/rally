@@ -344,7 +344,7 @@
 
 (test-case "fingers pull the content past its end, less than they move, and it is back when they let go (#384)"
   (define-values (hl area _clicked) (setup))
-  (root-set-theme! (headless-root hl) (fluent-theme #:os 'macos)) (headless-frame! hl)
+  (root-set-theme! (headless-root hl) (rally-theme #:os 'macos)) (headless-frame! hl)
   (define kid (car (element-children area)))
   (define (top) (- (rect-y (element-absolute-bounds kid)) pad))
   (define (fingers! dy phase) (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dy dy #:phase phase) (headless-frame! hl))
@@ -361,9 +361,9 @@
   (fingers! 0 'ended)
   (check-equal? (top) 0 "at once, in a root with no clock")
   (fingers! -4 #f) (check-equal? (top) 0 "a notched wheel pulls nothing")
-  (root-set-theme! (headless-root hl) (fluent-theme #:os 'macos #:reduced-motion? #t))
+  (root-set-theme! (headless-root hl) (rally-theme #:os 'macos #:reduced-motion? #t))
   (fingers! 0 'began) (fingers! -4 'changed) (check-equal? (top) 0)
-  (root-set-theme! (headless-root hl) (fluent-theme #:os 'windows))
+  (root-set-theme! (headless-root hl) (rally-theme #:os 'windows))
   (fingers! 0 'began) (fingers! -4 'changed) (check-equal? (top) 0))
 
 (test-case "a scroll stays with the area it began on (#384)"
@@ -386,7 +386,7 @@
     (define hl (make-headless (column #:align 'start area) #:width 200 #:height 100))
     (define view (element-clip-rect area))
     (check-true (and (>= (rect-w view) 0) (>= (rect-h view) 0)) (format "~a ~a" scroll size))
-    (void (headless-picture hl))
+    (void (window-picture hl))
     (scroll-area-scroll-to! area 1000 1000)
     (headless-frame! hl)
     (check-true (>= (scroll-area-offset area) 0))))

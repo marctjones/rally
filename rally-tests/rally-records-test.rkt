@@ -72,7 +72,7 @@
   (define h (window form))
   (define (control k) (record-form-control form k))
   (check-true (number-field? (control 'port)))
-  (check-equal? (choice-selection (control 'kind)) 0)
+  (check-equal? (choice-selected (control 'kind)) 'web)
   (check-not-false (member "80 for most" (all-text h)))
   (root-focus! (headless-root h) (number-field-text-field (control 'port))) (headless-key! h #\a #:mods '(meta)) (type! h "443")
   (check-equal? (signal-ref now) (server "main" 443 'web #f))
@@ -123,7 +123,7 @@
 (test-case "a dialog begins with the defaults, says what is missing, and answers with a record"
   (define-values (h got b) (asking))
   (define (control k) (record-form-control (form-of h) k))
-  (check-equal? (choice-selection (control 'kind)) #f)
+  (check-false (memq (choice-selected (control 'kind)) '(web mail)) "nothing is chosen")
   (check-equal? (text-field-text (number-field-text-field (control 'port))) "80")
   (press! h "Create")
   (check-equal? (got) 'nothing)

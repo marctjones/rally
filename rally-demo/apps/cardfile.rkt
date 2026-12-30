@@ -109,10 +109,10 @@
   (define state (signal (keep '())))
   (define chosen (signal #f))                     ; a card's id, or #f
   (define query (signal ""))
-  (define order (signal 0))
+  (define order (signal (car orders)))
 
   (define cards (signal-map kept-cards state))
-  (define shown (signal-map (lambda (cs q i) (cards-shown cs q (list-ref orders i))) cards query order))
+  (define shown (signal-map (lambda (cs q o) (cards-shown cs q o)) cards query order))
   (define current (signal-map (lambda (cs id) (findf (lambda (c) (equal? (card-id c) id)) cs)) cards chosen))
   (define chosen? (signal-map card? current))
 
@@ -206,7 +206,7 @@
                                  people
                                  (row #:gap 8 #:align 'center
                                       (text "Sort by")
-                                      (choice (map car orders) #:name "Sort by" #:selection order #:on-change (lambda (i) (signal-set! order i)))))
+                                      (choice orders #:label car #:name "Sort by" #:selected order #:on-change (lambda (o) (signal-set! order o)))))
                          (column #:padding 16
                                  form
                                  (text "Choose a card, or make a new one." #:visible? (signal-map not chosen?))))

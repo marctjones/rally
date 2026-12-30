@@ -6,7 +6,7 @@
 ;;   (make-headless el #:width w #:height h #:scale s #:theme t #:clock now)  -> headless
 ;;       now: the time in ms, for a test to set, by which transitions run; without one a change shows at once
 ;;   (headless-frame! hl)      one frame: style, layout, paint the damage; -> the damage painted
-;;   (headless-picture hl)     what the window would show, a picture (w*s x h*s pixels); also of an open window of the headless window host
+;;   (window-picture hl)     what the window would show, a picture (w*s x h*s pixels); also of an open window of the headless window host
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
 ;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
 ;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command.
@@ -37,7 +37,7 @@
                       headless?)]
   [headless? (-> any/c boolean?)]
   [headless-root (-> headless? root?)]
-  [headless-picture (-> (or/c headless? drawn-by-test-backend?) picture?)]
+  [window-picture (-> (or/c headless? drawn-by-test-backend?) picture?)]
   [headless-frames (-> headless? exact-nonnegative-integer?)]
   [headless-frame! (-> headless? damage/c)]
   [headless-paint-all! (-> headless? void?)]
@@ -62,7 +62,7 @@
   (headless-frame! hl)
   hl)
 
-(define (headless-picture hl)
+(define (window-picture hl)
   (define (seen-now)
     (define f (native-window-frame hl))
     ((drawing-backend-read-frame (frame-backend f)) f))

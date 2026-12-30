@@ -3,7 +3,6 @@
 
 @title[#:tag "document-sets"]{Several documents in one window}
 @declare-exporting[rally/documents]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program that shows each document in a tab of its own has a @deftech{document set}: it knows which documents are open, and gives
 the File menu and what the window says and asks of them. Where the tabs are is the program's own.

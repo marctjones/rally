@@ -13,7 +13,6 @@
 
 @title[#:tag "language" #:style 'toc]{The language: @tt{#lang rally}}
 @declare-exporting[rally/language]
-@margin-note{Everything here may still change before the first stable release.}
 
 In plain Racket a program makes @tech{signals}, and passes on what they hold. In the language it keeps @deftech{state} and says what is shown for it. A
 control follows whatever it reads, and one that is given state writes to it.

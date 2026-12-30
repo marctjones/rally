@@ -311,7 +311,7 @@
 
 (test-case "the focus ring is on the heading while the keyboard is there, and the row's is gone"
   (define-values (el hl sorted) (sortable))
-  (define (strip y) (let ([px (make-bytes (* 4 200))]) (get-argb-pixels (headless-picture hl) 0 y 200 1 px) px))
+  (define (strip y) (let ([px (make-bytes (* 4 200))]) (get-argb-pixels (window-picture hl) 0 y 200 1 px) px))
   (headless-frame! hl)
   (define heading-before (strip 4)) (define row-before (strip 27))
   (headless-key! hl 'up) (headless-frame! hl)
