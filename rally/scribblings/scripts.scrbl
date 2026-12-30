@@ -88,8 +88,9 @@ command. A script that has any does not run.}
 
 @defproc[(script->command [s script?] [commands (or/c (listof command?) (-> (listof command?)))]
                           [#:id id symbol? (script-id s)] [#:title title string? _name] [#:keys keys (listof shortcut/c) '()] [#:icon icon (or/c #f icon-name?) #f] [#:help help string? ""]
-                          [#:work work (or/c #f signal? (-> any/c (or/c #f signal?))) _work-of-the-window]) command?]{A command that runs the script. It takes what the script asks for, the things first, so the first of them can be the one that the keyboard is on or whose menu was opened. It is
-off, and says why, when the command that the script begins with is off for that thing.
+                          [#:work work (or/c #f signal? (-> any/c (or/c #f signal?))) _work-of-the-window]
+                          [#:author author (-> any/c) current-author]) command?]{A command that runs the script. It takes what the script asks for, the things first, so the first of them can be the one that the keyboard is on or whose menu was opened. It is
+off, and says why, when the command that the script begins with is off for that thing. @racket[author] is asked at each run whose step it is, for a program that has names for the people who use it.
 
 One that can't run, since it was saved by a version of the program that had another command, is a command too: it is always off and says why.}
 @defproc[(script-run [s script?] [commands (listof command?)] [place any/c] [#:with with (hash/c symbol? any/c) (hasheq)]
@@ -98,7 +99,9 @@ command gave, or an @racket[off-because] that names the step which could not be 
 
 Only @racket[commands] can be run, so a program lists what a script may do. All that they change in the @racket[work] is one step, under the name of the script and of @racket[author]. When a step can't be done, or a command raises, the work is as it was before.
 @bold{What a command did elsewhere is not taken back}, such as a letter that was sent; the reason names it. @racket[work] is the signal that has the work, or a procedure of the place that gives it; without one it is that of the @racket[app]'s window at @racket[place]. With @racket[#f] there is
-none, and what was done stays done.}
+none, and what was done stays done. @racket[author] is anything that @racket[work-change] takes.
+
+A program that is no @racket[app] tries a script by running it on a copy of its work. Give that run a @racket[place] of its own, and its @racket[command-log] a @racket[#:here?] that leaves that place out, or the trial is among what was done.}
 @defproc[(script-result [s script?] [commands (listof command?)] [opened opened?] [#:with with (hash/c symbol? any/c) (hasheq)]) any/c]{The value that the script would lead to in this window, or an @racket[off-because]. Nothing is changed. All its commands have to be made by @racket[change-command], as nobody
 can tell what another would do, and their kinds have to find things with @racket[find-in-work]. @racket[work-differences] says what is different.}
 

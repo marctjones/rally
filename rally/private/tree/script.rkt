@@ -34,7 +34,8 @@
     (append* (for/list ([s (in-list (if w (work-steps w) '()))])
                (if (null? (work-step-runs s))
                    (list (done (work-step-number s) #f (work-step-label s) '() '() (work-step-author s) (work-step-time s) 'by-hand #f))
-                   (work-step-runs s)))))
+                   ;; the work knows whose it is, where a program says so itself
+                   (for/list ([r (in-list (work-step-runs s))]) (if (equal? (done-author r) (work-step-author s)) r (struct-copy done r [author (work-step-author s)])))))))
   (sort (remove-duplicates (append of-steps (filter (lambda (r) (not (hash-has-key? ever (done-number r)))) log-runs)) eqv? #:key done-number) > #:key done-number))
 
 (define (steps->script name dones)
@@ -113,7 +114,7 @@
     [(pair? problems) (off-because (cdr (first problems)))]
     [else
      (define-values (result runs)
-       (call-as-author author (lambda () (if (current-runs) (values (go) (current-runs)) (call-gathering-runs go)))))
+       (as-asked-by author (lambda () (if (current-runs) (values (go) (current-runs)) (call-gathering-runs go)))))
      (match-define (list gave n wrong) result)
      (define after (and state (signal-peek state)))
      (define (heard! runs) (unless (current-runs) (call-at place (lambda () (for-each run-over! runs)))))
@@ -139,6 +140,8 @@
                                   " ")
                      #:offer (off-because-offer wrong))])]))
 (struct failure (exn))
+;; A work takes anything as an author, as a program that has names for people does; a request only its own
+(define (as-asked-by author thunk) (if (or (eq? author 'person) (author? author)) (call-as-author author thunk) (thunk)))
 (define (full-stop s) (if (regexp-match? #rx"[.?!]$" s) s (string-append s ".")))
 (define (word-raise . vs) (raise (exn:fail:command-input (apply word vs) (current-continuation-marks))))
 ;; The key of the thing that a step gave, or #f when it gave none

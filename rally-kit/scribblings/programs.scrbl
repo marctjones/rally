@@ -132,7 +132,7 @@ An application with this module is packed by @exec{raco rally-bundle} only when 
 @defmodule[rally-kit/script-maker]
 
 @defproc[(script-maker [steps signal?] [commands (or/c (listof command?) (-> (listof command?)))] [#:on-make on-make (-> script? any)]) element?]{A control in which a person makes a script of what was done. They pick from the steps, choose for each thing whether it is always the same
-or asked for, read the script, and give it a name. @racket[steps] is what @racket[steps-done] gives. @racket[on-make] gets the script, and can make a command of it with @racket[script->command] and keep it with @racket[script->data].
+or asked for, read the script, and give it a name. @racket[steps] is what @racket[steps-done] gives. @racket[on-make] gets the script, and can make a command of it with @racket[script->command] and keep it with @racket[script->data]. When it answers with an @racket[off-because], as for a name that is taken, the control shows the reason and keeps what was picked.
 
 @racketblock[
 (script-maker (steps-done opened) commands

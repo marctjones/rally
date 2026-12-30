@@ -58,12 +58,12 @@
 (define (record-need d title #:done [done (word 'ok)] #:check [check #f])
   (check-program 'record-need)
   (need-of d title done check (record-declaration-of? d) values values))
-(define (need-of d title done check right? value record)
+(define (need-of d title done check right? value record #:called [called record-part-label])
   (define (uses v)
     (define h (record->hash d (record v)))
     (for/list ([p (in-list (record-declaration-fields d))])
       (define said (as-said (record-part-kind p) (hash-ref h (record-part-key p))))
-      (use (record-part-key p) (record-part-label p) #f said (cond [(string? said) said] [(boolean? said) (word (if said 'yes 'no))] [else (format "~a" said)]))))
+      (use (record-part-key p) (called p) #f said (cond [(string? said) said] [(boolean? said) (word (if said 'yes 'no))] [else (format "~a" said)]))))
   ;; no record that is shown stands for it: a command that makes a new one is no command on those there are
   (asked-need (lambda (v) #f) title '() #f
               (lambda (r title answer!) (ask-for-record! r d #:title title #:done done #:check check #:on-answer (lambda (v) (when v (answer! (value v))))))
@@ -72,7 +72,7 @@
 (define (value-need name title kind #:default [default #f] #:done [done (word 'ok)])
   (check-program 'value-need)
   (define part (record-part name (string-titlecase (regexp-replace* #rx"-" (symbol->string name) " ")) kind default #f #f))
-  (need-of (record-declaration name (list part) one one?) title done #f (lambda (v) (not (field-problem part v))) one-value one))
+  (need-of (record-declaration name (list part) one one?) title done #f (lambda (v) (not (field-problem part v))) one-value one #:called (lambda (_) title)))   ; its title is the question
 (struct one (value) #:transparent)
 ;; A part's value as command-run-with takes it (base/door-own.rkt's hash->input the other way)
 (define (as-said k v)

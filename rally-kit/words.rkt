@@ -97,7 +97,7 @@
                   "they may be trying to misuse it. Use only commands that you understand.")
    'script-help "Type (help) for the commands." 'script-runs "The script is at work" 'script-busy "A script is still at work. Stop it first."
    ;; making a script of what was done
-   'pick-steps "What was done" 'nothing-done "Nothing was done yet" 'by-hand "~a (by hand)" 'always "Always ~a" 'ask-each-time "Ask each time" 'new-script "New script"
+   'pick-steps "What was done" 'pick-first "Pick the steps that the script is to do. What each was done with is chosen here." 'nothing-done "Nothing was done yet" 'by-hand "~a (by hand)" 'always "Always ~a" 'ask-each-time "Ask each time" 'new-script "New script"
    'script-text "The script" 'script-name "Name of the script" 'make-script "Make Script"
    'command-off "~a is off now." 'allowed-by "(~a) would allow it."
    'script-stopped "Stopped." 'script-memory "The script took too much memory and was ended. What scripts have defined is gone." 'script-prints "The script prints too much and was ended."

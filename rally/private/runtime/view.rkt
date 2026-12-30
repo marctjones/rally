@@ -66,7 +66,8 @@
     (define now (for/hash ([k (in-list keys)]) (values k #t)))
     (for ([k (in-list (hash-keys by-key))] #:unless (hash-ref now k #f)) (hash-remove! by-key k) (hash-remove! item-of k))
     (set-children! parent kids))
-  (reconcile! (signal-ref items))
+  ;; it follows the list by itself, so a computed signal that makes this does not follow it too, and make all of it again
+  (reconcile! (signal-peek items))
   ;; the list is followed while parent is in a root, and caught up with as it joins one
   (define wb (make-weak-box parent))
   ;; the closure holds parent only through reconcile!, so it must not be kept by a signal that

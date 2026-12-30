@@ -86,5 +86,7 @@
                                                   (first-difference (cadr first-stale) (caddr first-stale)))))
                   #f
                   (file-name f))
-    (check-equal? (reverse raised) '() (string-append (file-name f) " raised, so not all of it was compared")))
+    ;; settings are kept once for a process, and rally-app-test.rkt may have run in this one. The case that keeps them here draws nothing
+    (define not-said (if (equal? (file-name f) "rally-documents-test.rkt") (filter (lambda (r) (not (regexp-match? #rx"^keep-settings!: the settings are kept already" r))) raised) raised))
+    (check-equal? (reverse not-said) '() (string-append (file-name f) " raised, so not all of it was compared")))
   (check-true (> total 1000) (format "~a kept lists were compared, too few for passing to say something" total)))
