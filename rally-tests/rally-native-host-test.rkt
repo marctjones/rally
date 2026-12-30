@@ -4,7 +4,7 @@
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
 (require rackunit "pixels.rkt" racket/list
-         "../rally/private/tree/action.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
+         "../rally/private/tree/action.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/request.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
          "../rally/private/elements/image.rkt" "../rally/private/elements/split-pane.rkt"
          (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally/private/tree/paste-check.rkt" set-paste-check!) (only-in "../rally-text/state.rkt" editor-state-string)
@@ -535,6 +535,48 @@
   (drain! b)
   (check-equal? (text-field-value field) "late")
   (check-equal? heard (list "late" 'window (current-thread))))
+
+(test-case "what is asked for in a transaction, and a window opened in one, tells its changes when it runs (#750)"
+  (define-values (b ctl) (make-test-backend))
+  (define set (signal 0))
+  (define told '())
+  (signal-observe! (signal-map add1 set) (lambda (v) (set! told (cons v told))))
+  (define (told!) (begin0 (reverse told) (set! told '())))
+  (define field (text-field "" #:on-change (lambda (s) (signal-set! set (string-length s)))))
+  (define nw #f)
+  (with-transaction
+    (signal-set! set 1)
+    (native-host-queue! b (lambda () (signal-set! set 2)))
+    (native-host-after! b 0 (lambda () (signal-set! set 3)))
+    (set! nw (open-native-window b (column field) #:width 200 #:height 100 #:theme light-theme)))
+  (check-equal? (told!) '(2))
+  (sleep 0.002)
+  (drain! b)
+  (check-equal? (told!) '(3 4))
+  (root-focus! (native-window-root nw) field)
+  (ctl 'post! (host-text (native-window-handle nw) 'commit "a" 0 0))
+  (drain! b)
+  (check-equal? (told!) '(2)))
+
+(test-case "what a person does in a window that an assistant's command opened is the person's, and so is what a timer does (#751)"
+  (define-values (b ctl) (make-test-backend))
+  (define heard '())
+  (define (hear! what) (set! heard (cons (list what (current-author) (current-place)) heard)))
+  (define field (text-field "" #:on-change (lambda (_) (hear! 'typed))))
+  (define nw
+    (call-as-author (author 'client "Helper")
+      (lambda ()
+        (call-at 'there
+          (lambda ()
+            (native-host-queue! b (lambda () (hear! 'soon)))
+            (native-host-after! b 0 (lambda () (hear! 'timer)))
+            (open-native-window b (column field) #:width 200 #:height 100 #:theme light-theme))))))
+  (sleep 0.002)
+  (drain! b)
+  (root-focus! (native-window-root nw) field)
+  (ctl 'post! (host-text (native-window-handle nw) 'commit "a" 0 0))
+  (drain! b)
+  (check-equal? (reverse heard) '((soon person #f) (timer person #f) (typed person #f))))
 
 (test-case "while one thread turns the loop, another is refused, and what the first was at goes on"
   (define-values (b ctl nw ok field pressed) (fixture))

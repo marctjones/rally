@@ -340,7 +340,9 @@ theme differs, and elements in one state share one merged style map.
 | `(signal-observe! s proc)` | observe, until the result is called |
 | `with-transaction`, `call-with-transaction` | changes inside notify once, after the outermost ends |
 
-A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo.
+A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo. It is over when its body returns,
+raises or jumps out. What the body started for later, such as a timer, a thread or a window with its events, keeps the parameters of
+its maker but not the transaction: its changes are told at once (#750). The same holds for a computed signal's thunk and what it reads.
 
 A change marks what depends on it; a computed signal recomputes only when something reads it, at most once for a
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
@@ -1708,7 +1710,7 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **A command gets things as they are now** (#706). A need with a kind that has keys looks its thing up again before `#:enabled?` and `run`. Where it is run from is known meanwhile (`current-place`, `tree/request.rkt`), a parameter, as nothing that is declared once could be given it.
 - **By keys and values** (#706, `tree/command-data.rkt`): what a command takes, as names. The needs say it already, a kind by its key and a record by its parts, so nothing is declared twice. A command that takes a thing by a predicate alone is refused when the program starts, and not when a client asks.
   What the program raises goes to whoever asked, and not to the invoker: a script and a client are told, and nobody may be at the window.
-- **Who asked** (#700) is `current-author`, beside the place. A text edit keeps the source `'person` and gets the author as an annotation of its own (`rally-text/state.rkt`). The source decides which Undo takes a step back, and people expect theirs to undo what an assistant did in their text. A program that wants
+- **Who asked** (#700) is `current-author`, beside the place. Both hold only while the call runs that they were given for: what it starts for later has its parameters, and finds there a request that is over (#751). A text edit keeps the source `'person` and gets the author as an annotation of its own (`rally-text/state.rkt`). The source decides which Undo takes a step back, and people expect theirs to undo what an assistant did in their text. A program that wants
   otherwise gives such edits a source of their own.
 - **A command is off for a thing** (#697): its `#:enabled?` may be a procedure of the first thing. It is called when a menu, a hint or a key asks, and nothing is kept.
 - **A click for a command** is taken before the element hears it, and only the click: the press went to the element before. It needs the pointer to be where it was pressed, so that selecting a text that has a name in it runs nothing.
