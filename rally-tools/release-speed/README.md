@@ -14,3 +14,4 @@ The same programs on every version, all with one Racket on one machine, and the 
 - `work.rkt`: typing, scrolling, lists, tables and a theme's change, headless, from the event to the end of the frame.
 - `keys.rkt`: from a key of the X server to its pixels, on Linux.
 - `rich` and `rich-cell` are the version's own `editor-bench.rkt`, whose two scenarios are the same from 0.11 on.
+- `pauses.py`, with `pauses.sh`, `pauses.c` and `long.rkt`: the longest letters while typing in a large document, on Linux: soon after it is opened, on without a stop, and with pauses. Copy `long.rkt` into the version's `zz` and compile it; `gcc -O2 pauses.c -o pauses -lX11 -lXext -l:libXtst.so.6`. `pauses-sum.py` sums the runs up.
