@@ -4,9 +4,9 @@
 ;; technology is given (accessibility-bridge.rkt's window-node) and runs the actions that tree offers, so a client can
 ;; see and do what a screen reader's user can, and nothing else.
 ;;
-;;   (open-door windows #:name #:act? #:directory #:ask #:operations #:without) -> a door
+;;   (open-door windows #:name #:directory #:ask #:operations #:window-access) -> a door
 ;;       windows: the windows it shows, a list, or a thunk that gives the list now (it runs on the interface thread).
-;;       #:name: what the program is called in the door's file. #:act? #f: a client reads, may ask what the program has for that, and does nothing itself.
+;;       #:name: what the program is called in the door's file.
 ;;       #:directory: where the door's file goes, (door-directory) unless given
 ;;       #:ask: (name answer), called on the interface thread when a client comes that shows no pass of this door, to
 ;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'ask), (answer 'read) or (answer 'refuse)
@@ -15,8 +15,10 @@
 ;;       `most-refusals` refusals the door asks no more, and refuses; so it does when `most-left` clients in a row went before the person had answered.
 ;;       Between two questions there are `pause-ms`, so that a press meant for one does not answer the next. With #f any client with the token comes in.
 ;;       One that takes three arguments is also given a signal, #f until the client has gone with no answer: then the question is to be taken away (rally #650)
-;;       #:operations: requests of the program's own (door-operations.rkt's door-operation, rally #649). #:without: the names of Rally's that
-;;       this door does not have, for any client
+;;       #:operations: requests of the program's own (door-operations.rkt's door-operation, rally #649). A door has these
+;;       and no others, unless the program says more (rally #736):
+;;       #:window-access: what clients may do with the windows themselves. #f, nothing; 'read, read them and all their text; 'act, also run any
+;;       action in them. One with neither would give nothing, and is an error
 ;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
 ;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
 ;;   (door-close! d)   (door? v)   (door-file d)   (door-port d)   door-version
@@ -31,7 +33,7 @@
 ;; places for clients, and of the others the one that has waited longest goes when there are more than `most-waiting`. A client
 ;; with the token and no place is told `refused` and closed, and runs no action (rally #545).
 ;;
-;; What a client gets. For each window: its title and size, and the tree of its nodes with role, name, value, states,
+;; What a client gets, where the program lets it have the windows. For each window: its title and size, and the tree of its nodes with role, name, value, states,
 ;; bounds, the names of the actions and the plain extras. On request a node's text and its selection. It can run an
 ;; action a node offers, with a string, a number, a boolean, nothing, or two positions as the argument.
 ;; What it never gets: the value, text, selection or length of a node whose states have 'protected (a password's
@@ -65,7 +67,7 @@
 ;; nothing here grows with a client that does not read, and the interface thread, where events arise, writes nothing. A client that
 ;; takes nothing of its reply for `stalled-seconds` is let go.
 (require racket/contract/base racket/list racket/string racket/tcp json (only-in racket/os getpid) (only-in racket/port peek-bytes-avail!-evt)
-         "../base/door-wire.rkt" (only-in "../base/door-own.rkt" built-in-requests) "door-operations.rkt"
+         "../base/door-wire.rkt" (only-in "../base/door-own.rkt" window-access/c) "door-operations.rkt"
          (only-in "window.rkt" window?)
          (only-in "../tree/element.rkt" element?) (only-in "../tree/signal.rkt" signal signal? signal-post!)
          (only-in "../tree/invoker.rkt" invoke-callback) (only-in "window.rkt" call-soon)
@@ -76,9 +78,9 @@
 (provide
  door-version stalled-seconds
  (contract-out
-  [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c
-                             #:operations (listof door-operation?) #:without (listof (apply or/c built-in-requests))) door?)]
-  [open-door/table (->* (hash? windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
+  [open-door (->* (windows/c) (#:name string? #:directory path-string? #:ask ask/c
+                             #:operations (listof door-operation?) #:window-access window-access/c) door?)]
+  [open-door/table (->* (hash? windows/c) (#:name string? #:directory path-string? #:ask ask/c) door?)]
   [door-clients (-> door? signal?)]
   [door? (-> any/c boolean?)]
   [door-close! (-> door? void?)]
@@ -113,10 +115,13 @@
 (define doors-opened 0)
 
 
-(define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f]
-                   #:operations [own '()] #:without [without '()])
-  (open-door/table (operations-with own without) windows #:name name #:act? act? #:directory directory #:ask ask))
-(define (open-door/table table windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
+(define (open-door windows #:name [name "rally"] #:directory [directory (door-directory)] #:ask [ask #f]
+                   #:operations [own '()] #:window-access [access #f])
+  (when (and (null? own) (not access))
+    (raise-arguments-error 'open-door "this door would give nothing: name the program's own requests with #:operations, or let clients read the windows with #:window-access 'read, or also use them with 'act"
+                           "name" name))
+  (open-door/table (operations-with own access) windows #:name name #:directory directory #:ask ask))
+(define (open-door/table table windows #:name [name "rally"] #:directory [directory (door-directory)] #:ask [ask #f])
   (check-program 'open-door)
   (define cust (make-custodian))
   (define listener (parameterize ([current-custodian cust]) (tcp-listen 0 32 #f "127.0.0.1")))
@@ -126,7 +131,7 @@
   (define file
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
-  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act? (hash-has-key? table "act")) table cust
+  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) (hash-has-key? table "act")) table cust
                   (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box 0) (box -inf.0) (box void))) (make-semaphore 1) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))

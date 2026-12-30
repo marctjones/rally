@@ -1,3 +1,45 @@
+# From 0.73 to 0.74
+
+A program without a door, a web page window or full-text search needs no change.
+
+## A door gives the program's own requests, and its windows only when told to (#736)
+
+Until 0.73 every door let a client read all the windows' contents and use what is in them, unless the program switched that off. Now it is off until the program turns it on, with `#:window-access`.
+
+| Was | Is now |
+| --- | --- |
+| `(open-door shown)` | `(open-door shown #:window-access 'act)`, or `'read` for a client that only looks |
+| `(open-door shown #:act? #f)` | `(open-door shown #:window-access 'read)` |
+| `(open-door shown #:operations ops)` | the same, for a client that gets those requests alone; with `#:window-access 'act` it is as it was |
+| `(open-door shown #:operations ops #:without '("act"))` | `(open-door shown #:operations ops #:window-access 'read)` |
+| `(open-door shown #:operations ops #:without '("windows" "tree" "text" "watch" "act"))` | `(open-door shown #:operations ops)` |
+
+- `serve-door` and rally-kit's `make-door-control` take `#:window-access` in the same way. `#:act?` and `#:without` are gone from all three, and an old one is an error.
+- A door with neither operations nor window access is an error that says so.
+- `#:without` could leave out single requests. Now `'read` gives all that read and `'act` those and `act`. A program that wants fewer declares its own.
+- The command `racket -l- rally/door-mcp NAME` offers a program's windows as before, with `--read-only` without `act`. The program's door decides what is answered.
+- `rally/live` and `serve-program` are for a program being written, and give all of it as before.
+- A program with its own `current-kit-words`: `'let-programs-detail-with`, `'let-in-detail-with`, `'and-give`, `'and-press`, `'and-do` and `'and-ask` are gone. New are `'let-in-detail-read`, `'can-read-windows`, `'can-read-given`, `'can-press`,
+  `'can-do`, `'can-ask`, `'and-can` and `'not-windows`.
+- For programs that use Rally's private modules: `open-door/table` has no `#:act?`; `operations-with` takes the program's operations and the window access; `make-served` takes the windows and whether a client presses; `allowed-operations`
+  takes a visitor alone; `door-tools` and `source-instructions` take `#:window-access` in place of `#:without`; `base/door-own.rkt` has `window-access/c` in place of `built-in-requests` and `built-in-tools`. `base/mcp.rkt` is unchanged.
+
+## The web page window and the search are packages of their own (#737)
+
+A program that uses `rally/web-page` or `rally/platform/search` requires the same modules as before, and also needs the package with that part's library:
+
+```sh
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-web-page"
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-search"
+```
+
+- A program that is a package names the address among its `deps`, beside Rally's.
+- Without `rally-web-page` a page opens in the person's browser, and `web-page-problem` says what to install. Without `rally-search`, opening a database raises an error that names the package.
+- `raco rally-bundle` packs what is installed, and says when a program uses a part that is not.
+- Updating Rally leaves the libraries that an earlier version brought. They work until `raco pkg remove --auto` takes them away, so install the package now and not when they are missed.
+- A program that uses Rally as a submodule and builds the libraries itself needs no change.
+- `rally/sign-in` needs neither.
+
 # From 0.63 to 0.64
 
 A program that declares its commands with `action` or `command` needs no change (#706, #700).

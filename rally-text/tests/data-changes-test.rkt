@@ -45,6 +45,24 @@
   (check-equal? (undo-plan-obstacle (history-undo-plan w2 x2 1 #:dependents 'only)) 2)
   (check-equal? (applied (undo-plan-change (history-undo-plan w2 x2 1 #:dependents 'with)) x2) 'a))
 
+;; Counted, not timed: how often two keys are compared or hashed for twice as much may be about twice as often (rally #744).
+(define looked 0)
+(struct key (n)
+  #:property prop:equal+hash (list (lambda (a b _) (set! looked (add1 looked)) (= (key-n a) (key-n b)))
+                                   (lambda (a _) (set! looked (add1 looked)) (key-n a)) (lambda (a _) (key-n a))))
+(test-case "the work for a change of many things grows with their number, and not with its square"
+  (define (work-for n)
+    (define keys (build-list n key))
+    (define v (for/hash ([k (in-list keys)]) (values k (hash 'x 0 'y 0))))
+    (define (all field new) (apply keyed-change (for/list ([k (in-list keys)]) (keyed-set (list k field) new))))
+    (set! looked 0)
+    (define-values (a b) (values (all 'x 1) (all 'y 2)))
+    (check-false (change-depends? a b))
+    (define-values (a* b*) (change-rebase a b))
+    (check-equal? (applied (change-compose a b) v) (applied b* (applied a v)))
+    looked)
+  (check < (work-for 1600) (* 3 (work-for 800))))
+
 ;; ---- random edits -----------------------------------------------------------------------------------
 
 (define (pick rng l) (list-ref l (random (length l) rng)))

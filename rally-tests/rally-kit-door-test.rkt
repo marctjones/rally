@@ -6,7 +6,7 @@
          "../rally/main.rkt" "../rally/test.rkt" "../rally/door-client.rkt" "../rally-kit/door-control.rkt")
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
-(define control (make-door-control "Notes" (lambda () (list window)) #:directory dir))
+(define control (make-door-control "Notes" (lambda () (list window)) #:directory dir #:window-access 'act))
 (define window (open-window (column (door-sign control) (door-switch control) (button "Go")) #:title "Notes" #:width 500 #:height 300))
 (define asked '())
 (define answers '())

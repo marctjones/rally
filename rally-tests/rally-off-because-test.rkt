@@ -259,7 +259,7 @@
   (reset!)
   (define dir (make-temporary-directory))
   (define w (open-window (button "Send" #:action send) #:title "Bill"))
-  (define door (open-door (list w) #:name "Bills" #:directory dir))
+  (define door (open-door (list w) #:name "Bills" #:window-access 'act #:directory dir))
   ;; what a client asks waits for this thread, which has the windows
   (define-syntax-rule (outside e) (outside* (lambda () e)))
   (define (outside* thunk)
