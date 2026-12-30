@@ -5,7 +5,7 @@ Three programs that try ideas of older systems on Rally. They are samples to use
 - **`card-file/`**: cards as in HyperCard, lines that file themselves as in Lotus Agenda, and links that both ends know.
   `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`
 - **`cardstock/`**: a HyperCard for now. You start with an empty card, draw on it and use it, in one window.
-  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, or `--sample` for the cut list of a small workshop.
+  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, `--sample` for the cut list of a small workshop, or `--desk` for slips that could become a table.
 - **`fieldbook/`**: a FileMaker for now. You type a name to relate two records, and change a form where you use it.
   `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`
 
@@ -44,6 +44,15 @@ No sample calls a service. The assistants that come with them are stand-ins that
 
 What HyperCard did best was that using and building were one thing. That is kept, and what has changed since is added.
 
+- **The desk is for what has no form yet.** Under *Desk*, throw slips down and write anything on them. Line three or more up, or heap them, and those that say the
+  same sorts of things get a mark: "4 alike: make a table?" You see what the table would be, change its names, and make it, in one step that Undo takes back.
+  Every slip becomes a card. Drop a later slip on the table and it finds its fields; drag a row off and it is a slip again.
+  - It goes by where slips lie and by the dates, amounts, units and labels on them, in any order. A slip above them that says only `Boards:` names the table.
+    What fits no field goes into the notes, so no word is lost. Say *Leave Them* and it asks again only when two more lie there.
+  - It counts and compares, and calls no service. An assistant that is let in sees the cards, and not the slips.
+  - It misses what a person sees at once: plain lists of names, and pairs of slips side by side. For those, choose the slips and press *Make a Table*.
+    A day is read only as `2027-03-15` or `15 March 2027`, since 3/4 means two days.
+  - The idea is spatial hypertext, after [VIKI](https://people.engr.tamu.edu/shipman/abstracts/chi95-abstract.html) by Shipman, Marshall and Moran (1995), which looked for structure in how people lay things out.
 - **Use and Build are a switch.** Build, then draw fields, buttons, words, lines, frames, ovals and pencil strokes on the card, move them and size them, with
   the mouse or with Tab, the arrows and Shift with the arrows. Then use the same card. A part is on every card of its kind, or on one card only.
 - **One script language**, a line for each thing: `set Due to today + 14`, `for each Cut where Sawn is no`, `show left & " pieces"`. A button has a script, and so has a kind of
