@@ -319,7 +319,8 @@ Runs an action the node offers, one of its @racket['actions], as assistive techn
 new text, @racket['replace-selection] with a string, @racket['set-selection] with a pair of positions and, where Return does something,
 @racket['submit]. It returns
 when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code
-@racket["no-such-action"] and the names of those it has; a door opened with @racket[#:act? #f] answers
+@racket["no-such-action"] and the names of those it has. For something that is off and says why, the message begins with the reason, which is in the node's description too, and the step that would allow it is
+among the node's actions (@secref["why-off"]). A door opened with @racket[#:act? #f] answers
 @racket["not-allowed"].}
 
 @defproc[(door-watch! [connection door-connection?] [window (or/c exact-positive-integer? hash?)] [on? boolean? #t]) void?]{

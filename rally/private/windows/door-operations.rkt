@@ -195,7 +195,9 @@
   ;; found among the node's own, so a client's words never become symbols
   (define action (for/first ([name (in-hash-keys actions)] #:when (string=? (symbol->string name) wanted)) name))
   (unless action
-    (refuse "no-such-action" "the node has no action ~a; it has: ~a" wanted
+    ;; what is off has none to press, and may say why (rally #697)
+    (define why (and (memq 'disabled (accessibility-node-states n)) (assq 'description (accessibility-node-extras n))))
+    (refuse "no-such-action" "~athe node has no action ~a; it has: ~a" (if (and why (string? (cdr why))) (format "it is off: ~a; " (cdr why)) "") wanted
             (string-join (map symbol->string (accessibility-node-action-names n)) ", ")))
   (define run (hash-ref actions action))
   (define arg (argument (hash-ref m 'arg (json-null))))

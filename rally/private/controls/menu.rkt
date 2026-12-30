@@ -36,7 +36,7 @@
                   menu-command*? menu-command*-label menu-command*-action menu-command*-on
                   menu-command-shortcut menu-command*-icon menu-command-check)
          "../base/geom.rkt" "../mechanisms/layout.rkt" "../elements/text.rkt" "../elements/button.rkt"
-         "../mechanisms/style.rkt" "../elements/list-view.rkt")
+         "../mechanisms/style.rkt" "../elements/list-view.rkt" (only-in "../paint-kit/base.rkt" draw-style-ground!))
 (define-style-names menu #:from list-view)
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
 (define (given-entry? v)
@@ -368,7 +368,7 @@
 
 ;; Why something is off, and the step that would allow it (runtime/root/off.rkt)
 (define (explanation why offer take! close! live?)
-  (column #:gap 8 #:padding 12 #:max-width 340 #:style 'menu #:align 'start #:role 'dialog #:name why #:live (and live? 'polite)
+  (column #:gap 8 #:padding 12 #:max-width 340 #:style 'menu #:shadow-radius 'radius-overlay #:backdrop draw-style-ground! #:align 'start #:role 'dialog #:name why #:live (and live? 'polite)
           #:keys (hash 'escape close! 'left close!)
           (text why #:wrap? #t)
           (button (menu-label-text (action-title offer)) #:action take!)))

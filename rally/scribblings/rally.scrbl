@@ -197,14 +197,17 @@ said once.
 
 @defproc[(action [id symbol?] [title string?] [#:run run (-> any) #f]
                  [#:keys keys (listof shortcut/c) '()]
-                 [#:enabled? enabled? (or/c boolean? signal?) #t]
+                 [#:enabled? enabled? (or/c boolean? off-because? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
                  [#:icon icon (or/c #f icon-name?) #f]
                  [#:edit edit (or/c #f edit/c) #f]) action?]{
 A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
 @racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
 procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
-while it is not enabled.
+while it is not enabled, and gives the reason when there is one.
+
+@racket[enabled?] is @racket[#t], @racket[#f], or in place of that an @racket[off-because], which says why the command is off
+(@secref["why-off"]). As a signal it holds one of these, and whatever shows the action follows it.
 
 A command that is on or off (Show Toolbar) says so with @racket[checked?], a boolean or a signal of one: a
 menu shows it as a check item, marked while it is on, and a toolbar as a toggle. It is a check item whether or
@@ -224,7 +227,7 @@ signal compared by identity.}
 @defproc[(action-with [a action?] [#:id id symbol? (action-id a)] [#:title title string? (action-title a)]
                       [#:run run (-> any) (code:line)]
                       [#:keys keys (listof shortcut/c) (action-keys a)]
-                      [#:enabled? enabled? (or/c boolean? signal?) (action-enabled? a)]
+                      [#:enabled? enabled? (or/c boolean? off-because? signal?) (action-enabled? a)]
                       [#:checked? checked? (or/c 'none boolean? signal?) (action-checked? a)]
                       [#:icon icon (or/c #f icon-name?) (action-icon a)]
                       [#:edit edit (or/c #f edit/c) (action-edit a)]) action?]{
@@ -236,7 +239,7 @@ is as in @racket[a], @racket[run] too. An action made without a @racket[#:run] t
 @defproc[(action-title [a action?]) string?]{}
 @defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key. A menu shows
 the first, and each runs the action.}
-@defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
+@defproc[(action-enabled? [a action?]) (or/c boolean? off-because? signal?)]{As it was given.}
 @defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
 @defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
 @defproc[(action-edit [a action?]) (or/c #f edit/c)]{}
@@ -255,6 +258,63 @@ of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that end
                               (column #:context-menu (list save) #:width 40 #:height 40))))
 (headless-click! h 10 10)
 (action-enabled-now? save)]
+
+@subsubsection[#:tag "why-off"]{Why a command is off}
+@declare-exporting[rally]
+@margin-note{May still change before the first stable release: @racket[off-because], @racket[off-because?], @racket[off-because-why], @racket[off-because-offer],
+@racket[action-off-because].}
+
+A command that is grey leaves a person to guess. One that is off for a reason can say it, and offer the step that would allow it. Whatever takes @racket[#:enabled?] takes the reason in place of @racket[#f]: an
+@racket[action], a @racket[command], a @racket[submenu], the rows of a @racket[list-source], and every element.
+
+@racketblock[
+(define reopen (action 'reopen "Reopen the Invoice" #:run (lambda () (signal-set! sent? #f))))
+(define send
+  (action 'send "Send" #:run send!
+          #:enabled? (computed (lambda ()
+                                 (if (signal-ref sent?)
+                                     (off-because "This invoice is already sent" #:offer reopen)
+                                     #t)))))
+]
+
+Every place that shows the command then says it:
+
+@itemlist[
+@item{@bold{The pointer} rests on it: the reason is its tooltip, after the tooltip of its own if it has one. A press shows the reason at once, and with an offer a small panel with a button for that step.}
+@item{@bold{The keyboard}: a control that says why by itself is a stop for Tab, though it is off, and shows the reason like a tooltip. Return or Space asks, and with an offer the panel's button has the focus. Escape goes back. Any other key goes to
+what the control is in.}
+@item{@bold{Menus} that Rally draws: the arrows stop at the command, the reason stands beside its row, and Return, a click or the arrow that opens submenus shows the offer. Taking it closes the menu. The menu bar of macOS shows the reason as the
+item's tooltip, without the offer, since it has no place for a button. The menu of a tray icon shows neither.}
+@item{@bold{Its shortcut}: the reason shows at the caret, or at what has the focus, which stays where it is. The next key takes it away.}
+@item{@bold{A screen reader} hears the reason as the control's description, and has the offer among its actions.}
+@item{@bold{The command palette} of @racketmodname[rally-kit/main #:indirect] lists it after the others, with the reason, and choosing it shows the offer.}
+@item{@bold{A program at the door} reads the reason in the tree. When it tries to press the control, the error says the reason, and the offer is an action of the node.}
+@item{@bold{A script} at the prompt of @racketidfont{rally-kit/scripting} gets the reason as its error.}]
+
+A command that is off with @racket[#f] is shown as before: grey, no stop, and silent. An element's reason holds for all that is in it: a form in a column that is off says that column's reason at each field to a pointer and a screen reader, and has no stops.
+In a list, a row that is off says why to the pointer and to a screen reader; the keys pass over it, as a row that they stop at is a row that is chosen.
+
+An @racket[off-because] is a value, and so it is true to @racket[if], @racket[and] and @racket[not]. Code that computes with whether a command is on asks @racket[action-enabled-now?] or tests for @racket[#t], and doesn't write @racket[(if (signal-ref may-send) ....)].
+
+Say what is so, in the person's words, in one sentence: @italic{This invoice is already sent}, and not @italic{Sending is not possible}. Offer a step only when it would allow the command, and let the button say what it does.
+
+@defproc[(off-because [why string?] [#:offer offer (or/c #f action?) #f]) off-because?]{Off, for the reason @racket[why], which has at least one letter. @racket[offer] is the step that would allow the command. It is offered while it is enabled itself. Two that say the
+same and offer the same are @racket[equal?].}
+@deftogether[(@defproc[(off-because? [v any/c]) boolean?]
+              @defproc[(off-because-why [o off-because?]) string?]
+              @defproc[(off-because-offer [o off-because?]) (or/c #f action?)])]{What it was given.}
+@defproc[(action-off-because [a action?] [edits edits/c (hasheq)]) (or/c #f off-because?)]{Why @racket[a] is off now, or @racket[#f] when it is on or gives no reason. Inside a computed signal it follows the action's signal.
+@racket[edits] is as for @racket[action-ready?].}
+
+@examples[#:eval ev
+(define sent? (signal #t))
+(define reopen (action 'reopen "Reopen" #:run (lambda () (signal-set! sent? #f))))
+(define send
+  (action 'send "Send" #:run (lambda () (displayln "sent"))
+          #:enabled? (signal-map (lambda (s) (if s (off-because "This invoice is already sent" #:offer reopen) #t)) sent?)))
+(off-because-why (send))
+((off-because-offer (action-off-because send)))
+(send)]
 
 @subsubsection[#:style 'unnumbered]{Actions, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
@@ -2022,7 +2082,7 @@ item runs, before its action; @racket[keys] are more key bindings, as an element
 @defproc[(submenu [label string?] [entry (or/c menu-entry? (listof menu-entry?))] ...
                   [#:enabled? enabled? any/c #t])
          submenu*?]{A submenu (File, Open Recent), to any depth: a row that shows a menu of its own beside it. A @litchar{&} in
-@racket[label] marks its mnemonic, as in an action's title. One that is not @racket[enabled?] shows and does not open, and its
+@racket[label] marks its mnemonic, as in an action's title. One that is not @racket[enabled?], or that has an @racket[off-because] there, shows and does not open, and its
 commands' shortcuts do not run.
 
 In a menu that Rally draws, the submenu shows while its row is highlighted. Right,
@@ -3522,8 +3582,8 @@ here.}
 @defproc[(text-view-styles [view text-view?]) (listof symbol?)]{The styles, such as @racket['bold], that all of what is selected
 has, or with nothing selected those of what is typed next. A toolbar asks again after @racket[on-selection], which is also called
 when a command switches a style at the caret, and after @racket[on-change].}
-@defproc[(text-view-refusal [view text-view?] [command symbol?]) (or/c #f string?)]{Why the command of that name is off in the
-document, for a button to show, or @racket[#f]: the reason in @racket[rich-text-extension] for @racket['merge-cells].}
+@defproc[(text-view-refusal [view text-view?] [command symbol?]) (or/c #f off-because?)]{Why the command of that name is off in the
+document, for the @racket[#:enabled?] of its button, or @racket[#f]: the reason in @racket[rich-text-extension] for @racket['merge-cells].}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
 @racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
@@ -4465,8 +4525,9 @@ All of them are tried on everything in sight, so they are quick and change nothi
 @defproc[(allow-asking-for! [owner owner?] [accepts? (-> any/c any/c)] [#:conversions conversions (listof conversion?) '()]) void?]{Lets code that runs under @racket[owner] ask with @racket[accepts?], and use these @racket[conversions]. They are the very same
 values that it then has to give, so hand it those.}
 @defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof key-spec/c) '()]
-                  [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? signal?) #t] [#:icon icon (or/c #f icon-name?) #f]) command?]{A command, for @racket[#:commands] and @racket[command-action]. The title, the keys, the icon and
-whether it can run now are as in an @racket[action]. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
+                  [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? off-because? signal? (-> any/c (or/c boolean? off-because?))) #t] [#:icon icon (or/c #f icon-name?) #f]) command?]{A command, for @racket[#:commands] and @racket[command-action]. The title, the keys, the icon and
+whether it can run now are as in an @racket[action]. A procedure for @racket[enabled?] is asked about the first thing that the command takes, since one invoice is sent and another is not:
+@racket[(lambda (i) (if (invoice-sent? i) (off-because "This invoice is already sent") #t))]. It is called whenever a menu or a hint may show the command, so it is quick and changes nothing. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
 
 A key runs the command on the thing that the keyboard is on. Where there is none that fits, a shortcut, a key with modifiers, asks for one, and a key alone such as @racket['delete] is left to whatever else hears it. A command that takes nothing is on its keys and in
 no menu of a thing.
@@ -4480,7 +4541,7 @@ a row is still selected. A double click is preceded by a click, so give one thin
 @defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
 always asks, since that code could run it with nobody choosing.}
 @defproc[(command-run-on [command command?] [place (or/c window? root? element?)] [things list?]) any]{Runs @racket[command] in the window on @racket[things], one for each that it takes, for code that found
-them without a person, such as a request at a door (@secref["door-own"]). Raises when the command is not enabled, or does not take one of them. No conversion is used, for that is a person's choice.}
+them without a person, such as a request at a door (@secref["door-own"]). Raises when the command is not enabled, with the reason where it has one, or does not take one of them. No conversion is used, for that is a person's choice.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
@@ -4923,12 +4984,14 @@ is in.}
               @defproc[(element-control [el element?]) (or/c #f symbol?)]
               @defproc[(element-visible? [el element?]) boolean?]
               @defproc[(element-enabled? [el element?]) boolean?]
+              @defproc[(element-off-because [el element?]) (or/c #f off-because?)]
               @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
 hash for the element's own state, made when it is first asked for. @racket[element-owner] is the @tech{owner} whose code made it, or
 @racket[#f] for the program. @racket[element-control] is the name of the control that it was made as, such as @racket['tabs], whatever it is composed of and
-whatever its style, or @racket[#f] when no control made it.}
+whatever its style, or @racket[#f] when no control made it. @racket[element-off-because] is why the element is off (@secref["why-off"]), its own reason or that of the outermost element around it that is off,
+and @racket[#f] when that gives none or the element is on.}
 
-@margin-note{May still change before the first stable release: @racket[element-owner], @racket[element-control].}
+@margin-note{May still change before the first stable release: @racket[element-owner], @racket[element-control], @racket[element-off-because].}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]
@@ -5553,7 +5616,7 @@ keyword of @racket[list-source] gave.}
                       [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
-         item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
+         item-source?]{A flat source. An @racket[off-because] from @racket[enabled?] says why the row is off (@secref["why-off"]). @racket[checked?] makes an item a check item: a menu draws
 its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
 that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
 @racket['has-popup] with @racket['collapsed] or @racket['expanded]. @racket[mnemonic] is the place in the label of the
@@ -6540,10 +6603,10 @@ does nothing.
 
 @defproc[(item [key plain-data?] [label string?] [#:cells cells (listof string?) '()]
                [#:detail detail (or/c #f string?) #f] [#:icon icon (or/c #f symbol?) #f]
-               [#:enabled? enabled? boolean? #t] [#:presents presents plain-data? #f]
+               [#:enabled? enabled? (or/c boolean? off-because?) #t] [#:presents presents plain-data? #f]
                [#:text text (or/c #f string?) #f] [#:children children (listof item?) '()])
          item?]{A row of a list or a table. No two items of one list have the same key. @racket[text] is what
-copying the row gives; without it, the label.}
+copying the row gives; without it, the label. An @racket[off-because] for @racket[enabled?] is one without an offer, since a description holds no procedures.}
 @deftogether[(@defproc[(item? [v any/c]) boolean?]
               @defproc[(item-key [i item?]) any/c]
               @defproc[(item-label [i item?]) any/c]
@@ -6554,7 +6617,7 @@ copying the row gives; without it, the label.}
               @defproc[(item-presents [i item?]) any/c]
               @defproc[(item-text [i item?]) any/c]
               @defproc[(item-children [i item?]) any/c])]{What the item was given.}
-@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t]
+@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? (or/c boolean? off-because?) #t]
                       [#:checked? checked? (or/c 'none boolean?) 'none] [#:icon icon (or/c #f icon-name?) #f])
          action-data?]{Something to do with the selected row. Its event's value is that row's key, or a list of keys where
 several rows can be chosen. With a boolean
@@ -7765,14 +7828,22 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
 
+@deftogether[(@defproc[(menu-command-on [c menu-command*?] [edits edits/c]) (or/c boolean? off-because?)]
+              @defproc[(menu-command*-enabled? [c menu-command*?]) boolean?]
+              @defproc[(submenu*-enabled? [s submenu*?]) boolean?]
+              @defproc[(menu-entry-off-because [entry any/c]) (or/c #f off-because?)]
+              @defproc[(menu-bar-off-because-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)] [#:os os (or/c 'macosx 'unix 'windows) (current-os)]) (or/c #f off-because?)])]{
+The first says whether a command is on now, with why not where it says so, as @racket[action-off-because] does. The two after it say only whether an entry is on, and @racket[menu-entry-off-because] only why it is off.
+@racket[menu-bar-off-because-for] is for a key that no enabled command took: why the command with that shortcut is off.}
+
 @defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof menu-entry?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
-                                         [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
+                                         [on (or/c boolean? off-because?)] [checked? boolean?] [checkable? boolean?]
                                          [icon (or/c #f icon-name?)]) #:transparent]
-              @defstruct*[submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
+              @defstruct*[submenu* ([label string?] [items list?] [on (or/c boolean? off-because?)]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
 
 @defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}

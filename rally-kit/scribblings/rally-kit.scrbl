@@ -19,7 +19,8 @@ Everything here may still change. It comes with the @tt{rally} package, and is r
 
 @constructor-entry[(rally-kit/command-palette command-palette) ([commands (or/c (listof action?) signal?)])
                    element?]{Every command of an application, found by typing. The commands are @racket[action]s, the ones the menu
-bar and the toolbar have, so the palette knows their titles, icons and shortcuts. One that cannot run now is left out.
+bar and the toolbar have, so the palette knows their titles, icons and shortcuts. One that cannot run now is left out, unless it says why with an @racket[off-because]: then it comes after the others, dimmed, with the
+reason at the end of its row. Choosing it shows the reason and the step that would allow it.
 
 The palette takes no room where it is put, and opens near the top of the window while @racket[#:open?] holds, with nothing
 typed. The focus stays in its field. Up, Down and the paging keys choose, Return or a click runs the command, and Escape or a
@@ -58,6 +59,7 @@ actions.
 @defproc[(picker-step [items (or/c items? signal?)] [#:title title string?] [#:prompt prompt string? title]
                       [#:key key (-> any/c any/c) values] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))]
                       [#:icon icon (-> any/c any/c) (lambda (v) #f)] [#:detail detail (-> any/c (or/c #f string?)) (lambda (v) #f)]
+                      [#:enabled? enabled? (-> any/c (or/c boolean? off-because?)) (const #t)]
                       [#:rank rank (or/c #f (-> string? any/c (or/c #f real?))) (lambda (typed v) (text-rank typed (label v)))]
                       [#:on-choose on-choose (-> any/c any) void] [#:row-actions row-actions (or/c #f (-> any/c (listof action?))) #f]
                       [#:on-type on-type (or/c #f (-> string? any)) #f] [#:empty empty string? "Nothing found"]) picker-step?]{
@@ -69,6 +71,9 @@ unless @racket[prompt] says otherwise, the field are called. @racket[key] tells 
 @racket[on-choose] is given the item, and what it gives says what comes next. Another @racket[picker-step] is asked in the same place, and
 Backspace in its empty field, or the button above it, goes back to this one as it was left. A procedure of no arguments is called when the
 picker has closed and the focus is back where it was. With anything else the picker closes.
+
+@racket[enabled?] may give an @racket[off-because] for an item that can't be chosen now. The item then comes after all others, dimmed, with the reason in place of its @racket[detail]. Choosing it asks what to do
+instead, with the step that the reason offers, if any. An item for which it gives @racket[#f] is left out, unless @racket[rank] is @racket[#f].
 
 @racket[row-actions] gives what else can be done with a row: a button each, under the list, for the highlighted one, and their shortcuts. A shortcut
 that the field has a use for, such as Copy's, is the action's here. The picker closes before the action runs.
