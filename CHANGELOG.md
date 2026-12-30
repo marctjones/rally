@@ -13,6 +13,28 @@ Everything else may still change. Nothing is called "settled" any more. Three th
 - `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
 - A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
 
+## 0.60, beta (29 December 2026)
+
+**Two slowdowns are corrected: a large table whose cells all change at once, since 0.58, and typing in a long table in a text, since 0.55. So is a rare crash on Linux.** Nothing breaks.
+
+- Corrected: a key in a cell of a long table read the whole table again, to tell a screen reader where the caret is. The words are the same, and are taken from the table as it is laid out (#694). In a table of 500 rows a key takes 5.2 ms on a Linux machine in the
+  cloud, where 0.59 took 7.6.
+- Corrected: many places that change at once are drawn again fast. In 0.58 and 0.59, changing every cell in sight of a scrolled table of 100 rows and 12 texts took 2.4 s on a Linux machine in the cloud, so a program with such a table stood still. It took 18 ms in 0.57
+  and does again, and changing all of a list of 300 rows takes 6.3 ms for 0.57's 9.2 (#704).
+- Corrected, Linux: a program could end with "invalid memory reference", very rarely, when Racket collected memory just while a window's frame was copied for GTK. Racket before 9.4 moves large memory that should stay where it is, and Rally now copies the frame in a
+  way that allows for it (#696).
+- A report that a grid paints rows again when it is scrolled was looked at, and there is nothing to correct: a scroll by two rows paints two. A jump of nearly a whole view takes 13 to 30% more memory than in 0.52, in the same time, as each new row's drawing is kept for the next step. A test now
+  watches it (#695).
+
+- Corrected: on Racket 9.0, 9.1 and 9.2 the install command reported an error and left out the manual. Rally itself was installed and worked (#705).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.60"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.60"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version is added here before it is released.
+
 ## 0.59, beta (29 December 2026)
 
 **A program can switch to the shortcuts of Emacs, and a shortcut can be keys pressed one after the other.** The usual shortcuts of each system stay the default, and little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.

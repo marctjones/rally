@@ -38,6 +38,10 @@ Where a program reads an action's `action-enabled?` itself, it may now find an `
 
 An extension in a program of its own has to be built with the same Rally as the application, as ever: reasons cross between them in a new form.
 
+# From 0.59 to 0.60
+
+Nothing changes for a program.
+
 # From 0.58 to 0.59
 
 Nothing changes for a program that does none of these:

@@ -67,3 +67,24 @@
   (for ([_ 2]) (changed!))
   (grid-view-scroll-to! g 40 0) (as-new? "scrolled" 40)
   (grid-view-scroll-to! g 1 0) (as-new? "and back"))
+
+(test-case "a grid that is scrolled by two rows paints those that came into sight, and no other (#695)"
+  (define times (make-hasheqv))                ; row -> how often its first cell was asked for
+  (define g (grid-view #:source (grid-source #:rows (lambda () 1000) #:columns (lambda () 4)
+                                             #:cell (lambda (r c) (when (= c 0) (hash-update! times r add1 0)) (format "~a.~a" r c)))
+                       #:column-width 60 #:row-height 20))
+  (define h (make-headless g #:width 300 #:height 400 #:theme light-theme))
+  (headless-frame! h)
+  (define (rows-asked-for n) (sort (for/list ([(r k) (in-hash times)] #:when (= k n)) r) <))
+  (grid-view-scroll-to! g 30 0) (headless-frame! h)
+  (for ([last-row '(32 34 36)])
+    (define top (grid-view-top g))
+    (hash-clear! times)
+    (grid-view-scroll-to! g last-row 0) (headless-frame! h)
+    (check-equal? (grid-view-top g) (+ top 2))
+    ;; once to compare it with what was kept, and once more to paint it
+    (define-values (compared painted) (values (rows-asked-for 1) (rows-asked-for 2)))
+    (check-equal? (hash-count times) (+ (length compared) (length painted)))
+    (check-true (<= 1 (length painted) 3) (format "~s" painted))
+    (check-true (> (length compared) 12))
+    (check-true (> (car painted) (last compared)) (format "~s after ~s" painted compared))))

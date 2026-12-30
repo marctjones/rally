@@ -9,7 +9,7 @@
 ;; opens its own and outlives it is closed from under it, and macOS ends the program (#664). So a pool here is with-autorelease's, which lets
 ;; no other thread run. What it holds is short, one word with its suggestions, so that others may
 ;; run between the words of a long text, and only Racket values leave it.
-(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc
+(require ffi/unsafe "system-objc.rkt"
          "../spelling.rkt" "spelling-words.rkt")
 (provide macos-spelling-backend)
 
