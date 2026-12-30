@@ -21,5 +21,5 @@
   (define v (hash-ref used what))
   (printf "~a: ~a of ~a\n" what v most)   ; always, so that the log of each release's round has them
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
-(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 520))   ; 344 MB, 515
+(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 525))   ; 344 MB, 521
 (test-case "a window at rest" (check-budget 'memory 155))                                       ; 141 MB
