@@ -1,7 +1,7 @@
 # Changelog
 
-What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: names and
-behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
+What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: all but
+the stable names may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
 
 ## Unreleased
 
