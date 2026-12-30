@@ -33,7 +33,8 @@
   (check-equal? (value "if Paid then \"Done\" else \"Owes \" & Hours") "Owes 2.50")
   (check-equal? (value "[Paid?] and not Paid") #t)
   (check-equal? (value "Note is not \"\"") #t)
-  (check-equal? (value "Discount = \"\"") #t))
+  (check-equal? (value "Discount = \"\"") #t)
+  (check-equal? (value "Discount is empty and Note is not empty") #t))
 (test-case "what is missing makes the whole empty, and says so; a total passes over it"
   (define h (run "Hours * Discount"))
   (check-equal? (how-value h) 'empty)
