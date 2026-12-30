@@ -13,7 +13,7 @@
   [focused-object (->* (place/c) (accepts/c) (or/c #f shown-object?))]
   [ask-for-object! (->* (place/c accepts/c #:prompt string? #:on-answer (-> any/c any)) (#:conversions (listof conversion?) #:more (or/c #f action?)) void?)]
   [command-action (-> command? place/c action?)]
-  [command-run-on (-> command? place/c list? any)]
+  [command-run-on (-> command? any/c list? any)]      ; any place: a framework has one of its own
   [asking-for-object? (-> place/c boolean?)]))
 
 (define (any-object v) #t)
@@ -23,5 +23,5 @@
 (define (ask-for-object! p accepts? #:prompt prompt #:on-answer on-answer #:conversions [conversions '()] #:more [more #f])
   (r:ask-for-object! (root-of 'ask-for-object! p) accepts? #:prompt prompt #:on-answer on-answer #:conversions conversions #:more more))
 (define (command-action c p) (r:command-action c (lambda () (root-of 'command-action p))))
-(define (command-run-on c p given) (r:command-run-on c (root-of 'command-run-on p) given))
+(define (command-run-on c p given) (r:command-run-on c p given))
 (define (asking-for-object? p) (r:asking-for-object? (root-of 'asking-for-object? p)))

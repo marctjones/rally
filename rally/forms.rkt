@@ -5,7 +5,7 @@
 (require
  (only-in "private/base/record.rkt" define-record value-kind?)
  (only-in (submod "private/base/record.rkt" checked) boolean-value choice-value hash->record number-value record->hash record-declaration-name record-declaration? record-problems record-problems-each record-problems? text-value)
- (only-in (submod "private/controls/ask-record.rkt" checked) record-need)
+ (only-in (submod "private/controls/ask-record.rkt" checked) record-need value-need)
  (only-in "private/controls/record-form.rkt" record-field record-form)
  (only-in (submod "private/controls/record-form.rkt" checked) check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-form-check! record-form-control record-form-pending record-form-reset! record-form? text-area-entry text-entry)
  (only-in (submod "private/windows/records.rkt" checked) ask-for-record!))
@@ -42,4 +42,5 @@
  text-area-entry
  text-entry
  text-value
- value-kind?)
+ value-kind?
+ value-need)

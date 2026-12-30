@@ -213,7 +213,7 @@
   (check-exn #rx"does not take this" (lambda () (command-run-on c r (list s s))))
   (check-exn #rx"does not take this" (lambda () (command-run-on c r (list p p))))
   (signal-set! on? #f)
-  (check-exn #rx"not enabled" (lambda () (command-run-on c r (list p s)))))
+  (check-pred off-because? (command-run-on c r (list p s)) "off, so it did not run"))
 
 (test-case "an extension's code opens no dialog of the program's"
   (define o (make-owner "Extension"))

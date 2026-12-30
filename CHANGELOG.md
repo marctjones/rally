@@ -5,6 +5,34 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.64, beta (30 December 2026)
+
+**A command is declared once, and menus, linked things, scripts and assistants all use that one declaration.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
+- **A command is declared once and works everywhere** (#706). What `command` makes goes in menus, buttons, toolbars and palettes, on things that are shown, in the scripting prompt and at the door. `#:help` says what it does and `#:gives` of which kind its result is. A script calls it with keys, as `(send 1042)`, and a door's client gets a tool from `command-door-tool`.
+- **Kinds of things** (#706): `kind` says once how to tell an invoice, what to call it, and how to write one down and find it again. A command looks its things up again before it runs, so it never works on an old copy, and says so when one is gone.
+- `value-need` asks for one value, as `record-need` does for a record. `command-inputs` and `command-run-with` reach a command by keys and values.
+- **Who made a change is known** (#700): `(current-author)` in the program's code, `history-node-author` in a text's history, and the client's name in `history-list`. The person's Undo takes such a change back, as before.
+- Changed: `command-run-on` answers an `off-because` where a command is off, and raised before (#706).
+- Rally is tested with Racket 9.4 on macOS, Linux and Windows, and with 9.0, the oldest it works with, on Linux in every full round. Before, all tests ran on 9.3.
+
+`action` stays the short way for what works on nothing in particular. A recognizer takes procedures and no kind yet (#714).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.64"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.64"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. In its first run one check failed on Linux with Racket 9.0: Escape did not close the last of 300 menus. The test had left the
+  keyboard to no window of its own. It now takes the keyboard first, and all of Linux passed when it ran again. That this was the cause is likely but not proven: the failure could not be brought about on another machine, in over 2,700 tries.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.63.
+- **One command in a menu, on a thing, in a script and at the door**, with the thing gone, a wrong one and a command that is off, on all three systems, by the tests.
+- **Speed and memory** beside 0.63 on one Linux machine: typing goes as fast, and 0.5 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: an assistant that a person really works with, using a command at the door. Then all that 0.63, 0.62, 0.60, 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.63, beta (29 December 2026)
 
 **Names in a text become the things they stand for.** No program has to change anything.

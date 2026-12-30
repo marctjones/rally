@@ -79,7 +79,7 @@ A console in which a person calls commands of the application, and combines them
 (define allowed? (setting 'scripting? #f #:contract boolean?))
 (define scripting
   (make-scripting "Notes"
-                  (list (script-command 'new-note new-note! #:arguments '("title") #:help "Makes a note")
+                  (list new-note send-note     (code:comment "commands that the menus have too")
                         (script-command 'notes note-titles #:help "The titles of all notes"))
                   (lambda () (list window))
                   #:on? (signal-peek allowed?)
@@ -87,11 +87,12 @@ A console in which a person calls commands of the application, and combines them
 (scripting-panel scripting)]
 
 @verbatim|{> (for ([day '("Monday" "Tuesday")]) (new-note (text "Shopping, " day)))
+> (send-note "Shopping, Monday")
 > (length (notes))
 2}|
 
 The language is not Racket, and a script is not evaluated by Racket. It has numbers, texts, lists, procedures and loops, and the commands that you list; @tt{(help)} shows them all. It has no files, no
-network, no other programs and no modules. What a command gives that is not a number, a text, true or false, a symbol or a list of these is a @italic{thing}: a script can name it and give it to another command, and not look into it. @racket[text] of a thing is @litchar{#<thing>}.
+network, no other programs and no modules. What a command gives that is not a number, a text, true or false, a symbol or a list of these is a @italic{thing}: a script can name it and give it to another command, and not look into it. @racket[text] of a thing is @litchar{#<thing>}, or its name where the command says of which kind it is.
 So @bold{what a script can do is what your commands do}. A command that writes to any file it is given, starts a program or evaluates text hands all of that to whoever gets the person to paste a script.
 
 @defproc[(script-command [name symbol?] [proc procedure?] [#:arguments arguments (listof string?) '()] [#:help help string? ""]) script-command?]{A
@@ -99,12 +100,15 @@ command that scripts call by @racket[name], which is no word of the language, su
 @racket[arguments] and @racket[help] are what @tt{(help)} shows.}
 @defproc[(script-command? [v any/c]) boolean?]{Whether @racket[v] is one.}
 
-@defproc[(make-scripting [name string?] [commands (listof (or/c script-command? action?))] [windows (-> (listof window?))]
-                         [#:on? on? boolean? #f] [#:on-change on-change (-> boolean? any) void]
+@defproc[(make-scripting [name string?] [commands (listof (or/c command? action? script-command?))] [windows (-> (listof window?))]
+                         [#:place place (-> any/c) _first-window] [#:on? on? boolean? #f] [#:on-change on-change (-> boolean? any) void]
                          [#:history history (listof string?) '()]
                          [#:memory memory exact-positive-integer? (* 256 1024 1024)]) scripting?]{A scripting prompt for the
 application @racket[name], whose alerts stand over one of @racket[windows]. @racket[on?] is whether the person turned it on before, and @racket[on-change] is called when they turn it on or off, so that the application can keep that.
 @racket[history] is what was entered before, as for @racket[make-transcript].
+
+A @racket[command] is called by its id, with what it takes in order: a thing by its key, as @tt{(send 1042)}, or as another command gave it, and then values, of which those at the end that have a default may be left out. The person is asked for nothing. A thing that it
+@racket[#:gives] shows its key and label. It runs from @racket[place], which is asked each time, for an application that has several documents open. @racket[(current-author)] says meanwhile that a script asked. For what is no command of the menus there is @racket[script-command].
 
 An @racket[action] among the @racket[commands] is called by its id, without arguments, and @tt{(help)} shows its title. One that is off ends the script with the reason that it gives (@racket[off-because]), and names the step that would allow it when
 that is an action of the list too.

@@ -9,7 +9,7 @@
 
 ;; What the menu of a thing offers, which el shows
 (define (thing-actions r el thing)
-  (for/list ([c (in-list (commands-around el))] #:when (command-fits? c thing)) (command-on c r (list thing))))
+  (for/list ([c (in-list (commands-around el))] #:when (command-fits? c thing)) (command-on c r el (list thing))))
 
 ;; The command of target's that a key runs, as an action, or #f; or more-keys, where the key begins the sequence of one. It works on the thing that the keyboard is on. Where that is none that
 ;; fits, a shortcut asks for one, but a key that is pressed alone, as Delete, is left to what else hears it.
@@ -18,12 +18,12 @@
        (for/or ([heard (in-list (commands-of-key target e))])
          (define c (cdr heard))
          (cond
-           [(more-keys? (car heard)) (and (command-ready? c) more-keys)]
-           [(not (command-on-things? c)) (and (command-ready? c) (command-on c r '()))]
+           [(more-keys? (car heard)) (and (command-ready? c #f target) more-keys)]
+           [(not (command-on-things? c)) (and (command-ready? c #f target) (command-on c r target '()))]
            [else
             (define on (thing-for-key r target c e))
-            (cond [on (define thing (shown-object-value on)) (and (command-ready? c thing) (command-on c r (list thing)))]
-                  [(asks-by-key? e) (and (command-ready? c) (command-on c r '()))]
+            (cond [on (define thing (shown-object-value on)) (and (command-ready? c thing target) (command-on c r target (list thing)))]
+                  [(asks-by-key? e) (and (command-ready? c #f target) (command-on c r target '()))]
                   [else #f])]))))
 ;; Why the command that the key would run there is off, or #f
 (define (key-off-because r target e)
@@ -31,14 +31,14 @@
     (define c (cdr heard))
     (define on (and (command-on-things? c) (thing-for-key r target c e)))
     (and (or on (not (command-on-things? c)) (asks-by-key? e))
-         (command-off-because c (and on (shown-object-value on))))))
+         (command-off-because c (and on (shown-object-value on)) target))))
 (define (asks-by-key? e) (or (pair? (remq 'shift (key-event-mods e))) (pair? (current-keys-before))))
 ;; Those that hear the key, each after how: #t where it is a shortcut of it, or the last of a sequence that is; more-keys where it begins one, which goes first
 (define (commands-of-key target e)
   (for*/list ([c (in-list (commands-of target))] [heard (in-value (heard-by c (key-event-key e) (key-event-mods e)))] #:when heard)
     (cons heard c)))
 (define (heard-by c key mods)
-  (for/fold ([heard #f]) ([k (in-list (command-keys-now c))] #:break (more-keys? heard)) (or (shortcut-pressed k key mods) heard)))
+  (for/fold ([heard #f]) ([k (in-list (action-keys-now c))] #:break (more-keys? heard)) (or (shortcut-pressed k key mods) heard)))
 (define (thing-for-key r target c e)
   (define f (root-focused* r))
   ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others
@@ -52,5 +52,5 @@
   (define kind (case (pointer-event-clicks e) [(1) 'click] [(2) 'double-click] [else #f]))
   (for/or ([c (in-list (commands-around el))]
            #:when (and kind (command-press c) (press-is? (command-press c) kind (pointer-event-mods e)))
-           #:when (and (command-fits? c thing) (command-ready? c thing)))
-    (command-on c r (list thing))))
+           #:when (and (command-fits? c thing) (command-ready? c thing el)))
+    (command-on c r el (list thing))))

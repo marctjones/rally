@@ -232,7 +232,7 @@
   (check-equal? done '("a"))
   (check-exn #rx"does not take this thing" (lambda () (command-run-on archive window '(1))))
   (signal-set! enabled? #f)
-  (check-exn #rx"not enabled" (lambda () (command-run-on archive window '("b")))))
+  (check-pred off-because? (command-run-on archive window '("b")) "off, so it did not run"))
 
 ;; ---- the tools ------------------------------------------------------------------------------------
 

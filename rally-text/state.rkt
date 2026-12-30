@@ -33,7 +33,7 @@
          transaction-filter transaction-filter? transaction-listener transaction-listener?
          effect-type effect-type? effect effect? effect-value effect-of? effect-map
          annotation-type annotation-type? user-event-annotation add-to-history-annotation time-annotation
-         source-annotation label-annotation group-annotation relies-on-annotation
+         source-annotation author-annotation label-annotation group-annotation relies-on-annotation
          make-transaction transaction? transaction-start transaction-changes transaction-selection
          transaction-effects transaction-annotation transaction-doc-changed? transaction-new-selection
          transaction-with-selection transaction-with-annotation
@@ -89,6 +89,8 @@
 (define time-annotation (annotation-type 'time))
 ;; Who or what made the change, any value compared with equal?; 'person without it. The undo queues choose by it.
 (define source-annotation (annotation-type 'source))
+;; Any value that says more of who made it, such as an assistant that types for the person; #f without it. It is told, and no queue chooses by it.
+(define author-annotation (annotation-type 'author))
 ;; What an Undo command calls the step, a string.
 (define label-annotation (annotation-type 'label))
 ;; Any value: the changes of one source with one group are undone together, as a program's in one run.
@@ -233,7 +235,7 @@
 
 ;; The field holds the history and, for each source, the run of typing or deleting that its next edit may still join.
 (struct undo-state (history runs))
-(struct run (event time token))
+(struct run (event time author token))
 ;; A run's group: a value equal? only to itself, so no two runs, and no program's group, are one.
 (struct token ())
 (define history-move-effect (make-effect-type 'history-move))
@@ -269,6 +271,7 @@
       [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (undo-state (history-map h change (state-document (transaction-start tr))) runs)]
       [else
        (define source (transaction-annotation tr source-annotation 'person))
+       (define author (transaction-annotation tr author-annotation))
        (define ev (transaction-annotation tr user-event-annotation))
        ;; With no time annotation a step is never joined to the last: the update stays pure.
        (define time (transaction-annotation tr time-annotation))
@@ -276,17 +279,17 @@
        (define group
          (cond [(transaction-annotation tr group-annotation)]
                [(not (and time (memq ev group-events))) #f]
-               [(and last (eq? ev (run-event last)) (<= (- time (run-time last)) group-ms)) (run-token last)]
+               [(and last (eq? ev (run-event last)) (equal? author (run-author last)) (<= (- time (run-time last)) group-ms)) (run-token last)]
                [else (token)]))
        (define start (transaction-start tr))
-       (undo-state (history-record h change (state-document start) #:source source #:group group
+       (undo-state (history-record h change (state-document start) #:source source #:author author #:group group
                                    #:label (transaction-annotation tr label-annotation)
                                    ;; a change that sets no selection has none to bring back: undoing it maps the one there is
                                    #:selection-before (and (transaction-selection tr) (editor-state-selection start))
                                    #:selection-after (transaction-selection tr)
                                    #:time (or time 0)
                                    #:relies-on (transaction-annotation tr relies-on-annotation '()))
-                   (if (token? group) (hash-set runs source (run ev time group)) (hash-remove runs source)))])))
+                   (if (token? group) (hash-set runs source (run ev time author group)) (hash-remove runs source)))])))
 
 (define (make-history-field group-ms h)
   (state-field 'history #:init (undo-state h (hash)) #:update (history-update group-ms)))

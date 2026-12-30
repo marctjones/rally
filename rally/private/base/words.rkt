@@ -28,6 +28,8 @@
    'paste-plain "Paste as Plain Text" 'bold "Bold" 'italic "Italic"
    'underline "Underline" 'strike "Strikethrough" 'code "Code"
    'dont-link "Don\u2019t Link \u201C~a\u201D" 'link-again "Link \u201C~a\u201D"
+   ;; why a command does not run, where the program gives no reason
+   'no-longer-there "This is no longer there" 'off-now "This can\u2019t be done now"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"

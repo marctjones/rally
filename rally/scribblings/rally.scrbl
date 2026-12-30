@@ -314,6 +314,10 @@ same and offer the same are @racket[equal?].}
               @defproc[(off-because-offer [o off-because?]) (or/c #f action?)])]{What it was given.}
 @defproc[(action-off-because [a action?] [edits edits/c (hasheq)]) (or/c #f off-because?)]{Why @racket[a] is off now, or @racket[#f] when it is on or gives no reason. Inside a computed signal it follows the action's signal.
 @racket[edits] is as for @racket[action-ready?].}
+@deftogether[(@defproc[(current-author) (or/c 'person author?)]
+              @defproc[(call-as-author [a (or/c 'person author?)] [thunk (-> any)]) any])]{Who asked for what runs now. It is @racket['person], or an @racket[author] while a script, a client of a @tech{door} or an extension is served, and that holds for all that comes of it at once, so also for a
+program's @racket[#:on-change]. What a timer or another thread does later, or a button that the person presses in a dialog, is the person's again. A program that has another way in calls its commands within @racket[call-as-author]; an @tech{owner}'s code can't.}
+@defstruct*[author ([kind (or/c 'script 'client 'extension)] [name string?])]{Who asked, where it was not the person. The name of a client is its own word and proves nothing: show it, and let it decide nothing.}
 
 @examples[#:eval ev
 (define sent? (signal #t))
@@ -2409,6 +2413,8 @@ nothing is. @racket[check] looks at the whole record, for what no part shows alo
 @defproc[(record-need [declaration record-declaration?] [title (or/c string? procedure?)] [#:done done string? "OK"]
                       [#:check check (or/c #f (-> any/c (or/c #f string?))) #f]) need?]{For a @racket[command]'s @racket[#:takes]: what the person
 fills in with such a dialog, where a @racket[need] is something to point at. @racket[title] is a string, or a procedure of the things that the command has by then.}
+@defproc[(value-need [name symbol?] [title (or/c string? procedure?)] [kind value-kind?] [#:default default (or/c #f (-> any/c)) #f] [#:done done string? "OK"]) need?]{The same for one value, which the command gets by itself:
+@racket[(value-need 'days "To be paid in how many days?" (number-value #:min 1))]. @racket[name] names it for a script and a door's client, and labels its control.}
 
 @examples[#:eval ev
 (require rally/objects rally/forms)
@@ -4535,7 +4541,7 @@ the window's content serves all of it. The procedure only says what can be done:
 
 @bold{Commands, declared once.} A @racket[command] says what it is called, what it takes and what it does. Give a list of them to any element as its @racket[#:commands], and each is there
 for all that is shown in the element: in the menu of the things that it works on, above what @racket[#:object-menu] gives; on its keys, for the thing that the keyboard is on; and on a click, when it says so with @racket[#:press].
-A menu bar, a toolbar or a palette takes an @racket[action], which @racket[command-action] makes from the same declaration. The commands of a panel come before those of what it is in. Plain actions go on working as they do.
+A command goes wherever an @racket[action] goes too: in a menu bar, a toolbar, a button, a palette. There it works on the thing that the keyboard is on, and asks for one where none fits. The commands of a panel come before those of what it is in. Plain actions go on working as they do.
 
 What a command still needs, the person points at. The first thing it takes is the one it was reached from.
 
@@ -4625,25 +4631,95 @@ All of them are tried on everything in sight, so they are quick and change nothi
 @defproc[(allow-asking-for! [owner owner?] [accepts? (-> any/c any/c)] [#:conversions conversions (listof conversion?) '()]) void?]{Lets code that runs under @racket[owner] ask with @racket[accepts?], and use these @racket[conversions]. They are the very same
 values that it then has to give, so hand it those.}
 @defproc[(command [id symbol?] [title string?] [#:run run procedure?] [#:takes takes (listof need?) '()] [#:keys keys (listof shortcut/c) '()]
-                  [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? off-because? signal? (-> any/c (or/c boolean? off-because?))) #t] [#:icon icon (or/c #f icon-name?) #f]) command?]{A command, for @racket[#:commands] and @racket[command-action]. The title, the keys, the icon and
+                  [#:press press (or/c #f 'click 'double-click list?) #f] [#:enabled? enabled? (or/c boolean? off-because? signal? (-> any/c (or/c boolean? off-because?))) #t] [#:icon icon (or/c #f icon-name?) #f]
+                  [#:help help string? ""] [#:gives gives (or/c #f kind?) #f]) command?]{A command, for @racket[#:commands] and for every place that takes an @racket[action]. The title, the keys, the icon and
 whether it can run now are as in an @racket[action]. A procedure for @racket[enabled?] is asked about the first thing that the command takes, since one invoice is sent and another is not:
 @racket[(lambda (i) (if (invoice-sent? i) (off-because "This invoice is already sent") #t))]. It is called whenever a menu or a hint may show the command, so it is quick and changes nothing. @racket[takes] says what it needs, in order: @racket[run] is called with that many things, once the person has pointed at those that were not known. When the person gives up, it is not called.
+
+A thing of a @racket[kind] with keys is looked up again before @racket[enabled?] and @racket[run] get it, since what was shown may be an old copy. When it is gone, the command says so and does not run. @racket[(current-place)] tells both where the command was run from.
+
+@racket[help] says in a sentence what the command does, for a script's @tt{(help)} and a model's tool. @racket[gives] is the kind of the thing that @racket[run] gives, or of the things in its list: a script and a door's client then get it by its key and label
+(@secref["command-data"]).
 
 A key runs the command on the thing that the keyboard is on. Where there is none that fits, a shortcut, a key with modifiers, asks for one, and a key alone such as @racket['delete] is left to whatever else hears it. A command that takes nothing is on its keys and in
 no menu of a thing.
 
 @racket[press] is a click that runs the command on the thing under it: @racket['click], @racket['double-click], or modifiers and then one of these, as @racket['(meta click)]. What shows the thing then does not hear that click, but it hears the press before it, so
 a row is still selected. A double click is preceded by a click, so give one thing a command for only one of the two.}
-@defproc[(need [accepts? (-> any/c any/c)] [prompt (or/c string? procedure?)] [#:conversions conversions (listof conversion?) '()] [#:more more (or/c #f action?) #f]) need?]{One thing that a command takes: which will do, and what the person is asked. A procedure for
-@racket[prompt] is called with the things that the command has so far. The others are as for @racket[ask-for-object!].}
+@defproc[(need [accepts? (or/c kind? (-> any/c any/c))] [prompt (or/c string? procedure?)] [#:conversions conversions (listof conversion?) '()] [#:more more (or/c #f action?) #f]
+               [#:name name symbol? _none]) need?]{One thing that a command takes: which will do, by a test or a @racket[kind], and what the person is asked. A procedure for
+@racket[prompt] is called with the things that the command has so far. @racket[name] is what a script and a door's client call it, the kind's name unless given. The others are as for @racket[ask-for-object!].}
 @defproc[(conversion [title (or/c string? (-> any/c string?))] [from? (-> any/c any/c)] [to (-> any/c any/c)]) conversion?]{Leads from a thing that @racket[from?] takes to the one that @racket[to] gives, or nowhere when that is @racket[#f]. @racket[title] says what it leads to, such as
 @racket["its client"], or is a procedure of what it led to that says so. The program makes them; an @tech{owner}'s code is refused, as its procedures would be handed what is in sight.}
-@defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
+@defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{For a command that is to run at another place than where it is put: an action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
 always asks, since that code could run it with nobody choosing.}
-@defproc[(command-run-on [command command?] [place (or/c window? root? element?)] [things list?]) any]{Runs @racket[command] in the window on @racket[things], one for each that it takes, for code that found
-them without a person, such as a request at a door (@secref["door-own"]). Raises when the command is not enabled, with the reason where it has one, or does not take one of them. No conversion is used, for that is a person's choice.}
+@defproc[(command-run-on [command command?] [place any/c] [things list?]) any]{Runs @racket[command] on @racket[things], one for each that it takes, for code that found
+them without a person. Gives what the command's procedure gives, or an @racket[off-because] when it can't run now or a thing is gone. Raises when it does not take one of them. No conversion is used, for that is a person's choice. @racket[place] is where it is run from: a
+window, an element, or a value of the program's own.}
+@defproc[(current-place) any/c]{Where the command that is being run or asked about was run from: an element, a window, a root, or what the program gave as the place. A command that is declared once finds by it which of several documents it is to change. @racket[#f] at any other time.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
-              @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
+              @defproc[(command-help [c command?]) string?] @defproc[(command-takes [c command?]) (listof need?)] @defproc[(command-gives [c command?]) (or/c #f kind?)]
+              @defproc[(command-press [c command?]) (or/c #f 'click 'double-click list?)]
+              @defproc[(need? [v any/c]) boolean?] @defproc[(need-kind [n need?]) (or/c #f kind?)] @defproc[(need-prompt [n need?]) (or/c string? procedure?)]
+              @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of. A command is an @racket[action] as well, so @racket[action-keys], @racket[action-icon] and @racket[action-off-because] read the rest. @racket[need-kind] is @racket[#f] for a need with a test alone.}
+
+@subsection[#:tag "kinds"]{Kinds of things}
+
+A kind says once what Rally has to know of the program's invoices, matters or people: how to tell one, what to call it, and how to write one down as plain data and find it again. A @racket[need] takes one. The things stay the program's; Rally keeps none
+and looks for a thing anew each time.
+
+@examples[#:eval ev
+(struct invoice (number client))
+(define invoices (list (invoice 1042 "Okafor") (invoice 1043 "Voss")))
+(define invoice-kind
+  (kind 'invoice invoice? #:label (lambda (i) (format "Invoice ~a" (invoice-number i))) #:key invoice-number
+        #:find (lambda (number place) (findf (lambda (i) (eqv? (invoice-number i) number)) invoices))))
+(kind-key invoice-kind (first invoices))
+(kind-label invoice-kind (kind-find invoice-kind 1043 #f))
+(kind-find invoice-kind 9 #f)]
+
+@defproc[(kind [name symbol?] [test (-> any/c any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))] [#:key key (-> any/c key-data?) _none] [#:find find (-> key-data? any/c any/c) _none]) kind?]{
+A kind of thing. @racket[test] knows one, and @racket[label] is what a person reads for it. @racket[key] gives what tells it from the others, and @racket[find] the thing for a key, or @racket[#f] when there is none any more. Give both or neither: without them a thing
+is known on the screen alone. @racket[find] is also given the place that it is asked from, an element, a window or a value of the program's own, for a program that has several documents open. It is called on the interface thread, so it should be quick.}
+@defproc[(kind-of? [k kind?] [v any/c]) boolean?]{Whether @racket[v] is of the kind.}
+@defproc[(kind-label [k kind?] [thing any/c]) string?]{What it is called.}
+@deftogether[(@defproc[(kind-key [k kind?] [thing any/c]) key-data?]
+              @defproc[(kind-find [k kind?] [key key-data?] [place any/c]) any/c])]{A thing's key, and the thing for one, or @racket[#f]. Both raise for a kind without them, and when a procedure of the kind gives something it should not.}
+@deftogether[(@defproc[(kind? [v any/c]) boolean?] @defproc[(kind-name [k kind?]) symbol?] @defproc[(kind-keyed? [k kind?]) boolean?])]{A kind, what it is called in code, and whether its things have keys.}
+@defproc[(key-data? [v any/c]) boolean?]{Whether @racket[v] can be a key: a string, a symbol, a boolean, a number that is no infinity and not @racket[+nan.0], or a list of these.}
+
+@subsection[#:tag "command-data"]{Commands by keys and values}
+
+A script, a recording and a request at a door have no thing to point at. They say it by its key, and give the parts of a record, or a value, by name. @racketmodname[rally-kit/scripting] and @racket[door-operation] do that for the commands they are given, by the procedures here,
+which are for a program that has another such way in.
+
+@examples[#:eval ev
+(define sent '())
+(define send
+  (command 'send "Send" #:help "Sends an invoice to its client."
+           #:takes (list (need invoice-kind "Which invoice?")
+                         (value-need 'days "To be paid in how many days?" (number-value #:min 1) #:default (lambda () 30)))
+           #:gives invoice-kind
+           #:run (lambda (i days) (set! sent (cons (list (invoice-client i) days) sent)) i)))
+(map command-input-name (command-inputs send))
+(define gave (command-gave send (command-run-with send #f (hash 'invoice 1042))))
+(list (command-thing-key gave) (command-thing-label gave))
+sent
+(off-because-why (command-run-with send #f (hash 'invoice 9)))
+(eval:error (command-run-with send #f (hash 'invoice 1042 'days 0)))]
+
+@defproc[(command-inputs [c command?]) (listof command-input?)]{What the command takes, as names: a need's @racket[#:name], and each part of a record. Raises for a command that takes a thing by a test alone, since nobody could say which is meant, so a program hears
+of it when it starts.}
+@deftogether[(@defproc[(command-input? [v any/c]) boolean?] @defproc[(command-input-name [i command-input?]) symbol?] @defproc[(command-input-label [i command-input?]) string?]
+              @defproc[(command-input-optional? [i command-input?]) boolean?] @defproc[(command-input-kind [i command-input?]) (or/c #f kind?)])]{One of them: its name, what a person is asked or the part's label, whether it may be left out, and the kind of the thing, where it is one.}
+@defproc[(command-schema [c command?]) hash?]{The same as a JSON schema of an object, in the words that a @racket[door-tool] takes.}
+@defproc[(command-run-with [c command?] [place any/c] [inputs (hash/c symbol? any/c)]) any]{Runs @racket[c] from @racket[place] with @racket[inputs], by name: for a thing its key, or the thing itself, and for a choice its label. Gives what @racket[command-run-on] gives.
+What is wrong with @racket[inputs] is raised as an @racket[exn:fail:command-input], in words that who sent them can use. What the program raises is raised too, for the caller to tell.}
+@defproc[(command-gave [c command?] [v any/c]) any/c]{What @racket[c] gave, for who can't look into a thing: with a @racket[command-thing] in the place of each thing of the kind that it @racket[#:gives], and as it is otherwise.}
+@deftogether[(@defproc[(command-thing? [v any/c]) boolean?] @defproc[(command-thing-value [t command-thing?]) any/c] @defproc[(command-thing-kind [t command-thing?]) kind?]
+              @defproc[(command-thing-key [t command-thing?]) key-data?] @defproc[(command-thing-label [t command-thing?]) string?])]{A thing, with its kind, its key and its label.}
+@defstruct*[(exn:fail:command-input exn:fail) ()]{What was sent for a command does not fit it.}
+
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
 

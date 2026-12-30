@@ -3,7 +3,7 @@
 ;; of the last change; an edit made after an undo starts a new branch instead of discarding the undone one.
 ;;
 ;; There is one record for a value, however many sources change it. A step carries its source, any value the caller
-;; compares with equal?. An undo queue is a name and a test on the source: it holds no state, so there may be any
+;; compares with equal?, and may name an author beside it, which is only told. An undo queue is a name and a test on the source: it holds no state, so there may be any
 ;; number, and a step undone through one is undone in all. A change that no queue wants is no step: it stays in the
 ;; background (history-map). The history never looks inside a change or a value: change.rkt says what a kind of
 ;; change supplies.
@@ -59,7 +59,7 @@
           [history-queues (-> history? (listof undo-queue?))]
           [history-limit (-> history? (or/c exact-positive-integer? #f))]
           [history-record (->* (history? change? any/c)
-                               (#:source any/c #:label any/c #:group any/c #:selection-before any/c #:selection-after any/c #:time real?
+                               (#:source any/c #:author any/c #:label any/c #:group any/c #:selection-before any/c #:selection-after any/c #:time real?
                                 #:group? any/c #:relies-on (listof step/c))
                                history?)]
           [history-map (-> history? change? any/c history?)]
@@ -74,6 +74,7 @@
           [history-children (->* (history?) (step/c) (listof step/c))]
           [history-node-time (->* (history?) (step/c) real?)]
           [history-node-source (->* (history?) (step/c) any/c)]
+          [history-node-author (->* (history?) (step/c) any/c)]
           [history-node-label (->* (history?) (step/c) any/c)]
           [history-node-undoes (->* (history?) (step/c) (listof step/c))]
           [history-node-relies-on (->* (history?) (step/c) (listof step/c))]
@@ -108,7 +109,7 @@
 ;; split?: whether other nodes have its source and group.
 ;; pending: what the background did at the step's end nearer the current node, a list of held, newest first.
 ;; relies-on: the steps that the program which made this one said it relied on.
-(struct hnode (parent kind changes inverse sel-before sel-after time source label group split? targets children last-child pending relies-on)
+(struct hnode (parent kind changes inverse sel-before sel-after time source author label group split? targets children last-child pending relies-on)
   #:transparent)
 ;; groups: the newest node of each source and group, so that a step whose group is spread over several nodes is known.
 ;; memo: the plans known for it.
@@ -132,7 +133,7 @@
   (when (check-duplicates queues eq? #:key undo-queue-name)
     (raise-arguments-error 'make-history "two queues have one name" "queues" (map undo-queue-name queues)))
   (unless (or (not limit) (exact-positive-integer? limit)) (raise-argument-error 'make-history "(or/c exact-positive-integer? #f)" limit))
-  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f #f '() '() #f '() '())) 0 1 0 queues limit (hash) (memo (hasheq) (hasheq))))
+  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f #f #f '() '() #f '() '())) 0 1 0 queues limit (hash) (memo (hasheq) (hasheq))))
 (define empty-history (make-history))
 
 (define (node h id) (hash-ref (history-nodes h) id))
@@ -142,6 +143,8 @@
 (define (history-node-count h) (hash-count (history-nodes h)))
 (define (history-children h [id (history-current h)]) (reverse (hnode-children (public-node 'history-children h id))))
 (define (history-node-time h [id (history-current h)]) (hnode-time (public-node 'history-node-time h id)))
+;; Who did it, where the program told more than the source: by the source the undo queues choose, and by the author they don't
+(define (history-node-author h [id (history-current h)]) (hnode-author (public-node 'history-node-author h id)))
 (define (history-node-source h [id (history-current h)]) (hnode-source (public-node 'history-node-source h id)))
 (define (history-node-label h [id (history-current h)]) (hnode-label (public-node 'history-node-label h id)))
 (define (history-node-undoes h [id (history-current h)])
@@ -572,7 +575,7 @@
   (define (undo-of id n v*)
     (define-values (_v back) (change-apply (hnode-inverse n) v*))
     (hnode #f 'undo (hnode-inverse n) back (hnode-sel-after n) (hnode-sel-before n) (hnode-time n)
-           (hnode-source n) (hnode-label n) #f #f (list id) '() #f '() '()))
+           (hnode-source n) (hnode-author n) (hnode-label n) #f #f (list id) '() #f '() '()))
   (let down ([h h] [v v] [laid '()])
     (define id (hnode-last-child (node h (history-current h))))
     (define settled (and id (settle h id #f v)))
@@ -583,10 +586,10 @@
        (down (struct-copy history settled [current id]) v* (cons (list id n v*) laid))]
       [else (for/fold ([h h]) ([l (in-list laid)]) (add-step h (apply undo-of l)))])))
 
-;; Records a change of v, the current node's value. It joins the current step when that has the same source and
+;; Records a change of v, the current node's value. It joins the current step when that has the same source, author and
 ;; group (or, with group?, whatever its group), nothing came after it, and the kind of change can say both. relies-on:
 ;; the steps it is to go with, though the change does not show it.
-(define (history-record h c v #:source [source 'person] #:label [label #f] #:group [group #f]
+(define (history-record h c v #:source [source 'person] #:author [author #f] #:label [label #f] #:group [group #f]
                         #:selection-before [sb #f] #:selection-after [sa #f] #:time [time 0] #:group? [group? #f]
                         #:relies-on [relies-on '()])
   (unless (list? relies-on) (raise-argument-error 'history-record "a list of steps" relies-on))
@@ -617,13 +620,13 @@
      (define keep-redo? (and below (not (wanted-with? h (hnode-source (node h below)) source))))
      (cond
        [(change-empty? inverse) h]     ; it changed nothing, such as taking away a property that was not there
-       [(and (eq? (hnode-kind n) 'edit) (null? (hnode-children n)) (equal? source (hnode-source n))
+       [(and (eq? (hnode-kind n) 'edit) (null? (hnode-children n)) (equal? source (hnode-source n)) (equal? author (hnode-author n))
              (or group? (and group (equal? group (hnode-group n))))
              (join (settle h cur #t v) c v label sa time (remv cur relies-on)))
         => (lambda (h2) (recorded h2 #f))]
        [else
         (recorded (add-step (if keep-redo? (lay-out h v) h)
-                            (hnode #f 'edit c inverse sb sa time source label group
+                            (hnode #f 'edit c inverse sb sa time source author label group
                                    (and group (hash-has-key? (history-groups h) (cons source group))) '() '() #f '() relies-on))
                   keep-redo?)])]))
 
@@ -661,7 +664,7 @@
         (carry-selection h path (last ids) #t (hnode-sel-before oldest) y)
         (carry-selection h path (car ids) #f (hnode-sel-after newest) y)))
   (values (with-plans (add-step (if (hnode-last-child (node h (history-current h))) (lay-out h v) h)
-                                (hnode #f kind y inverse #f sel (hnode-time newest) source label #f #f ids '() #f '() '())))
+                                (hnode #f kind y inverse #f sel (hnode-time newest) source (hnode-author newest) label #f #f ids '() #f '() '())))
           y sel))
 
 ;; Three #f when the queue has nothing to undo (or history-obstacle says what is in the way); otherwise the history
