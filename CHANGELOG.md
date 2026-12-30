@@ -42,9 +42,9 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. An older test of 300 menus failed in one Linux part (Racket 9.0), with one menu still open, and passed when that part ran again (#523). Tests alone changed while the round ran.
 - **The install trial** on macOS and Linux: installed as the README says, and updated from 0.71.
-- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. Then in a real window on Linux with a formatted text of 590,000 letters: 0.71 had three letters of 100 ms or more in each of three runs, the longest 313 ms, and this version none in 4,500 letters, the longest 46. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 Not tried: Rackmac's own packaged program, where the freeze was found: here the document had aged differently, and the longest such collection took 31 ms before and 13 now. Rackmac on macOS and Windows. Then all that 0.71 and the versions before it list as not tried.
 
