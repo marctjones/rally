@@ -1,0 +1,110 @@
+#lang racket/base
+;; The card file's window, used as a person uses it, on a host without a screen; and the helper, which is a program of its own.
+(void (putenv "RALLY_HOST" "headless"))
+(require "temp.rkt" rackunit racket/file racket/list racket/string "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/objects.rkt" shown-objects shown-object-name shown-object-bounds)
+         (only-in "../rally-demo/old-ideas/card-file/store.rkt" store-things store-steps store-facts store-thing thing-field thing-id step-author step-label fact-author fact-state) "../rally-demo/old-ideas/card-file/file.rkt" "../rally-demo/old-ideas/card-file/model.rkt" "../rally-demo/old-ideas/card-file/card-file.rkt")
+(define folder (make-temporary-directory "card-file-test-~a"))
+(current-paths-backend (make-test-paths-backend folder))
+(define c (open-card-file #:today (lambda () "2026-12-30")))
+(define w (card-file-window c))
+(define (state) (signal-peek (card-file-state c)))
+(define (here) (signal-peek (card-file-here c)))
+(define (id-of name) (thing-id (find-card (state) name)))
+(define (go! name) ((card-file-go! c) (list 'card (id-of name))))
+(define (has? name) (pair? (find-all w #:name name)))
+(define (press-button! name) (click! (find w #:role 'button #:name name)))
+(define (line) (find w #:role 'text-input #:name "Line"))
+(define (note) (find w #:role 'text-input #:name "Note"))
+
+(test-case "a line shows where it goes while it is typed, and files itself"
+  (type! (line) "Call Dana Tuesday about the Apache notice")
+  (check-true (has? "Dana Reyes ?"))
+  (check-true (has? "Tuesday, 5 January 2027"))
+  (press! (line) 'enter)
+  (check-equal? (length (proposals (state))) 2)
+  (check-true (has? "Tue 5 Jan 2027"))                          ; the day is in the list at the left
+  (go! "Dana Reyes")
+  (check-true (pair? (find-all w #:role 'checkbox #:name "Call Dana Tuesday about the Apache notice")))
+  ;; yes to the first of the two, which is about Dana
+  (click! (first (find-all (find w #:name "To confirm" #:role 'scroll-area) #:role 'button #:name "Yes")))
+  (check-equal? (length (proposals (state))) 1)
+  ((card-file-go! c) '(day "2027-01-05"))
+  (check-true (pair? (find-all w #:role 'checkbox #:name "Call Dana Tuesday about the Apache notice"))))
+
+(test-case "a name typed in a note is a link, which leads to its card and is known there"
+  (go! "Owen Marsh")
+  (press! (note) '(meta end))
+  (press! (note) 'end)
+  (type! (note) " Ask Lena Vogt.")
+  (define (shown) (map shown-object-name (shown-objects (handle-element (note)))))
+  (wait-until w (lambda () (member "Lena Vogt" (shown))))
+  (check-equal? (step-label (car (store-steps (state)))) "Change Owen Marsh: note")
+  (define s (findf (lambda (s) (equal? "Lena Vogt" (shown-object-name s))) (shown-objects (handle-element (note)))))
+  (define b (shown-object-bounds s))
+  (go! "Lena Vogt")
+  (check-true (has? "Owen Marsh"))
+  (press! w '(meta #\z))
+  (check-equal? (step-label (car (store-steps (state)))) "Undo: Change Owen Marsh: note"))
+
+(test-case "a new name is linked once the field is left"
+  (press! w '(meta shift #\n))
+  (go! "Dana Reyes")
+  (define name (find w #:role 'text-input #:name "Name"))
+  (press! name '(meta #\a))
+  (type! name "Dana Okoro")
+  (check-equal? (step-author (car (store-steps (state)))) "you")
+  (press! w 'tab)
+  (check-equal? (here) (list 'card (id-of "Dana Okoro")))
+  (check-true (has? "Fernhill firmware 3"))
+  (press! w '(meta #\z)) (press! w '(meta #\z))
+  (check-not-false (find-card (state) "Dana Reyes")))
+
+(test-case "a button of the card writes its line, and its script can be read and changed"
+  (go! "Lena Vogt")
+  (press-button! "Call tomorrow")
+  (check-true (pair? (find-all w #:role 'checkbox #:name "Call Lena Vogt tomorrow")))
+  (check-true (has? "It is under Lena Vogt and under tomorrow."))
+  (click! (find w #:role (quote toggle-button) #:name "Look Inside"))
+  (define script (find w #:role 'text-input #:name "Script"))
+  (press! script '(meta #\a))
+  (type! script "dance")
+  (check-true (has? "Line 1: “dance” is not something a button can do."))
+  (press! w '(meta #\z)))
+
+(test-case "the helper comes in by the door, proposes, and its steps have its name"
+  (define before (length (proposals (state))))
+  (press-button! "Ask the Helper")
+  (check-true (signal-peek (card-file-helping? c)))
+  (wait-until w (lambda () (not (signal-peek (card-file-helping? c)))) #:timeout 60)
+  (define its (filter (lambda (f) (equal? "Helper" (fact-author f))) (proposals (state))))
+  (check-true (>= (length its) 3))
+  (check-equal? (length (proposals (state))) (+ before (length its)))
+  (check-equal? (step-author (car (store-steps (state)))) "Helper")
+  ;; and again: nothing twice
+  (press-button! "Ask the Helper")
+  (wait-until w (lambda () (not (signal-peek (card-file-helping? c)))) #:timeout 60)
+  (check-equal? (length (proposals (state))) (+ before (length its)))
+  (check-true (has? "The helper found nothing new.")))
+
+(test-case "one step is taken back from the list, or it says why not"
+  (define steps (find w #:name "Steps" #:role 'list))
+  (click! (find steps #:name (step-label (car (store-steps (state))))))
+  (press-button! "Take Back This Step")
+  (check-regexp-match #rx"^Undo: Suggest" (step-label (car (store-steps (state))))))
+
+(test-case "a card is deleted from its name's menu and undo brings it back; and a file holds all"
+  (define n (length (store-things (state) '(person matter license note))))
+  (go! "Lena Vogt")
+  (act! (find w #:role 'button #:name "MIT License") 'focus)      ; scrolls to it
+  (click! (find w #:role 'button #:name "MIT License") #:button 'right)
+  (click! (find w #:role 'menu-item #:name "Delete Card"))
+  (check-false (find-card (state) "MIT License"))
+  (press! w '(meta #\z))
+  (check-equal? (length (store-things (state) '(person matter license note))) n)
+  (define path (build-path folder "cards.json"))
+  (write-store! (state) path)
+  (define c2 (open-card-file path #:today (lambda () "2026-12-30")))
+  (check-equal? (length (store-things (signal-peek (card-file-state c2)) '(person matter license note))) n)
+  (window-close! (card-file-window c2)))
+
+(delete-directory/files folder)

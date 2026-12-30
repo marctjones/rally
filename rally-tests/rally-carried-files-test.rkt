@@ -41,7 +41,8 @@
           #:when (and (file-exists? file) (regexp-match? #rx"[.](rkt|rktd|ttf|otf|manifest)$" (path->string file))))
       (define to (build-path copy folder (find-relative-path (simplify-path (path->complete-path from)) (simplify-path (path->complete-path file)))))
       (make-directory* (path-only to))
-      (copy-file file to))))
+      (copy-file file to)))
+  (copy-file (build-path rally-dir "info.rkt") (build-path copy "info.rkt")))      ; it has the version
 
 
 ;; says which file each of the modules has built by itself, or #f

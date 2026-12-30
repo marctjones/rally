@@ -83,7 +83,8 @@
     (for ([r (in-list (required-by m))]) (check-true (string-prefix? r "rally-text/") (format "~a requires ~a" m r)))))
 
 (test-case "rally/platform/ requires itself only"   ; and no GUI: rally/platform/tests/layering-test.rkt
-  (for* ([m (in-list (in "rally/platform/"))] [r (in-list (required-by m))])
+  (for* ([m (in-list (in "rally/platform/"))] [r (in-list (required-by m))]
+         #:unless (and (equal? m "rally/platform/private/optional-package.rkt") (equal? r "info.rkt")))     ; for the version
     (check-true (string-prefix? r "rally/platform/") (format "~a requires ~a" m r))))
 
 ;; They are made of what any program can use of Rally (#362, #353).
@@ -98,7 +99,8 @@
   (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
          #:unless (or (member r '("rally/private/base/links.rkt" "rally/platform/private/system-library.rkt"))
                       (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r))
-                      (and (equal? (format "~a" m) "rally-bundle/build.rkt") (equal? (format "~a" r) "rally/private/base/own-program.rkt"))))
+                      (and (equal? (format "~a" m) "rally-bundle/build.rkt")
+                           (member r '("rally/private/base/own-program.rkt" "rally/platform/private/sqlite-ffi.rkt" "rally/platform/private/optional-package.rkt")))))
     (check-regexp-match #rx"^(rally-bundle|rally/platform)/[^/]+$" r (format "~a requires ~a" m r))))
 
 ;; Controls are functions over the primitives (elements/): none defines an element class.

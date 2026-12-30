@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.73, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.74, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -57,6 +57,13 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
+Two parts have a library that most programs don't need, so each has a package of its own: `rally-web-page` for `rally/web-page`, and `rally-search` (SQLite) for full-text search in `rally/platform/search`.
+
+```sh
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-web-page"
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-search"
+```
+
 The same in Rally's own language, which the manual's chapter "The language" explains and [rally-demo/language](rally-demo/language) has programs in:
 
 ```racket
@@ -70,7 +77,7 @@ The same in Rally's own language, which the manual's chapter "The language" expl
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data, a table of records to sort and edit), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/work` (undo for a program's own data, with who did what), `rally/app` (a whole application joined from its parts), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
+`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own, with the package below) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
@@ -136,6 +143,9 @@ racket rally-demo/apps/tasks-door.rkt  # the tutorial's Tasks with a door open; 
 racket rally-demo/apps/file-manager.rkt # a tree and a list of files, read on threads of their own; it only looks
 racket rally-demo/apps/racket-console.rkt # a Racket console, which evaluates in a process of its own
 ```
+
+[rally-demo/old-ideas](rally-demo/old-ideas/README.md) has three larger samples that try ideas of HyperCard, Lotus Agenda and FileMaker on Rally:
+a card file, Cardstock and Fieldbook.
 
 [rally-demo/gallery.rkt](rally-demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and
 timed, and lists what is still missing there; the first page sums it up. With `--report` it writes the same as text,

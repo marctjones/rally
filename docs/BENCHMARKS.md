@@ -92,6 +92,18 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.74: a letter in a long text beside 0.73, 30 December 2026
+
+In Rackmac, with a Word file of 141 pages, from the key to the screen, in a real window on Linux without a graphics card: 200 letters in each of three rounds in turn (#735).
+
+| | 0.73 | with #735's first part |
+| --- | --- | --- |
+| The usual letter | 19.2 to 19.6 ms | 16.6 to 17.3 ms |
+| Nine in ten within | 23.0 to 23.3 ms | 19.9 to 21.1 ms |
+| The longest | 41 to 46 ms | 32 to 49 ms |
+
+Rally's own work for a letter without a screen (`rally-tools/editor-bench.rkt`), the least of three and four rounds in turn, the usual letter: 2.1 ms for 3.1 in a formatted text; in a note 3.4 for 3.7, in a program 7.5 for 8.3 and in one long line 6.0 for 5.9, which is no more than the rounds differ. Once loaded, Rally holds 132.2 MB for 132.1, and loads in the same time.
+
 ## 0.73: everyday actions beside 0.70 and 0.71, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, a window of 1440 x 900 points at scale 2, from the event to the end of its frame. The median of 40 to 80 steps, and of three rounds in turn the least, since the machine's neighbours make it up to twice as slow.

@@ -90,7 +90,7 @@
   (define program (and (not starter) (web-page-program #:named? (not (packaged?)))))
   (cond
     [(and (not starter) (equal? (getenv "RALLY_HOST") "headless")) (call-soon (lambda () (cannot! #:browser? #f "the headless host shows no web page")))]
-    [(not (or starter program)) (call-soon (lambda () (cannot! "the program that shows a page is not installed; the package rally-webpage of Rally's libraries has it")))]
+    [(not (or starter program)) (call-soon (lambda () (cannot! (string-append "the program that shows a page is not installed; the package rally-web-page brings it: " (optional-package-command "rally-web-page")))))]
     [else
      (define data (and (eq? (system-type 'os) 'windows) (make-temporary-directory "rally-page-~a")))      ; WebView2 wants a folder, by itself beside the program
      (define before `(,@(for/list ([s (in-list allowed)]) (string-append "site " s)) ,(string-append "title " (escaped title)) ,(format "size ~a ~a" width height)
