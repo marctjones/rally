@@ -22,6 +22,16 @@ The next in it	Down
 Closed	Escape
 To the last button	Tab
 Further	space
+To the slide	Tab
+The next slide	space
+And the next	space
+To the empty list	Tab
+To the notes	Tab
+The top of them	ctrl+Home
+The first item	Down
+The second	Down
+After them	Down
+Back to an item	Up
 To the hours	Tab
 Down	Down
 Right	Right

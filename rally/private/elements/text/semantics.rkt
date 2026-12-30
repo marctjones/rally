@@ -14,6 +14,7 @@
   (append
    (selections-node el)
    (caret-place-nodes el)
+   (caret-line-nodes el)
    (caret-link-nodes el)
    (if (all-objects?) (link-nodes el) '())
    (table-nodes el)
@@ -87,6 +88,26 @@
       (list (vnode 'caret-table 'label (word 'table-of (text-table-row-count table) (text-table-column-count table)) #:live 'polite)
             (vnode 'caret-cell 'label (word 'cell-place (add1 (text-table-cell-row cell)) (add1 (text-table-cell-column cell))) #:live 'polite))
       '()))
+
+;; What a person sees of the caret's paragraph and its text doesn't say: that it is a heading, and an item's number or bullet. The key has the
+;; paragraph's place, so that the same words are said again of another one. A program's own prefix (a line decoration's) is its own to tell.
+(define (caret-line-nodes el)
+  (define d (text-view-document el))
+  (define t (editor-state-text d))
+  (define at (and (active? el) (min (rope-length t) (text-view-state-caret (view el)))))
+  (define line (and at (rope-offset->line t at)))
+  (define from (and line (rope-line->offset t line)))
+  (define end (and line (< line (rope-line-count t)) (sub1 (rope-line->offset t (add1 line)))))      ; its break, if it has one
+  (define (said-at p) (if (and p (< p (rope-length t))) (property-set-at (editor-state-properties d) p) (hasheq)))
+  (define said (said-at from))
+  ;; the numbers are counted through the whole text, so they are asked for only where the paragraph says that it is an item
+  (define item (and (hash-ref (said-at end) 'list-level #f) (text-list-item (state-rich-text d) from)))
+  (define (says what words) (vnode (list what from) 'label words #:live 'polite))
+  (append (if (hash-ref said 'heading #f) (list (says 'caret-heading (word 'heading-of (hash-ref said 'heading)))) '())
+          (if item
+              (let ([marker (if (list-item-number item) (list-item-label item) (word 'bullet))] [level (list-item-level item)])
+                (list (says 'caret-item (if (> level 1) (word 'item-level marker level) marker))))
+              '())))
 
 ;; What the program's recognizers found (rally #698). A reader hears the names in the text itself, and that one is linked as the caret comes onto it, or
 ;; as it is recognized there. Only a look for the program's things is given a node for each, as for those of #:objects.

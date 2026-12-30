@@ -2,7 +2,8 @@
 ;; The window that a real screen reader reads (rally #13): a button, a text field, a check box, a slider, a choice, tabs, a list, a tree, a
 ;; text with a table, a grid with a merged cell, and a dialog. The program beside this one for each system presses Tab and arrow keys in it
 ;; and keeps what the reader says. With the argument `more` it is a second window: a switch, radio buttons, a number field, a field with a
-;; mistake, a combo box, tabs, a list with columns, a grid with headings, a menu button and a progress bar. It is no test by itself.
+;; mistake, a combo box, tabs, a list with columns, a grid with headings, a menu button, a progress bar,
+;; a button that gets another name, an empty list and a text with a heading and a numbered list. It is no test by itself.
 (require "../../rally/main.rkt" "../../rally/grid.rkt" "../../rally/editor.rkt")
 
 (define-values (accepted loud colour folder asking? said) 
@@ -45,9 +46,16 @@
 
 (define-values (page size on? count part tab-at done) (values (signal 0) (signal "Small") (signal #f) (signal 3) (signal "") (signal 0) (signal 1/4)))
 (define hours (vector (vector "Day" "Ada" "Grace") (vector "Monday" "3" "4") (vector "Tuesday" "5" "6")))
+(define slide (signal 1))
+(define notes
+  (let ([d0 (text-document "Shopping\nBread\nSalt\nThat is all" #:extensions (list (rich-text-extension)))])
+    (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty 31)
+                                                                      (append (list (property-step 0 8 'heading 1))
+                                                                              (for*/list ([at '(14 19)] [said '((list-level 1) (list-marker decimal))]) (property-step at (add1 at) (car said) (cadr said)))))
+                                                 #f))))
 (define (open-more)
   (open-window
-   #:title "Rally screen reader check" #:width 620 #:height 760
+   #:title "Rally screen reader check" #:width 620 #:height 900
    (column
     #:gap 8 #:padding 10
     (switch "Dark mode" #:checked? on? #:on-change (lambda (v) (signal-set! on? v)))
@@ -62,6 +70,10 @@
     (toolbar (submenu "More" (action 'more-print "Print" #:run void) (action 'more-share "Share" #:run void)))
     (progress #:name "Copied" #:value done)
     (button "Copy on" #:action (lambda () (signal-set! done 3/4)))
+    (button (signal-map (lambda (n) (format "Slide ~a of 3. ~a" n (vector-ref #("The river" "The bridge" "The end") (sub1 n)))) slide)
+            #:action (lambda () (signal-update! slide (lambda (n) (min 3 (add1 n))))))
+    (list-view (list-source '()) #:name "Old plans" #:empty "No plans yet" #:height 40)
+    (text-view notes #:name "Notes" #:height 100)
     (data-grid #:name "Hours" #:source (vector-grid-source hours #:header-rows 1) #:frozen-rows 1 #:height 110))))
 (module+ main
   (define more? (equal? (current-command-line-arguments) (vector "more")))

@@ -505,10 +505,10 @@ calling @racket[draw] with another. A window's root does the second when it pain
 With no theme given it is the one from @racket[set-theme-source!], or else @racket[default-theme].}
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
-@racket[make-theme] starts from. The axes are what a theme was made
+@racket[make-theme] starts from. @racket[default-theme] has a colour for each of @racket[semantic-roles], as an element in no window is looked at in it. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
-@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; @racket['icon-size], how large an icon is that is given no size; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and the divider of a split pane or a dock are still hit, which is more for fingers.
 @racket['touch-size] is how large half of a stepper, a tree's chevron and a tab's close button are to press at the least: 40 under the density
@@ -537,7 +537,7 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:font-face font-face (or/c #f string?) #f]
                        [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[family] gives it other
 colours and corners (@racket[theme-families]). @racket[text-scale] makes all text,
-and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
+the controls that hold it, and the icons and marks beside it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
 desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
@@ -722,7 +722,8 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @constructor-entry[(rally/private/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
-icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name].}
+icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name]. Without a @racket[#:size] it is as large as the theme's metric @racket['icon-size],
+which is 16 and grows with the system's text size.}
 @constructor-entry[(rally/private/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
@@ -1275,7 +1276,7 @@ changes between rows and tiles, and keeps its selection and its place. A tree, a
            #:tile-size (cons 140 120)
            #:row (lambda (p selected?) (column (canvas (draw-small p) #:grow 1) (text (picture-name p)))))]
 
-A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows
+A list with no rows shows @racket[#:empty], and a screen reader reads it as the focus comes to the list. While its items say that more may come (@racket[items-arriving]), it shows
 @racket[#:empty-while-arriving] instead where that is given, and assistive technology hears that it is @racket['busy].
 
 With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
@@ -3606,7 +3607,8 @@ Its rows may say how high they are, a cell where in it the words stand, and the 
 is not seen, as the caret is not when it goes there. Where a table has
 no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
-table it hears how large the table is, and then the row and column of each cell that the caret goes to. A document that cannot have merged cells says why in
+table it hears how large the table is, and then the row and column of each cell that the caret goes to. Of a line with @racket['heading] or
+@racket['list-level] it hears "Heading 2", or the item's number or "Bullet". A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart.
 
@@ -7257,7 +7259,8 @@ shortcuts run before the focused element sees the key (@racket[root-add-key-hook
 technology the strip is a menu bar whose titles are menu items.
 @defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
                          [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
-         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.}
+         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.
+Titles that the window has no room for go on in a line below, as with a large text size or in a narrow window.}
 @defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
 an open menu takes its new entries in place.}
 @defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
