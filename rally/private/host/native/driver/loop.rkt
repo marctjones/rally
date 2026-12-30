@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The loop: its turns, whose thread turns it, and work given to it from another.
-(require "../../../base/interface-thread.rkt" "../../../runtime/root.rkt" "../backend.rkt" "../watchdog.rkt" (only-in "../../../tree/invoker.rkt" call-in-turn) (only-in "../../../tree/paste-check.rkt" call-as-no-input) "work.rkt" "window.rkt" "frames.rkt"
+(require "../../../base/interface-thread.rkt" "../../../runtime/root.rkt" (only-in "../../../runtime/accessibility-bridge.rkt" accessibility-session-owes? accessibility-session-tell!) "../backend.rkt" "../watchdog.rkt" (only-in "../../../tree/invoker.rkt" call-in-turn) (only-in "../../../tree/paste-check.rkt" call-as-no-input) "work.rkt" "window.rkt" "frames.rkt"
          "dispatch.rkt")
 (provide native-window-hear! native-host-wait native-host-own-loop! native-host-call native-host-step! native-host-run!)
 
@@ -95,7 +95,7 @@
   (define (work!) (when dog (watchdog-work! dog)))
   (define (rest!) (when dog (watchdog-rest! dog)))
   (rest!)
-  (sync/timeout (if (work-waits? w) 0 timeout)
+  (sync/timeout (if (or (work-waits? w) (ormap owes-tree? (open-windows b))) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
@@ -104,13 +104,23 @@
    ;; on a loop of its own only Rally ends what runs, and then only the program's part of it (tree/invoker.rkt)
    (lambda () (call-in-turn (work-own? w) (lambda () (call-as-no-input (lambda () (take-turn! b w))))))
    (if within? work! rest!)))
+;; What assistive technology is told of a frame waits until the frame is on the screen: with a long text it takes 5 ms (rally #735). On GTK that is after the pump, in which
+;; GTK draws what it was given. Events come after it, and so does all else that changes a window; but a window that asked for another frame meanwhile has changed
+;; already, and is told of in that one, so that nothing is read which is not laid out.
+(define (owes-tree? nw)
+  (define s (native-window-session nw))
+  (and s (accessibility-session-owes? s) (not (native-window-pending? nw))))
+(define (tell-tree! w nw)
+  (run-event w (native-window-settings nw) (lambda () (accessibility-session-tell! (native-window-session nw)))))
 ;; -> what the event did: for a key, whether something took it
 (define (hear! b e)
   (define nw (window-of b (event-window e)))
   (run-event (work-of b) (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
 (define (native-window-hear! nw e) (hear! (native-window-backend nw) e))
 (define (take-turn! b w)
-  (for ([e (in-list ((backend-pump! b)))])
+  (define events ((backend-pump! b)))
+  (for ([nw (in-list (open-windows b))] #:when (owes-tree? nw)) (tell-tree! w nw))
+  (for ([e (in-list events)])
     (when (input? e) (note-last-input! w (host-text? e)))
     (hear! b e))
   (run-work! b)
