@@ -63,7 +63,7 @@
     (column #:gap 8 #:padding 12
             (radio-group '(light dark) #:label symbol->string #:name "Look" #:selected scheme #:on-change (lambda (s) (signal-set! scheme s)))))
   (open-window #:title "Tasks" #:width 480 #:height 420 #:min-width 300 #:min-height 200
-               #:theme (lambda () (if (eq? (signal-ref scheme) 'dark) dark-theme light-theme))
+               #:follow-appearance (lambda (_look) (if (eq? (signal-ref scheme) 'dark) dark-theme light-theme))
                (tabs #:name "Pages" #:grow 1
                      (list (tab "Tasks" (lambda () tasks-page)) (tab "Names" (lambda () names-page)) (tab "Look" (lambda () look-page))))))
 
