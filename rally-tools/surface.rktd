@@ -18,6 +18,7 @@
   (rally/diagram "rally/diagram.rkt" "a program that shows things and what joins them: parts laid out as a graph, which a person can move")
   (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
+  (rally/app "rally/app.rkt" "a whole application from its parts: its data with undo, where they are kept, its commands and its view, joined by one function")
   (rally/work "rally/work.rkt" "a program whose own value has a history: undo, who did what, and taking back one step, for any data")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
@@ -758,6 +759,10 @@
   ("rally/private/windows/web-page.rkt"   ; a web page in a window of its own (#673): new
    ((rally/web-page)
     open-web-page open-web-text web-page-close! web-page-front! web-page-go! web-page-problem web-page-state web-page?))
+  ("rally/private/windows/app.rkt"   ; a whole application from its parts (#734): new
+   ((rally/app)
+    app app-open app-opened app-run app? change-command change-command-result find-in-work in-files in-own-file opened-at opened-change! opened-commands
+    opened-document opened-value opened-window opened-work opened? store?))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents)
     document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!

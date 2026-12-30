@@ -27,7 +27,7 @@
                  (#:new (-> any/c) #:show! (or/c #f (-> any/c any)) #:same? (-> any/c any/c any/c) #:ready? (-> any/c)
                   #:file-name string? #:filters (listof (list/c string? (listof string?))) #:add-ending? (or/c boolean? (-> string? any/c))
                   #:window (-> (or/c #f window?))
-                  #:recovery (or/c #f app-name?) #:autosave? boolean? #:autosave-after (>=/c 0) #:on-saved (-> path? any))
+                  #:recovery (or/c #f app-name?) #:autosave? boolean? #:autosave-after (>=/c 0) #:on-saved (-> path? any) #:recent? any/c)
                  document?)]
   [document? (-> any/c boolean?)]
   [document-title (-> document? signal?)]
@@ -62,7 +62,7 @@
 ;; Settings, then signals. slot: the folder of its copy, once it has one. timer: stops the wait for the next copy, or #f.
 ;; worker: the custodian of the thread that writes one, or #f. asking?: whether a question about it is open. custodian: that
 ;; of whoever made the document, whose end is taken as the program's: what was kept stays
-(struct document* (content new read write show! same? ready? file-name filters add-ending? recovery autosave? after on-saved
+(struct document* (content new read write show! same? ready? file-name filters add-ending? recovery autosave? after on-saved recent?
                    standing title path stamp unsaved kept not-kept custodian
                    [actions #:mutable] [window #:mutable] [slot #:mutable] [timer #:mutable] [worker #:mutable]
                    [asking? #:mutable] [closed? #:mutable] [stop #:mutable])
@@ -81,7 +81,7 @@
 (define (document content #:read read #:write write #:new [new #f] #:show! [show! #f] #:same? [same? equal?]
                   #:ready? [ready? (lambda () #t)] #:file-name [file-name (word 'untitled)] #:filters [filters '()]
                   #:add-ending? [add-ending? #t] #:window [window (lambda () #f)] #:recovery [recovery #f] #:autosave? [autosave? #f]
-                  #:autosave-after [after 5000] #:on-saved [on-saved void])
+                  #:autosave-after [after 5000] #:on-saved [on-saved void] #:recent? [recent? #t])
   (unless (or show! (writable-signal? content))
     (raise-arguments-error 'document "a computed content needs #:show!, which puts another in its place" "content" content))
   (define first-content (signal-peek content))
@@ -90,7 +90,7 @@
   (define saved (signal-map standing-saved st #:equal? eq?))
   (define d
     (document* content (or new (lambda () first-content)) read write (or show! (lambda (v) (signal-set! content v)))
-               same? ready? file-name filters add-ending? recovery autosave? after on-saved
+               same? ready? file-name filters add-ending? recovery autosave? after on-saved recent?
                st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path (signal-map standing-stamp st)
                (signal-map (lambda (then now) (not (same? then now))) saved content)
                (signal-map standing-kept st) (signal-map standing-not-kept st) (current-custodian)
@@ -188,7 +188,7 @@
       (define stamp (stamp-of p))       ; before it is read: a change meanwhile is noticed
       (define v ((document*-read d) p))
       (with-transaction ((document*-show! d) v) (start! d p stamp))
-      (note-recent-file! p)
+      (when (document*-recent? d) (note-recent-file! p))
       #t)))
 (define (choose! d)
   (choose-file (window-of d) 'open #:filters (document*-filters d)
@@ -204,7 +204,7 @@
   #t)
 (define (save-to! d p next)
   (when (attempt d 'not-saved p (lambda () (write-to! d p)))
-    (note-recent-file! p)
+    (when (document*-recent? d) (note-recent-file! p))
     (perform (document*-on-saved d) p)
     (next)
     (void)))
@@ -254,7 +254,7 @@
     (with-handlers ([exn:fail? (lambda (e) (log-rally-document-warning "the copy of ~a says its old name: ~a" d (exn-message e)))])
       (slot-moved! (document*-slot d) #:path p #:stamp stamp)))
   (when writing? (keep! d))
-  (note-recent-file! p))
+  (when (document*-recent? d) (note-recent-file! p)))
 
 ;; ---- what the person is asked ---------------------------------------------------------------------------
 

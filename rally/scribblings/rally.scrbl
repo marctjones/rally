@@ -89,7 +89,7 @@ interface changes because the @tech{signals} it reads change. Rally requires not
 A program requires one or more public modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
-@racketmodname[rally/work] for a program whose data have undo, @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
+@racketmodname[rally/work] for a program whose data have undo, @racketmodname[rally/app] to join the parts of a whole application, @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,
@@ -2588,6 +2588,7 @@ callbacks of that window.
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
                       [#:menu-bar? menu-bar? boolean? #t]
+                      [#:menu-bar menu-bar (or/c #f menu-bar?) #f]
                       [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
                       [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
                       [#:placement placement (or/c #f placement?) #f]
@@ -2634,6 +2635,8 @@ given a procedure that closes the window so, and the window stays until that is 
 (define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (window-request-close! window))))]
 
 @racket[on-activate] gets @racket[#t] when the keyboard starts going to the window, and @racket[#f] when it stops.
+@racket[menu-bar] is one of the window's own, in the place of the one that @racket[set-menu-bar!] sets: for a program with several documents, whose Save and Undo are then those of the
+window they are chosen in. A window that is owned has its owner's. On macOS the system's bar is that of the window in front.
 @racket[menu-bar?] says whether the window shows the menu bar on hosts where Rally draws it; a palette or a dialog
 gives @racket[#f].
 

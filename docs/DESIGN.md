@@ -2231,6 +2231,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   The steps end with the program unless it writes `work->steps-data` in its file. That is never done unasked: whoever gets the file could read what was deleted.
   The data say what each standing step changed, worked out in one pass as if what was taken back had never been, so nothing of that is in them. They are checked
   against the value when they are read. A program that saves by itself keeps earlier copies of its file (`rally/platform/earlier-copies`).
+- **A whole application** (`rally/app`, `windows/app.rkt`, #734). `app` joins `work`, `document`, commands, menus and `run-application`, and an `opened` hands each back, so a program
+  can do beside it whatever it could without it. No base class, no layout, no extension points: a framework that owns the program's shape was the common end of those that were given up. What a person
+  does is a function (old value, things) -> new value beside a `command` (`change-command`), so it can be asked beforehand, and every way in gives one step with its author. `opened-at` finds
+  the window's work from the place that a command runs at. Each window has a menu bar of its own (`open-window`'s `#:menu-bar`): with one for the application, a click in a window that was
+  not in front could have reached the other's document before the bar followed.
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
   In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and the gallery has a
@@ -2430,7 +2435,7 @@ They are in section 3's table.
   - `rally-tests/stable-names.rktd` records what each takes, and `rally-stable-names-test.rkt` compares. `racket rally-tools/stable.rkt record` writes it again, which is right only when a name accepts more or is new.
     `rally-tests/stable-program.rkt` is a program of stable names alone that is never changed. `rally-manual-test.rkt` holds the notes in the manual to the table.
   - Open on purpose: actions, commands and menus, until a command is declared in one way; documents, forms, records, settings, extensions and the door, until it is decided whether they become a layer of their own; grids, the text editor and new elements, which come next.
-  A program requires one or more of the public modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/work` (a program's data with undo), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of the public modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/work` (a program's data with undo), `rally/app` (a whole application joined from its parts), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
@@ -2582,6 +2587,7 @@ Change first what is expensive to change later.
 | 0.68 | A letter leaves the items of a text's lists as they are (#710); the places of an edited line's characters are found together for assistive technology (#725); what a start leaves is collected in two pauses (#702) | Nothing |
 | 0.69 | A program's own data with undo and who did what: `rally/work`; `document-save-copy!`; `rally/platform/earlier-copies` (#730) | Nothing |
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
+| 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

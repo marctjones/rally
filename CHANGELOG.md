@@ -5,6 +5,27 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.71, beta (30 December 2026)
+
+**A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.
+
+- **A whole application from its parts** (#734). `rally/app` has one function, `app`, that joins what a program has: its data with undo, its files or one file of its own, its commands and its view. New, Open, Save, recovery after a crash, the menus, keys and several windows come with it. There is no class to start from, and each part is handed back for what `app` doesn't do. A change is a function from the old value to the new, declared as a command, so a menu, a script and an assistant have it too. The example is `rally-demo/apps/matters.rkt`, and the gallery's page "An application from its parts".
+- **A window can have a menu bar of its own**, by `open-window`'s `#:menu-bar`, so that Save and Undo are those of the window they are chosen in. `document` takes `#:recent? #f` for a file that the person doesn't know of.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.71"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.71"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.70.
+- **Speed and memory** beside 0.70, headless on Linux: the same. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **The example program** in real windows on Linux.
+
+Not tried: by a person, in a real program over days; the example in real windows on macOS and Windows. Then all that 0.70 and the versions before it list as not tried.
+
 ## 0.70, beta (30 December 2026)
 
 **No freezes while typing in a long document.** No program has to change anything.
