@@ -2,7 +2,7 @@
 ;; The C interface of the SQLite that rally/platform builds and loads by path (rally #49): one SQLite,
 ;; with FTS5, on every OS, never the system's. This module finds the library, loads it once per path,
 ;; checks that it has FTS5, and binds the few functions search.rkt uses, as a struct of procedures.
-(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" "built-file.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
+(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" "built-file.rkt" "optional-package.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
 (provide
  (struct-out sqlite-api)
  (contract-out
@@ -10,6 +10,7 @@
   [sqlite-library-file-name (->* () ((or/c 'unix 'macosx 'windows)) string?)]
   [native-sqlite-directory (c-> (or/c #f path?))]
   [find-sqlite-library (c-> path?)]
+  [own-sqlite-library (c-> (or/c #f path?))]      ; the one that was built here or that a package installed, or #f: what a packaged program carries
   [load-sqlite-api (c-> sqlite-api?)])
  SQLITE_OK SQLITE_BUSY SQLITE_INTERRUPT SQLITE_ROW SQLITE_DONE
  SQLITE_INTEGER SQLITE_FLOAT SQLITE_TEXT SQLITE_BLOB SQLITE_NULL
@@ -37,25 +38,29 @@
 (define (native-sqlite-directory)
   (and native-root (simplify-path (build-path native-root (system-library-subpath #f)))))
 
+(define (own-sqlite-library)
+  (define folder (native-sqlite-directory))
+  (for/first ([p (in-list (list (and folder (build-path folder (sqlite-library-file-name))) installed))]
+              #:when (and p (complete-path? p) (file-exists? p)))
+    p))
+
 (define (find-sqlite-library)
   (define given (current-sqlite-library))
   (define env (getenv "RALLY_SQLITE_LIB"))
-  (define folder (native-sqlite-directory))
-  (define bundled (and folder (build-path folder (sqlite-library-file-name))))
   (define candidate
     (cond
       [given (path->complete-path given)]
       [(and env (not (string=? env ""))) (path->complete-path env)]
-      [(and (not (and bundled (file-exists? bundled))) (absolute-path? installed)) installed]
-      [else bundled]))
+      [else (own-sqlite-library)]))
   (unless (and candidate (file-exists? candidate))
     (raise (exn:fail:unsupported
             (format (string-append
                      "rally/platform/search: no SQLite library~a, and none installed\n"
-                     "  Build the bundled SQLite (with FTS5) with:\n"
-                     "    racket -l- rally/platform/tools/build-sqlite\n"
-                     "  or point RALLY_SQLITE_LIB or current-sqlite-library at one.")
-                    (if candidate (format " at ~a" candidate) " goes with this program"))
+                     "  The package rally-search brings it:\n"
+                     "    ~a\n"
+                     "  Or build it, with FTS5, with racket -l- rally/platform/tools/build-sqlite, or point RALLY_SQLITE_LIB or current-sqlite-library at one.")
+                    (if candidate (format " at ~a" candidate) " is built here")
+                    (optional-package-command "rally-search"))
             (current-continuation-marks))))
   candidate)
 

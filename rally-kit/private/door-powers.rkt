@@ -5,7 +5,8 @@
 ;;   (door-powers operations access)         four booleans: to use the windows, to do what the program offers without a question, to ask, and to read what
 ;;                                           the program gives besides its windows
 ;;   (door-power-words name operations access)   the same in words, to go on after "A program that you let in can", and that of the windows of the program name
-(require racket/contract/base "../../rally/door.rkt" "../../rally/door-tools.rkt" (only-in "../../rally/private/base/door-own.rkt" window-access/c) "../words.rkt" racket/string)
+(require racket/contract/base "../../rally/door.rkt" "../../rally/door-tools.rkt" "../words.rkt" racket/string)
+(define window-access/c (or/c #f 'read 'act))
 (provide (contract-out [door-needs-more? (-> (listof door-operation?) boolean?)] [door-powers (-> (listof door-operation?) window-access/c any)] [door-power-words (-> string? (listof door-operation?) window-access/c string?)]))
 
 (define (door-needs-more? operations)

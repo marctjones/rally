@@ -1,7 +1,8 @@
 #lang racket/base
 ;; What the three systems' builders share: an executable made as raco exe makes one, but with the program's modules as files beside it (#652), put in a
 ;; folder together with all it needs (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "module-files.rkt" (only-in "../rally/private/base/own-program.rkt" extension-racket extension-racket-folder))
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "module-files.rkt" (only-in "../rally/platform/web-page.rkt" web-page-program) (only-in "../rally/platform/private/sqlite-ffi.rkt" own-sqlite-library)
+         "../rally/platform/private/optional-package.rkt" (only-in "../rally/private/base/own-program.rkt" extension-racket extension-racket-folder))
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -65,6 +66,16 @@
   (require-said! 'door (app-door? a) "can open a door, by which other programs read its windows and act in them")
   (require-said! 'extensions (app-extensions? a) "can start extensions, which are programs by others"))
 
+;; The parts whose library is a package of its own (rally #737): without it here the program is made, and goes without
+(define (tell-what-is-missing files)
+  (define (uses? module) (for/or ([file (in-list files)]) (regexp-match? module (regexp-replace* #rx"\\\\" (path->string file) "/"))))
+  (define (tell! name what)
+    (eprintf "rally-bundle: ~a To have it in the program, install the package and pack again:\n  ~a\n" what (optional-package-command name)))
+  (when (and (uses? #rx"/rally/platform/web-page[.]rkt$") (not (web-page-program #:named? #f)))
+    (tell! "rally-web-page" "the program uses rally/web-page, and what shows a page is not installed here. Its pages will open in the person's browser."))
+  (when (and (uses? #rx"/rally/platform/private/sqlite-ffi[.]rkt$") (not (own-sqlite-library)))
+    (tell! "rally-search" "the program uses rally/platform/search, and SQLite for it is not installed here. Searching will fail, unless the program brings a library itself.")))
+
 ;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, 'door, 'extensions, or #f. A program carries the first
 ;; never, and the others only when its author says so (rally #443, #527, #668). Rally's folder may have any name.
 (define (prompt-of file)
@@ -100,6 +111,7 @@
     (define kind (prompt-of file))
     (when kind (hash-set! prompts kind file)))
   (with-handlers ([exn:fail:user? (lambda (e) (delete-directory/files modules) (raise e))]) (check-prompts! a prompts))
+  (tell-what-is-missing files)
   (create-embedding-executable
    built
    #:mred? gui?
