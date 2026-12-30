@@ -78,7 +78,7 @@
 
 ;; ---- tabs -------------------------------------------------------------------------------------------
 
-(define icon-size 16)
+(define (icon-size-of t) (theme-metric (element-theme t) 'icon-size))
 (define gap 6)
 (define pad 10)
 (define close-size 16)
@@ -91,7 +91,7 @@
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
   (define-values (w h) (text-size (shown-title t) (look-ref (part-look t 'selected) 'font)))
-  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ (close-reach t) gap) 0))
+  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ (icon-size-of t) gap) 0) (if (property t 'closable?) (+ (close-reach t) gap) 0))
         (+ (look-ref (element-look t) 'control-height) (theme-metric (element-theme t) 'dock-strip-pad))))
 
 ;; The title as it shows: with a dot after it while there is something to save.
@@ -114,6 +114,7 @@
   (define ink (look-ref look 'foreground))
   (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius))
   (define icon (property t 'icon))
+  (define icon-size (icon-size-of t))
   (define before (+ pad (if icon (+ icon-size gap) 0)))
   (define after (if (property t 'closable?) (+ gap (close-reach t) gap) pad))
   (when icon
@@ -310,7 +311,7 @@
                       (invalidate! s '(measure paint))
                       #t)))
   #:role 'tab-list
-  #:semantics (lambda (s) (semantics #:role 'tab-list #:states '(horizontal))))
+  #:semantics (lambda (s) (semantics #:role 'tab-list #:name (word 'open-tabs) #:states '(horizontal))))
 
 ;; The button over the end of a crowded strip: as wide as the strip is high. Its menu has all the tabs, the selected one
 ;; checked. Choosing one shows its pane, which takes the focus, as a click on the tab does.
@@ -323,7 +324,7 @@
                               ;; as controls/icon-button.rkt makes one
                               (define name (word 'all-tabs))
                               (button #:style 'icon-button #:min-width 0 #:name name #:tooltip name #:action open! #:focus-on-press? #f
-                                      #:has-popup? #t #:expanded? open? (image 'chevron-down #:look-from 'parent))))])
+                                      #:has-popup? #t #:expanded? open? (image 'chevron-down #:size #f #:look-from 'parent))))])
         (data! s 'more b)
         b)))
 (define (tab-item t)

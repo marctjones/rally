@@ -958,7 +958,7 @@
   rally
   element
   (arguments "#(struct:arity-at-least 0)")
-  (size "(>/c 0)" "16")
+  (size "(or/c #f (>/c 0))" "16")
   (name "(or/c #f string?)" "#f")
   (role "(or/c #f role/c)" "#f")
   (grow "(>=/c 0)" "0")
@@ -986,7 +986,7 @@
   rally
   element
   (arguments "#(struct:arity-at-least 0)")
-  (size "(>/c 0)" "16")
+  (size "(or/c #f (>/c 0))" "16")
   (name "(or/c #f string?)" "#f")
   (role "(or/c #f role/c)" "#f")
   (grow "(>=/c 0)" "0")

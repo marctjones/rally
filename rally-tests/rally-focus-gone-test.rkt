@@ -106,3 +106,16 @@
     (check-equal? (for*/list ([e (in-list (cons b (element-descendants b)))]
                               [st (in-list '(hover pressed focused))] #:when (has-state? e st)) st)
                   '())))
+(module+ test
+  (require (only-in "../rally/private/elements/text-view.rkt" text-view text-document) (only-in "../rally/private/drawing/theme.rkt" make-theme theme-color theme-colors))
+  (test-case "a text with the focus that another one takes the place of is not measured any more, where it has only the bare theme (#715)"
+    (define own (make-theme #:colors (hash-set (theme-colors light-theme) 'mine (theme-color light-theme 'accent))))
+    (define which (signal 0))
+    (define (note i) (text-view (text-document (if (= i 0) "one" "two")) #:name (format "Note ~a" i) #:border 'mine #:height 84))
+    (define first-note (note 0))
+    (define hl (make-headless (column (signal-view which (lambda (i) (if (= i 0) first-note (note i))))) #:width 300 #:height 120 #:theme own))
+    (root-focus! (headless-root hl) first-note)
+    (headless-key! hl #\x)
+    (signal-set! which 1)
+    (check-not-exn (lambda () (headless-frame! hl)))
+    (check-false (eq? (root-focused (headless-root hl)) first-note))))

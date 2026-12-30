@@ -58,7 +58,8 @@
   (define said (apply string-append (logged (lambda () (call-as-owner b (lambda () (signal-set! s 4)))))))
   (check-regexp-match (place-of "made at: ") said)
   (check-regexp-match #rx"at fault: owner b" said)
-  (check-regexp-match #rx"at fault: the program" (apply string-append (logged (lambda () (signal-set! s 5))))))
+  (check-regexp-match #rx"at fault: the program" (apply string-append (logged (lambda () (signal-set! s 5)))))
+  (settle hl))   ; the signal holds the control weakly, so something has to hold it until here
 
 (test-case "a value between the program and an owner's code: the side that broke the contract is named"
   (define o (make-owner "Notes"))

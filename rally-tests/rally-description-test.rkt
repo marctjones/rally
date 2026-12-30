@@ -70,8 +70,8 @@
            (text "Settings" #:style-class 'subtitle)
            (row #:gap 6 #:align 'center #:grow 1
                 (button "Save" #:action void #:style-class 'accent #:tooltip "Save it")
-                (button (image 'delete #:look-from 'parent) "Delete" #:action void #:enabled? #f)
-                (button (image 'delete #:look-from 'parent) #:name "Delete")
+                (button (image 'delete #:size #f #:look-from 'parent) "Delete" #:action void #:enabled? #f)
+                (button (image 'delete #:size #f #:look-from 'parent) #:name "Delete")
                 (button "Bold" #:toggle? #t #:checked? #t #:on-change void)))))
 
 (test-case "a form is a grid of labels and fields"

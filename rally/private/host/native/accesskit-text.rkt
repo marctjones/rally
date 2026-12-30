@@ -53,14 +53,24 @@
   (define id (accessibility-node-id n))
   (define raw (append-map cut (lines-of ts n (and whole? live))))
   (define old (hash-ref (texts-sent ts) id '()))
-  (define now (link (numbered ts old raw)))
+  (define made-before (texts-next ts))
+  (define now (link raw (numbers ts old raw)))
   (set-texts-sent! ts (hash-set (texts-sent ts) id now))
-  (define before (for/hasheqv ([p (in-list old)]) (values (piece-id p) p)))
-  (values now
-          ;; where it starts is not sent
-          (for/list ([p (in-list now)]
-                     #:unless (let ([o (hash-ref before (piece-id p) #f)]) (and o (equal? (struct-copy piece o [start (piece-start p)]) p))))
-            p)))
+  (values now (changed old now made-before)))
+
+;; Those of now that are new, or say something else than the old one with their id. Ids that were kept are in the order they were in, and new
+;; ones start at made-before. A long text has thousands of pieces at every key, so they are gone through side by side.
+(define (changed old now made-before)
+  (cond
+    [(null? now) '()]
+    [(>= (piece-id (car now)) made-before) (cons (car now) (changed old (cdr now) made-before))]
+    [(not (= (piece-id (car old)) (piece-id (car now)))) (changed (cdr old) now made-before)]
+    [(sent-alike? (car old) (car now)) (changed (cdr old) (cdr now) made-before)]
+    [else (cons (car now) (changed (cdr old) (cdr now) made-before))]))
+;; where it starts is not sent
+(define (sent-alike? a b)
+  (and (equal? (piece-text a) (piece-text b)) (eqv? (piece-before a) (piece-before b)) (eqv? (piece-after a) (piece-after b))
+       (equal? (piece-bounds a) (piece-bounds b)) (equal? (piece-places a) (piece-places b))))
 
 ;; ---- the lines ------------------------------------------------------------------------------
 
@@ -156,14 +166,16 @@
                    (define end (min count (+ k piece-length)))
                    (define (some vs) (take (drop vs k) (- end k)))
                    (piece #f (+ start at k) (substring text (+ at k) (+ at end)) box
-                          (and where (places (places-direction where) (some (places-at where)) (some (places-widths where)))) #t #t))
+                          (and where (places (places-direction where) (some (places-at where)) (some (places-widths where)))) #f #f))
                  (loop (+ at count) (cdr parts)))])))
   (define last-one (sub1 (length pieces)))
-  (for/list ([p (in-list pieces)] [i (in-naturals)]) (struct-copy piece p [before (positive? i)] [after (< i last-one)])))
+  (if (zero? last-one)
+      pieces
+      (for/list ([p (in-list pieces)] [i (in-naturals)]) (struct-copy piece p [before (positive? i)] [after (< i last-one)]))))
 
-;; The new pieces with the ids of the old ones they are, or stand for: those alike at the start and at the end keep theirs, and
+;; The ids of the new pieces, those of the old ones they are, or stand for: those alike at the start and at the end keep theirs, and
 ;; those between take over the rest as far as they go.
-(define (numbered ts old new)
+(define (numbers ts old new)
   (define (alike as bs) (for/sum ([a (in-list as)] [b (in-list bs)] #:break (not (equal? (piece-text a) (piece-text b)))) 1))
   (define from (alike old new))
   (define to (alike (reverse (drop old from)) (reverse (drop new from))))
@@ -174,13 +186,17 @@
   (define more (max 0 (- wanted (length middle))))
   (define next (texts-next ts))
   (set-texts-next! ts (+ next more))
-  (for/list ([p (in-list new)]
-             [id (in-list (append first-ids (take (append middle (range next (+ next more))) wanted) last-ids))])
-    (struct-copy piece p [id id])))
+  (append first-ids (take (append middle (range next (+ next more))) wanted) last-ids))
 
-(define (link ps)
-  (for/list ([p (in-list ps)] [before (in-list (cons #f ps))] [after (in-list (append (if (null? ps) '() (cdr ps)) '(#f)))])
-    (struct-copy piece p [before (and (piece-before p) (piece-id before))] [after (and (piece-after p) (piece-id after))])))
+;; The pieces with their ids, and those of the ones beside them
+(define (link ps ids)
+  (let loop ([ps ps] [ids ids] [before #f])
+    (cond
+      [(null? ps) '()]
+      [else
+       (define p (car ps)) (define id (car ids))
+       (cons (struct-copy piece p [id id] [before (and (piece-before p) before)] [after (and (piece-after p) (cadr ids))])
+             (loop (cdr ps) (cdr ids) id))])))
 
 ;; ---- as JSON --------------------------------------------------------------------------------
 

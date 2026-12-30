@@ -41,6 +41,7 @@
   (define count (cond [tree? #f] [(source-has-separators? s) (ordinal (rows-count rs))] [else (rows-count rs)]))
   (append
    (heading-nodes el)
+   (let ([nothing (said-of-none el)]) (if nothing (list (vnode '(nothing) 'label nothing #:bounds (rect 0 (rows-top el) w (row-h el)))) '()))
    (for/list ([p (in-list shown)])
     (define i (car p)) (define rr (cdr p))
     (define r (rows-ref rs i)) (define it (source-row-item r))

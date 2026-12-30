@@ -5,12 +5,10 @@
 (require racket/contract/base racket/math "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt"
          (only-in "../../drawing/look.rkt" text-size) (only-in "../../drawing/theme.rkt" theme-metric)
          (only-in "../../runtime/element-services.rkt" element-theme) (only-in "state.rkt" state list-state-across list-state-usual-height set-list-state-usual-height!))
-(provide indent chevron icon-size gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
+(provide indent chevron-of icon-size-of gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
   column-spans measured? content-height? tiled? tile-size-of across lines-of line-h tiles-across shown-changed many? list-pad-of rows-top)
 
 (define indent 16)
-(define chevron 12)
-(define icon-size 16)
 (define gap 6)
 (define sep-h 9)
 (define tab-pad 12)
@@ -20,6 +18,8 @@
 (define (horizontal? el) (eq? (list-view-role el) 'tab-list))
 (define (menu? el) (eq? (list-view-role el) 'menu))
 (define (theme-n el k) (theme-metric (element-theme el) k))
+(define (icon-size-of el) (theme-n el 'icon-size))
+(define (chevron-of el) (round (* 3/4 (icon-size-of el))))   ; a branch's arrow, and a sorted column's
 (define (list-pad-of el) (theme-n el 'list-pad))
 (define (row-h el)
   (define asked (property el 'row-height))

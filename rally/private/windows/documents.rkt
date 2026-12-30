@@ -42,6 +42,7 @@
   [document-open! (-> document? path-string? boolean?)]
   [document-save! (->* (document?) ((-> any)) void?)]
   [document-save-as! (->* (document?) ((-> any)) void?)]
+  [document-save-copy! (->* (document?) (#:content (-> any/c any/c)) void?)]
   [document-leave! (-> document? (-> any) void?)]
   [leave-documents! (-> (listof document?) (-> any) void?)]
   [document-check! (-> document? void?)]
@@ -223,6 +224,22 @@
              (lambda (answer) (case answer [(0) (save-to! d (signal-peek (document-path d)) next)]      ; it may have moved meanwhile
                                [(1) (choose-and-save! d next)] [else (void)])))]
       [else (save-to! d p next)])))
+
+;; Another file with the content as it is now, or with what `content` makes of it, such as one without its history. The document stays with its own file.
+(define (document-save-copy! d #:content [content values])
+  (when ((document*-ready? d))
+    (define own (signal-peek (document-path d)))
+    (choose-file (window-of d) 'save #:name (if own (name-of own) (document*-file-name d)) #:filters (document*-filters d) #:add-ending? (document*-add-ending? d)
+                 (lambda (paths)
+                   (when paths
+                     (define p (simple-form-path (first paths)))
+                     (attempt d 'not-saved p
+                       (lambda ()
+                         (define now (signal-peek (document-path d)))
+                         (when (and now (or (equal? p now) (and (file-exists? p) (file-exists? now) (= (file-or-directory-identity p) (file-or-directory-identity now)))))
+                           (error (word 'copy-is-itself)))
+                         ((document*-write d) (content (signal-peek (document*-content d))) p))))))
+    (void)))
 
 ;; Its file has another name, or is in another folder: nothing else changes, and the copy of what is unsaved is one of that file, at no moment gone.
 (define (document-moved! d given)

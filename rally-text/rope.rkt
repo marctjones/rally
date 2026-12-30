@@ -286,9 +286,18 @@
 
 (define (rope-ref-string t from to)
   (check-range 'rope-ref-string t from to)
-  (define out (open-output-bytes))
-  (for-each-slice t from to (lambda (bs a b) (write-bytes bs out a b)))
-  (unsafe-string->immutable-string! (bytes->string/utf-8 (get-output-bytes out #t))))   ; it is new, so nobody else holds it
+  (define s
+    (let within ([n (rope-root t)] [from from] [to to])
+      (cond
+        ;; most of what is asked for is a line or a character, in one chunk
+        [(leaf? n) (bytes->string/utf-8 (leaf-bs n) #f (leaf-char->byte n from) (leaf-char->byte n to))]
+        [(<= to (t-chars (node-left n))) (within (node-left n) from to)]
+        [(>= from (t-chars (node-left n))) (within (node-right n) (- from (t-chars (node-left n))) (- to (t-chars (node-left n))))]
+        [else
+         (define out (open-output-bytes))
+         (for-each-slice (rope n) from to (lambda (bs a b) (write-bytes bs out a b)))
+         (bytes->string/utf-8 (get-output-bytes out #t))])))
+  (unsafe-string->immutable-string! s))   ; it is new, so nobody else holds it
 
 (define (rope->string t) (rope-ref-string t 0 (rope-length t)))
 (define (rope->bytes t)

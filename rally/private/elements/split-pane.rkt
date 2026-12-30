@@ -92,27 +92,30 @@
 (define (on-divider? el x y)
   (define d (divider el))
   (and (first-shown? el)
-       (<= (rect-x d) x (+ (rect-x d) (rect-w d))) (<= (rect-y d) y (+ (rect-y d) (rect-h d)))))
+       (<= (rect-x d) x) (< x (+ (rect-x d) (rect-w d))) (<= (rect-y d) y) (< y (+ (rect-y d) (rect-h d)))))
 
+;; Also hears what the panes leave unused, as every element that holds others does: that is not the divider's, and goes on up (rally #722).
 (define (on-event el e)
   (case (event-type e)
     [(pointer-down)
-     (claim-press! el)
-     (hash-set! (element-data el) 'drag
-                (cons (if (h? el) (event-x e) (event-y e)) (split-pane-position el)))
-     #t]
+     (and (on-divider? el (event-x e) (event-y e))
+          (begin
+            (claim-press! el)
+            (hash-set! (element-data el) 'drag (cons (if (h? el) (event-x e) (event-y e)) (split-pane-position el)))
+            #t))]
     [(pointer-move)
      (define d (hash-ref (element-data el) 'drag #f))
      (when (and d (has-state? el 'pressed))
        (define delta (- (if (h? el) (event-x e) (event-y e)) (car d)))
        (set-position! el (+ (cdr d) (if (rtl? el) (- delta) delta))))
      (and d #t)]
-    [(pointer-up) (hash-remove! (element-data el) 'drag) #t]
+    [(pointer-up) (and (hash-ref (element-data el) 'drag #f) (begin (hash-remove! (element-data el) 'drag) #t))]
     [(key-down)
      (define step (if (mod? e 'shift) 1 10))
      (define k (let ([k (key-event-key e)]) (if (rtl? el) (case k [(left) 'right] [(right) 'left] [else k]) k)))
      (define-values (less more) (if (h? el) (values 'left 'right) (values 'up 'down)))
-     (cond [(eq? k less) (set-position! el (- (split-pane-position el) step)) #t]
+     (cond [(not (focused? el)) #f]
+           [(eq? k less) (set-position! el (- (split-pane-position el) step)) #t]
            [(eq? k more) (set-position! el (+ (split-pane-position el) step)) #t]
            [(eq? k 'home) (set-position! el (property el 'min)) #t]
            [(eq? k 'end) (set-position! el (property el 'max)) #t]

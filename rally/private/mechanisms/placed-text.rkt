@@ -28,6 +28,7 @@
 ;;   (placement-caret p pos affinity)   the caret's place there: a rectangle one wide and as high as the line, or #f when that is out of sight
 ;;   (placement-range-rects p from to)  a rectangle for each piece of each line in sight that shows some of from..to; for from = to, one of no
 ;;                                      width where a caret would be, or none
+;;   (placement-ranges p)               the same as a procedure of from and to, for many ranges: the lines in sight are found once
 ;;   (placement-shown p)                what the lines show that is not in the text (flow-shown), with its bounds on the surface
 ;;
 ;;   A line's top is where its letters' line starts, below the space above it; it is flow-row-line-height high. A line is in sight when
@@ -58,6 +59,7 @@
   [placement-line-of (-> placement? flow-place? (or/c #f placed-line?))]
   [placement-caret (-> placement? position/c affinity/c (or/c #f rect?))]
   [placement-range-rects (-> placement? position/c position/c (listof rect?))]
+  [placement-ranges (-> placement? (-> position/c position/c (listof rect?)))]
   [placement-shown (-> placement? (listof flow-shown?))]))
 
 (struct placement (flow rows))
@@ -163,16 +165,18 @@
   (and l (placed-line-in-sight? l)
        (rect (floor (+ (placed-line-x l) (flow-caret-x f (placed-line-line l) pos affinity))) (placed-line-top l) 1 (placed-line-height l))))
 
-(define (placement-range-rects p from to)
+(define (placement-range-rects p from to) ((placement-ranges p) from to))
+(define (placement-ranges p)
   (define f (placement-flow p))
   (define lines (filter placed-line-in-sight? (placement-lines p)))
   (define (piece l left width) (rect (+ (placed-line-x l) left) (placed-line-top l) width (placed-line-height l)))
-  (cond
-    [(< from to)
-     (for*/list ([l (in-list lines)] [s (in-list (flow-spans f (placed-line-line l) from to))]) (piece l (car s) (cdr s)))]
-    [(for/last ([l (in-list lines)] #:when (<= (flow-row-start (placed-line-line l)) from (flow-row-end (placed-line-line l)))) l)
-     => (lambda (l) (list (piece l (flow-caret-x f (placed-line-line l) from) 0)))]
-    [else '()]))
+  (lambda (from to)
+    (cond
+      [(< from to)
+       (for*/list ([l (in-list lines)] [s (in-list (flow-spans f (placed-line-line l) from to))]) (piece l (car s) (cdr s)))]
+      [(for/last ([l (in-list lines)] #:when (<= (flow-row-start (placed-line-line l)) from (flow-row-end (placed-line-line l)))) l)
+       => (lambda (l) (list (piece l (flow-caret-x f (placed-line-line l) from) 0)))]
+      [else '()])))
 
 (define (placement-shown p)
   (for*/list ([l (in-list (placement-lines p))] [s (in-list (flow-row-shown (placed-line-line l)))])

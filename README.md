@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.64, beta.** 130 names that nearly every program uses are stable and stay
+**Version 0.69, beta.** 130 names that nearly every program uses are stable and stay
 ([the manual lists them](https://marctjones.github.io/rally/)). All others may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
@@ -21,12 +21,13 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Text that recognizes things**: a client's name or a matter's number that somebody types, pastes or opens becomes the real thing, with its commands on a right-click. The program says what to recognize, and nothing of it is saved in the text.
 - **Commands that say why they are off**, such as "This invoice is already sent", with a button for the step that would allow them: in menus, buttons, shortcuts, the command palette and to a screen reader.
 - **Looks**: a look of Rally's own and six more themes, each light and dark, and high contrast; a theme of your own from a few colours. They follow some of each system's ways. Effects, transitions and glass.
+- **Undo for a program's own data**: every change is a step with a name and an author, so a person sees who did what, an assistant too, and takes back any one step.
 - **Key profiles**: the usual shortcuts of each system, or those of Emacs, for a whole program at once, and profiles of your own. A shortcut can be keys pressed in sequence, such as Ctrl-X Ctrl-S.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications, a tray icon, and a display that stays on during a show.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window. Code that nobody vouches for runs in a program of its own in the system's sandbox.
 - **Work on strangers' files**: a worker that the system holds to the files it is given, with no network, on macOS, Linux and Windows.
-- **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
+- **Accessibility**: a program works with VoiceOver, NVDA and Orca, which also read tables, headings and lists inside a text; larger text throughout; and composing text with input methods.
 - **Development**: changes shown as you save, which can be undone, an inspector that also shows what the program did step by step and goes back to an earlier state, a prompt inside the running program, and tests that need no window.
 - **AI assistants and scripts**: tools with which Claude Code runs, sees and uses a program that you write; and for the people who use it, a door that they can open to an assistant and a prompt for scripts, both off until they say yes.
 
@@ -38,7 +39,7 @@ for each version what was not tried.
 
 ## Install
 
-Rally needs Racket 9.0 or later. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
+Rally needs Racket 9.0 or later. Each release is tested with 9.4 on all three systems, and with 9.0 on Linux. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
 install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). A program that shows web pages (`rally/web-page`) needs WebKitGTK there too, `libwebkit2gtk-4.1-0` on Debian and Ubuntu. macOS and
 Windows need nothing more.
 
@@ -67,7 +68,7 @@ The same in Rally's own language, which the manual's chapter "The language" expl
 ```
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data, a table of records to sort and edit), `rally/dock` (panes that can be moved),
-`rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
+`rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/work` (undo for a program's own data, with who did what), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
 `rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),

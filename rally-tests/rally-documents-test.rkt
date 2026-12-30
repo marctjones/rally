@@ -47,6 +47,19 @@
   (choosing (file "plain") (document-save-as! d))
   (check-equal? (signal-ref (document-title d)) "plain.txt"))
 
+(test-case "a copy is saved beside the document, which stays with its own file (#730)"
+  (define-values (text d) (make))
+  (signal-set! text "all")
+  (choosing (file "own.txt") (document-save! d))
+  (signal-set! text "all of it")
+  (choosing (file "copy.txt") (document-save-copy! d #:content string-upcase))
+  (check-equal? (list (file->string (file "copy.txt")) (file->string (file "own.txt"))) '("ALL OF IT" "all"))
+  (check-equal? (signal-ref (document-title d)) "own.txt")
+  (check-true (unsaved? d))
+  (answering "OK" (choosing (file "own.txt") (document-save-copy! d)))
+  (check-equal? (length asked) 1)
+  (check-equal? (file->string (file "own.txt")) "all" "never over its own file"))
+
 (test-case "closing a window asks, and a save that fails keeps it open"
   (define fail? #t)
   (define-values (text d) (make #:write (lambda (s path) (when fail? (error "the disk is full")) (write-text s path))))
