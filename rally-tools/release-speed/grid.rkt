@@ -1,5 +1,5 @@
 #lang racket/base
-;; a grid of 100,000 rows that is scrolled by 250 screens after half a second
+;; a grid of 100,000 rows that is scrolled to its end after half a second, in jumps of 12,800 pixels (#:dy counts steps of 16), so each shows new rows
 (require "api-grid.rkt")
 (define g (grid-view #:source (grid-source #:rows (lambda () 100000) #:columns (lambda () 24) #:cell (lambda (r c) (format "~a" (+ (* 24 r) c))))
                           #:name "Cells" #:column-width 60 #:grow 1))

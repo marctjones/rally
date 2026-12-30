@@ -53,18 +53,30 @@
 (measure 'type-short (typing 30) #:steps 100)
 (measure 'type-long (typing 60000) #:steps 100)
 
-;; ---- scrolling: two rows' height by the trackpad, which goes there at once (a wheel's notch is a movement over time), 40 down and 40 up
-(define (wheel r) (lambda (i) (root-pointer! r 'wheel 600 400 #:phase 'changed #:dy (if (< (modulo i 80) 40) 48 -48))))
+;; ---- scrolling by the trackpad, which goes there at once (a wheel's notch is a movement over time), 40 down and 40 up. #:dy counts steps of
+;; 16 pixels: 3 are 48 pixels, two rows (the steps named small-); 48 are 768 pixels, about a window's height (the steps named scroll-)
+(define ((wheel [by 48]) r) (lambda (i) (root-pointer! r 'wheel 600 400 #:phase 'changed #:dy (if (< (modulo i 80) 40) by (- by)))))
 (measure 'scroll-list
          (lambda ()
            (define l (list-view #:source (list-source (for/list ([i 100000]) (format "Row ~a of the list" i))) #:name "Rows" #:grow 1))
-           (values l (lambda (w r) (wheel r)) (lambda () (list-view-top l))))
+           (values l (lambda (w r) ((wheel) r)) (lambda () (list-view-top l))))
+         #:steps 80 #:warm 20)
+(measure 'small-list
+         (lambda ()
+           (define l (list-view #:source (list-source (for/list ([i 100000]) (format "Row ~a of the list" i))) #:name "Rows" #:grow 1))
+           (values l (lambda (w r) ((wheel 3) r)) (lambda () (list-view-top l))))
          #:steps 80 #:warm 20)
 (measure 'scroll-text
          (lambda ()
            (define d (signal (text-document (string-join (for/list ([i 60000]) line) "\n")) #:equal? eq?))
            (define v (text-view d #:name "Text" #:grow 1))
-           (values v (lambda (w r) (wheel r)) (lambda () (text-view-state-top (text-view-state-of v)))))
+           (values v (lambda (w r) ((wheel) r)) (lambda () (text-view-state-top (text-view-state-of v)))))
+         #:steps 80 #:warm 20)
+(measure 'small-text
+         (lambda ()
+           (define d (signal (text-document (string-join (for/list ([i 60000]) line) "\n")) #:equal? eq?))
+           (define v (text-view d #:name "Text" #:grow 1))
+           (values v (lambda (w r) ((wheel 3) r)) (lambda () (text-view-state-top (text-view-state-of v)))))
          #:steps 80 #:warm 20)
 (define (grid-of cell rows revision)
   (grid-view #:source (grid-source #:rows (lambda () rows) #:columns (lambda () 24) #:revision revision #:cell cell)
@@ -72,7 +84,12 @@
 (measure 'scroll-grid
          (lambda ()
            (define g (grid-of (lambda (r c) (format "~a" (+ r c))) 100000 #f))
-           (values g (lambda (w r) (wheel r)) (lambda () (and grid-view-top (grid-view-top g)))))
+           (values g (lambda (w r) ((wheel) r)) (lambda () (and grid-view-top (grid-view-top g)))))
+         #:steps 80 #:warm 20 #:width 1500 #:height 1000)
+(measure 'small-grid
+         (lambda ()
+           (define g (grid-of (lambda (r c) (format "~a" (+ r c))) 100000 #f))
+           (values g (lambda (w r) ((wheel 3) r)) (lambda () (and grid-view-top (grid-view-top g)))))
          #:steps 80 #:warm 20 #:width 1500 #:height 1000)
 
 ;; ---- lists

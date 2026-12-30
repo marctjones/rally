@@ -26,10 +26,10 @@ for v in order:
         if 'gallery' in only: launch(v, 'gallery', 4, 'rally-demo/gallery.rkt' if new else 'demo/gallery.rkt')
     if 'grid' in only: launch(v, 'grid', 10, 'zz/grid.rkt')
     if 'work' in only:
-        o, e = run(['racket', R + '/zz/work.rkt'], **env); got = 0
+        steps = os.environ.get('STEPS'); o, e = run(['racket', R + '/zz/work.rkt'] + (['--only', steps] if steps else []), **env); got = 0
         for m in re.finditer(r'^\((\S+) ' + ' '.join([num] * 5) + r' \((.*)\)\)$', o, re.M):
             got += 1; say(v, 'work', step=m[1], median=float(m[2]), p95=float(m[3]), least=float(m[4]), kb=float(m[5]), opened=float(m[6]), proof=m[7])
-        if got < 12: say(v, 'work', failed=e[-600:])
+        if got < (len(steps.split(',')) if steps else 15): say(v, 'work', failed=e[-600:])
     if 'rich' in only and v != '0.8':
         o, e = run(['racket', R + ('/rally-tools' if new else '/tools') + '/editor-bench.rkt', '--only', 'rich,rich-cell', '--keys', '60', '--report'], **env); got = 0
         for m in re.finditer(r'\(scenario (\S+)\) \(key-p50 ' + num + r'\) \(key-p95 ' + num, o): got += 1; say(v, 'rich', step=m[1], median=float(m[2]), p95=float(m[3]))
