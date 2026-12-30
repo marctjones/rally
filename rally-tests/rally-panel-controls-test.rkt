@@ -4,7 +4,7 @@
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/drawing/icon.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/icon-button.rkt"
          "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
-         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/drag.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
 
 (define (center el)
   (define b (element-absolute-bounds el))
@@ -181,6 +181,27 @@
   (check-equal? (accessibility-tree* sp)
                 '(splitter #f 300 (focused horizontal) (focus set-value) ()
                            ((label "side" #f () () () ()) (label "editor" #f () () () ())))))
+
+(test-case "split pane: what its panes leave unused stays theirs, and is not the divider's (#722)"
+  (for ([orientation '(horizontal vertical)])
+    (define taken 0)
+    (define ((carry x) . _) (set! taken (add1 taken)) (drag (drag-data #:value x)))
+    (define a (button "A" #:drag (carry 'a))) (define b (button "B" #:drag (carry 'b)))
+    (define sp (split-pane a b #:orientation orientation #:position 80))
+    (define hl (make-headless sp #:width 400 #:height 300 #:theme light-theme))
+    (headless-frame! hl)
+    (define r (headless-root hl))
+    (for ([el (list a b)] [n '(1 2)])
+      (define-values (x y) (center el))
+      (root-pointer! r 'pointer-down x y)
+      (check-false (has-state? sp 'pressed))
+      (for ([d '(4 8 12)]) (root-pointer! r 'pointer-move (+ x d) (+ y d)))
+      (check-equal? taken n "it is dragged")
+      (root-pointer! r 'pointer-up (+ x 12) (+ y 12))
+      (check-equal? (split-pane-position sp) 80))
+    (root-focus! r a)
+    (for ([k '(right down end)]) (headless-key! hl k))
+    (check-equal? (split-pane-position sp) 80 "a key that the button leaves unused does not move the divider")))
 
 (test-case "split pane: a hidden first pane takes no room and has no divider"
   (define shown (signal #t))
