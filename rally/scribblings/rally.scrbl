@@ -2877,7 +2877,6 @@ for Mod and their modifiers in alphabetical order; write one the same way to put
 
 @subsection[#:tag "key-profiles"]{Key profiles}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[current-key-profile], @racket[emacs-key-profile], @racket[find-key-profile], @racket[key-profile], @racket[key-profile-id], @racket[key-profile-name], @racket[key-profile?], @racket[key-profiles], @racket[set-key-profile!], @racket[system-key-profile].}
 
 One switch for the keys of a whole program: a @deftech{key profile} says what the keys do in every text, field and cell, and which keys run the
 program's commands. The system's own is in use until the program sets another, and a person who never hears of profiles has the shortcuts that their
@@ -2948,7 +2947,6 @@ id that is the same as the program's.
 
 @subsubsection[#:style 'unnumbered]{Keys, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
-@margin-note{May still change before the first stable release: @racket[system-text-keymap], @racket[shortcut-keys], @racket[shortcut-pressed], @racket[more-keys?], @racket[await-more-keys!].}
 
 What matches a key-down with a key as written, for an element that takes keys itself.
 
