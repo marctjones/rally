@@ -128,30 +128,6 @@
   (window-close! owner)
   (check-true (window-closed? find)))
 
-(test-case "the keyboard goes from a window that closes to its owner, or else to the window used last (#723)"
-  (define app (tell (objc_lookUpClass "NSApplication") sharedApplication))
-  (define (open title [owner #f]) (begin0 (open-window (column (text title)) #:title title #:width 260 #:height 120 #:theme light-theme #:owner owner) (settle)))
-  (define (ns w) (nswin-of (native-window-handle w)))
-  (define (key? w) (tell #:type _BOOL (ns w) isKeyWindow))
-  (define (until-key? w) (for/or ([_ (in-range 40)]) (settle 3) (key? w)))
-  (define (use! w) (tellv (ns w) makeKeyAndOrderFront: #f) (check-true (until-key? w) "this test needs the keyboard"))
-  (define-values (plan notes) (values (open "Rally plan") (open "Rally notes")))
-  (define find (open "Rally find" plan))
-  (use! notes) (use! find)
-  (window-close! find)
-  (check-true (until-key? plan) "its owner, though another was used since")
-  (define last (open "Rally last"))
-  (use! notes) (use! plan) (use! last)
-  (window-close! last)
-  (check-true (until-key? plan) "the one used last")
-  (define aside (open "Rally aside"))
-  (use! notes)
-  (window-close! aside)
-  (settle 10)
-  (check-true (key? notes) "one that has not the keyboard gives none away")
-  (window-close! notes) (window-close! plan)
-  (settle))
-
 (test-case "a window opens at the size of its content, and gets no smaller (#323)"
   (define w2 (open-window (column #:align 'start (column #:width 260 #:height 90)) #:title "Rally content" #:theme light-theme
                           #:width 'content #:height 'content #:min-width 'content #:min-height 'content))

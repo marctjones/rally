@@ -16,14 +16,15 @@
     ("a window's edge and a drag in AppKit's own loops" "live-drag-checks.rkt")
     ("passwords, scrolling, a narrow window and a grid's cell editor" "input-checks.rkt")))
 (define-runtime-path visible-checks "macos/visible-checks.rkt")
+(define-runtime-path keyboard-checks "macos/keyboard-checks.rkt")
 (define-runtime-path facade "../rally/private/windows/window.rkt")
 
 (define run? (and (eq? (system-type 'os) 'macosx) (on-screen? "the Cocoa host's checks")))
 (define run-visible? (and (eq? (system-type 'os) 'macosx) (on-screen? "the check of a native menu and an open panel" #:hidden? #f)))
-;; Whether the checks in file pass, on the Cocoa host in a process of their own, which never takes the keyboard.
-(define (passes? file)
+;; Whether the checks in file pass, on the Cocoa host in a process of their own, which never takes the keyboard, unless that is what they check.
+(define (passes? file #:keyboard? [keyboard? #f])
   (define env (environment-variables-copy (current-environment-variables)))
-  (for ([kv '(("RALLY_HOST" . "cocoa") ("RALLY_NO_ACTIVATE" . "1"))])
+  (for ([kv `(("RALLY_HOST" . "cocoa") ("RALLY_NO_ACTIVATE" . ,(if keyboard? "0" "1")))])
     (environment-variables-set! env (string->bytes/utf-8 (car kv)) (string->bytes/utf-8 (cdr kv))))
   (parameterize ([current-environment-variables env])
     (system* (find-exe) "-l-" "raco" "test" "-y" (path->string file))))
@@ -35,7 +36,9 @@
 
 (when run-visible?
   (test-case "a native menu and an open panel, in a process of their own"
-    (check-true (passes? visible-checks))))
+    (check-true (passes? visible-checks)))
+  (test-case "who gets the keyboard from a window that closes, in a process of their own"
+    (check-true (passes? keyboard-checks #:keyboard? #t))))
 
 (when run?
   (test-case "with RALLY_HOST unset and no racket/gui loaded, macOS gets the Cocoa host"
