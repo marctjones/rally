@@ -226,6 +226,7 @@
 (define assistant (author 'script "Assistant"))
 (define (work-view)
   (define state (signal (work matters)))
+  (define keep? (signal #f))
   (define (change! label id field v)
     (signal-update! state (lambda (w) (work-change w label (lambda (ms) (hash-set ms id (hash-set (hash-ref ms id) field v))) #:group (and (eq? field 'name) id)))))
   (define (part-of id field) (signal-map (lambda (w) (hash-ref (hash-ref (work-value w) id) field)) state))
@@ -241,7 +242,19 @@
           (matter 'lease) (matter 'licence)
           (row #:gap 8 (button #:key 'undo #:action (work-undo-action state)) (button #:key 'redo #:action (work-redo-action state)))
           (history-list (signal-map (lambda (w) (cons (work-history w) (work-value w))) state) #:key 'steps #:grow 1
-                        #:on-undo (lambda (step) (signal-update! state (lambda (w) (define r (work-take-back w step #:dependents 'with)) (if (work? r) r w)))))))
+                        #:on-undo (lambda (step) (signal-update! state (lambda (w) (define r (work-take-back w step #:dependents 'with)) (if (work? r) r w)))))
+          ;; what its file would hold beside the value, for whoever gets the file can read it
+          (checkbox "Keep the steps in the file" #:checked? keep? #:key 'keep #:on-change (lambda (on?) (signal-set! keep? on?)))
+          (text (computed (lambda ()
+                            (define steps (work->steps-data (signal-ref state)))
+                            (cond [(not (signal-ref keep?)) "The file holds the matters alone."]
+                                  [(null? steps) "There are no steps yet."]
+                                  [else (format "Whoever gets the file can read: ~a" (string-join (for/list ([s (in-list steps)]) (format "~a (~a)" (car s) (was-of s))) ", "))])))
+                #:key 'file #:style-class 'secondary)))
+;; What a step's data say was there before
+(define (was-of s)
+  (define what (cadddr s))
+  (string-join (for/list ([d (in-list (cdr what))]) (format "it was \u201C~a\u201D" (cadr d))) ", "))
 (define work-page
   (page 'undo-work "Undo for a program's data" #:icon 'arrow-undo #:about "A program's own value with every step that led to it: who did what, and taking back any one."
         #:view work-view
@@ -255,6 +268,12 @@
                   (press-found! (last (find-all hl #:role 'button #:name "Undo")))
                   (expect "the lease alone is open again" (list (state-of 'lease) (state-of 'licence)) '("Open" "Closed"))
                   (press-on! hl el 'undo)
-                  (expect "Undo goes on with the assistant's" (state-of 'licence) "Open"))))))
+                  (expect "Undo goes on with the assistant's" (state-of 'licence) "Open")))
+         (check "the file tells what was there before only where the steps are kept in it"
+                (lambda (hl el)
+                  (press-on! hl el '(lease close))
+                  (expect "at first" (said el 'file) "The file holds the matters alone.")
+                  (press-on! hl el 'keep)
+                  (expect "with the steps" (said el 'file) "Whoever gets the file can read: Close a matter (it was \u201COpen\u201D)"))))))
 
 (define undo-pages (list undo-page table-page work-page))

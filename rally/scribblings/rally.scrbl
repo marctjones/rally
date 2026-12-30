@@ -86,10 +86,10 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of twenty-three modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
+A program requires one or more public modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
-@racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
+@racketmodname[rally/work] for a program whose data have undo, @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,

@@ -113,3 +113,57 @@
   (check-true (<= (length (earlier-copies folder)) 3))
   (save! "next year" (+ now (* 400 86400)))
   (check-equal? (map (lambda (c) (file->string (earlier-copy-file c))) (earlier-copies folder)) '("next year" "next day")))
+
+;; ---- the steps as data ------------------------------------------------------------------------------
+
+(require json racket/port racket/string)
+(define (through-json d) (string->jsexpr (jsexpr->string d)))
+(define (through-write d) (with-input-from-string (with-output-to-string (lambda () (write d))) read))
+(define (told w) (map (lambda (s) (list (work-step-label s) (work-step-author s) (work-step-time s))) (work-steps w)))
+(test-case "the steps go through a file, as JSON or as written, and Undo goes on"
+  (define w (for/fold ([w (work start)]) ([i 5]) (work-change w (format "Step ~a" i) (lambda (h) ((note i 'x) (hash-set (hash-remove h 'title) 'list (list i 1/2 2.5 #t))))  #:author (if (odd? i) helper 'person))))
+  (for ([through (list through-json through-write)])
+    (define again (work-restart (work #f) (work-value w) #:steps (through (work->steps-data w))))
+    (check-equal? (told again) (told w))
+    (define-values (all none-left) (for/fold ([a w] [b again]) ([_ 5]) (check-equal? (work-value a) (work-value b)) (values (work-undo a) (work-undo b))))
+    (check-equal? (work-value none-left) start)))
+(test-case "a list and a whole value go through too, and a struct with the program's help"
+  (struct matter (name) #:transparent)
+  (define w (work-change (work-change (work (map matter '("a" "b"))) "Add" (lambda (l) (append l (list (matter "c"))))) "Drop" cdr))
+  (check-exn #rx"#:value->data" (lambda () (work->steps-data w)))
+  (define again (work-restart (work #f) (work-value w) #:steps (through-json (work->steps-data w #:value->data matter-name)) #:data->value matter))
+  (check-equal? (work-value (work-undo again)) (map matter '("a" "b" "c")))
+  (check-equal? (work-value (work-undo (work-undo again))) (map matter '("a" "b")))
+  (define whole (work-change (work 1) "Two" add1))
+  (check-equal? (work-value (work-undo (work-restart (work 0) 2 #:steps (work->steps-data whole)))) 1))
+(test-case "what was taken back is not in the data, also one from the middle"
+  (define w (work-change (work-change (work-change (work start) "Secret" (put 'secret "hidden words")) "Close" (put 'open? #f)) "Rename" (put 'title "L")))
+  (define w2 (work-take-back w (work-step-id (last (work-steps w)))))
+  (check-false (string-contains? (format "~s" (work->steps-data w2)) "hidden"))
+  (check-equal? (labels (work-restart (work #f) (work-value w2) #:steps (work->steps-data w2))) '("Rename" "Close"))
+  (check-true (string-contains? (format "~s" (work->steps-data (work-change w "Delete" (lambda (h) (hash-remove h 'secret))))) "hidden") "what was deleted is, so they are left out unless asked for")
+  (define plain (work-forget-steps w))
+  (check-equal? (work-value plain) (work-value w)) (check-equal? (work->steps-data plain) '()))
+(test-case "steps that are damaged, or of another value, are left out"
+  (define w (work-change (work-change (work start) "Close" (put 'open? #f)) "Rename" (put 'title "L")))
+  (define data (work->steps-data w))
+  (define (kept v d) (length (work-steps (work-restart (work #f) v #:steps d))))
+  (check-equal? (kept (work-value w) data) 2)
+  (check-equal? (kept (hash-set (work-value w) 'title "changed elsewhere") data) 0)
+  (for ([bad (list "x" '(1) '(("a" "b" 1)) (list (list "l" '("symbol" "person") -1 '("keys"))) '(("l" ("author" "king" "x") 1 ("whole" 1 2))) (cons (car data) data))])
+    (check-equal? (kept (work-value w) bad) 0 (format "~s" bad))))
+(test-case "however steps were taken back and done again, the data hold those that stand, and going through them gives the start"
+  (for ([seed 60])
+    (random-seed seed)
+    (define w
+      (for/fold ([w (work start)]) ([i 25])
+        (define r
+          (case (random 6)
+            [(0) (work-undo w)] [(1) (work-redo w)]
+            [(2) (let ([s (work-steps w)]) (if (pair? s) (work-take-back w (work-step-id (list-ref s (random (length s))))) w))]
+            [else (work-change w (format "Step ~a" i) (put (random 4) i) #:author (if (zero? (random 2)) helper 'person))]))
+        (if (work? r) r w)))
+    (define again (work-restart (work #f) (work-value w) #:steps (work->steps-data w)))
+    (check-true (and (member (told again) (list (told w) (filter (lambda (t) (member t (told again))) (told w)))) #t) (format "seed ~a" seed))
+    (define first-value (for/fold ([a again]) ([_ (work-steps again)]) (work-undo a)))
+    (check-equal? (work-value first-value) start (format "seed ~a" seed))))

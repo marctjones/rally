@@ -615,9 +615,9 @@
   ("rally/private/theme/families.rkt"
    ((rally rally/test)
     find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?))
-  ("rally/private/tree/work.rkt"   ; a program's value with its steps: a trial
+  ("rally/private/tree/work.rkt"   ; a program's value with its steps (#730): new
    ((rally/work)
-    work work-change work-differences work-history work-pause work-redo work-redo-action work-restart work-step-author work-step-id
+    work work->steps-data work-change work-differences work-forget-steps work-history work-pause work-redo work-redo-action work-restart work-step-author work-step-id
     work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?))
   ("rally/private/tree/request.rkt"   ; who asked (#700): new
    ((rally)
@@ -765,7 +765,7 @@
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents)
     document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
-    document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
+    document-open! document-path document-recover! document-save! document-save-as! document-save-copy! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"
    ((rally/door rally/extensions)

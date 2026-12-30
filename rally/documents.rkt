@@ -6,7 +6,7 @@
  (only-in "private/windows/document-set.rkt" open-document-set-window)
  (only-in (submod "private/windows/document-set.rkt" checked) document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set?)
  (only-in "private/windows/documents.rkt" open-document-window recoveries recovery-discard! recovery-path recovery-time recovery?)
- (only-in (submod "private/windows/documents.rkt" checked) document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents! offer-recovery! write-file!))
+ (only-in (submod "private/windows/documents.rkt" checked) document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept document-open! document-path document-recover! document-save! document-save-as! document-save-copy! document-stamp document-title document-unsaved document? leave-documents! offer-recovery! write-file!))
 (provide
  document
  document-action
@@ -23,6 +23,7 @@
  document-recover!
  document-save!
  document-save-as!
+ document-save-copy!
  document-set
  document-set-action
  document-set-close!

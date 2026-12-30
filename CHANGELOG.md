@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Undo for a program's own data, with who did what** (#730). `rally/work` holds what a program is about as one immutable value, with the steps that led to it. A change is a function from the old value to the new; Rally finds what changed by comparing. Undo and Redo are ready for a menu, and any one step can be taken back by itself, with what came later left as it is. Undo takes back everyone's steps, an assistant's too, unless the program limits it. The gallery's page is "Undo for a program's data".
+- **The steps are not in the program's file unless the program puts them there**, since whoever gets the file could read what was deleted, and by whom. `work->steps-data` gives them as plain data, `work-restart` begins with them again, and `document-save-copy!` in `rally/documents` saves a copy without them.
+- **Earlier copies of a file**, for a program that saves by itself: `rally/platform/earlier-copies` keeps one a minute for the last hour, then fewer the older they are.
+
 ## 0.68, beta (30 December 2026)
 
 **Less waiting in long texts with lists and with assistive technology, and less memory at rest.** No program has to change anything.

@@ -14,7 +14,7 @@
 ;; (history.rkt), so undoing the later one too gives what there was before both.
 (require racket/generic racket/list (only-in racket/vector vector-copy) "change.rkt" "changes.rkt")
 (provide list-change list-change? list-splice list-changes-between
-         keyed-change keyed-change? keyed-set keyed-remove
+         keyed-change keyed-change? keyed-set keyed-remove keyed-change-of-many keyed-change-paths
          value-change value-change?
          parts-change parts-change?)
 
@@ -144,6 +144,10 @@
 (define (keyed-change . edits)
   (unless (andmap paths-change? edits) (raise-argument-error 'keyed-change "keyed changes" edits))
   (for/fold ([c (paths-change (hash))]) ([e (in-list edits)]) (change-compose c e)))
+;; For Rally's Work: sets, a list of (cons path value), and gone, a list of paths, of which none begins with another. So nothing has to be looked through.
+(define (keyed-change-of-many sets gone)
+  (paths-change (for/fold ([h (make-immutable-hash sets)]) ([p (in-list gone)]) (hash-set h p none))))
+(define (keyed-change-paths c) (hash-keys (paths-change-sets c)))
 (define (check-path who path) (unless (and (pair? path) (list? path)) (raise-argument-error who "a non-empty list of keys" path)))
 (define (keyed-set path value) (check-path 'keyed-set path) (paths-change (hash path value)))
 (define (keyed-remove path) (check-path 'keyed-remove path) (paths-change (hash path none)))
