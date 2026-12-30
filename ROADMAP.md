@@ -431,6 +431,7 @@ The issues are on the milestone [88](https://github.com/marctjones/rally/milesto
 - **A key in a cell of a long table** no longer reads the whole table (#694).
 - **Many rows of a scrolled list that change at once** take as long as before 0.58 (#704).
 - **A rare crash on Linux**, while a window's frame is copied (#696).
+- **On macOS no library is taken from the folder a program is started in.** The changelog says who has to do what.
 - A test of what a scrolled grid paints (#695).
 
 ## 0.62: stable names, and why a command is off (released)
