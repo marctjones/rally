@@ -2,7 +2,8 @@
 ;; Names that become links (layer 4; docs/DESIGN.md section 11, "Text that recognizes things"; rally #698): what the program's recognizers find
 ;; in the paragraphs in sight. state.rkt has what is kept of it and moves that with each edit, which is all that a key costs. The rest is done
 ;; here, once the person has paused: the program's procedures run on a thread of their own, and what they gave is taken only if the text is
-;; still the one they were given.
+;; still the one they were given. A kind (rally #714) is asked for its things as they are taken, here on the interface thread, each time anew:
+;; what is remembered is their keys.
 ;;
 ;; inlines.rkt loads this for the first view that has recognizers, and calls it after each layout, which every edit, scroll and new size brings.
 (require racket/list "../../base/text-lib.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/recognizing.rkt" "../../mechanisms/text-flow.rkt"
@@ -86,10 +87,12 @@
             (wanted start end)
             (append* (for/list ([from (in-range (+ start (* piece-size (quotient (- (max top start) start) piece-size))) (min end (add1 bottom)) piece-size)])
                        (wanted from (min end (+ from piece-size))))))))]))
-;; What is found in a piece: what starts in it, at places in the text that is read
-(define (names-of rs p)
+;; All that is found in the text that is read for a piece, at places in it
+(define (names-of rs p) (recognize rs (vector-ref (piece-key p) 0)))
+;; The things among that which start in the piece itself
+(define (things-of el p names)
   (define key (piece-key p))
-  (filter (lambda (f) (and (<= (vector-ref key 1) (found-from f)) (< (found-from f) (vector-ref key 2)))) (recognize rs (vector-ref key 0))))
+  (filter (lambda (f) (and (<= (vector-ref key 1) (found-from f)) (< (found-from f) (vector-ref key 2)))) (found-things names el)))
 
 (define (remember! k found)
   (define old (recognition-known k))
@@ -111,7 +114,7 @@
         (define at (- from (vector-ref (piece-key p) 1)))
         (define-values (left had) (decoration-set-remove-starting marks from to))
         (define now
-          (for/list ([f (in-list (cdr p+names))])
+          (for/list ([f (in-list (things-of el p (cdr p+names)))])
             (define-values (a b) (values (+ at (found-from f)) (+ at (found-to f))))
             (or (for/first ([d (in-list had)]
                             #:when (and (= a (decoration-from d)) (= b (decoration-to d)) (eq? (found-value f) (recognized-value d))

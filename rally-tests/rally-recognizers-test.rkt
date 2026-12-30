@@ -194,6 +194,39 @@
     (settle! hl 0.2))
   (check-equal? told '("broken")))
 
+(test-case "a kind of thing is enough: its things, their names and their commands (rally #714)"
+  (struct matter (number title))
+  (define matters (signal (list (matter 21 "Lease") (matter 22 "Audit"))))
+  (define places '()) (define threads '()) (define ran '())
+  (define matter-kind
+    (kind 'matter matter? #:label matter-title #:key matter-number
+          #:find (lambda (n place)
+                   (set! places (cons place places)) (set! threads (cons (current-thread) threads))
+                   (findf (lambda (m) (= (matter-number m) n)) (signal-peek matters)))))
+  (define rs (list (recognizer #rx"#[0-9]+" matter-kind #:key (lambda (s) (string->number (substring s 1))))))
+  (define v (text-view (text-document "Ask about #21, #22 and #99.") #:key 'note #:name "Note" #:height 100))
+  (define hl (show (column #:recognizers rs #:commands (list (command 'close "Close it" #:takes (list (need matter-kind "Which?")) #:run (lambda (m) (set! ran (cons (matter-title m) ran))))) v)))
+  (check-names hl '("Lease" "Audit"))
+  (check-equal? (remove-duplicates places) (list v) "the kind is asked from the text")
+  (check-equal? (remove-duplicates threads) (list (current-thread)) "and on the interface thread")
+  (menu-at! hl "Lease") (choose! hl "Close it")
+  ;; the command has the thing as it is by then
+  (signal-set! matters (list (matter 21 "Lease, signed")))
+  (menu-at! hl "Lease") (choose! hl "Close it")
+  (check-equal? ran '("Lease, signed" "Lease"))
+  ;; what is remembered of a line is no thing: written again, the line is looked up again
+  (text-view-select! v 0 27) (text-view-dispatch! v (make-transaction (text-view-document v) #:changes (changes-single 27 0 27 "Nothing.")))
+  (check-names hl '())
+  (text-view-dispatch! v (make-transaction (text-view-document v) #:changes (changes-single 8 0 8 "Ask about #21, #22 and #99.")))
+  (check-names hl '("Lease, signed")))
+
+(test-case "letters that are the key themselves need no more"
+  (define people (kind 'person client? #:label (lambda (c) (string-append "Client " (client-name c))) #:key client-name
+                       #:find (lambda (name place) (findf (lambda (c) (equal? (client-name c) name)) (list ada ben)))))
+  (define-values (hl v) (desk "Ask Ben or Eve." #:recognizers (list (recognizer '("Ben" "Eve") people))))
+  (check-names hl '("Client Ben"))
+  (check-not-false (member "Write a letter" (menu-at! hl "Client Ben")) "a command that takes a client by a test has it too"))
+
 (test-case "a screen reader hears that a name is linked as the caret comes onto it, and the names once"
   (define-values (hl v) (desk "Ben is here"))
   (check-names hl '("Ben"))
@@ -216,6 +249,12 @@
   (settle! hl 0.2)
   (check-equal? theirs '("Ada"))
   (check-exn #rx"owner" (lambda () (call-as-owner o (lambda () (shown-objects (headless-root hl)))))))
+
+(test-case "a kind without keys, a name for a kind and a key without one are refused"
+  (check-exn #rx"#:key and a #:find" (lambda () (recognizer '("Ben") (kind 'person client?))))
+  (define people (kind 'person client? #:key client-name #:find (lambda (n p) #f)))
+  (check-exn #rx"#:name is for a procedure" (lambda () (recognizer '("Ben") people #:name client-name)))
+  (check-exn #rx"#:key is for a kind" (lambda () (recognizer '("Ben") values #:key values))))
 
 (test-case "what is no recognizer, and a procedure that gives no places"
   (check-exn #rx"recognizer" (lambda () (recognizer 5 values)))

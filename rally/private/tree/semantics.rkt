@@ -39,7 +39,7 @@
 ;;       as (cons from to), in the text's order, and the ends are the main one's. (text-content-ranges c) is them, or the one there is (rally #563)
 ;;   (text-run start text bounds)       a run: where it starts in the whole text, its characters, and
 ;;       its rectangle in the element's coordinates, or #f
-(require "../base/contract.rkt" "action.rkt" (only-in "owner.rkt" current-owner) "../base/accessibility-words.rkt" "../base/geom.rkt")
+(require "../base/contract.rkt" "action.rkt" "kind.rkt" (only-in "owner.rkt" current-owner) "../base/accessibility-words.rkt" "../base/geom.rkt")
 (define relation/c
   (or/c 'labelled-by 'described-by 'controls 'details 'flows-to 'member-of 'error-message))
 (define actions/c
@@ -49,7 +49,7 @@
 (define position/c exact-nonnegative-integer?)
 (define text-bounds/c (or/c #f (procedure-arity-includes/c 2)))
 (provide
- recognizer-where recognizer-thing recognizer-name recognizer-owner recognizer-index set-recognizer-index!    ; for mechanisms/recognizing.rkt
+ recognizer-where recognizer-thing recognizer-name recognizer-key recognizer-owner recognizer-index set-recognizer-index!    ; for mechanisms/recognizing.rkt
  semantics-with-extras semantics-with-actions   ; ready-made ones, an application's own ids among them: a merged element's
  (contract-out
   [semantics (->* (#:role role/c)
@@ -74,8 +74,8 @@
   [semantics-text-bounds (-> semantics? text-bounds/c)]
   [semantics-extras (-> semantics? (listof pair?))]
   [struct object-mark ([value (not/c #f)] [name string?] [bounds rect?])]
-  [recognizer (->* ((or/c regexp? (listof (and/c string? (not/c ""))) (procedure-arity-includes/c 1)) (procedure-arity-includes/c 1))
-                   (#:name (or/c #f (procedure-arity-includes/c 1))) recognizer?)]
+  [recognizer (->* ((or/c regexp? (listof (and/c string? (not/c ""))) (procedure-arity-includes/c 1)) (or/c (procedure-arity-includes/c 1) keyed/c))
+                   (#:name (or/c #f (procedure-arity-includes/c 1)) #:key (or/c #f (procedure-arity-includes/c 1))) recognizer?)]
   [recognizer? (-> any/c boolean?)]
   [struct text-run ([start position/c] [text string?] [bounds (or/c #f rect?)])]
   [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c] [length position/c])]
@@ -98,12 +98,17 @@
 ;; What a program finds in the texts of an element, for #:recognizers (rally #698): where a name may be, a regular expression, a list of
 ;; names or (string) -> places, each (cons from to); and (thing letters) -> what they stand for, or #f. name: (value) -> what a person would
 ;; call it, or #f for the letters. Its procedures are called on another thread than the interface's (elements/text/recognition.rkt).
+;; Or thing is a kind that has keys (kind.rkt, rally #714), and key (letters) -> the key they stand for, or #f. The kind finds the thing and has its
+;; label, and is asked on the interface thread.
 ;; owner: whose code made it. index: the names as mechanisms/recognizing.rkt looks for them, once it has.
-(struct recognizer* (where thing name owner [index #:mutable]) #:reflection-name 'recognizer)
-(define (recognizer where thing #:name [name #f]) (recognizer* where thing name (current-owner) #f))
+(struct recognizer* (where thing name key owner [index #:mutable]) #:reflection-name 'recognizer)
+(define (recognizer where thing #:name [name #f] #:key [key #f])
+  (when (and name (kind? thing)) (raise-arguments-error 'recognizer "#:name is for a procedure: what a thing of a kind is called is the kind's #:label" "kind" (kind-name thing)))
+  (when (and key (not (kind? thing))) (raise-arguments-error 'recognizer "#:key is for a kind: a procedure gives the thing itself" "thing" thing))
+  (recognizer* where thing name (and (kind? thing) (or key values)) (current-owner) #f))
 (define recognizer? recognizer*?)
 (define recognizer-where recognizer*-where) (define recognizer-thing recognizer*-thing) (define recognizer-name recognizer*-name)
-(define recognizer-owner recognizer*-owner) (define recognizer-index recognizer*-index) (define set-recognizer-index! set-recognizer*-index!)
+(define recognizer-key recognizer*-key) (define recognizer-owner recognizer*-owner) (define recognizer-index recognizer*-index) (define set-recognizer-index! set-recognizer*-index!)
 (struct semantics* (role name value states actions presents text relations live text-runs text-bounds extras))
 (struct text-run (start text bounds) #:transparent)
 (struct text-content (runs anchor caret length) #:transparent)
