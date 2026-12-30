@@ -92,6 +92,20 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.69 beside 0.68, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, two rounds of five starts in turn. No drawing or typing code changed.
+
+| | 0.68 | 0.69 |
+| --- | --- | --- |
+| Allocated until the first frame | 354.3 MB | 354.3 MB |
+| Held by Racket at rest | 135.8 MB | 135.9 MB |
+| Module files | 520 | 520 |
+| Processor time of a start | 630 and 636 ms | 620 and 610 ms |
+
+`rally/work` over a hash of 2,000 things: a change takes 0.3 ms, nearly all of it to compare the two values. 1,000 steps become data for a file in 5 ms and are read in 7; 10,000 in 50 and 49. After a step in the middle of 1,000 was taken back,
+writing them takes 164 ms.
+
 ## 0.68 beside 0.67, 30 December 2026
 
 On cloud machines. The letter in a list is of a text of 237,000 characters with 720 items, headless; the letters with assistive technology on are from the key to the pixels, in our notepad in a window of 1270 x 1000 on X11; the memory is private, at rest, and was compared with 0.66.

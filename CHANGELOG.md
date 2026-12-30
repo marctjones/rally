@@ -21,7 +21,14 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.69"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.69"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.68.
+- **Speed and memory** beside 0.68, headless on Linux: nothing changed. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Undo's steps in a file**: 60 random runs of changes, Undo, Redo and steps taken back, each written, read and undone to the start. 10,000 steps are written in 50 ms.
+
+Not tried: by a person, in a real program over days. Then all that 0.68 and the versions before it list as not tried.
 
 ## 0.68, beta (30 December 2026)
 
