@@ -23,6 +23,16 @@ The native libraries are those of 0.75, set 21.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.77"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.77"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. Everything passed the first time.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.76.
+- **Speed and memory** beside 0.76, on Linux without a window: a command takes 0.002 ms more, one that changes a program's data 0.008 ms more, and all else is as it was. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Fieldbook in a real window** on Linux, driven by a program: a script was made of what was typed in a record, and run on another.
+- **The gallery's page of scripts**, looked at in pictures, light and dark.
+
+Not tried: making a script, by a person; the new page and Fieldbook's scripts in real windows on macOS and Windows; and a proposal by a real assistant through the door, in this form. Then all that 0.76 and the versions before it list as not tried.
+
 ## 0.76, beta (30 December 2026)
 
 **A whole application can be written in the Rally language**, with undo, files, recovery after a crash and commands. No program has to change; [docs/MIGRATION.md](docs/MIGRATION.md) has two things to know.

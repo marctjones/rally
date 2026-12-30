@@ -92,6 +92,20 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.77: commands that are written down beside 0.76, 30 December 2026
+
+What it costs that a program knows afterwards which commands ran (#741), on Linux without a window, the middle of three rounds in turn. The work has 1,000 things.
+
+| | 0.76 | 0.77 |
+| --- | --- | --- |
+| A command that changes nothing | 0.002 ms, 3 KB | 0.004 ms, 8 KB |
+| A command that changes one thing in a work | 0.146 ms, 20 KB | 0.154 ms, 29 KB |
+| An ordinary window until its first frame allocates | 354.0 MB | 355.0 MB |
+| Module files it loads | 522 | 523 |
+| What it holds at rest | 136.2 MB | 136.4 MB |
+
+The new module is the one that writes the commands down. Making and changing a button, a list, a grid, a text field and five other controls takes what it took: some are up to 20% slower and others as much faster, which is what two rounds differ by.
+
 ## 0.76: many new controls at once beside 0.75, 30 December 2026
 
 The card file of `rally-demo/old-ideas`, in plain Racket on 0.75 and in the Rally language on 0.76, on Linux without a window, the least of six rounds in turn (#683). "Large" has 150 more cards, and a card with 150 lines, some 750 buttons.
