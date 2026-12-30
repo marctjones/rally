@@ -1861,6 +1861,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `text-flow/beside.rkt` | what stands beside the text and takes room from its rows, from piece to piece (#537) |
+| `text-flow/carried.rkt` | the pieces that a flow takes over from the one before it, moved by what the edit added (#735) |
 | `text-floats.rkt` | what stands beside, over or under a text, and where each is among placed rows (#537) |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
@@ -2156,6 +2157,10 @@ there for a name, a `floating` value, and the character property `'floating` tie
 - **How the rows are laid out** (`text-flow/beside.rkt`). The library that shapes text lays out a paragraph at one width. But a long line is laid out in pieces already, each starting where a row starts, so a
   line beside a box is cut into pieces too, where the room changes. What reaches from above into a piece is part of what the piece is made from: a list of boxes, each with how far below the piece's top it begins and
   ends. One piece passes what is left of them to the next. Text that has no box near it asks nothing and passes nothing.
+- **What an edit leaves alone is taken over** (`text-flow/carried.rkt`, #735). An edit makes another flow of all of the text, and so do decorations that a program gives anew, though nearly every line in view is what
+  it was. The new flow is told the one before it and the change between them. It reads off the pieces that were laid out where the two say something else: the text, the properties, the numbers of list items, the decorations,
+  each with a line around it, since a piece also goes by the line before and the one after. A piece that meets none of that is moved and not made again. A piece is laid out anew when it is part of a line, holds an element,
+  or a fold goes out of it, when something stands beside the text, or when more than 100 places differ. `rally-tests/rally-carried-lines-test.rkt` compares it with a fresh layout after random edits.
 - **Finding what reaches a place** starts at the paragraph of a box that nothing from above reaches. To know that a box ends before the next one's paragraph, the text between them is laid out as it is without
   boxes, no further than the box is high: rows beside a box only ever take more height, so that is a limit. So a place asks about the boxes just before it, and not about all of the text before.
 - **Heights** (`flow-heights.rkt`). A measured block keeps the boxes that reached it, and is joined to the next one while a box goes on into that, as a table's rows are under a merged cell. After an edit the blocks

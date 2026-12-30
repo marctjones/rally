@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **A letter in a long formatted text shows sooner** (#735). An edit laid out every line in view again, though only one had changed. Now the others are taken over as they are, and what they look like is looked up once and not for each step. In Rackmac with a Word file of 141 pages, on Linux, the usual letter took 19 to 20 ms from the key to the screen and takes 16 to 17; nine in ten are within 21, where it was 24.
+
 ## 0.72, beta (30 December 2026)
 
 **No freeze while typing soon after a very long document was opened.** A small correction, alone. No program has to change anything.
