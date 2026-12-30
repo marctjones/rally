@@ -19,6 +19,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **Fieldbook has rules in plain words, and Cardstock a card with blanks** (#738). A rule says why it is so, why not, and what would make it so, which opens as a what-if. Fieldbook plans a week of records, and an
   assistant that a person lets in can propose rules from the names of the fields alone. In Cardstock a card with blanks asks for the cards that fit, and an assistant can propose what a loose slip says. They are
   samples; nothing in the toolkit has changed for them.
+- **Enter is faster in a long text with many list items** (#728). A new line, or one taken away, counted all items of the text again. Now they are counted from the edit to where
+  the numbers are as they were. With 2,400 items in 4,000 paragraphs on pages, Enter and its frame take 5 ms, 13 before (Linux, without a window); moving an item a level in or out takes 6, 31 before.
 - The windows of the three samples after old ideas, the card file, Cardstock and Fieldbook, are written in the language. In Fieldbook, Undo no longer fails when it goes back past the making of a field that is seen.
 
 ## 0.75, beta (30 December 2026)
