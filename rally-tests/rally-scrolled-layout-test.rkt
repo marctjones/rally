@@ -77,7 +77,7 @@
       [(scroll) (scroll-area (column kids) #:width 120 #:height (+ 20 (* 10 (car o))))]))
   (hash-set! made node el)
   el)
-(define (pixels hl) (call-with-values (lambda () (picture-pixels (headless-picture hl))) list))
+(define (pixels hl) (call-with-values (lambda () (picture-pixels (window-picture hl))) list))
 (define (places el) (cons (element-bounds el) (map places (element-children el))))
 (define (nodes-in node) (cons node (append-map nodes-in (vector-ref node 2))))
 
@@ -107,6 +107,22 @@
       ;; and shows it: what was painted again was enough
       (when (= step 7) (check-true (equal? (pixels hl) (pixels hl-anew)) (format "seed ~a: pixels" seed)))
       (check-equal? (places (element-root (hash-ref made top))) (places anew) (format "seed ~a, step ~a" seed step)))))
+
+;; Many cells of a table change at once, each damaging its own place, which are joined to a few (rally #704).
+(test-case "a table with some, many or all of its cells changed shows what the same table made anew shows"
+  (define all (lambda (r c) #t))
+  (for* ([gap '(0 2)]
+         [which (list all (lambda (r c) (= r 3)) (lambda (r c) (memv c '(0 5))) (lambda (r c) (zero? (modulo (+ r (* 3 c)) 7))))])
+    (define words (for*/hash ([r 40] [c 6]) (values (cons r c) (signal "one"))))
+    (define (table word)
+      (scroll-area (apply column #:gap gap (for/list ([r 40]) (apply row #:gap 6 (for/list ([c 6]) (text (word r c) #:width 40)))))))
+    (define hl (shown (table (lambda (r c) (hash-ref words (cons r c)))) 320 200))
+    (headless-frame! hl)
+    (for ([(at s) (in-hash words)] #:when (which (car at) (cdr at))) (signal-set! s "seven"))
+    (headless-frame! hl)
+    (define hl-anew (shown (table (lambda (r c) (if (which r c) "seven" "one"))) 320 200))
+    (headless-frame! hl-anew)
+    (check-true (andmap equal? (pixels hl) (pixels hl-anew)))))
 
 ;; ---- each ---------------------------------------------------------------------------------------------
 

@@ -18,8 +18,7 @@
 (define heading-at 0)
 (define hebrew-at (add1 (string-length (string-join (take paragraphs 2) "\n"))))
 
-(define alignments '(start center end justify))
-(define alignment-names '("Start" "Centre" "End" "Justified"))
+(define alignments '((start . "Start") (center . "Centre") (end . "End") (justify . "Justified")))
 
 ;; A look for each line in view, asked for again after every edit, so a new paragraph has it too.
 (define ((looks align before after) t from to)
@@ -28,7 +27,7 @@
 
 (define (paragraphs-view)
   (define document (signal (text-document sample) #:equal? eq?))
-  (define alignment (signal 0)) (define before (signal 0)) (define after (signal 8))
+  (define alignment (signal 'start)) (define before (signal 0)) (define after (signal 8))
   (define (space-slider key name value)
     (section name
              (row #:gap 8 #:align 'center
@@ -38,14 +37,14 @@
   (column #:gap 8 #:grow 1
           (row #:gap 32 #:align 'start
                (section "Alignment"
-                        (radio-group alignment-names #:key 'alignment #:name "Alignment" #:selection alignment
-                                     #:on-change (lambda (i) (signal-set! alignment i))))
+                        (radio-group (map car alignments) #:label (lambda (a) (cdr (assq a alignments))) #:key 'alignment #:name "Alignment" #:selected alignment
+                                     #:on-change (lambda (a) (signal-set! alignment a))))
                (space-slider 'before "Space above" before)
                (space-slider 'after "Space below" after))
           (text "Justified widens the spaces of each row but the last. The start of Hebrew and Arabic is on the right."
                 #:style-class 'secondary)
           (text-view document #:key 'view #:name "Paragraphs" #:grow 1
-                     #:decorations (signal-map (lambda (i b a) (looks (list-ref alignments i) b a)) alignment before after)
+                     #:decorations (signal-map looks alignment before after)
                      #:on-change (lambda (d tr) (signal-set! document d)))))
 
 (define (align! hl el i) (click! hl (list-ref (element-children (part el 'alignment)) i)) (headless-frame! hl))
@@ -86,7 +85,7 @@
                   (for* ([i (in-range 4)] [pos (in-list (list (+ heading-at 4) (+ hebrew-at 3)))])
                     (align! hl el i)
                     (define r (text-view-position-rect v pos))
-                    (expect (format "at ~a, ~a" pos (list-ref alignment-names i))
+                    (expect (format "at ~a, ~a" pos (list-ref (map cdr alignments) i))
                             (text-view-position-at v (rect-x r) (+ (rect-y r) (/ (rect-h r) 2))) pos))))
          (check "the space above and below moves the lines apart, and the caret stays as high as it was"
                 (lambda (hl el)

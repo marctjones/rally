@@ -180,7 +180,14 @@
     (define x2 (if icons? (+ x1 icon-size gap) x1))
     (define label (source-label s it))
     (define spans (and (columns el) (column-spans el w)))
-    (define detail (and (not spans) (source-detail s it)))
+    (define whole-detail (and (not spans) (source-detail s it)))
+    ;; a long one leaves the label its room, up to half of the row
+    (define detail
+      (let ([room (- w inset x2)])
+        (define (wide t) (let-values ([(tw th) (text-size t font)]) (+ (exact-ceiling tw) 24)))
+        (if (and whole-detail (> (wide whole-detail) (/ room 2)))
+            (fit-text whole-detail (max 0 (- room 24 (min (wide label) (quotient (exact-floor room) 2)))) font)
+            whole-detail)))
     (define dw (if detail (let-values ([(dw dh) (text-size detail font)]) (+ (exact-ceiling dw) 24)) 0))
     (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
     (define shown (fit-text label (max 0 (- label-end x2)) font))

@@ -14,7 +14,7 @@
   (for*/list ([r (in-list (text-content-runs ((semantics-text-runs (element-semantics el)))))] [m (in-value (regexp-match #rx"[0-9]+" (text-run-text r)))] #:when m)
     (string->number (car m))))
 ;; The pixels of the left part, where no bar is, of h rows from y on.
-(define (pixels hl y h) (define bs (make-bytes (* 4 200 h))) (get-argb-pixels (headless-picture hl) 0 y 200 h bs) bs)
+(define (pixels hl y h) (define bs (make-bytes (* 4 200 h))) (get-argb-pixels (window-picture hl) 0 y 200 h bs) bs)
 
 (test-case "in a scroll area only the lines about what is in sight are told, and all in sight are drawn as in a view that is seen whole"
   (define whole (host (text-view (text-document many) #:height high) 400 high))

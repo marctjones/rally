@@ -3,7 +3,6 @@
 
 @title[#:tag "disk"]{Whole Files}
 @defmodule[rally/platform/disk]
-@margin-note{Everything here may still change before the first stable release.}
 
 Files that are whole after a power cut. @racket[call-with-atomic-output-file] writes a file under another name and renames it, so a
 program that ends in between does no harm. When the power fails, though, the new name may have reached the disk and the content not:

@@ -8,7 +8,7 @@
          "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/windows/window.rkt")
 
 (define (headless-pixels hl)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define-values (w h) (values (image-width bm) (image-height bm)))
   (define px (make-bytes (* 4 w h)))
   (get-argb-pixels bm 0 0 w h px)

@@ -13,7 +13,7 @@
 (define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y w h))
 ;; How many pixels of the picture are the drawer's colour.
 (define (marked hl)
-  (define p (headless-picture hl))
+  (define p (window-picture hl))
   (define-values (w h) (values (image-width p) (image-height p)))
   (define bs (make-bytes (* 4 w h)))
   (get-argb-pixels p 0 0 w h bs)

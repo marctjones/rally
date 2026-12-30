@@ -275,11 +275,11 @@
 
 ;; A dialog in which a person chooses the paper and the margins, in points. on-choose is given the paper and the margin.
 (define papers '(default a5 a4 a3 letter legal))
-(define paper-titles '("Default" "A5" "A4" "A3" "Letter" "Legal"))
+(define (paper-title p) (string-titlecase (symbol->string p)))
 (define (page-setup-dialog #:open? [open? #f] #:on-dismiss [on-dismiss #f]
                            #:paper [paper 'default] #:margins [margin 54]
                            #:on-choose [on-choose #f])
-  (define start (or (index-of papers paper) 0))
+  (define start (if (member paper papers) paper (car papers)))
   (define chosen (if (signal? paper) paper (signal start)))
   (define margins (if (signal? margin) margin (signal (if (number? margin) margin 54))))
   (define (dismiss!) (when on-dismiss (on-dismiss)))
@@ -287,14 +287,14 @@
           #:default (action 'choose (word 'ok)
                             #:run (lambda ()
                                     (when on-choose
-                                      (on-choose (list-ref papers (if (signal? paper) start (signal-ref chosen)))
+                                      (on-choose (if (signal? paper) start (signal-ref chosen))
                                                  (signal-ref margins)))
                                     (dismiss!)))
           (column #:gap 12
                   (row #:gap 8 #:align 'center
                        (text (word 'paper))
-                       (choice paper-titles #:name (word 'paper) #:selection (if (signal? paper) start chosen)
-                               #:on-change (lambda (i) (unless (signal? paper) (signal-set! chosen i)))))
+                       (choice papers #:label paper-title #:name (word 'paper) #:selected (if (signal? paper) start chosen)
+                               #:on-change (lambda (p) (unless (signal? paper) (signal-set! chosen p)))))
                   (row #:gap 8 #:align 'center
                        (text (word 'margins))
                        (number-field margins #:name (word 'margins) #:min 0 #:max 200 #:on-change (lambda (n) (unless (signal? margin) (signal-set! margins n))))))))

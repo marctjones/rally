@@ -9,7 +9,6 @@ What a program does as a whole, whatever its windows show. Documents are in @rac
 
 @section[#:tag "application"]{The application}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
 (define (open files)
@@ -63,7 +62,6 @@ they are closed.}
               @defproc[(application-name [application application?]) string?]{})]{What @racket[run-application] was given.}
 
 @subsection[#:style 'unnumbered]{Recent files}
-@margin-note{Everything here may still change before the first stable release.}
 
 @defthing[recent-files signal?]{The files opened or saved last, the newest first, ten at most, as paths. It is a
 @racket[setting], so it is kept on disk once @racket[keep-settings!] has been called. A @racket[document] sees to it by itself.}
@@ -75,7 +73,6 @@ which calls @racket[open] with the chosen one. Nothing shows while there are non
 
 @subsection[#:style 'unnumbered]{Applications, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-open-files! [files (listof path-string?)] [#:links links (listof string?) '()]) void?]{The desktop hands the running
 application files and links.}
@@ -83,7 +80,6 @@ application files and links.}
 @section[#:tag "documents"]{Documents}
 @declare-exporting[rally/documents]
 @defmodule[rally/documents #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 What a program that edits files does with them: New, Open, Save and Save As, asking before changes are lost, keeping a copy
 of unsaved work that outlives a crash, and noticing that another program changed the file. The program says what its
@@ -181,7 +177,6 @@ becomes the file, or, when it raises, none of it. The content is on the disk bef
 leaves the old file or the new one. A link stays a link, and a file that was there keeps its permissions.}
 
 @subsection[#:style 'unnumbered]{Unsaved work after a crash}
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(offer-recovery! [application string?] [recover! (-> recovery? any)]) void?]{When there are copies of unsaved documents that
 no running program holds, asks whether to recover them, to discard them, or neither for now. @racket[recover!] is called
@@ -200,7 +195,6 @@ made, in seconds; and deleting it.}
 
 @section[#:tag "sign-in"]{Signing in at a service}
 @defmodule[rally/sign-in]
-@margin-note{Everything here may still change before the first stable release.}
 
 Many services on the web give a program access only after the person has signed in on a page of theirs. This opens that page in the person's own browser, where they can see whose it is and have
 their passwords, and brings the answer back. It is OAuth 2.0 for programs on a computer (RFC 8252) with a proof that the answer goes to the program that asked (PKCE, RFC 7636).
@@ -256,7 +250,6 @@ The code can be used once and for a short time. Printing an answer does not show
 
 @section[#:tag "web-page"]{A web page in a window of its own}
 @defmodule[rally/web-page]
-@margin-note{Everything here may still change before the first stable release.}
 
 For a help page, a service's own page or anything else that is made for a browser. The system's web view shows it: WebKit on macOS, Edge's WebView2 on Windows, WebKitGTK on Linux. The window belongs to a
 small program of Rally's, so nothing of the page is in yours, and a program that shows no page loads nothing for it.
@@ -319,7 +312,6 @@ An open page takes about 280 MB of memory on Linux and up to 320 MB on Windows a
 
 @section[#:tag "settings"]{Settings}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(setting [key symbol?] [default any/c] [#:contract contract flat-contract? any/c]) writable-signal?]{A signal that is
 kept on disk once @racket[keep-settings!] has been called, for what a person chooses once and finds again:
@@ -335,7 +327,6 @@ or written, so a test can require a module that has settings.}
 
 @section[#:tag "locale-formats"]{Numbers, dates and plurals}
 @declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
 
 Numbers and dates the way the person writes them, which their system knows. A @racket[number-field] does this by itself. Values
 stay plain numbers and dates: only their text differs. These come from @racketidfont{rally/platform/locale}, which says more and

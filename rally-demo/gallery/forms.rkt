@@ -12,7 +12,7 @@
   (define presses (signal 0))
   (define on? (signal #t))
   (define bold? (signal #f))
-  (define picked (signal 0))
+  (define picked (signal (car fruit)))
   (define (press!) (signal-update! presses add1))
   (define add (action 'add "Add one" #:icon 'add #:enabled? on? #:run press!))
   (define bold (action 'bold "Bold" #:icon 'text-bold #:checked? bold? #:run (lambda () (signal-update! bold? not))))
@@ -33,8 +33,8 @@
                     (checkbox "Checked and disabled" #:checked? #t #:enabled? #f)))
       (section "A choice"
                (row #:gap 12 #:align 'center
-                    (choice fruit #:key 'fruit #:name "Fruit" #:selection picked #:on-change (lambda (i) (signal-set! picked i)))
-                    (text (signal-map (lambda (i) (string-append "Chosen: " (list-ref fruit i))) picked) #:key 'picked)))
+                    (choice fruit #:key 'fruit #:name "Fruit" #:selected picked #:on-change (lambda (f) (signal-set! picked f)))
+                    (text (signal-map (lambda (f) (string-append "Chosen: " f)) picked) #:key 'picked)))
       (section "A toolbar, made of actions"
                (toolbar #:key 'toolbar #:name "Example" add bold menu-separator zero
                         (submenu "More" (action 'ten "Add ten" #:run (lambda () (signal-update! presses (lambda (n) (+ n 10))))) zero)))

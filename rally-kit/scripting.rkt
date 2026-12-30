@@ -16,6 +16,9 @@
 ;; value that a command gave, unless a command does that for it. So the list is the security of it: a command that runs any text as a
 ;; program, or writes any file, gives all of that away.
 ;;
+;; The list takes actions too, as a menu does, each a command without arguments under its id. One that is off ends the script with the reason,
+;; where it has one, and names the command that would allow it, where that is in the list (rally's off-because).
+;;
 ;; A script runs on a thread of its own, so the windows stay in use; each command runs on the interface thread, as an action does. A script
 ;; ends when it is stopped, when it takes more memory than #:memory, or prints without end. Text of several lines that was pasted is
 ;; run only when the person says so. A door's client can read the console and type nothing there (door-read-only).
@@ -29,7 +32,7 @@
  (contract-out
   [rename make-command script-command
           (->i ([name (and/c symbol? (not/c reserved-name?))] [proc procedure?]) (#:arguments [arguments (listof string?)] #:help [help string?]) [_ script-command?])]
-  [make-scripting (->* (string? (listof script-command?) (-> (listof window?)))
+  [make-scripting (->* (string? (listof (or/c script-command? action?)) (-> (listof window?)))
                        (#:on? boolean? #:on-change (-> boolean? any) #:history (listof string?) #:memory exact-positive-integer?)
                        scripting?)]
   [scripting? (-> any/c boolean?)]
@@ -44,6 +47,21 @@
 (define script-command? command?)
 (define (make-command name proc #:arguments [arguments '()] #:help [help ""]) (command name proc arguments help))
 
+;; An action as a command
+(define (as-command c ids windows)
+  (cond
+    [(action? c)
+     (define (run)
+       (define w (let ([ws (windows)]) (and (pair? ws) (car ws))))
+       (cond [(action-offered? c) (if w (root-perform! (window-root w) c) (perform c)) (void)]
+             [else
+              (define why (action-off-because c))
+              (define offer (and why (off-because-offer why)))
+              (error (string-append (if why (off-because-why why) (kit-word 'command-off (symbol->string (action-id c))))
+                                    (if (and offer (memq (action-id offer) ids)) (string-append "\n" (kit-word 'allowed-by (symbol->string (action-id offer)))) "")))]))
+     (command (action-id c) run '() (menu-label-text (action-title c)))]
+    [else c]))
+
 (define most-printed 200000)      ; characters, in one run
 (define grace 1)                  ; seconds between asking a script to end and ending it
 
@@ -55,7 +73,7 @@
 (define (make-scripting name commands windows #:on? [on? #f] #:on-change [on-change void] #:history [history '()] #:memory [memory (* 256 1024 1024)])
   (define running (signal #f #:equal? eq?))
   (define on* (signal on?))
-  (define s (scripting name (make-world commands) windows on* (computed (lambda () (signal-ref on*))) on-change memory running (computed (lambda () (and (signal-ref running) #t)))
+  (define s (scripting name (make-world (for/list ([c (in-list commands)]) (as-command c (filter values (map (lambda (c) (and (action? c) (action-id c))) commands)) windows))) windows on* (computed (lambda () (signal-ref on*))) on-change memory running (computed (lambda () (and (signal-ref running) #t)))
                        (current-parameterization) #f))
   (set-scripting-transcript! s
     (make-transcript #:history history #:complete? whole? #:on-enter (lambda (text) (entered s text))))

@@ -57,6 +57,29 @@
   (for ([r (in-list many)])
     (check-true (for/or ([m (in-list merged)]) (equal? (rect-union m r) m)) "each is covered")))
 
+(test-case "whatever is damaged stays covered, by a few rectangles inside what it spans"
+  (for ([seed 400])
+    (random-seed seed)
+    (define rs (for/list ([_ (random 1 60)]) (rect (random 500) (random 400) (random 80) (random 40))))
+    (define real (filter (lambda (r) (not (rect-empty? r))) rs))
+    (define merged (merge-damage rs))
+    (check-true (<= (length merged) max-damage))
+    (for ([r (in-list real)])
+      (check-true (for/or ([m (in-list merged)]) (equal? (rect-union m r) m)) (format "seed ~a: ~a" seed r)))
+    (unless (null? real)
+      (check-equal? (foldl rect-union (car merged) (cdr merged)) (foldl rect-union (car real) (cdr real))))))
+
+;; Every cell of a table changed, with a gap around each: it took the cube of their number (rally #704).
+(test-case "joining many rectangles that do not touch costs in step with their number"
+  (define (cells rows) (for*/list ([y rows] [x 12]) (rect (* 68 x) (* 24 y) 40 20)))
+  (define (cost rs)
+    (merge-damage rs)
+    (define before (current-memory-use 'cumulative))
+    (for ([_ 20]) (merge-damage rs))
+    (- (current-memory-use 'cumulative) before))
+  (define few (cells 10)) (define many (cells 80))
+  (check-true (< (cost many) (* 16 (cost few)))))
+
 (define shade 20)   ; of 255
 ;; What the damage is for: painting the new list in the difference, over the old one's pixels, gives the new one's.
 (test-case "painting the difference gives the pixels of painting it all"
@@ -141,7 +164,7 @@
 
 (test-case "damage rectangles that overlap paint a round corner once (#191)"
   (define hl (make-headless (row (button "Save" #:style-class 'accent)) #:width 80 #:height 80 #:theme light-theme))
-  (define (pixels) (bytes-of (headless-picture hl)))
+  (define (pixels) (bytes-of (window-picture hl)))
   (headless-paint-all! hl)
   (define once (pixels))
   (define twice (image-frame (make-image 80 80)))
@@ -173,9 +196,9 @@
 ;; After what was done to hl: the pixels its frames left are those of painting the whole window.
 (define (check-pixels hl what)
   (headless-frame! hl)
-  (define left (bytes-of (headless-picture hl)))
+  (define left (bytes-of (window-picture hl)))
   (headless-paint-all! hl)
-  (check-true (equal? left (bytes-of (headless-picture hl))) what))
+  (check-true (equal? left (bytes-of (window-picture hl))) what))
 
 (test-case "a key repaints the row it is on, a moved caret two of them, and nothing changed repaints nothing"
   (define el (text-view (text-document text) #:grow 1 #:gutter '((numbers . 3)) #:decorations (line-number-source)))

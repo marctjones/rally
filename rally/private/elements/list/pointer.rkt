@@ -1,9 +1,19 @@
 #lang racket/base
 ;; What the pointer does, and the list's other events.
-(require racket/set "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/input.rkt"
+(require racket/set "../../base/geom.rkt" "../../tree/element.rkt" (only-in "../../runtime/element-services.rkt" element-root-of root-explain!) "../../mechanisms/layout.rkt" "../../mechanisms/input.rkt"
          "../../paint-kit/scroll-bar.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt" "keys.rkt"
          "row-views.rkt" "drag.rkt")
-(provide on-event)
+(provide on-event off-row-at)
+
+;; For the root's tooltip (runtime/root/off.rkt): what is off at a place in the list, and where
+(define (off-row-at el)
+  (lambda (x y)
+    (define i (row-at el x y))
+    (define why (and i (off-row el i)))
+    (and why (cons why (row-rect el i)))))
+(define (row-place el i)
+  (define b (element-absolute-bounds el))
+  (rect-translate (row-rect el i) (rect-x b) (rect-y b)))
 
 (define (on-event el e)
   ;; a row's element that was kept for a press (place-row-views!) is asked for again once the press is over
@@ -58,6 +68,8 @@
        (when (and kept i (many? el) (equal? (car kept) (key-at el i))) (choose-only! el i)))
      (cond
        [(not i) (let ([column (heading-at el (event-x e) (event-y e))]) (when column (sort-by! el column)))]
+       ;; a press on a row that is off is asking why
+       [(and (off-row el i) (not (menu? el))) (when (element-root-of el) (root-explain! (element-root-of el) el (off-row el i) #:anchor (row-place el i)))]
        [(memq (list-view-role el) '(menu list-box)) (activate! el i)]
        ;; #:activate-on 'click: one click activates (a sidebar of files, where a click opens one)
        [(eq? (property el 'activate-on) 'click)

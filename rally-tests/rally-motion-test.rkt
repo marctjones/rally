@@ -102,7 +102,7 @@
   (headless-move! hl 10 12)
   (check-equal? (background (look)) (role->hex 'control-hover))
   (check-false (moving? hl))
-  (define calm (theme-refine (fluent-theme #:scheme 'light #:reduced-motion? #t) 'button fading))
+  (define calm (theme-refine (rally-theme #:scheme 'light #:reduced-motion? #t) 'button fading))
   (define-values (b2 look2) (watched-button))
   (define-values (hl2 at) (window b2 #:theme calm))
   (headless-move! hl2 10 12)
@@ -188,7 +188,7 @@
   (signal-set! shown? #t) (at 2750)
   (check-true (moving? hl))
   (define still (progress #:name "Work" #:width 200 #:value #f))
-  (define-values (hl2 at2) (window still #:theme (fluent-theme #:reduced-motion? #t)))
+  (define-values (hl2 at2) (window still #:theme (rally-theme #:reduced-motion? #t)))
   (at2 700) (define-values (x w) (last-dot still))
   (check-equal? (list x w) '(67 67))
   (check-false (moving? hl2)))
@@ -199,7 +199,7 @@
   (theme-refine light-theme 'button (element-style [transition (transition 100 #:of '(place arrive leave) #:easing 'linear)])))
 (define (rows-window names #:theme [theme moving-theme])
   (define-values (hl at) (window (keyed-view names (lambda (n) (button n #:key n)) #:key values) #:theme theme))
-  (values hl at (lambda () (define b (headless-picture hl)) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels b 0 0 300 200 bs) bs)))
+  (values hl at (lambda () (define b (window-picture hl)) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels b 0 0 300 200 bs) bs)))
 
 (test-case "rows put in another order are drawn on their way, and are at their new place at once"
   (define names (signal '("One" "Two")))
@@ -235,7 +235,7 @@
 (test-case "with reduced motion all of it is at once"
   (define names (signal '("One" "Two" "Three")))
   (define-values (hl at pixels)
-    (rows-window names #:theme (theme-refine (fluent-theme #:reduced-motion? #t) 'button (element-style [transition (transition 'motion-fast #:of '(place arrive leave))]))))
+    (rows-window names #:theme (theme-refine (rally-theme #:reduced-motion? #t) 'button (element-style [transition (transition 'motion-fast #:of '(place arrive leave))]))))
   (signal-set! names '("Three" "One")) (at 0)
   (check-false (moving? hl)))
 
@@ -258,7 +258,7 @@
   (wheel! -3) (at 236) (at 260) (check-true (< (y) down)))
 (test-case "the mark goes to the row selected next, and with the row when only the data moves it"
   (define-values (l hl at) (list-window))
-  (define (pixels) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels (headless-picture hl) 0 0 300 200 bs) bs)
+  (define (pixels) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels (window-picture hl) 0 0 300 200 bs) bs)
   (set-property! l 'selected 0) (at 0) (at 16) (check-false (moving? hl))
   (set-property! l 'selected 2) (at 20) (at 60) (define half (pixels))
   (check-true (moving? hl))
@@ -316,7 +316,7 @@
   (define s (switch "Dark")) (define p (progress #:name "Work" #:value #f))
   (define-values (hl at) (window (column #:align 'start s p all)))
   (define (pixels)
-    (define b (headless-picture hl)) (define bs (make-bytes (* 4 300 200)))
+    (define b (window-picture hl)) (define bs (make-bytes (* 4 300 200)))
     (get-argb-pixels b 0 0 300 200 bs) bs)
   (set-property! s 'checked? #t) (signal-set! open? #t)
   (for ([t '(0 20 60 120 200 300)])

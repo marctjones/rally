@@ -29,7 +29,7 @@
 ;; An editing command (action.rkt's #:edit) with nothing to do is grey only while its menu is open. AppKit gives a
 ;; disabled item's key equivalent to nobody, and what there is to do is known a frame late: Command-A and
 ;; Command-C pressed quickly must both arrive.
-(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../mechanisms/menu-bar.rkt" (only-in "../../base/words.rkt" word) (only-in "../../tree/action.rkt" action? action-edit)
+(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../mechanisms/menu-bar.rkt" (only-in "../../base/words.rkt" word) (only-in "../../tree/action.rkt" action? action-edit off-because-why)
          (only-in "../../drawing/icon.rkt" draw-icon!) (only-in "../../drawing/gfx.rkt" render-picture write-picture))
 (define on-action void)
 (provide set-menu-bar! set-application-commands! set-outside-menu! icon-image menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
@@ -185,12 +185,20 @@
                    (or (menu-command*-enabled? c)
                        (and grey? (not (let ([m (tell it menu)]) (and m (menu-open? m))))))))
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
+  (set-reason! it c)
   (define st (if (menu-command*-checked? c) 1 0))
   (unless (= (tell #:type _NSInteger it state) st) (tellv it setState: #:type _NSInteger st))
   (define image (and (menu-command*-icon c) (icon-image (menu-command*-icon c))))
   (unless (same-object? (tell it image) image) (tellv it setImage: image))
   (unless (= (tell #:type _NSInteger it tag) tag) (tellv it setTag: #:type _NSInteger tag))
   (hash-set! actions tag (menu-command*-action c)))
+
+;; Why it is off, as its tooltip, which is all that the system's menu has a place for: it shows it to a resting pointer and gives it to VoiceOver as
+;; the item's help. The step that would allow it is offered where the application shows the command itself.
+(define (set-reason! it c)
+  (define why (let ([off (menu-entry-off-because c)]) (and off (off-because-why off))))
+  (define now (tell it toolTip))
+  (unless (equal? why (and now (tell #:type _NSString it toolTip))) (if why (tellv it setToolTip: #:type _NSString why) (tellv it setToolTip: #:type _id #f))))
 
 ;; Sets an existing submenu item to show c, its own menu's items in place.
 (define (update-submenu! it c next-tag! off?)
@@ -201,6 +209,7 @@
     (tellv sub setTitle: #:type _NSString label))
   (define on? (and (not off?) (submenu*-enabled? c)))
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
+  (set-reason! it c)
   (update-menu! sub (submenu*-items c) next-tag! (not on?)))
 
 (define (new-item c next-tag! off?)

@@ -79,7 +79,7 @@
 (define (caret-place-nodes el)
   (define d (text-view-document el))
   (define at (and (active? el) (min (editor-state-length d) (text-view-state-caret (view el)))))
-  (define table (and at (text-table-at (state-rich-text d) at)))
+  (define table (and at (flow-table-at (flow-of el) at)))   ; as the layout has it: to read it from the text would read all of it at each key (#694)
   (define cell (and table (text-table-cell-at table at)))
   (if cell
       (list (vnode 'caret-table 'label (word 'table-of (text-table-row-count table) (text-table-column-count table)) #:live 'polite)

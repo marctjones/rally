@@ -72,6 +72,20 @@
   (set-menu-bar! (bar #f 'search 'add))
   (check-equal? (map menu-item-icon '("Item 0" "Item 1" "Item 2")) '(#f search add)))
 
+;; AppKit's tooltip is what it shows for a resting pointer and what VoiceOver reads as the item's help.
+(test-case "a command that is off says why in its item's tooltip, which goes when it is on (#697)"
+  (define (bar on) (menu-bar (bar-menu "Bill" (menu-command "Send" void #:enabled? on) (submenu "Export" #:enabled? on (menu-command "As PDF" void)))))
+  (define (tips) (for/list ([it (in-list (menu-bar-items))] #:when (member (tell #:type _NSString it title) '("Send" "Export")))
+                   (and (tell it toolTip) (tell #:type _NSString it toolTip))))
+  (set-menu-bar! (bar (off-because "This invoice is already sent")))
+  (check-equal? (tips) '("This invoice is already sent" "This invoice is already sent"))
+  (check-false (car (menu-item-state "Send")))
+  (set-menu-bar! (bar (off-because "This invoice is already paid")))
+  (check-equal? (tips) '("This invoice is already paid" "This invoice is already paid"))
+  (set-menu-bar! (bar #t))
+  (check-equal? (tips) '(#f #f))
+  (check-true (car (menu-item-state "Send"))))
+
 (test-case "submenus: nested to any depth, updated in place, commands inside run; one that is off disables its commands"
   (define ran '())
   (define (did what) (lambda () (set! ran (cons what ran))))

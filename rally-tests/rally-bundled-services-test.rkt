@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a packaged program reads from files of its own while it runs, tried where there is no Racket (rally #652): Skia and its fonts in a PDF, SQLite for
 ;; the search index, the system's spelling, and a module that is required late by its name. Its folder has been moved since it was made, as an installation does.
-(require "temp.rkt" rackunit racket/file racket/port "packed.rkt" "missing.rkt" (only-in "../rally/platform/search.rkt" sqlite-library-path))
+(require "temp.rkt" rackunit racket/file racket/port "packed.rkt" "missing.rkt" "start-folder.rkt" (only-in "../rally/platform/search.rkt" sqlite-library-path))
 
 (write-program! "late.rkt" '(provide answer) '(define (answer) 42))
 (write-program! "services.rkt"
@@ -37,4 +37,7 @@
   (subprocess-wait process)
   (define sqlite? (with-handlers ([exn:fail? (lambda (_) (missing! "SQLite") #f)]) (sqlite-library-path)))
   (define-values (answers expected) (values (if (file-exists? result) (file->value result) said) '("its own" #t #t (#(42)) 42)))
-  (if (or sqlite? (string? answers)) (check-equal? answers expected) (check-equal? (remove (list-ref answers 3) answers) (remove '(#(42)) expected))))
+  (if (or sqlite? (string? answers)) (check-equal? answers expected) (check-equal? (remove (list-ref answers 3) answers) (remove '(#(42)) expected)))
+  ;; from a folder that has a file for every library's name that the program asked for in vain
+  (check-equal? (taken-from-start-folder (apply build-path moved parts) (list (path->string result)) env) '())
+  (check-equal? (taken-from-start-folder (apply build-path moved parts) (list "--rally-picture-worker") env) '()))

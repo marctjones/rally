@@ -2,7 +2,7 @@
 ;; Lists of properties, the ones that every element has, and an element type made of a list and hooks over those.
 (require (only-in "../../base/site.rkt" placed) racket/contract/base (for-syntax racket/base "../../base/option-names.rkt") "../property.rkt" "../../base/geom.rkt" "../../base/cursor.rkt"
          (only-in "../drag.rkt" drag? drop-target?) (only-in "../../drawing/theme.rkt" theme?) (only-in "../../drawing/effect.rkt" filter-value?)
-         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" shortcut/c) (only-in "../command.rkt" command?) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
+         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" shortcut/c) (only-in "../command.rkt" command?) (only-in "../action.rkt" enabled/c) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
          "type.rkt" "node.rkt")
 (provide properties define-properties (for-syntax option-names) size/c base-properties inherited-names context-names base-type make-element-type)
 
@@ -68,7 +68,8 @@
 ;; Every element's properties.
 (define-properties base-properties
          [visible? #t measure paint accessibility #:contract boolean?]
-         [enabled? #t paint accessibility style #:contract boolean?]
+         ;; #f, or an off-because, which says why (tree/action.rkt, rally #697)
+         [enabled? #t paint accessibility style #:contract enabled/c]
          [width #f measure #:contract size/c] [height #f measure #:contract size/c]
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
          [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]

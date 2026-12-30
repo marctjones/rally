@@ -111,7 +111,7 @@
     (define s (element-semantics el))
     (if (hash-empty? (semantics-relations s)) (hash-remove! related el) (hash-set! related el #t))
     (define at (element-absolute-bounds el)) (define shown (shown-bounds el))
-    (define context (list (element-enabled? el) (property el 'live) (property el 'direction)))
+    (define context (list (element-enabled? el) (element-off-because el) (property el 'live) (property el 'direction)))
     (define all-below?
       (or all? (hash-ref whole el #f)
           (not (and was (entry-nodes was) (equal? context (entry-context was))

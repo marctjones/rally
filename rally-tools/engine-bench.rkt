@@ -12,7 +12,7 @@
 ;;   reverse     set-children! with the children reversed
 ;;   keyed       a keyed list (view.rkt's keyed-children!): one item removed, one put first, all reversed
 ;;   scrolled-*  a keyed list of texts in a scroll area, and the same as the language's `each` makes it: another text for
-;;               one item, and for all of them (#686)
+;;               one item, and for all of them (#686); and a table of n cells with gaps, all changed (#704)
 ;;   detach      n elements bound to one signal leave a root (#31)
 ;;   deep-*      a tree of rows and columns ten wide, about `size` leaves: its first frame, a full
 ;;               paint, a property read by every element, Tab's focus order, a pointer move, and
@@ -161,7 +161,12 @@
     (measure "scrolled-one" n (setup plain) one)
     (measure "scrolled-all" n (setup plain) all)
     (measure "scrolled-each-one" n (setup each) one)
-    (measure "scrolled-each-all" n (setup each) all))
+    (measure "scrolled-each-all" n (setup each) all)
+    ;; cells that do not touch, so that each is damage of its own
+    (define (cells items)
+      (apply column #:gap 2 (for/list ([_ (in-range (quotient n 12))])
+                              (apply row #:gap 6 (for/list ([_ 12]) (text (signal-map (lambda (l) (cdar l)) items) #:width 24))))))
+    (measure "scrolled-cells" n (setup cells) all))
 
   (measure "detach" n
            (lambda ()

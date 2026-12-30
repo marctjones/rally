@@ -216,7 +216,7 @@
                         (button "Default") (button "Accent" #:style-class 'accent) (button "Off" #:enabled? #f)
                         (checkbox "On" #:checked? #t) (checkbox "Off")))
     (define hl (make-headless tree #:width 200 #:height 260 #:scale scale #:theme t))
-    (define bm (headless-picture hl))
+    (define bm (window-picture hl))
     (check-equal? (image-width bm) 200)
     (check-= (image-scale bm) scale 0)
     ;; something other than the ground was drawn where the accent button is
@@ -272,7 +272,7 @@
   (define hl (make-headless (column #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
   (define r (headless-root hl))
   (headless-key! hl 'tab)
-  (define (pixels) (let ([b (make-bytes (* 4 300 80))]) (get-argb-pixels (headless-picture hl) 0 0 300 80 b) b))
+  (define (pixels) (let ([b (make-bytes (* 4 300 80))]) (get-argb-pixels (window-picture hl) 0 0 300 80 b) b))
   (define before (pixels))
   (define caret0 (root-caret-rect r))
   (check-true (rect? caret0) "a focused field reports its caret")
@@ -308,7 +308,7 @@
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
   (define picks '())
-  (define c (choice '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (i) (set! picks (cons i picks)))))
+  (define c (choice '("System" "Light" "Dark") #:selected "System" #:on-change (lambda (v) (set! picks (cons v picks)))))
   (define other (button "Other"))
   (define hl (make-headless (column #:padding 10 #:gap 6 #:align 'start c other) #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))
@@ -320,8 +320,8 @@
   (check-true (> (rect-y (element-bounds m)) (rect-y b)) "below the chooser")
   (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
   (check-false (choice-open? c))
-  (check-equal? (choice-selection c) 2)
-  (check-equal? picks '(2))
+  (check-equal? (choice-selected c) "Dark")
+  (check-equal? picks '("Dark"))
   (check-eq? (root-focused r) c "focus returns to the chooser")
   ;; Space opens; Escape closes unchanged
   (headless-key! hl #\space)
@@ -330,24 +330,24 @@
   (check-eq? (root-focused r) (car (root-overlays r)) "Tab stays inside the open menu")
   (headless-key! hl 'escape)
   (check-false (choice-open? c))
-  (check-equal? (choice-selection c) 2)
+  (check-equal? (choice-selected c) "Dark")
   ;; a click on a row chooses it; a click outside closes and does nothing else
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (define mb (element-absolute-bounds (car (root-overlays r))))
   (headless-click! hl (+ (rect-x mb) 30) (+ (rect-y mb) 4 12))
-  (check-equal? (choice-selection c) 0)
+  (check-equal? (choice-selected c) "System")
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (headless-click! hl 290 190)
   (check-false (choice-open? c))
-  (check-equal? (choice-selection c) 0)
+  (check-equal? (choice-selected c) "System")
   ;; Up and Down on the closed chooser step through the items
   (headless-key! hl 'down)
-  (check-equal? (choice-selection c) 1))
+  (check-equal? (choice-selected c) "Light"))
 
 (test-case "chooser: the ring of the first and of the last row is whole beside the menu's edge (#423)"
   (define ring (parse-color "#ff00ff"))   ; a colour that nothing else has
-  (define theme (theme-refine (fluent-theme #:reduced-motion? #t) 'popup-list (element-style [focus ring focus-inner #f])))
-  (define c (choice '("System" "Light" "Dark") #:selection 0))
+  (define theme (theme-refine (rally-theme #:reduced-motion? #t) 'popup-list (element-style [focus ring focus-inner #f])))
+  (define c (choice '("System" "Light" "Dark") #:selected "System"))
   (define hl (make-headless (column #:padding 10 #:align 'start c) #:width 300 #:height 200 #:scale 2 #:theme theme))
   (headless-key! hl 'tab)
   (headless-key! hl #\space)
@@ -357,7 +357,7 @@
   ;; how many of the 8 pixels from y on, in the menu's middle, are the ring's: there are 2 pixels to 1
   (define (ring-pixels y)
     (define px (make-bytes (* 4 8)))
-    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
+    (get-argb-pixels (window-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
     (for/sum ([i 8]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
   (define (row-top i) (+ (rect-y m) (rect-y (list-view-row-rect popup i))))
   (define whole (* 2 (theme-metric theme 'focus-width)))
@@ -437,7 +437,7 @@
     (define hl (make-headless (column #:padding 4 #:align 'start c) #:width 60 #:height 40 #:theme light-theme))
     (define (shot)
       (headless-frame! hl)
-      (define bm (headless-picture hl))
+      (define bm (window-picture hl))
       (define w (image-width bm)) (define h (image-height bm))
       (define px (make-bytes (* 4 w h)))
       (get-argb-pixels bm 0 0 w h px)
@@ -640,7 +640,7 @@
 
 (test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"
   (define (sizes density)
-    (define th (fluent-theme #:density density))
+    (define th (rally-theme #:density density))
     (define kids (list (checkbox "On") (switch "On") (radio-group '("One"))))
     (define hl (make-headless (apply column kids) #:width 300 #:height 300 #:theme th))
     (headless-frame! hl)
@@ -658,7 +658,7 @@
   (headless-frame! hl)
   (for ([el (list l f b c)]) (check-equal? (rect-x (element-absolute-bounds el)) 20))
   (check-equal? (rect-h (element-bounds b)) (theme-metric light-theme 'control-height))
-  (define (at x y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) x y 1 1 px) px)
+  (define (at x y) (define px (make-bytes 4)) (get-argb-pixels (window-picture hl) x y 1 1 px) px)
   (define y (exact-round (+ (rect-y (element-absolute-bounds b)) 10)))
   (define ground (at 18 y))
   (headless-key! hl 'tab) (headless-key! hl 'tab)

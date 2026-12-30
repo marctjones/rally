@@ -6,7 +6,7 @@
 (require "../../rally/main.rkt" "../../rally/grid.rkt" "../../rally/editor.rkt")
 
 (define-values (accepted loud colour folder asking? said) 
-  (values (signal #f) (signal 20) (signal 0) (signal "") (signal #f) (signal "Nothing yet")))
+  (values (signal #f) (signal 20) (signal "Red") (signal "") (signal #f) (signal "Nothing yet")))
 
 (define letter
   (let* ([before "Dear Ada,\nhere are the prices.\n"]
@@ -34,7 +34,7 @@
     (text-field "Ada" #:name "Your name")
     (checkbox "I accept the rules" #:checked? accepted #:on-change (lambda (v) (signal-set! accepted v)))
     (slider #:name "Loudness" #:min 0 #:max 100 #:step 10 #:value loud #:on-change (lambda (v) (signal-set! loud v)))
-    (choice '("Red" "Green" "Blue") #:name "Colour" #:selection colour #:on-change (lambda (i) (signal-set! colour i)))
+    (choice '("Red" "Green" "Blue") #:name "Colour" #:selected colour #:on-change (lambda (i) (signal-set! colour i)))
     (list-view (list-source '("Apple" "Pear" "Plum")) #:name "Fruit" #:height 80)
     (tree '("Animals") (lambda (x) (if (equal? x "Animals") '("Cat" "Dog") '())) #:name "Kinds" #:height 80)
     (text-view letter #:name "Letter" #:height 150)
@@ -43,7 +43,7 @@
     (text said #:live 'polite)
     new-folder)))
 
-(define-values (page size on? count part tab-at done) (values (signal 0) (signal 0) (signal #f) (signal 3) (signal "") (signal 0) (signal 1/4)))
+(define-values (page size on? count part tab-at done) (values (signal 0) (signal "Small") (signal #f) (signal 3) (signal "") (signal 0) (signal 1/4)))
 (define hours (vector (vector "Day" "Ada" "Grace") (vector "Monday" "3" "4") (vector "Tuesday" "5" "6")))
 (define (open-more)
   (open-window
@@ -51,7 +51,7 @@
    (column
     #:gap 8 #:padding 10
     (switch "Dark mode" #:checked? on? #:on-change (lambda (v) (signal-set! on? v)))
-    (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection size #:on-change (lambda (i) (signal-set! size i)))
+    (radio-group '("Small" "Medium" "Large") #:name "Size" #:selected size #:on-change (lambda (i) (signal-set! size i)))
     (number-field count #:name "Copies" #:min 1 #:max 9 #:on-change (lambda (v) (signal-set! count v)))
     (text-field "" #:name "Address" #:validate (lambda (s) (if (regexp-match? #rx"@" s) #f "An address has an @")))
     (combo-box part '("Bell" "Saddle" "Wheel") #:name "Part" #:on-change (lambda (v) (signal-set! part v)))

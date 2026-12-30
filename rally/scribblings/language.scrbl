@@ -13,7 +13,6 @@
 
 @title[#:tag "language" #:style 'toc]{The language: @tt{#lang rally}}
 @declare-exporting[rally/language]
-@margin-note{Everything here may still change before the first stable release.}
 
 In plain Racket a program makes @tech{signals}, and passes on what they hold. In the language it keeps @deftech{state} and says what is shown for it. A
 control follows whatever it reads, and one that is given state writes to it.
@@ -49,7 +48,8 @@ A @racket[window] has a title, options and one element. It opens when the file i
 @item{@racket[derived] is what follows from state. It can't be set.}
 @item{The field is given @racketidfont{typed} itself. It shows it, and what a person types is its new value. So @racketidfont{add!} empties the field with
 @racket[(set! typed "")].}
-@item{The text and @racket[#:enabled?] are expressions over state, and follow it. It doesn't matter through how many functions they read it.}
+@item{The text and @racket[#:enabled?] are expressions over state, and follow it. It doesn't matter through how many functions they read it.
+In place of @racket[#f], @racket[#:enabled?] can say why: @racket[(if (string=? typed "") (off-because "Nothing is typed yet") #t)] (@secref["why-off"]).}
 @item{What a button does is a procedure, as in plain Racket: @racket[#:action add!], or @racket[(lambda () (set! typed ""))]. Written as @racket[#:action (set! typed "")]
 it would happen at once, so that is an error when the program is compiled.}]
 

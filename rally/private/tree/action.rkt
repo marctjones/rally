@@ -10,7 +10,10 @@
 ;;       keys      its shortcuts, each a key, a list of modifiers ending in one ('meta is Command
 ;;                 on macOS and Control elsewhere), or keys in sequence, '(sequence (control #\x) #\k); a menu shows the
 ;;                 first, and each runs it. Which of them count is the key profile's to say (key-profile.rkt): action-keys-now
-;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
+;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow. In place of #f it may be an off-because, which says
+;;                 why the command is off
+;;   (off-because "This invoice is already sent" #:offer reopen)     off, with the reason in the program's words (rally #697), and an action:
+;;                 the step that would allow the command. Whatever takes #:enabled? takes one. A prefab, so that one without an offer is plain data
 ;;       checked?  for a command that is on or off (Show Toolbar): a boolean or a signal of one, which a
 ;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item
 ;;       edit      #f, or which standard editing command it is: 'copy 'cut 'paste 'select-all 'undo 'redo. Chosen
@@ -21,7 +24,7 @@
 ;;       run       a thunk
 ;;   (action-with save #:icon 'save #:title "Save Notes")   the same command with something changed; the rest is as it was
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
-;;                 (invoker.rkt), or does nothing while it is not enabled
+;;                 (invoker.rkt), or does nothing while it is not enabled, and gives the off-because then, if there is one
 ;;   (perform f arg ...)   calls f, an action or any procedure, through the invoker exactly once:
 ;;                 how Rally runs whatever was given as an #:action, a key binding or a callback. #:element, #:name and #:kind
 ;;                 are what the invoker is told; an action is run as whoever made it
@@ -29,17 +32,27 @@
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
 (require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" shortcut/c) (only-in "key-profile.rkt" keys-now) (only-in "../drawing/icon.rkt" icon-name?))
+(define reason/c (flat-named-contract "a string that says why" (lambda (v) (and (string? v) (regexp-match? #px"\\S" v)))))
+;; Whether a value of an #:enabled? means on
+(define (enabled-value? v) (and v (not (off-because? v)) #t))
+(define enabled/c (or/c boolean? (flat-named-contract 'off-because? (lambda (v) (off-because? v)))))   ; off-because? is defined below
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
  (contract-out
+  [off-because (->* (reason/c) (#:offer (or/c #f action?)) off-because?)]
+  [off-because? (-> any/c boolean?)]
+  [off-because-why (-> off-because? string?)]
+  [off-because-offer (-> off-because? (or/c #f action?))]
+  [enabled-value? (-> any/c boolean?)]
+  [enabled/c flat-contract?]
   [action (->* (symbol? string?)
-               (#:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
+               (#:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal?)
                 #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?)
                 #:edit (or/c #f edit/c))
                action?)]
   [action-with (->* (action?)
-                    (#:id symbol? #:title string? #:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
+                    (#:id symbol? #:title string? #:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal?)
                      #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?) #:edit (or/c #f edit/c))
                     action?)]
   [action? (-> any/c boolean?)]
@@ -47,8 +60,9 @@
   [action-title (-> action? string?)]
   [action-keys (-> action? (listof (and/c pair? shortcut/c)))]
   [action-keys-now (-> action? (listof (and/c pair? shortcut/c)))]
-  [action-enabled? (-> action? (or/c boolean? signal?))]
+  [action-enabled? (-> action? (or/c enabled/c signal?))]
   [action-enabled-now? (-> action? boolean?)]
+  [action-off-because (->* (action?) (edits/c) (or/c #f off-because?))]
   [action-checked? (-> action? (or/c 'none boolean? signal?))]
   [action-check-now (-> action? (or/c #f 'off 'on))]
   [action-icon (-> action? (or/c #f icon-name?))]
@@ -59,12 +73,19 @@
   [edit/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?)) #:rest list? any)]))
 
+;; A shape that anyone may make: one that came from elsewhere is looked at by off-because?
+(struct off (why offer) #:prefab #:constructor-name make-off #:omit-define-syntaxes)
+(define (off-because why #:offer [offer #f]) (make-off why offer))
+(define (off-because? v) (and (off? v) (reason/c (off-why v)) (let ([o (off-offer v)]) (or (not o) (action? o)))))
+(define off-because-why off-why)
+(define off-because-offer off-offer)
+
 ;; owner: whose code made it (owner.rkt), which run then is, wherever the action is put
 (struct action* (id title keys enabled? run checked? icon edit owner)
   #:transparent
   #:property prop:owned (list (lambda (a) (action*-owner a)) (lambda (a) #f) (lambda (a) #f))
   #:property prop:object-name (lambda (a) (action*-id a))
-  #:property prop:procedure (lambda (a) (perform a)))
+  #:property prop:procedure (lambda (a) (or (action-off-because a) (perform a))))
 
 (define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run [run #f]
                 #:checked? [checked? 'none] #:icon [icon #f] #:edit [edit #f])
@@ -92,10 +113,15 @@
 (define action-icon action*-icon)
 (define action-edit action*-edit)
 
-;; Whether a can run now. Inside a computed signal this follows a's enabled? signal.
-(define (action-enabled-now? a)
+;; Whether a can run now, and why it can't, where the program says. Inside a computed signal these follow a's enabled? signal.
+(define (enabled-now a)
   (define e (action*-enabled? a))
-  (and (if (signal? e) (signal-ref e) e) #t))
+  (if (signal? e) (signal-ref e) e))
+(define (action-enabled-now? a) (enabled-value? (enabled-now a)))
+;; edits as for action-ready?: what the element that hears an editing command says of it comes before the reason of the application's own
+(define (action-off-because a [edits (hasheq)])
+  (define v (enabled-now a))
+  (and (off-because? v) (not (hash-has-key? edits (action-edit a))) v))
 
 ;; Whether a's shortcut in a menu bar, or its button, may run it now. An editing command always: the element with the
 ;; focus may take it when the application's own command cannot run.
@@ -136,6 +162,24 @@
     (save)
     (check-equal? runs 1 "not enabled, so nothing ran")
     (signal-set! on? #t))
+
+  (test-case "one that is off says why, and gives that when it is called"
+    (define reopen (action 'reopen "Reopen" #:run void))
+    (define why (signal (off-because "This invoice is already sent" #:offer reopen)))
+    (define ran 0)
+    (define send (action 'send "Send" #:enabled? why #:run (lambda () (set! ran (add1 ran)))))
+    (check-false (action-enabled-now? send))
+    (check-equal? (off-because-why (action-off-because send)) "This invoice is already sent")
+    (check-eq? (off-because-offer (send)) reopen)
+    (check-equal? ran 0)
+    (signal-set! why #t)
+    (check-false (action-off-because send))
+    (send)
+    (check-equal? ran 1)
+    (define copy (action 'copy "Copy" #:edit 'copy #:enabled? (off-because "Nothing is selected") #:run void))
+    (check-false (action-off-because copy (hasheq 'copy #f)) "the element with the focus answers for it")
+    (check-equal? (off-because "a") (off-because "a"))
+    (check-false (off-because? '#s(off 1 #f))))
 
   (test-case "the invoker sees each run once, applied or performed"
     (define calls 0)

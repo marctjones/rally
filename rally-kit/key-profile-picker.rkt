@@ -17,8 +17,7 @@
   (lambda (opts pass)
     (define profiles (hash-ref opts '#:profiles))
     (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-    (define (name-of p) (if (eq? p system-key-profile) (kit-word 'system-keys) (key-profile-name p)))
-    (apply pass radio-group #:name (kit-word 'key-profiles)
-           #:selection (signal-map (lambda (id) (index-where profiles (lambda (p) (eq? (key-profile-id p) id)))) current)
-           #:on-change (lambda (i) (choose! (key-profile-id (list-ref profiles i))))
-           (list (map name-of profiles)))))
+    (define (name-of id)
+      (if (eq? id 'system) (kit-word 'system-keys) (key-profile-name (findf (lambda (p) (eq? (key-profile-id p) id)) profiles))))
+    (apply pass radio-group #:name (kit-word 'key-profiles) #:label name-of #:selected current #:on-change choose!
+           (list (map key-profile-id profiles)))))

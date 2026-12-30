@@ -43,7 +43,7 @@
     (define (set-half! i) (define d (now)) (put-hour! d (+ (modulo (date-hour d) 12) (* 12 i))))
     (define half
       (and halves
-           (segmented halves #:key 'half #:name (string-join halves "/") #:selection (signal-map half-of current) #:on-change set-half!)))
+           (segmented '(0 1) #:label (lambda (i) (list-ref halves i)) #:key 'half #:name (string-join halves "/") #:selected (signal-map half-of current) #:on-change set-half!)))
     (define (set-minute! n) (define d (now)) (choose! (with-time d (date-hour d) (exact-round n))))
     (pass row #:gap 8 #:align 'center #:role 'group #:name (or name (kit-word 'time))
           (text shown #:key 'shown)

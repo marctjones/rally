@@ -60,7 +60,7 @@
                #:drag-row (lambda (item) (drag (drag-data #:value item)))
                #:drop-row (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move)) #:on-drop void)))
   (define hl (show el))
-  (define (at y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) 200 y 1 1 px) (cdr (bytes->list px)))
+  (define (at y) (define px (make-bytes 4)) (get-argb-pixels (window-picture hl) 200 y 1 1 px) (cdr (bytes->list px)))
   (define white '(255 255 255))
   (check-equal? (map at '(43 44 45)) (list white white white))
   (drag! hl 40 (mid-row 0) 40 46 #:hold? #t)            ; to the top of c's row: between b and c
@@ -163,7 +163,7 @@
 
 (define (pixel hl x y)
   (define px (make-bytes 4))
-  (get-argb-pixels (headless-picture hl) x y 1 1 px)
+  (get-argb-pixels (window-picture hl) x y 1 1 px)
   (bytes->list px))
 
 (test-case "the list draws where the drop would go, and takes it away when the drag ends"

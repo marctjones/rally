@@ -370,12 +370,12 @@
 (test-case "a text is as wide at 1 device pixel a unit as at 2, and its ink ends where it was measured to (#41)"
   (define inter (ensure-inter!))
   (check-true (string? inter) "the font that comes with Rally")
-  (for ([theme (in-list (list (fluent-theme #:font-face inter) (fluent-theme #:font-face inter #:text-scale 3/2)))])
+  (for ([theme (in-list (list (rally-theme #:font-face inter) (rally-theme #:font-face inter #:text-scale 3/2)))])
     ;; the measured width, and where the ink ends in units
     (define (shown scale)
       (define label (text "Quarterly figures, in thousands"))
       (define hl (make-headless (row label) #:width 500 #:height 60 #:scale scale #:theme theme))
-      (define bm (headless-picture hl))
+      (define bm (window-picture hl))
       (define-values (w h) (values (* scale 500) (* scale 60)))
       (define bs (make-bytes (* 4 w h)))
       (get-argb-pixels bm 0 0 w h bs #:unscaled? #t)
