@@ -17,7 +17,7 @@
    rows             ; (list source expanded rows), the rows as they were last read
    follows          ; the signals that tell of a change of them
    usual-height     ; (vector look theme menu? height), how high a usual row is and what that was worked out from
-   extents          ; a menu's, a tab strip's and a list box's: a vector of (start . extent)
+   extents          ; a menu's, a tab strip's and a list box's: (cons what it was worked out from, a vector of (start . extent))
    ordinals         ; a vector: how many of the rows up to each are no separators
    selected-at      ; (cons key index), the selected row where it was last found; index is #f where no row has the key
    chosen-range     ; a row-selection's range: what the last set of chosen keys was made of

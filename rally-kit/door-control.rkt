@@ -87,6 +87,6 @@
   (door-read-only
    (row #:gap 10 #:padding 8 #:align 'center #:live 'polite #:visible? (door-control-open? c)
         #:backdrop (ground #:fill 'surface #:line 'caution #:radius 'radius-md)
-        (icon 'warning #:name (kit-word 'caution) #:foreground 'caution)
+        (icon 'warning #:size #f #:name (kit-word 'caution) #:foreground 'caution)
         (text said #:grow 1 #:wrap? #t)
         (button (kit-word 'stop) #:action (lambda () (door-control-close! c))))))

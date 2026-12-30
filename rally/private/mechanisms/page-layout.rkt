@@ -335,11 +335,12 @@
   (define c (and (not (eq? h (paged-heights old))) (flow-heights-change h)))
   (define (moved pos) (if c (changes-map-pos c pos #:side 'after) pos))
   (define len (if c (changes-length c) +inf.0))
+  (define heads (box '()))
   (define (still pg)
     (define-values (pos next seen)
       (values (moved (page-pos pg)) (and (page-next pg) (cons (moved (first (page-next pg))) (rest (page-next pg))))
               (if (> (page-seen pg) len) (places-in h) (moved (page-seen pg)))))
-    (and (heights-known-in? h pos seen) (head-known? h pos) (not (ormap (lambda (at) (and (< pos at) (<= at seen))) moved-sections))
+    (and (heights-known-in? h pos seen) (head-known? h pos heads) (not (ormap (lambda (at) (and (< pos at) (<= at seen))) moved-sections))
          (page (cons pos (rest (page-mark pg))) next seen (page-stand pg) (page-foot pg))))
   ;; where a section starts now and did not, or did and does not
   (define moved-sections
@@ -360,13 +361,21 @@
   p)
 
 ;; Whether the rows that head the table of the row at pos are as they were, for a page that starts below them shows them again; and the row after them, which may have headed it too.
-(define (head-known? h pos)
+;; heads: a box of the answers for the tables that were asked about, as (list from to known?). Every page is asked this after a key, and those that start in one
+;; table have one answer, so each table is looked for once (rally #711); seeing that a row ends above takes less than that.
+(define (head-known? h pos heads)
   (define f (flow-heights-flow h))
-  ;; every page is asked this after a key, and looking for a table takes longer than seeing that a row ends above
-  (define t (and (> pos 0) (eq? (hash-ref (property-set-at (text-flow-properties f) (sub1 pos)) 'ends #f) 'row) (flow-table-at f pos)))
-  (or (not t)
-      (let ([row (list-ref (text-table-rows t) (min (text-table-heading-rows t) (sub1 (text-table-row-count t))))])
-        (heights-known-in? h (text-table-from t) (add1 (or (text-table-row-break row) (text-table-to t)))))))
+  (define (look)
+    (define t (flow-table-at f pos))
+    (when t
+      (define row (list-ref (text-table-rows t) (min (text-table-heading-rows t) (sub1 (text-table-row-count t)))))
+      (define known? (heights-known-in? h (text-table-from t) (add1 (or (text-table-row-break row) (text-table-to t)))))
+      (set-box! heads (cons (list (text-table-from t) (text-table-to t) known?) (unbox heads))))
+    (or (not t) (third (car (unbox heads)))))
+  (cond
+    [(not (and (> pos 0) (eq? (hash-ref (property-set-at (text-flow-properties f) (sub1 pos)) 'ends #f) 'row))) #t]
+    [(findf (lambda (a) (and (<= (first a) pos) (< pos (second a)))) (unbox heads)) => third]
+    [else (look)]))
 
 (define (paged-reached p) (values (paged-n p) (let ([m (next-mark p)]) (and m (first m)))))
 (define (paged-known? p) (not (next-mark p)))

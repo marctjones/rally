@@ -3,7 +3,7 @@
 ;;   gtk-popups                 what the backend gives for them
 ;;   (strip-popovers!)          takes away the look that GTK gives them, once
 (require ffi/unsafe/atomic racket/math "ffi.rkt" "../native/backend.rkt" "../native/placement.rkt" "../../base/geom.rkt" "pointer.rkt"
-         "loop.rkt" "gwin.rkt" "displays.rkt" "text-input.rkt")
+         "loop.rkt" "gwin.rkt" "strips.rkt" "displays.rkt" "text-input.rkt")
 (provide (struct-out gpop) gtk-window-popup-widgets gtk-window-popup-frames strip-popovers! popup-close! gtk-popups)
 
 ;; A GtkPopover without its look, its arrow and its own idea of when to close. GDK places it, on Wayland the compositor,
@@ -13,10 +13,10 @@
 ;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content; margins: how much
 ;; further its area reaches on each side, (list left top right bottom); asked: what aim! was last told;
 ;; waiting: the popups on it that are shown when it has its new size.
-(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [margins #:mutable] [asked #:mutable] [waiting #:mutable] [open? #:mutable] callbacks) #:authentic)
+(struct gpop (window parent popover area strips [at #:mutable] [size #:mutable] [margins #:mutable] [asked #:mutable] [waiting #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
 (define (gtk-window-popup-frames gw)
-  (for/list ([p (in-list (gwin-popups gw))]) (let ([st (gpop-store p)]) (list (store-pw st) (store-ph st) (store-s st)))))
+  (for/list ([p (in-list (gwin-popups gw))]) (let ([st (gpop-strips p)]) (list (strips-wide st) (strips-high st) (strips-scale st)))))
 
 (define (strip-popovers!) (add-css! #"popover.rally-popup, popover.rally-popup > contents { background: none; border: none; box-shadow: none; outline: none; border-radius: 0; padding: 0; margin: 0; min-width: 0; min-height: 0; }"))
 (define (add-css! text)
@@ -76,17 +76,16 @@
     (call-as-atomic
      (lambda ()
        (define popover (gtk_popover_new))
-       (define area (gtk_drawing_area_new))
+       (define shown (new-strips #f))
+       (define area (strips-area shown))
        (define parent (parent-of gw anchor))
-       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) '(0 0 0 0) '() '() #t callbacks))
+       (define p (gpop gw parent popover area shown '(0 . 0) '(0 . 0) '(0 0 0 0) '() '() #t callbacks))
        (gtk_widget_add_css_class popover "rally-popup")
        (gtk_popover_set_autohide popover #f)
        (gtk_popover_set_has_arrow popover #f)
        (gtk_widget_set_can_focus popover #f)
        (gtk_popover_set_child popover area)
        (gtk_widget_set_overflow (gtk_widget_get_parent area) GTK_OVERFLOW_VISIBLE)   ; the contents would cut the margins off
-       (gtk_drawing_area_set_draw_func
-        area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
        (hear-pointer! gw area (gtk_gesture_click_new) cb post!
                       (lambda () (values (- (car (gpop-at p)) (car (gpop-margins p))) (- (cdr (gpop-at p)) (cadr (gpop-margins p)))))
                       (lambda () (end-composition! gw)))
@@ -183,7 +182,7 @@
                           (- (+ (gdk_popup_get_position_y s) py (cadr (gpop-margins p))) sy top)))))
 
 (define (popup-present! p bm damage)
-  (when (gpop-open? p) (keep-frame! (gpop-store p) (gpop-area p) bm damage)))
+  (when (gpop-open? p) (show-frame! (gpop-strips p) bm damage)))
 (define (popup-close! p)
   (when (gpop-open? p)
     (set-gpop-open?! p #f)
@@ -193,7 +192,7 @@
     (call-as-atomic (lambda ()
                       (gtk_popover_popdown (gpop-popover p))
                       (gtk_widget_unparent (gpop-popover p))))
-    (free-store! (gpop-store p))
+    (drop-strips! (gpop-strips p))
     (retire! (gpop-callbacks p))))
 
 ;; For make-backend.

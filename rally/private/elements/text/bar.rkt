@@ -12,7 +12,8 @@
 (define measure-slice 4)
 (define measured-most 1000000) ; characters
 (define (measure-later! el [wait measure-delay] [from (current-inexact-milliseconds)])
-  (unless (or (text-state-drag (state el)) (scroll-bar-held? el))   ; those have the element's one call to come; let-go! asks again
+  ;; a view that was taken out of its window, and hears a blur, has no room to be measured in; laid out again, it asks again (rally #715)
+  (unless (or (not (element-root-of el)) (text-state-drag (state el)) (scroll-bar-held? el))   ; the last two have the element's one call to come; let-go! asks again
     (if (left-to-measure? el)
         (element-wake! el wait (lambda (now) (measure-some! el now)) #:from from)
         (element-wake! el 0 #f))))

@@ -160,6 +160,9 @@ file cannot be read; nothing has changed then.}
               @defproc[(document-save-as! [document document?] [next (-> any) void]) void?]{})]{Saves the document, first
 asking for a file when it has none or another is wanted, and calls @racket[next] once it is saved. When another program has
 changed the file, the person is asked first.}
+@defproc[(document-save-copy! [document document?] [#:content content (-> any/c any/c) values]) void?]{Asks for a file and writes there what the document
+holds now, or what @racket[content] makes of it, such as one without its history. The document stays with its own file, and what is unsaved in it stays so.
+Its own file can't be chosen.}
 @defproc[(document-leave! [document document?] [next (-> any)]) void?]{Calls @racket[next] once the person has saved the
 changes or given them up, at once when there are none. It is not called when they cancel.}
 @defproc[(leave-documents! [documents (listof document?)] [next (-> any)]) void?]{The same for several, one after another: for the
@@ -192,6 +195,7 @@ with each. Call it when the program has started.}
 made, in seconds; and deleting it.}
 
 @include-section["document-set.scrbl"]
+@include-section["work.scrbl"]
 
 @section[#:tag "sign-in"]{Signing in at a service}
 @defmodule[rally/sign-in]

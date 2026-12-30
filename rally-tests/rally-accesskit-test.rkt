@@ -95,6 +95,38 @@
   (define fresh (text-view (text-document words)))
   (check-true (< (length (prop (node (json-of (column fresh) #:whole? #f) (element-id fresh)) 'children)) 100) "nobody listens: what is in view"))
 
+(test-case "after any edits and scrolling, what was sent piece by piece is what the text says made anew (#725)"
+  (define words (apply string-append (for/list ([i 60]) (string-append (apply string-append (for/list ([_ (modulo (* i 7) 50)]) "word ")) "\n"))))
+  (define view (text-view (text-document words)))
+  (define hl (make-headless (column view) #:theme light-theme #:width 300 #:height 200))
+  (define texts (make-texts))
+  (define client (make-hasheqv))     ; id -> the node, as a client has it
+  (define got #f)
+  (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! got u))))
+  (define (runs-in nodes) ; each run without its id, those beside it by where they are among the runs
+    (define ids (prop (hash-ref nodes (element-id view)) 'children))
+    (for/list ([id (in-list ids)])
+      (define h (hash-ref (hash-ref nodes id) 'properties))
+      (for/fold ([h h]) ([k '(previousOnLine nextOnLine)] #:when (hash-ref h k #f)) (hash-set h k (index-of ids (hash-ref h k))))))
+  (define (nodes-of u texts) (for/hasheqv ([n (in-list (hash-ref (update->json u #:texts texts) 'nodes))]) (values (car n) (cadr n))))
+  (define (take!) (for ([(id n) (in-hash (nodes-of got texts))]) (hash-set! client id n)))
+  (take!)
+  (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+    (random-seed 725)
+    (for ([step 120])
+      (define n (for/sum ([h (in-list (runs-in client))]) (string-length (hash-ref h 'value))))
+      (define a (random (add1 n)))
+      (define b (if (zero? (random 2)) a (min n (+ a (random 300)))))
+      (set! got #f)
+      (text-view-select! view a b)
+      (unless (zero? (random 4))
+        (accessibility-action! s (element-id view) 'replace-selection (vector-ref (vector "x" "" "\n" "two\nlines\n" (make-string 230 #\y)) (random 5))))
+      (headless-frame! hl)
+      (when got
+        (take!)
+        (check-equal? (runs-in client) (runs-in (nodes-of got (make-texts))) (format "step ~a" step)))))
+  (detach-accessibility! s))
+
 (test-case "an empty field has one empty run for its caret"
   (define field (text-field ""))
   (define nodes (json-of (column field)))

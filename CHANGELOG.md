@@ -5,6 +5,133 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.69, beta (30 December 2026)
+
+**Undo for a program's own data, with who did what.** It is the first half of the application framework in the roadmap, and useful alone. No program has to change anything.
+
+- **Undo for a program's own data, with who did what** (#730). `rally/work` holds what a program is about as one immutable value, with the steps that led to it. A change is a function from the old value to the new; Rally finds what changed by comparing. Undo and Redo are ready for a menu, and any one step can be taken back by itself, with what came later left as it is. Undo takes back everyone's steps, an assistant's too, unless the program limits it. The gallery's page is "Undo for a program's data".
+- **The steps are not in the program's file unless the program puts them there**, since whoever gets the file could read what was deleted, and by whom. `work->steps-data` gives them as plain data, `work-restart` begins with them again, and `document-save-copy!` in `rally/documents` saves a copy without them.
+- **Earlier copies of a file**, for a program that saves by itself: `rally/platform/earlier-copies` keeps one a minute for the last hour, then fewer the older they are.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.69"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.69"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.68.
+- **Speed and memory** beside 0.68, headless on Linux: nothing changed. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Undo's steps in a file**: 60 random runs of changes, Undo, Redo and steps taken back, each written, read and undone to the start. 10,000 steps are written in 50 ms.
+
+Not tried: by a person, in a real program over days. Then all that 0.68 and the versions before it list as not tried.
+
+## 0.68, beta (30 December 2026)
+
+**Less waiting in long texts with lists and with assistive technology, and less memory at rest.** No program has to change anything.
+
+- **A letter in a text with many list items no longer goes over all of them** (#710). With 720 items in 237,000 characters, the work for a key falls from 3.9 to 1.9 ms on pages, and from 3.3 to 1.5 without. A new line still counts them all (#728).
+- **On Linux with assistive technology switched on, a letter shows sooner** (#725). In a window of 1270 x 1000 pixels it takes 7.7 ms in a text of 390 KB, and took 10.3; in one of 180 KB it takes 16, and took 19. The shorter text is slower because all of it is told to the screen reader (#729).
+- A program at rest takes less memory: a small window 205 MB for 217 on Linux and 216 for 236 on a Mac, where it had taken more since 0.54, and the gallery 295 for 330 on Linux. What a start leaves behind is now collected twice, in two pauses (#702).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.68"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.68"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.67.
+- **From key to screen on Linux** with assistive technology on and off, beside 0.66, three rounds each.
+- **Memory at rest** beside 0.66: six launches each on a Mac, four and two on Linux.
+- **3,000 letters without a pause**, started before the second collection and after it: no full collection came while typing.
+- **Speed and memory** beside 0.67, headless on Linux. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: the memory on Windows, and a very large program, where the second collection is one more pause as long as the first. Then all that 0.67 and the versions before it list as not tried.
+
+## 0.67, beta (30 December 2026)
+
+**One correction of 0.66: a screen reader hears the number or bullet that is shown.** No program has to change anything.
+
+- Where a program puts a prefix of its own before a list's item, with a `line-decoration`, a screen reader hears that prefix. 0.66 told it the marker that the prefix had replaced, so a line that showed "2." was read as "Bullet" (#727). A sign, or a lone "o" as word processors use it, is still read as "Bullet".
+- A prefix before a line that is no item of a list is not read, as before: saying it is up to the program.
+
+A program that announces the numbers of its items itself should stop, or they are heard twice.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.67"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.67"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.66.
+- **Real screen readers**, VoiceOver on macOS, NVDA on Windows and Orca on Linux, on items with Rally's numbers and one with a program's prefix, and on a line that is no item.
+
+Speed and memory were not measured: the correction reads one line that is laid out already, and only in a list. Not tried: all that 0.66 and the versions before it list as not tried.
+
+## 0.66, beta (30 December 2026)
+
+**Corrections for people who use a screen reader, the keyboard alone or larger text.** No program has to change anything.
+
+- **A screen reader hears what a line of a text is** as the caret comes to it: "Heading 2", or an item's number or "Bullet, level 2". This is on all three systems. A program that announced it itself can stop (#717).
+- **VoiceOver on macOS reads what the caret or the focus came to before it says an announcement** made at the same moment. The announcement had made it leave the first out, so the cells of a table in a text lost their words. It also says the new name of a control that has the focus and is renamed (#716).
+- **On macOS the keyboard goes on when a window closes**: to its owner, or else to the program's window used last. Before, no window had it until one was clicked (#723).
+- A list or a grid with no rows tells a screen reader its `#:empty` text, and the strip of a dock's tabs has a name (#718).
+- **With larger text**, the icons of buttons, lists, tabs and toolbars, check boxes, radio buttons, switches and sliders grow with it. Tabs are measured again, and a menu bar whose titles have no room goes on in a second line, also in a narrow window (#719).
+- New: `#:size #f` for `image` and `icon`, which are then as large as the theme's new metric `'icon-size`. Without a size they stay at 16, whatever the text's size (#719).
+- What is in a pane of a `split-pane` can be dragged, and a key that it leaves unused does not move the divider (#722).
+- `default-theme` has every colour of `semantic-roles`. An element with a colour that it lacked failed when it was used before it was in a window (#720).
+- A text with the focus that another one replaces raises no error (#715).
+
+A screen reader can't go from heading to heading inside a text yet (#721).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.66"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.66"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.65.
+- **Real screen readers** read two windows before 0.65 was taken in: VoiceOver on macOS, NVDA on Windows and Orca on Linux. What they said was read from their transcripts: headings, items, the cells of a table in a text, a renamed button and an empty list.
+- **The keyboard after a window closes**, with real windows on macOS, without the correction, where it failed, and with it.
+- **Text at 100% and 200%** in pictures of a small window, light and dark.
+- **Speed and memory** beside 0.64 on one Linux machine, before 0.65 was taken in: typing goes as fast, and 0.1 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: a person who works with a screen reader, Narrator, and a menu bar in two lines on Windows. Then all that 0.65 and the versions before it list as not tried.
+
+## 0.65, beta (30 December 2026)
+
+**Typing is smoother, most of all on Linux and in large documents.** No program has to change anything.
+
+- **No pause of half a second in the middle of a word** (#712). Racket cleans up all of a program's memory from time to time, and in a large document that stopped a letter for 0.4 to 0.7 seconds. Rally now has it wait for the next pause in typing, of a second. How long it can wait is bounded by the memory that has piled up. This holds on macOS, Windows and Linux.
+- **On Linux a window draws again only the part that changed** (#709). GTK drew the whole window for every letter. In a window of 1270 x 1000 pixels a letter of our notepad now reaches the screen in 7 ms, and took 14 with 0.64; in one of 700 x 500 in 5 ms, and took 7.
+- In a document on pages with a long table, a letter no longer looks for the table once for every page that it is on (#711).
+- Corrected: the pictures of a document that was closed stayed in memory until something new was drawn. They now go in the next pause (#712).
+
+With assistive technology switched on in Linux, a letter in a long text still takes about 4 ms more (#725). In a large document with many lists, every letter still reads all of them (#710).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.65"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.65"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.64.
+- **Typing without a pause in a long Word file in Rackmac**, on Linux, with keys that the X server sent: three rounds of 1,200 letters each with 0.62 and with this code. With 0.62 there were 11 full collections while typing, and the longest letters took 0.49 to 0.73 s. With this code there was none, the longest letter took 0.14 to
+  0.31 s, and the peak of memory was 14 to 132 MB lower. That was measured before 0.63 and 0.64 were merged into it, and before the last change to how GTK draws.
+- **From key to screen on Linux** beside 0.64, and the start and the memory. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **A window at a scale of 1, 1.25, 1.5 and 2** on X11 and Wayland, drawn, scrolled and resized; pictures at 1.25 and 1.5 were looked at.
+
+Not tried: how rarely the collection now comes on a Mac and on Windows with a large document, a real Linux desktop with a graphics card, and GTK with its other renderers. Then all that 0.64 and the versions before it list as not tried.
+
 ## 0.64, beta (30 December 2026)
 
 **A command is declared once, and menus, linked things, scripts and assistants all use that one declaration.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
@@ -14,6 +141,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - `value-need` asks for one value, as `record-need` does for a record. `command-inputs` and `command-run-with` reach a command by keys and values.
 - **Who made a change is known** (#700): `(current-author)` in the program's code, `history-node-author` in a text's history, and the client's name in `history-list`. The person's Undo takes such a change back, as before.
 - Changed: `command-run-on` answers an `off-because` where a command is off, and raised before (#706).
+- Rally is tested with Racket 9.4 on macOS, Linux and Windows, and with 9.0, the oldest it works with, on Linux in every full round. Before, all tests ran on 9.3.
 
 `action` stays the short way for what works on nothing in particular. A recognizer takes procedures and no kind yet (#714).
 
@@ -22,7 +150,15 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.64"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.64"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version is added here before it is released.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. In its first run one check failed on Linux with Racket 9.0: Escape did not close the last of 300 menus. The test had left the
+  keyboard to no window of its own. It now takes the keyboard first, and all of Linux passed when it ran again. That this was the cause is likely but not proven: the failure could not be brought about on another machine, in over 2,700 tries.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.63.
+- **One command in a menu, on a thing, in a script and at the door**, with the thing gone, a wrong one and a command that is off, on all three systems, by the tests.
+- **Speed and memory** beside 0.63 on one Linux machine: typing goes as fast, and 0.5 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: an assistant that a person really works with, using a command at the door. Then all that 0.63, 0.62, 0.60, 0.59, 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.63, beta (29 December 2026)
 

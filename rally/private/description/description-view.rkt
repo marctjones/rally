@@ -156,7 +156,7 @@
 ;; What (button (image icon #:look-from 'parent) label) holds.
 (define (button-content v)
   (define icon (given v 'icon)) (define label (given v 'label))
-  (append (if icon (list (inputs image-type icon #:look-from 'parent)) '())
+  (append (if icon (list (inputs image-type icon #:size #f #:look-from 'parent)) '())
           (if label (list (inputs text-type label #:look-from 'parent)) '())))
 
 ;; A form is a grid: the labels in a column as wide as the widest, the fields in the rest. A check

@@ -456,3 +456,9 @@
   (check-equal? (said (theme-refine light-theme 'button (element-style [#:class danger background 'error])) (button "Delete" #:style-class 'danger)) '()
                 "a class the application's own rules name")
   (check-equal? (said default-theme (button "Go" #:style-class 'accent #:style 'mine)) '() "a theme that styles nothing"))
+
+(test-case "the default theme has every colour that Rally's own have, so a name that is right in a window is right before (#720)"
+  (for ([role (in-list semantic-roles)]) (check-true (hash-has-key? (theme-colors default-theme) role) (format "~a" role)))
+  (for* ([role '(stroke-strong)] [ground '(window surface)]) (check-true (>= (contrast-ratio (theme-color default-theme role) (theme-color default-theme ground)) 3) (format "~a on ~a" role ground)))
+  (for ([pair '((on-accent accent) (on-selection selection) (accent-on-selection selection) (on-row-selection row-selection) (accent-text window) (caution window) (text control) (text-2 control))])
+    (check-true (>= (contrast-ratio (theme-color default-theme (car pair)) (theme-color default-theme (cadr pair))) 4.5) (format "~a" pair))))

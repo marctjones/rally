@@ -55,7 +55,7 @@
           (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t))
         ;; it is out of full screen only now, after the last of its new sizes was told
         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w)))))]
-  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #t) (queue-event! (host-focus w #t)))))]
+  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (note-used! w) (secure-input-key! secure w #t) (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #f) (queue-event! (host-focus w #f)))))])
 
 (define (dismiss-popups! nswin) (let ([w (owner-of nswin)]) (when w (queue-event! (host-popups-dismissed w)))))
@@ -129,14 +129,23 @@
       (set-ivar! (window-ns-view w) owner #f)
       (set-ivar! (window-ns-window w) owner #f)
       (define parent (tell (window-ns-window w) parentWindow))
+      (define had-keyboard? (tell #:type _BOOL (window-ns-window w) isKeyWindow))
       (when parent (tellv parent removeChildWindow: (window-ns-window w)))
       (tellv (window-ns-window w) orderOut: #f)
       (tellv (window-ns-window w) close)
+      (when had-keyboard? (hand-keyboard-on! parent))
       (release-presenter! (window-presenter w))
       ;; the program may hold w and ask it something, so its window goes after it
       (register-finalizer w (lambda (w)
                               (tellv (window-ns-window w) performSelectorOnMainThread: #:type _SEL (selector release)
                                      withObject: #f waitUntilDone: #:type _BOOL #f))))))
+
+;; The keyboard goes from a window that closed to its owner, or else to the program's window used last: AppKit gives it to none (rally #723).
+;; parent: the owner's NSWindow, or #f
+(define (hand-keyboard-on! parent)
+  (define (there? nswin) (and (tell #:type _BOOL nswin isVisible) (not (tell #:type _BOOL nswin isMiniaturized))))
+  (define next (findf there? (append (if parent (list parent) '()) (map window-ns-window used-windows))))
+  (when next (use! next)))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))

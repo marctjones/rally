@@ -30,6 +30,9 @@
    'dont-link "Don\u2019t Link \u201C~a\u201D" 'link-again "Link \u201C~a\u201D"
    ;; why a command does not run, where the program gives no reason
    'no-longer-there "This is no longer there" 'off-now "This can\u2019t be done now"
+   ;; why a step of a program's work can't be taken back (tree/work.rkt)
+   'nothing-to-undo "Nothing to undo" 'nothing-to-redo "Nothing to redo" 'step-gone "This was taken back already"
+   'built-on "Something later was built on it: ~a" 'built-on-by "Something later was built on it: ~a, by ~a" 'cannot-tell-apart "Something later can\u2019t be told apart from it"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
@@ -42,6 +45,7 @@
    'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close" 'close-tab "Close Tab"
    'save-changes "Save the changes to \u201C~a\u201D?" 'changes-lost "They are lost if you don\u2019t save them." 'dont-save "Don\u2019t Save"
    'cannot-open "\u201C~a\u201D cannot be opened." 'not-saved "\u201C~a\u201D was not saved."
+   'copy-is-itself "This is the document\u2019s own file. Choose another name for the copy."
    'changed-outside "\u201C~a\u201D was changed by another program." 'save-anyway "Save Anyway"
    'replace-file "Replace \u201C~a\u201D?" 'replacing-loses "A file of this name is there already. What is in it now will be lost." 'replace "Replace"
    'saving-replaces "Saving replaces what the other program wrote."
@@ -54,6 +58,10 @@
    'unsaved "Unsaved changes"
    ;; the button for the tabs that a dock's strip has no room for
    'all-tabs "All tabs"
+   ;; and what a screen reader calls such a strip
+   'open-tabs "Open tabs"
+   ;; what it says of a line of a text that the caret comes to
+   'heading-of "Heading ~a" 'bullet "Bullet" 'item-level "~a, level ~a"
    ;; the line of a grid that a new row is typed in
    'new-row "New row"
    ;; what the browser shows once a person has signed in there (windows/sign-in.rkt)

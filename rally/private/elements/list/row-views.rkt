@@ -121,7 +121,7 @@
                  (hash-set! rows-of key i)
                  (entry-of i))))
   (define (view-of i) (vector-ref (entry! i) 2))
-  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) (if tree? (+ chevron gap) 0)))
+  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) (if tree? (+ (chevron-of el) gap) 0)))
   (define (width-of i) (max 0 (- w (x-of i) inset)))
   ;; what a row's element comes to at its row's width, in whole pixels, as rows are placed. It has its look
   ;; from the list, so it is a child first.

@@ -146,6 +146,7 @@
 
 ;; A tab: its icon and its label in the middle of it.
 (define (paint-tab el g it rx rw rh font ink)
+  (define icon-size (icon-size-of el))
   (define s (src el))
   (define direction (property el 'direction))
   (define label (source-label s it))
@@ -162,6 +163,7 @@
 ;; A line of a list, a tree, a menu or a list box: a tree's chevron, an icon, the label, and at the end the cells of the columns or the detail.
 ;; Where the row has an element of its own (#:row), that shows the item, from the chevron to the end.
 (define (paint-line el g w r ry rh looks font ink icons? #:selected? sel? #:plain? plain? #:enabled? on?)
+  (define-values (icon-size chevron) (values (icon-size-of el) (chevron-of el)))
   (define s (src el)) (define it (source-row-item r))
   (define direction (property el 'direction))
   (define x-of (from-the-start (eq? direction 'rtl) w))
@@ -262,13 +264,13 @@
   (define ink (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))
   (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
     (define mark (sorted-mark el i))      ; after the heading
-    (define mark-w (if mark (+ chevron 4) 0))
+    (define mark-w (if mark (+ (chevron-of el) 4) 0))
     (define t (fit-text (car c) (max 0 (- (cdr span) gap mark-w)) font))
     (define-values (cw ch) (text-size t font))
     (define x (+ (car span) (aligned c (- (cdr span) gap) (+ cw mark-w))))
     (draw-label! g t (x-of x cw) (floor (/ (- hh ch) 2)) font ink)
     (when mark
-      (draw-icon! g mark (x-of (+ x cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
+      (draw-icon! g mark (x-of (+ x cw 4) (chevron-of el)) (floor (/ (- hh (chevron-of el)) 2)) (chevron-of el) ink))
     (when (and (focused? el) (eqv? i (heading-on el)))
       (draw-ring! g el (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
   (define line (look-ref look 'border #f))
@@ -276,7 +278,7 @@
 
 ;; What a list with no rows says, in the place of the first.
 (define (paint-nothing el g w looks)
-  (define nothing (or (and (rows-arriving? (list-view-rows el)) (property el 'empty-while-arriving)) (property el 'empty)))
+  (define nothing (said-of-none el))
   (when nothing
     (define look (hash-ref looks 'look))
     (define font (look-ref look 'font)) (define inset (inset-of el))

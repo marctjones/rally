@@ -22,6 +22,7 @@ test backend that records calls and answers as told. A parameter such as
 @include-section["paths.scrbl"]
 @include-section["disk.scrbl"]
 @include-section["recovery.scrbl"]
+@include-section["earlier-copies.scrbl"]
 @include-section["paper.scrbl"]
 @include-section["credentials.scrbl"]
 @include-section["spelling.scrbl"]
