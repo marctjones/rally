@@ -3,14 +3,15 @@
 ;; proposed. While rows are taken in, what would come of them.
 (require racket/contract/base racket/list racket/string
          (except-in "../../../rally/main.rkt" step-number) "../../../rally-kit/card.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/badge.rkt"
-         "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" (only-in "worlds.rkt" totals) (only-in "page.rkt" clock-text line-for))
-(provide (contract-out [side-panel (-> book? action? element?)] [differences-panel (-> book? book? element?)] [reasons-view (-> how? string? (-> string? any) element?)] [import-view (-> book? element?)]))
+         "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" "reasons.rkt" (only-in "worlds.rkt" totals) (only-in "page.rkt" clock-text line-for))
+(provide (contract-out [side-panel (->* (book? action?) (#:try (or/c #f (-> string? (-> book? any) any))) element?)] [differences-panel (-> book? book? element?)] [reasons-view (-> how? string? (-> string? any) element?)] [import-view (-> book? element?)]))
 
 (define (quiet t) (text t #:style-class 'secondary #:wrap? #t))
 (define (part title . more) (column #:gap 8 #:align 'stretch (and title (text title #:font 'body-strong #:wrap? #t)) more))
 (define (labelled name control) (column #:gap 4 #:align 'stretch (text name #:font 'caption #:style-class 'secondary) control))
 
-(define (side-panel b ask-assistant)
+;; try: does something in a what-if of that name, made for it
+(define (side-panel b ask-assistant #:try [try #f])
   (define pages '(field history proposed))
   (column #:width 340 #:align 'stretch
     (row #:padding 10 #:align 'center
@@ -21,30 +22,35 @@
       (lambda (p)
         (scroll-area #:grow 1
           (column #:padding 16 #:gap 22 #:align 'stretch
-            (case p [(field) (signal-view (book-then b) #:align-self 'stretch (lambda (t) (if t (quiet "This is the past. Go back to now to see and change what the fields are.") (field-page b))))] [(history) (steps-page b)] [else (proposals-page b ask-assistant)])))))))
+            (case p [(field) (signal-view (book-then b) #:align-self 'stretch (lambda (t) (if t (quiet "This is the past. Go back to now to see and change what the fields are.") (field-page b try))))] [(history) (steps-page b)] [else (proposals-page b ask-assistant)])))))))
 
 ;; ---- the field --------------------------------------------------------------------------------------
 
-(define (field-page b)
+(define (field-page b try)
   (define chosen (chosen-field b))
   (define last-one #f)
   (define kept (signal-map (lambda (f) (when f (set! last-one f)) (or f last-one)) chosen))
   (signal-view (signal-map (lambda (f) (and f (list (field-id f) (field-type f) (field-to f)))) chosen) #:align-self 'stretch
-    (lambda (f) (if f (one-field b kept (second f)) (quiet "Press the name of a field to see what it is, how a result came about, and what the field held before.")))))
+    (lambda (f) (if f (one-field b kept (second f) try) (quiet "Press the name of a field to see what it is, how a result came about, and what the field held before.")))))
 
-(define (one-field b f type)
+(define (one-field b f type try)
   (define (field) (signal-peek f))
   (define first? (equal? (field-id (field)) (field-id (title-field (now b) (signal-peek (book-table b))))))
   (define formula? (equal? type "formula"))
+  (define rule? (equal? type "rule"))
+  (define typed? (not (or formula? rule?)))
   (define box (signal-map (lambda (id ps) (or (findf (lambda (p) (equal? id (part-id p))) ps) (first ps))) (book-part b) (book-parts b)))
   (column #:gap 22 #:align 'stretch
     (part #f
       (labelled "Name" (text-field (signal-map field-label f) #:name "Name of the field" #:on-change (lambda (t) (set-field-part! b (field) 'label t "Name a Field"))))
-      (and formula? (formula-editor b f)))
+      (and formula? (formula-editor b f))
+      (and rule? (rule-editor b f)))
+    (and rule? (why-part b f))
+    (and rule? (remedies-part b f try))
     (and formula? (ways-part b))
     (and formula? (how-part b f))
     (and formula? (always-part b f))
-    (and (not formula?) (all-part b f))
+    (and typed? (all-part b f))
     (part "What it holds"
       (choice (map car types) #:label (lambda (t) (cdr (assoc t types))) #:name "What it holds" #:align-self 'stretch #:selected (signal-map field-type f) #:enabled? (not first?)
               #:on-change (lambda (t) (set-kind! b (field) t (and (equal? t "link") (likely-table (now b) (signal-peek (book-table b)) (field))))))
@@ -58,7 +64,7 @@
            (button "Make It a Table of Its Own" #:align-self 'start #:tooltip "Each name becomes a record, once, and this field leads to it" #:action (lambda () (table-of-field! b (field)))))
       (labelled "Width" (slider #:name "Width" #:min 2 #:max grid-columns #:step 1 #:value (signal-map part-width box)
                                 #:on-change (lambda (w) (define p (signal-peek box)) (size-box! b (part-id p) (inexact->exact (round w)) (part-lines p))))))
-    (and (not formula?) (before-part b f))
+    (and typed? (before-part b f))
     (and (not first?) (button "Remove This Field" #:align-self 'start #:action (lambda () (drop-field! b (field)))))))
 ;; The table that has most of the names, or the first that is another one
 (define (likely-table s table f)
@@ -77,6 +83,74 @@
                                    #:on-change (lambda (t) (cond [(formula? (parse-formula t)) (write-formula! b (signal-peek f) t) (signal-set! typed (if (string=? t (signal-peek kept)) #f t))] [else (signal-set! typed t)]))))
     (text (signal-map (lambda (w) (or w "")) wrong) #:foreground 'error #:wrap? #t #:visible? (signal-map string? wrong))
     (text "+ - * / & < > = and or not, if … then … else …, sum of Price of Parts, Name of Customer, today" #:font 'caption #:style-class 'secondary #:wrap? #t)))
+
+;; ---- a yes or no by rules ---------------------------------------------------------------------------
+
+(define (rule-editor b f)
+  (define kept (signal-map (lambda (s f) (rule->text s (field-formula f))) (book-value b) f))
+  (define typed (signal #f))
+  (define wrong (computed (lambda () (define t (signal-ref typed)) (define s (signal-ref (book-value b))) (define x (signal-ref f)) (if t (rule-wrong s (store-value s (field-id x) 'table) (field-label x) t) (rule-problem s x)))))
+  ;; it is taken over when the field is left or the button is pressed: half a rule may be a rule already, and another one
+  (define (finish!) (define t (signal-peek typed)) (when (and t (not (off-because? (write-rule! b (signal-peek f) t)))) (signal-set! typed #f)))
+  (column #:gap 6 #:align 'stretch
+    (labelled "It is so if" (text-area (computed (lambda () (or (signal-ref typed) (signal-ref kept)))) #:name "Rule" #:height 96 #:on-change (lambda (t) (signal-set! typed (if (string=? t (signal-peek kept)) #f t)))))
+    (text (signal-map (lambda (w) (or w "")) wrong) #:foreground 'error #:wrap? #t #:live 'polite #:visible? (signal-map string? wrong))
+    (row #:gap 8 #:visible? (signal-map string? typed)
+         (button "Use This Rule" #:style-class 'accent #:enabled? (signal-map (lambda (w) (if w (off-because w) #t)) wrong) #:action finish!)
+         (button "Leave It as It Was" #:action (lambda () (signal-set! typed #f))))
+    (text "Join with and, or a new line for another way. Such as: Due is before 2027-03-18, Hours is over 3, Customer is Pays first, any Repairs is Urgent, no Repairs is Paid, not On hold. Repairs are those that lead to this record." #:font 'caption #:style-class 'secondary #:wrap? #t)))
+
+(define (asked-of b f)
+  (computed (lambda () (define s (signal-ref (book-value b))) (define r (signal-ref (book-current b))) (define x (signal-ref f)) (and r (equal? "rule" (field-type x)) (field-of s (field-id x)) (list s (thing-id r) x)))))
+(define (why-part b f)
+  (define asked (asked-of b f))
+  (signal-view asked #:align-self 'stretch
+    (lambda (a)
+      (cond [(not a) (part "Why" (quiet "No record is chosen."))]
+            [(rule-problem (first a) (third a)) => (lambda (w) (part "Why" (quiet w)))]
+            [else
+             (define w (apply why a))
+             (define title (record-title (first a) (second a)))
+             (part (format (if (reason-so? w) "Why ~a is ~a" "Why ~a is not ~a") title (field-label (third a)))
+               (why-view w (lambda (id) (go-to! b id))))]))))
+;; Each condition with whether it holds, and below it what it goes by. What holds has a check mark and what doesn't a cross, each also in words for
+;; those who hear it.
+(define most-reasons 24)
+(define (why-view w go!)
+  (define left most-reasons)
+  (define (line r deep)
+    (set! left (sub1 left))
+    (define words (reason-words r))
+    (column #:gap 6 #:align 'stretch
+      (row #:gap 8 #:align 'start
+           (row #:width (* 14 deep))
+           (icon (if (reason-so? r) 'checkmark-circle 'dismiss-circle) #:size 16 #:foreground (if (reason-so? r) 'accent 'text-2) #:name (if (reason-so? r) "Yes:" "No:"))
+           (column #:grow 1 #:gap 1 #:align 'stretch
+             (text (if (reason-about r) (text-link words (lambda () (go! (reason-about r)))) words) #:wrap? #t)
+             (and (reason-now r) (text (reason-now r) #:font 'caption #:style-class 'secondary #:wrap? #t))))
+      (for/list ([p (in-list (reason-parts r))] #:when (positive? left)) (line p (add1 deep)))))
+  (column #:gap 6 #:align 'stretch (for/list ([p (in-list (reason-parts w))] #:when (positive? left)) (line p 0)) (and (<= left 0) (quiet "and more"))))
+
+(define (remedies-part b f try)
+  (signal-view (asked-of b f) #:align-self 'stretch
+    (lambda (a)
+      (cond
+        [(or (not a) (rule-problem (first a) (third a))) (row)]
+        [else
+         (define-values (s id x) (apply values a))
+         (define want? (not (so? s id (field-id x))))
+         (define found (remedies s id x want?))
+         (define name (format (if want? "~a is ~a" "~a is not ~a") (record-title s id) (field-label x)))
+         (part (if want? "What would make it so" "What would make it not so")
+           (if (null? found) (quiet (if want? "Nothing that a few changes of what was typed could do. Perhaps something new is needed, such as another record." "Nothing that a few changes of what was typed could do."))
+               (column #:gap 14 #:align 'stretch
+                 (for/list ([cs (in-list found)])
+                   (define words (changes->words s cs))
+                   (column #:gap 6 #:align 'stretch
+                     (for/list ([w (in-list words)] [i (in-naturals)]) (text (if (zero? i) w (format "and ~a" w)) #:wrap? #t))
+                     (row #:gap 8
+                          (and try (button "See What If" #:name (format "See what if: ~a" (string-join words " and ")) #:tooltip "Opens beside the file, which stays as it is" #:action (lambda () (try name (lambda (other) (settle-by! other id x cs))))))
+                          (button "Change It" #:name (format "Change it: ~a" (string-join words " and ")) #:action (lambda () (settle-by! b id x cs)))))))))]))))
 
 ;; ---- a result that is wanted ------------------------------------------------------------------------
 
@@ -240,6 +314,12 @@
   (part "Proposed, and not done"
     (quiet "The assistant can read this file and propose. Nothing changes before you say yes, and each yes is one step that can be taken back.")
     (button #:action ask #:align-self 'start)
+    (signal-view (book-questions b) #:align-self 'stretch
+      (lambda (qs)
+        (column #:gap 12 #:align 'stretch
+          (for/list ([q (in-list qs)] #:unless (question-answer q))
+            (card #:gap 8 (text (format "~a asks" (question-author q)) #:font 'caption #:style-class 'secondary) (text (question-words q) #:wrap? #t)
+                  (line-for "Your answer" (format "Answer: ~a" (question-words q)) (lambda (t) (reply! b q t))))))))
     (signal-view (computed (lambda () (cons (signal-ref (book-value b)) (signal-ref (book-proposed b))))) #:align-self 'stretch
       (lambda (now)
         (define s (car now))
@@ -266,7 +346,7 @@
           [(not p) (row)]
           [else
            (define s (now b))
-           (define kinds (remove "formula" (map car types)))
+           (define kinds (remove* '("formula" "rule") (map car types)))
            (define n (length (plan-rows p)))
            (column #:padding 20 #:align 'stretch
              (card #:padding 20 #:gap 14

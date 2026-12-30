@@ -18,6 +18,7 @@
   [make-worlds (-> book? worlds?)]
   [shown-book (-> worlds? signal?)]
   [try-out! (-> worlds? string? any)]                        ; an off-because when it can't be
+  [try-in-one! (-> worlds? string? (-> book? any) any)]      ; makes one of nearly that name and does something in it, seen beside the file
   [show-world! (-> worlds? (or/c #f world?) any)]
   [compare! (-> worlds? any/c any)]
   [keep-world! (-> worlds? world? any)]
@@ -75,6 +76,15 @@
     [else
      (define w (make-world ws name (book-author file) (if from (unbox (world-base from)) (now file)) (now (if from (world-book from) file))))
      (with-transaction (signal-update! (worlds-others ws) (lambda (all) (append all (list w)))) (show-world! ws w))]))
+(define (try-in-one! ws name f)
+  (define taken (map world-name (signal-peek (worlds-others ws))))
+  (define free (if (member name taken string-ci=?) (for/first ([i (in-naturals 2)] #:unless (member (format "~a, ~a" name i) taken string-ci=?)) (format "~a, ~a" name i)) name))
+  (with-transaction
+    (define r (try-out! ws free))
+    (cond [(off-because? r) r]
+          [else (define w (signal-peek (worlds-shown ws)))
+                (f (world-book w))
+                (compare! ws #t)])))
 (define (show-world! ws w)
   (with-transaction
     (for ([b (list (worlds-file ws) (if w (world-book w) (worlds-file ws)))]) (signal-set! (book-goal b) #f))

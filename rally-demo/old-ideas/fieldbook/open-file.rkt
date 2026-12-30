@@ -24,7 +24,8 @@
     (cons (cons (if (member label taken) (for/first ([i (in-naturals 2)] #:unless (member (format "~a (~a)" label i) taken)) (format "~a (~a)" label i)) label) f) done)))
 (define (value-in s r f)
   (define v (thing-field r (field-key f)))
-  (cond [(and (member (field-type f) '("number" "yes-no")) (or (real? v) (boolean? v))) v]
+  (cond [(and (equal? "rule" (field-type f)) (not (rule-problem s f))) (so? s (thing-id r) (field-id f))]
+        [(and (member (field-type f) '("number" "yes-no")) (or (real? v) (boolean? v))) v]
         [else (let ([t (record-text s r f)]) (if (string=? t "") (if (equal? "yes-no" (field-type f)) #f 'null) t))]))
 ;; pairs in order, since a person reads them
 (define (field-pairs s name f)
@@ -33,6 +34,7 @@
             [("link") (list (cons 'to (if (field-to f) (table-name s (field-to f)) 'null)))]
             [("choice") (list (cons 'list (field-choices f)))]
             [("formula") (list (cons 'formula (formula->text s (field-formula f))))]
+            [("rule") (list (cons 'rule (rule->text s (field-formula f))))]
             [else '()])))
 (define (record-pairs s r names) (cons (cons 'id (thing-id r)) (for/list ([n (in-list names)]) (cons (string->symbol (car n)) (value-in s r (cdr n))))))
 (define (tables->jsexpr s)
@@ -131,10 +133,11 @@
            s1])))
 ;; when all fields are there, since a formula may name any of them
 (define (take-in-formulas s table t)
-  (for/fold ([s s]) ([f (in-list (hash-ref t 'fields '()))] #:when (equal? "formula" (hash-ref f 'kind)))
-    (define text (get f 'formula string? (format "the formula of ~a" (hash-ref f 'name))))
+  (for/fold ([s s]) ([f (in-list (hash-ref t 'fields '()))] #:when (member (hash-ref f 'kind) '("formula" "rule")))
+    (define kind (hash-ref f 'kind))
+    (define text (get f (string->symbol kind) string? (format "the ~a of ~a" kind (hash-ref f 'name))))
     (define there (cdr (known? s table (hash-ref f 'name))))
-    (if (or (not (equal? "formula" (field-type there))) (string=? text (formula->text s (field-formula there)))) s (set-formula s (field-id there) text))))
+    (if (or (not (equal? kind (field-type there))) (string=? text ((if (equal? kind "rule") rule->text formula->text) s (field-formula there)))) s (set-formula s (field-id there) text))))
 
 (define (words-of v name)
   (cond [(string? v) v] [(eq? v 'null) ""] [(boolean? v) (if v "Yes" "No")] [(rational? v) (number->string v)] [else (bad "a value of ~a is not right" name)]))
@@ -163,7 +166,7 @@
        (for/fold ([s s1]) ([n (in-list names)])
          (define f (cdr n))
          (define v (hash-ref row (string->symbol (car n)) (lambda () (if old (value-in before old f) 'null))))
-         (cond [(or (equal? "formula" (field-type f)) (and old (same? v (value-in before old f)))) s]
+         (cond [(or (worked-out? f) (and old (same? v (value-in before old f)))) s]
                [else
                 (define words (words-of v (car n)))
                 (define wrong (text-problem f words))

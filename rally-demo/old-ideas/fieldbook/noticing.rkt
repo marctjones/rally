@@ -1,12 +1,12 @@
 #lang racket/base
 ;; What the stand-in for an assistant notices in a file. It counts and compares, and calls no service. Each suggestion has a reason that a
 ;; person can check, and names the fieldbook's own commands to run (commands.rkt), as the door takes them.
-(require racket/contract/base racket/list racket/string json "../base/things.rkt" "model.rkt" "making.rkt")
+(require racket/contract/base racket/list racket/string json "../base/things.rkt" "../base/formula.rkt" "model.rkt" "making.rkt")
 (provide (contract-out [notice (-> things? (listof jsexpr?))]))
 
 (define (suggestion title why . changes) (hasheq 'title title 'why why 'changes changes))
 (define (run command with) (hasheq 'command command 'with with))
-(define (notice s) (append (spellings s) (sums s) (tables-in-fields s)))
+(define (notice s) (append (spellings s) (sums s) (rules-over-links s) (tables-in-fields s)))
 
 ;; Values of a field that is typed as text, each with how often
 (define (typed s f table)
@@ -35,7 +35,7 @@
 ;; Records that lead to others and have a number, with nothing that adds it up
 (define (sums s)
   (for*/list ([t (in-list (tables s))] [link (in-list (table-fields s (thing-id t)))] #:when (and (equal? "link" (field-type link)) (field-to link) (store-thing s (field-to link)))
-              [f (in-list (table-fields s (thing-id t)))] #:when (equal? "number" (field-type f))
+              [f (in-list (table-fields s (thing-id t)))] #:when (and (equal? "number" (field-type f)) (not (equal? (thing-id t) (field-to link))))
               [to (in-value (field-to link))]
               [formula (in-value (format "sum of ~a of ~a" (field-label f) (thing-field t 'name)))]
               #:unless (regexp-match? #rx"(?i:rate)" (field-label f))
@@ -43,6 +43,15 @@
     (suggestion (format "Add up ~a for each of the ~a" (string-downcase (field-label f)) (string-downcase (table-name s to)))
                 (format "Each of the ~a has ~a that lead to it, and nothing adds up their ~a." (string-downcase (table-name s to)) (string-downcase (thing-field t 'name)) (string-downcase (field-label f)))
                 (run "new-field" (hasheq 'table (table-name s to) 'field (format "~a in all = ~a" (field-label f) formula))))))
+;; What is said of records by a rule, and not yet of what they lead to: which customers have an urgent repair
+(define (rules-over-links s)
+  (for*/list ([t (in-list (tables s))] [f (in-list (table-fields s (thing-id t)))] #:when (and (equal? "rule" (field-type f)) (regexp-match? #rx"\"" (rule->text s (field-formula f))))
+              [link (in-list (table-fields s (thing-id t)))] #:when (and (equal? "link" (field-type link)) (field-to link) (store-thing s (field-to link)) (not (equal? (thing-id t) (field-to link))))
+              [to (in-value (field-to link))] [name (in-value (format "Has ~a" (string-downcase (field-label f))))] #:unless (field-called s to name))
+    (define table (thing-field t 'name))
+    (suggestion (format "Show which of the ~a have ~a that are ~a" (string-downcase (table-name s to)) (string-downcase table) (string-downcase (field-label f)))
+                (format "~a is said of the ~a, and nothing says it of the ~a that they lead to." (field-label f) (string-downcase table) (string-downcase (table-name s to)))
+                (run "new-field" (hasheq 'table (table-name s to) 'field (format "~a if any ~a is ~a" name (name->text table) (name->text (field-label f))))))))
 (define (tables-in-fields s)
   (each-field s "text"
     (lambda (table f)

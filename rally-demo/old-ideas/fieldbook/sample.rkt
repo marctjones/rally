@@ -65,6 +65,7 @@
           (define s8 (fill s7 r '("Repair" "Customer" "Instrument" "Maker" "Received" "Due" "Status" "Hours" "Hourly rate" "Paid" "Notes") repairs))
           (fill s8 p '("Part" "Repair" "Supplier" "Price") parts))))
   (define (formula table label text width) (lambda (s) (define-values (s1 _) (new-field s (table-called s table) label "formula" #:formula text #:width width)) s1))
+  (define (rule table label text width) (lambda (s) (define-values (s1 _) (new-field s (table-called s table) label "rule" #:formula text #:width width)) s1))
   (let* ([s (at s0 0 1 12 ines "New Field Parts used" (formula "Repairs" "Parts used" "sum of Price of Parts" 4))]
          [s (at s 0 1 15 ines "New Field Total" (formula "Repairs" "Total" "Hours * Hourly rate + Parts used" 4))]
          [s (at s 0 1 20 ines "New Field Owed" (formula "Repairs" "Owed" "if Paid then 0 else Total" 4))]
@@ -74,7 +75,14 @@
          [s (at s 1 8 41 ines "Edit Status" (put "Repairs" "Buzzing on the low string" "Status" "Done"))]
          [s (at s 2 1 4 tom "Edit Hours" (put "Repairs" "New frets" "Hours" "5.25"))]
          [s (at s 2 1 6 tom "Edit Notes" (put "Repairs" "New frets" "Notes" "Frets 1 to 7 are worn through. She wants jumbo frets this time. The board had to be levelled first."))]
-         [s (at s 2 3 48 ines "Edit Due" (put "Repairs" "New frets" "Due" "2027-03-18"))])
+         [s (at s 2 3 48 ines "Edit Due" (put "Repairs" "New frets" "Due" "2027-03-18"))]
+         ;; what comes first: a repair that is due, and whatever stands in its way
+         [s (at s 2 4 2 ines "New Field Waits for" (lambda (s) (define t (table-called s "Repairs")) (define-values (s1 _) (new-field s t "Waits for" "link" #:to t #:width 5)) s1))]
+         [s (at s 2 4 5 ines "Edit Waits for" (put "Repairs" "No sound from the bridge pickup" "Waits for" "Crack in the top"))]
+         [s (at s 2 4 6 ines "Edit Waits for" (put "Repairs" "Crack in the top" "Waits for" "New pegs"))]
+         [s (at s 2 4 11 ines "New Field Urgent" (rule "Repairs" "Urgent" "Due is before 2027-03-18 and Status is not Done\nor if any Repairs is Urgent" 4))]
+         [s (at s 2 5 20 tom "New Field Pays first" (rule "Customers" "Pays first" "Owes is over 100 and no Repairs is Paid" 6))]
+         [s (at s 2 5 24 tom "New Field On hold" (rule "Repairs" "On hold" "Customer is Pays first and not Urgent" 3))])
     (work-restart s (work-value s) #:steps (for/list ([x (in-list (work->steps-data s))] [t (in-list times)]) (list-set x 2 t)))))
 
 ;; What a spreadsheet of a friend's workshop might give: a first line with names, one customer who is known and two who are not

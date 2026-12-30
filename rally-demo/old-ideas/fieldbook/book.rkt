@@ -5,12 +5,15 @@
 ;; There is a book for the file, one for the file as it was while a person looks at the past, and one for a moment whenever something that
 ;; is proposed is tried. Since the file is a value, each is made of it and of nothing else.
 (require racket/contract/base racket/list racket/match racket/string (except-in "../../../rally/main.rkt" step-number) "../../../rally/work.rkt"
-         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "../base/copies.rkt" "model.rkt" "making.rkt" "importing.rkt" "backwards.rkt")
+         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "../base/copies.rkt" "model.rkt" "making.rkt" "importing.rkt" "backwards.rkt" "reasons.rkt")
 (provide
  (contract-out
   [struct book ([author string?] [live? boolean?] [state signal?] [value signal?] [table signal?] [record signal?] [shown-as signal?] [mode signal?] [wanted signal?] [by signal?] [part signal?]
                 [fields signal?] [records signal?] [found signal?] [current signal?] [parts signal?]
-                [then signal?] [plan signal?] [proposed signal?] [panel signal?] [news signal?] [goal signal?])]
+                [then signal?] [plan signal?] [proposed signal?] [panel signal?] [news signal?] [goal signal?] [questions signal?])]
+  [struct question ([words string?] [author any/c] [answer (or/c #f string?)])]
+  [ask! (-> book? string? any/c any)]
+  [reply! (-> book? question? string? any)]
   [struct goal ([record string?] [field string?] [words string?])]
   [struct proposal ([title string?] [why string?] [author any/c] [change (-> things? (or/c things? string?))])]
   [make-book (->* (work? #:author string?) (#:by (or/c #f string?) #:live? boolean? #:beside (or/c #f book?)) book?)]
@@ -26,6 +29,8 @@
   [aim! (-> book? string? field? (or/c #f string?) any)]   ; what a person types where a result stands
   [reach! (->* (book? string? field? string?) ((or/c #f field?)) any)]
   [go! (-> book? string? field? way? any)]
+  [settle-by! (-> book? string? field? (listof change?) any)]            ; makes something so, or not so, by changing what it goes by
+  [write-rule! (-> book? field? string? any)]              ; an off-because when it can't be read or has no answer
   [change-all! (-> book? (listof string?) field? string? any)]
   [new-record! (->* (book? string?) (string?) any)]
   [delete-record! (-> book? string? any)]
@@ -62,7 +67,9 @@
 ;; categories. part: the box that is chosen. then: #f, or (cons moment book), the file as it was. plan: #f, or rows to take in.
 ;; panel: 'field, 'history or 'proposed, at the right. news: a line to read, or #f. goal: #f, or the result that a person wants and typed, while
 ;; it isn't reached
-(struct book (author live? state value table record shown-as mode wanted by part fields records found current parts then plan proposed panel news goal))
+(struct book (author live? state value table record shown-as mode wanted by part fields records found current parts then plan proposed panel news goal questions))
+;; what an assistant wants to know, and what the person said to it
+(struct question (words author answer) #:transparent)
 (struct goal (record field words) #:transparent)
 ;; change: what it would do, as a function of the file's value, or why it can't be done any more
 (struct proposal (title why author change))
@@ -87,7 +94,7 @@
     (book author live? state value table record (shared book-shown-as (lambda () (signal 'form))) (shared book-mode (lambda () (signal 'browse))) wanted by-field (shared book-part (lambda () (signal #f))) fields records found
           (computed (lambda () (define id (signal-ref record)) (findf (lambda (r) (equal? id (thing-id r))) (signal-ref records))))
           (computed (lambda () (define v (signal-ref value)) (if (store-thing v (signal-ref table)) (layout-parts v (table-layout v (signal-ref table))) '())))      ; another copy may lack the table
-          (signal #f) (signal #f) (signal '()) (shared book-panel (lambda () (signal 'history))) (signal #f) (signal #f)))
+          (signal #f) (signal #f) (signal '()) (shared book-panel (lambda () (signal 'history))) (signal #f) (signal #f) (signal '())))
   (unless other (go-to! b (ormap moment-about (work-past start))))
   b)
 
@@ -107,7 +114,7 @@
   (define v (work-value w))
   (with-transaction
     (for ([s (list (book-then b) (book-plan b) (book-news b) (book-goal b))]) (signal-set! s #f))
-    (signal-set! (book-proposed b) '())
+    (signal-set! (book-proposed b) '()) (signal-set! (book-questions b) '())
     (signal-set! (book-state b) w)
     (unless (store-thing v (signal-peek (book-table b)))
       (signal-set! (book-table b) (thing-id (first (tables v))))
@@ -139,7 +146,7 @@
 ;; What is given in words, as a person would type it
 (define (write! b id f words)
   (define wrong (text-problem f words))
-  (cond [(equal? "formula" (field-type f)) (off-because (format "~a is worked out, so it can't be set. Say what is to change so that it comes out." (field-label f)))]
+  (cond [(worked-out? f) (off-because (format "~a is worked out, so it can't be set. Say what is to change so that it comes out." (field-label f)))]
         [(not (equal? (store-value (now b) (field-id f) 'table) (record-table-id (now b) id))) (off-because (format "~a has no field ~a." (record-title (now b) id) (field-label f)))]
         [wrong (off-because (format "~a can't be ~s. It needs: ~a." (field-label f) words wrong))]
         [else (change! b (format "Edit ~a" (field-label f)) (lambda (s) (put-text s id f words)))]))
@@ -173,6 +180,18 @@
         [(pair? (cdr fit)) (off-because (format "Several changes give that: ~a. Say which." (among)))]
         [else (go! b id f (car fit))]))
 
+;; One of the ways that reasons.rkt found
+(define (settle-by! b id f cs)
+  (define s (now b))
+  (define want? (not (so? s id (field-id f))))
+  (define (words want?) (format "~a ~a ~a" (record-title s id) (if want? "is" "is not") (field-label f)))
+  (cond [(not (andmap (lambda (c) (store-thing s (change-record c))) cs)) (off-because "Something in it was deleted since.")]
+        [else (change! b (format "Edit ~a, so that ~a" (string-join (remove-duplicates (map (lambda (c) (field-label (change-field c))) cs)) " and ") (words want?)) (lambda (s) (make-changes s cs)))
+              (say! b (format "~a now: ~a." (words want?) (string-join (changes->words s cs #:done? #t) "; ")))]))
+(define (write-rule! b f text)
+  (define wrong (rule-wrong (now b) (store-value (now b) (field-id f) 'table) (field-label f) text))
+  (if wrong (off-because wrong) (change! b (format "Edit Rule of ~a" (field-label f)) (lambda (s) (set-formula s (field-id f) text)) #:group (list 'formula (field-id f)))))
+
 ;; What a formula gives goes into a field of each of these records, all as one step: Hourly rate * 1.1
 (define (change-all! b ids f text)
   (define s (now b))
@@ -184,7 +203,7 @@
           [(and (equal? "number" (field-type f)) (rational? v)) (cons id (number->words v))]
           [else (define words (value->words v)) (define wrong (text-problem f words)) (if wrong (cons #f (format "~a would be ~s in ~a. It needs: ~a." (field-label f) words (record-title s id) wrong)) (cons id words))]))
   (define new (if (wrong? read) '() (filter values (map one ids))))
-  (cond [(equal? "formula" (field-type f)) (off-because (format "~a is worked out already." (field-label f)))]
+  (cond [(worked-out? f) (off-because (format "~a is worked out already." (field-label f)))]
         [(wrong? read) (off-because (wrong-words read))]
         [(findf (lambda (p) (not (car p))) new) => (lambda (p) (off-because (cdr p)))]
         [(null? new) (off-because "Nothing would come out: all of it is empty.")]
@@ -256,19 +275,21 @@
            (go-to! b made))]))
 ;; words: a name, or a name = a formula
 (define (make-field! b table words [kind "text"] #:choices [choices '()] #:to [to #f])
-  (define-values (name formula) (read-new-field words))
-  (define read (and formula (parse-formula formula)))
-  (define type (if formula "formula" kind))
+  (define-values (name said formula) (read-new-field words))
+  (define read (and formula (equal? said "formula") (parse-formula formula)))
+  (define type (or said kind))
   (cond [(string=? name "") (off-because "A field needs a name.")]
         [(field-called (now b) table name) (off-because (format "~a has a field called ~a already." (table-name (now b) table) name))]
         [(wrong? read) (off-because (wrong-words read))]
         [(and (equal? type "formula") (not formula)) (off-because (format "Say how it is worked out: ~a = a formula." name))]
+        [(and (equal? type "rule") (not formula)) (off-because (format "Say when it is so: ~a if a condition." name))]
+        [(and (equal? type "rule") (rule-wrong (now b) table name formula)) => off-because]
         [(and (equal? type "link") (not to)) (off-because "Say to which table it leads.")]
         [else
          (define made #f)
          (with-transaction
            (change! b (format "New Field ~a" name)
-                    (lambda (s) (define-values (s1 id) (new-field s table name type #:formula (or formula "") #:choices choices #:to to #:width (cond [formula 4] [(equal? type "long") 12] [else 6]))) (set! made id) s1))
+                    (lambda (s) (define-values (s1 id) (new-field s table name type #:formula (or formula "") #:choices choices #:to to #:width (cond [(equal? type "formula") 4] [(equal? type "long") 12] [else 6]))) (set! made id) s1))
            (define p (findf (lambda (p) (equal? made (field-id (part-field p)))) (signal-peek (book-parts b))))
            (when p (choose-field! b (part-id p))))]))
 (define (drop-field! b f)
@@ -278,7 +299,7 @@
   (define base (let ([l (field-label f)]) (cond [(not (string=? "" (string-trim wanted))) (string-trim wanted)] [(string-suffix? l "s") l] [else (string-append l "s")])))
   (define name (if (table-called (now b) base) (for/first ([i (in-naturals 2)] #:unless (table-called (now b) (format "~a ~a" base i))) (format "~a ~a" base i)) base))
   (cond
-    [(member (field-type f) '("formula" "link")) (off-because (format "~a holds no names of its own." (field-label f)))]
+    [(member (field-type f) '("formula" "rule" "link")) (off-because (format "~a holds no names of its own." (field-label f)))]
     [else
      (change! b (format "Make ~a a Table" name) (lambda (s) (define-values (s1 _) (table-from-field s (field-id f) name)) s1))
      (define n (length (table-records (now b) (table-called (now b) name))))
@@ -356,6 +377,13 @@
     [(eq? other 'absent) (proposal (format "Delete ~a" title) (format "It was deleted in ~a, and changed here." name) who (lambda (v) (remove-thing v id)))]
     [else (proposal (format "Bring back ~a" title) (format "It was deleted here, and changed in ~a." name) who (lambda (v) (hash-set v id other)))]))
 
+(define (ask! b words who)
+  (with-transaction
+    (signal-update! (book-questions b) (lambda (qs) (append (filter (lambda (q) (not (equal? words (question-words q)))) qs) (list (question words who #f)))))
+    (signal-set! (book-panel b) 'proposed)))
+(define (reply! b q words)
+  (if (string=? "" (string-trim words)) (off-because "Say a few words.")
+      (signal-update! (book-questions b) (lambda (qs) (map (lambda (x) (if (eq? x q) (struct-copy question x [answer (string-trim words)]) x)) qs)))))
 (define (propose! b x)
   (define after ((proposal-change x) (now b)))
   (cond [(string? after) after]

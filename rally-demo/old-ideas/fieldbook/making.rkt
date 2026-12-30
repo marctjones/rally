@@ -13,6 +13,7 @@
   [new-table (-> things? string? (values things? string?))]
   [new-field (->* (things? string? string? string?) (#:to (or/c #f string?) #:choices (listof string?) #:formula string? #:width exact-positive-integer?) (values things? string?))]
   [remove-field (-> things? string? things?)]
+  [rule-wrong (-> things? string? string? string? (or/c #f string?))]    ; why this can't be the rule of the field of that name, or of a new one
   [problem-in (-> any/c (or/c #f string?))]
   [without-strays (-> things? things?)]
   [record-names (-> things? (hash/c string? thing?))]
@@ -22,7 +23,7 @@
   [set-field-kind (->* (things? string? string?) ((or/c #f string?)) things?)]
   [kinds-lost (->* (things? string? string?) ((or/c #f string?)) exact-nonnegative-integer?)]
   [table-from-field (-> things? string? string? (values things? string?))]
-  [read-new-field (-> string? (values string? (or/c #f string?)))]
+  [read-new-field (-> string? (values string? (or/c #f "formula" "rule") (or/c #f string?)))]
   ;; ---- the past
   [moment-about (-> moment? (or/c #f string?))]
   [field-past (-> work? string? field? (listof (list/c moment? string?)))]))
@@ -55,6 +56,12 @@
   (define beside? (and (pair? last-row) (andmap (lambda (p) (= 1 (part-lines p))) last-row) (<= (+ used wanted) grid-columns)))
   (define-values (s2 _) (add-part s1 layout f (if beside? (sub1 row) row) (if beside? used 0) #:width wanted #:lines (if (equal? kind "long") 2 1)))
   (values s2 f))
+;; A rule may name its own field, so it is read with the field there
+(define (rule-wrong s table name text)
+  (define there (field-called s table name))
+  (define-values (with id) (if there (values s (field-id there)) (add-field s table name "rule" #:formula "no")))
+  (define read (text->rule with table text))
+  (if (wrong? read) (wrong-words read) (let ([s (set-formula with id text)]) (rule-problem s (field-of s id)))))
 (define (remove-field s id)
   (define boxes (filter (lambda (p) (equal? id (thing-field p 'field))) (store-things s 'part)))
   (for/fold ([s (remove-thing s id)]) ([p (in-list boxes)]) (remove-thing s (thing-id p))))
@@ -83,7 +90,7 @@
   (values (put-text s1 id f name) id))
 ;; What a person or another program wrote for a field, in words
 (define (put-text s id f words)
-  (cond [(equal? "formula" (field-type f)) s]
+  (cond [(worked-out? f) s]
         [(string=? "" (string-trim words)) (if (eq? 'absent (store-value s id (field-key f))) s (set-field s id (field-key f) (if (equal? "yes-no" (field-type f)) #f "")))]
         [(and (equal? "link" (field-type f)) (field-to f)) (define-values (s1 to) (called-or-new s (field-to f) words)) (set-field s1 id (field-key f) (or to ""))]
         [else (set-field s id (field-key f) (text->value s f words))]))
@@ -98,7 +105,8 @@
   (define kept (filter (lambda (t) (not (string=? t ""))) (remove-duplicates (map cdr said))))
   (define s3 (if (and (equal? kind "choice") (null? (field-choices f))) (set-field s2 id 'choices (sort kept string-ci<?)) s2))
   (define now (field-of s3 id))
-  (if (equal? kind "formula") (if (null? (field-formula f)) (set-field s3 id 'formula '("")) s3)
+  ;; a formula and a rule are different texts, so neither is taken for the other
+  (if (member kind '("formula" "rule")) (if (equal? kind (field-type f)) s3 (set-field s3 id 'formula '("")))
       (for/fold ([s s3]) ([p (in-list said)] #:unless (string=? "" (cdr p))) (put-text s (car p) now (cdr p)))))
 (define (record-table s field) (store-value s field 'table))
 ;; How many records would lose what is typed in the field
@@ -118,10 +126,13 @@
   (define-values (s1 table) (new-table s name))
   (values (set-field-kind s1 id "link" table) table))
 
-;; "Deposit" is a new field, and "Total = Hours * Rate" one that is worked out
+;; "Deposit" is a new field, "Total = Hours * Rate" one that is worked out, and "Late if Due is before today" one by rules
 (define (read-new-field words)
-  (define m (regexp-match #px"^([^=]+)=(.*)$" words))
-  (if m (values (string-trim (second m)) (string-trim (third m))) (values (string-trim words) #f)))
+  (define rule (regexp-match #px"^([^=]*?[^=\\s])\\s+(?i:if)\\s+(.*)$" words))
+  (define formula (regexp-match #px"^([^=]+)=(.*)$" words))
+  (cond [rule (values (string-trim (second rule)) "rule" (third rule))]
+        [formula (values (string-trim (second formula)) "formula" (string-trim (third formula)))]
+        [else (values (string-trim words) #f #f)]))
 
 ;; ---- names in what is written -----------------------------------------------------------------------
 

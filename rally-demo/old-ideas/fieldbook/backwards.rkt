@@ -32,7 +32,14 @@
     (cond [(hash-ref seen key #f) '()]
           [else
            (hash-set! seen key #t)
-           (if (equal? "formula" (field-type f)) (append-map (lambda (names) (along (list id) names)) (field-paths s f)) (list (cons id f)))]))
+           (case (field-type f)
+             [("formula") (append-map (lambda (names) (along (list id) names)) (field-paths s f))]
+             [("rule") (append* (for*/list ([way (in-list (rule-ways f))] [c (in-list way)])
+                                  (if (ref? c)
+                                      (let ([asked (findf (lambda (x) (equal? (ref-what c) (field-id x))) (append-map (lambda (t) (table-fields s (thing-id t))) (tables s)))])
+                                        (if asked (append-map (lambda (r) (from r asked)) (ref-records s id c)) '()))
+                                      (append-map (lambda (names) (along (list id) names)) (paths-in s c)))))]
+             [else (list (cons id f))])]))
   ;; `A of B` goes from B to A
   (define (along ids names)
     (append* (for/list ([id (in-list ids)])

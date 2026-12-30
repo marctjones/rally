@@ -9,7 +9,7 @@
 ;;   record   table, and a value under the key of each field
 ;;
 ;; A box that is taken off a form leaves the field and what was typed in it; both are there again when it is put back.
-(require racket/contract/base racket/list racket/match racket/string "../base/things.rkt" "../base/formula.rkt")
+(require racket/contract/base racket/list racket/match racket/string "../base/things.rkt" "../base/formula.rkt" "rules.rkt")
 (provide
  grid-columns
  (contract-out
@@ -35,13 +35,26 @@
   [text-problem (-> field? string? (or/c #f string?))]
   [text->value (-> things? field? string? any/c)]
   ;; ---- fields that are worked out
+  [worked-out? (-> field? boolean?)]
   [record-how (-> things? string? field? how?)]
   [formula->text (-> things? list? string?)]
   [text->formula (-> things? string? string? list?)]
   [set-formula (-> things? string? string? things?)]
   [reckon (-> things? string? string? how?)]                                  ; what a formula that is only typed gives for a record
   [field-paths (-> things? field? (listof (listof string?)))]                 ; the names in its formula: `A of B` as (B A), the way they are followed
+  [paths-in (-> things? list? (listof (listof string?)))]
   [named-from (-> things? string? string? (or/c #f field? thing?))]           ; what a name means in a record's formula: a field, or a table that leads here
+  ;; ---- rules: when something is so
+  [struct ref ([quantifier string?] [via (or/c #f string?)] [not? boolean?] [what string?])]     ; a condition that asks for another yes or no
+  [text->rule (-> things? string? string? (or/c list? wrong?))]
+  [rule->text (-> things? list? string?)]
+  [rule-ways (-> field? (listof (listof (or/c ref? string? list?))))]         ; the ways, each a list of conditions: a ref, or a formula in pieces
+  [condition->text (-> things? any/c string?)]
+  [so? (-> things? string? string? boolean?)]                                 ; is a yes or no of a record so?
+  [way-so? (-> things? string? any/c boolean?)]                               ; does a condition hold for a record?
+  [found-by (-> things? string? field? (or/c #f (cons/c natural/c natural/c)))]  ; the number of the way by which it is so, and its place in the order of finding
+  [ref-records (-> things? string? ref? (listof string?))]
+  [rule-problem (-> things? field? (or/c #f string?))]
   [leads-to (-> things? string? (or/c field? thing?) (listof string?))]       ; the records that it leads to from there
   [leading-here (-> things? string? (listof (cons/c field? (listof thing?))))]
   ;; ---- finding and sorting
@@ -55,7 +68,8 @@
 
 (define natural/c exact-nonnegative-integer?)
 (define grid-columns 12)          ; a form has as many columns, and a box lies on some of them
-(define types '(("text" . "Text") ("long" . "Several lines") ("number" . "Number") ("date" . "Date") ("yes-no" . "Yes or no") ("choice" . "One of a list") ("link" . "Another record") ("formula" . "Worked out")))
+(define types '(("text" . "Text") ("long" . "Several lines") ("number" . "Number") ("date" . "Date") ("yes-no" . "Yes or no") ("choice" . "One of a list") ("link" . "Another record") ("formula" . "Worked out") ("rule" . "Yes or no, by rules")))
+(define (worked-out? f) (and (member (field-type f) '("formula" "rule")) #t))
 (define type/c (lambda (v) (and (string? v) (assoc v types) #t)))
 (struct field (id key label type choices to formula) #:transparent)
 (struct part (id field row column width lines) #:transparent)
@@ -71,7 +85,7 @@
 (define (add-field s table label type #:key [key #f] #:choices [choices '()] #:to [to #f] #:formula [formula ""])
   (define-values (s1 id) (add-thing s 'field (hasheq 'table table 'label label 'type type 'choices choices 'to (or to #f))))
   (define s2 (set-field s1 id 'key (if key (symbol->string key) id)))
-  (values (if (equal? type "formula") (set-formula s2 id formula) s2) id))
+  (values (if (member type '("formula" "rule")) (set-formula s2 id formula) s2) id))
 (define (add-part s layout field-id row column #:width [width 4] #:lines [lines 1])
   (add-thing s 'part (hasheq 'layout layout 'field field-id 'row row 'column column 'width width 'lines lines)))
 (define (add-record s table [values-of (hasheq)])
@@ -114,7 +128,7 @@
         [(string? v) v]
         [else ""]))
 (define (record-text s r f)
-  (if (equal? "formula" (field-type f)) (value->words (how-value (record-how s (thing-id r) f))) (typed-text s r f)))
+  (if (worked-out? f) (value->words (how-value (record-how s (thing-id r) f))) (typed-text s r f)))
 (define (typed-text s r f) (value-text s f (thing-field r (field-key f) (if (equal? "yes-no" (field-type f)) #f ""))))
 (define (text-problem f t)
   (cond [(string=? (string-trim t) "") #f]
@@ -179,13 +193,18 @@
        [(? string?) p]
        [(list (? string? id)) (define t (store-thing s id)) (if t (name->text (thing-field t (if (eq? 'table (thing-kind t)) 'name 'label))) "[a field that was removed]")]
        [_ ""]))))
-(define (set-formula s id text) (set-field s id 'formula (text->formula s (store-value s id 'table) text)))
+(define (set-formula s id text)
+  (define table (store-value s id 'table))
+  (define read (if (equal? "rule" (store-value s id 'type)) (text->rule s table text) (text->formula s table text)))
+  (set-field s id 'formula (if (wrong? read) (list text) read)))
 
 (define (reckon s id text)
   (define read (parse-formula text))
-  (if (wrong? read) (how text (problem (wrong-words read)) '() #f id) (evaluate read (lambda (name from) (look-up s (or from id) name '())))))
-(define (field-paths s f)
-  (define read (parse-formula (formula->text s (field-formula f))))
+  (if (wrong? read) (how text (problem (wrong-words read)) '() #f id) (reckon-read s id read)))
+(define (reckon-read s id read) (evaluate read (lambda (name from) (look-up s (or from id) name '()))))
+(define (field-paths s f) (paths-in s (field-formula f)))
+(define (paths-in s pieces)
+  (define read (parse-formula (formula->text s pieces)))
   (if (wrong? read) '() (for/list ([p (in-list (formula-paths read))]) (reverse (map name-at-name p)))))
 (define (named-from s id name) (named-here s (record-table-id s id) name))
 (define (leads-to s id there)
@@ -194,8 +213,11 @@
         [else (map thing-id (records-leading s there r))]))
 (define (records-leading s table r)
   (define ways (ways-here s (thing-id table) (thing-field r 'table)))
-  (filter (lambda (t) (ormap (lambda (w) (equal? (thing-id r) (thing-field t (field-key w)))) ways)) (table-records s (thing-id table))))
-(define (record-how s id f) (work-out s id f '()))
+  (define (by w) (filter (lambda (t) (equal? (thing-id table) (thing-field t 'table))) (of s 'record (field-key w) (thing-id r))))
+  (cond [(null? ways) '()]
+        [(null? (cdr ways)) (by (car ways))]
+        [else (define found (for*/hash ([w (in-list ways)] [t (in-list (by w))]) (values (thing-id t) #t))) (filter (lambda (t) (hash-ref found (thing-id t) #f)) (table-records s (thing-id table)))]))
+(define (record-how s id f) (if (equal? "rule" (field-type f)) (concluded s id f) (work-out s id f '())))
 (define (work-out s id f under)
   (define me (cons id (field-id f)))
   (once s (list 'how me)
@@ -213,6 +235,7 @@
      (define v (thing-field r (field-key there)))
      (case (field-type there)
        [("formula") (work-out s id there under)]
+       [("rule") (concluded s id there)]
        [("link") (define to (and (string? v) (store-thing s v))) (if to (->item to) 'empty)]
        [("yes-no") (eq? v #t)]
        [("number") (if (real? v) (exact v) 'empty)]
@@ -221,6 +244,154 @@
      (map ->item (records-leading s there r))]
     [(string-ci=? name "today") (let ([d (seconds->date (current-seconds))]) (days->date (+ (date->days (format "~a-01-01" (date-year d))) (date-year-day d))))]
     [else 'unknown]))
+
+;; ---- rules ------------------------------------------------------------------------------------------
+
+;; A field of the kind "rule" holds when it is so, as the ways, each a list of conditions (rules.rkt). A condition is ("is" quantifier via
+;; not what), where via and what are ids and via is "" for the record itself, or ("so" piece ...), a formula in pieces that gives yes or no.
+;; What the names mean is settled when a rule is written, so that it still holds after a field got another name.
+(struct ref (quantifier via not? what) #:transparent)
+(define (rule-ways f)
+  (if (and (pair? (field-formula f)) (andmap list? (field-formula f)))
+      (for/list ([way (in-list (field-formula f))])
+        (for/list ([c (in-list way)])
+          (match c [(list "is" q via not? what) (ref q (and (not (equal? via "")) via) not? what)] [(cons "so" pieces) pieces])))
+      '()))
+
+;; -> what the field holds, or what is wrong with the words, as a person can mend it
+(define (text->rule s table text)
+  (define (stop! words) (raise (wrong words 0)))
+  (define (name-of n) (if (regexp-match? #rx"^\\[.*\\]$" n) (substring n 1 (sub1 (string-length n))) n))
+  (define (label t) (thing-field (store-thing s t) 'name))
+  (define (yes-or-no table name)
+    (define f (findf (lambda (f) (string-ci=? name (field-label f))) (table-fields s table)))
+    (and f (member (field-type f) '("rule" "yes-no")) f))
+  (define (called in) (string-join (map field-label (table-fields s in)) ", "))
+  (define (as-formula t)
+    (define made (plain->formula t))
+    ;; Status is Done, for Status is "Done": the words of a list, and the names of records, need no quotes
+    (define c (comparison made))
+    (define left (and c (named-here s table (name-of (first c)))))
+    (define words (and c (name-of (third c))))
+    (define quoted
+      (and left (field? left) (member (second c) '("=" "<>")) (not (regexp-match? #rx"\"" words)) (not (named-here s table words)) (not (member (string-downcase words) '("empty" "yes" "no")))
+           (or (and (equal? "choice" (field-type left)) (findf (lambda (x) (string-ci=? x words)) (field-choices left)))
+               (and (equal? "link" (field-type left)) (for/or ([r (in-list (table-records s (field-to left)))]) (let ([n (record-title s (thing-id r))]) (and (string-ci=? n words) n)))))))
+    (define formula (if quoted (format "~a ~a \"~a\"" (first c) (second c) quoted) made))
+    (define read (parse-formula formula))
+    (when (wrong? read) (stop! (format "~s can't be read. ~a" t (wrong-words read))))
+    (for ([path (in-list (formula-paths read))])
+      (let loop ([left (reverse (map name-at-name path))] [table table])
+        (define there (named-here s table (car left)))
+        (cond [there (when (pair? (cdr left))
+                       (define next (if (field? there) (field-to there) (thing-id there)))
+                       (if next (loop (cdr left) next) (stop! (format "In ~s, ~a leads to no other record." t (car left)))))]
+              [(string-ci=? "today" (car left)) (void)]
+              [else (stop! (format "In ~s, nothing is called ~a. ~a has: ~a." t (car left) (label table) (called table)))])))
+    (cons "so" (text->formula s table formula)))
+  (define (condition t)
+    (when (string=? t "") (stop! "A condition is missing beside an \"and\" or \"or\"."))
+    (match (condition-parts t)
+      [#f (as-formula t)]
+      [(list "the" "" not? n) (define f (yes-or-no table (name-of n))) (if f (list "is" "the" "" not? (field-id f)) (as-formula t))]
+      [(list q via not? n)
+       (define there (named-here s table (name-of via)))
+       (define from (and there (if (field? there) (field-to there) (thing-id there))))
+       (define f (and from (yes-or-no from (name-of n))))
+       (cond
+         [(and (equal? q "the") there (field? there)) (if f (list "is" "the" (field-id there) not? (field-id f)) (as-formula t))]
+         [(equal? q "the") (if (and there f) (stop! (format "There can be several ~a: say any ~a, no ~a or every ~a." (label from) (label from) (label from) (label from))) (as-formula t))]
+         [(not there) (stop! (format "In ~s, nothing is called ~a. ~a has: ~a." t (name-of via) (label table) (called table)))]
+         [(field? there) (stop! (format "~a is one thing. Say: ~a is ~a~a." (field-label there) (field-label there) (if not? "not " "") (name-of n)))]
+         [(not f) (stop! (format "In ~s, ~a has no yes or no called ~a. It has: ~a." t (label from) (name-of n)
+                                 (let ([l (filter (lambda (f) (member (field-type f) '("rule" "yes-no"))) (table-fields s from))]) (if (null? l) "none" (string-join (map field-label l) ", ")))))]
+         [else (list "is" q (thing-id there) not? (field-id f))])]))
+  (with-handlers ([wrong? values])
+    (define ways (text->ways text))
+    (when (null? ways) (stop! "Say when it is so, such as: Due is before 2027-03-17 and Status is not \"Done\"."))
+    (for/list ([way (in-list ways)]) (map condition way))))
+
+(define (condition->text s c)
+  (define (called id) (define t (store-thing s id)) (if t (name->text (thing-field t (if (eq? 'table (thing-kind t)) 'name 'label))) "[a field that was removed]"))
+  (match c
+    [(ref "the" #f not? what) (string-append (if not? "not " "") (called what))]
+    [(ref q via not? what) (format "~a~a is ~a~a" (if (equal? q "the") "" (string-append q " ")) (called via) (if not? "not " "") (called what))]
+    [pieces (formula->plain (formula->text s pieces))]))
+(define (rule->text s pieces)
+  (cond [(and (pair? pieces) (string? (first pieces))) (first pieces)]
+        [else (string-join (for/list ([way (in-list (rule-ways (field "" 'x "" "rule" '() #f pieces)))]) (string-join (map (lambda (c) (condition->text s c)) way) " and ")) "\nor if ")]))
+
+;; What a rule goes by among the fields that are worked out: (cons id settled?). settled?: it has to be known before the rule is asked, as for
+;; anything that is denied, and for what a formula goes by
+(define (goes-by s f)
+  (define (through-formula names table)
+    (let loop ([names names] [table table])
+      (define there (and table (named-here s table (car names))))
+      (cond [(not there) '()]
+            [(field? there) (append (if (worked-out? there) (list (cons (field-id there) #t)) '()) (if (pair? (cdr names)) (loop (cdr names) (field-to there)) '()))]
+            [else (if (pair? (cdr names)) (loop (cdr names) (thing-id there)) '())])))
+  (define table (store-value s (field-id f) 'table))
+  (define (of-pieces pieces) (define read (parse-formula (formula->text s pieces))) (if (wrong? read) '() (append-map (lambda (p) (through-formula (reverse (map name-at-name p)) table)) (formula-paths read))))
+  (once s (list 'goes-by (field-id f))
+    (if (equal? "formula" (field-type f))
+        (of-pieces (field-formula f))
+        (for*/list ([way (in-list (rule-ways f))] [c (in-list way)] [x (in-list (if (ref? c) (if (equal? "rule" (store-value s (ref-what c) 'type)) (list (cons (ref-what c) (or (ref-not? c) (equal? "no" (ref-quantifier c))))) '()) (of-pieces c)))]) x))))
+(define (reached s id)          ; every worked out field that this one goes by, itself only if it does
+  (once s (list 'reached id)
+    (let loop ([left (map car (goes-by* s id))] [seen (hash)])
+      (cond [(null? left) seen] [(hash-ref seen (car left) #f) (loop (cdr left) seen)] [else (loop (append (map car (goes-by* s (car left))) (cdr left)) (hash-set seen (car left) #t))]))))
+(define (goes-by* s id) (define t (store-thing s id)) (if t (goes-by s (thing->field t)) '()))
+;; Those that go by each other are settled together
+(define (together s id) (cons id (filter (lambda (o) (and (not (equal? o id)) (hash-ref (reached s o) id #f))) (hash-keys (reached s id)))))
+(define (rule-problem s f)
+  (define id (field-id f))
+  (define (label id) (store-value s id 'label))
+  (once s (list 'problem id)
+    (cond
+      [(null? (rule-ways f)) (let ([read (text->rule s (store-value s id 'table) (rule->text s (field-formula f)))]) (if (wrong? read) (wrong-words read) "This rule can't be read."))]
+      [(for*/or ([way (in-list (rule-ways f))] [c (in-list way)]) (and (ref? c) (not (and (store-thing s (ref-what c)) (or (not (ref-via c)) (store-thing s (ref-via c))))))) (format "~a goes by a field that was removed." (field-label f))]
+      [else
+       (define group (together s id))
+       (for*/or ([from (in-list group)] [edge (in-list (goes-by* s from))] #:when (and (cdr edge) (member (car edge) group)))
+         (if (equal? from (car edge))
+             (format "~a would go by its own opposite, or by a sum over itself, so there is no answer. Say it without that." (label from))
+             (format "~a and ~a go by each other, and one of them needs the other to be settled first, as with \"not\", \"no\" or a formula. So there is no answer. Take one of the two out." (label from) (label (car edge)))))])))
+
+(define (ref-records s id c) (if (ref-via c) (leads-to s id (let ([t (store-thing s (ref-via c))]) (if (eq? 'table (thing-kind t)) t (thing->field t)))) (list id)))
+;; Everything that is so by the rules that are settled together with this one: a hash from (cons record field)
+(define (settled s f)
+  (define group (together s (field-id f)))
+  (define key (list 'settled (sort group string<?)))
+  (once s key
+    (what-follows
+     (for*/list ([g (in-list group)] [rule (in-value (thing->field (store-thing s g)))] #:when (equal? "rule" (field-type rule)) [r (in-list (table-records s (store-value s g 'table)))])
+       (define id (thing-id r))
+       (cons (cons id g)
+             ;; a way that fails already asks for something that is never so, so that the numbers of the ways stay
+             (for/list ([way (in-list (rule-ways rule))])
+               (let loop ([left way] [open '()])
+                 (cond [(null? left) (reverse open)]
+                       [(and (ref? (car left)) (member (ref-what (car left)) group))
+                        (define c (car left))
+                        (define asked (map (lambda (r) (cons r (ref-what c))) (ref-records s id c)))
+                        (cond [(null? asked) (list '())]
+                              [(equal? "every" (ref-quantifier c)) (loop (cdr left) (append (map list asked) open))]
+                              [else (loop (cdr left) (cons asked open))])]
+                       [(way-so? s id (car left)) (loop (cdr left) open)]
+                       [else (list '())]))))))))
+(define (found-by s id f) (and (not (rule-problem s f)) (hash-ref (settled s f) (cons id (field-id f)) #f)))
+(define (so? s id what)
+  (define f (thing->field (store-thing s what)))
+  (if (equal? "rule" (field-type f)) (and (found-by s id f) #t) (eq? #t (thing-field (store-thing s id) (field-key f)))))
+(define (way-so? s id c)
+  (cond [(ref? c)
+         (define asked (ref-records s id c))
+         (define (fits? r) (not (eq? (ref-not? c) (so? s r (ref-what c)))))
+         (case (ref-quantifier c) [("no") (not (ormap fits? asked))] [("every") (and (pair? asked) (andmap fits? asked))] [else (ormap fits? asked)])]
+        [else (define read (once s (list 'condition c) (parse-formula (formula->text s c)))) (and (not (wrong? read)) (eq? #t (how-value (reckon-read s id read))))]))
+(define (concluded s id f)
+  (define wrong (rule-problem s f))
+  (how (field-label f) (if wrong (problem wrong) (so? s id (field-id f))) '() #f id))
 
 ;; ---- finding and sorting ----------------------------------------------------------------------------
 
