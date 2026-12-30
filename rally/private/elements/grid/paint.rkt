@@ -211,21 +211,22 @@
 ;; (r, c) in its box, which for a merged one is all of it. runs: the texts of its row that go over their cell's edge, which are drawn
 ;; after the cells. mark!: called with the cell's mark, if it has one, and where the cell is. -> the cell's border, or #f
 (define (paint-cell el g looks range e runs mark! r c x y cw rh)
+  (define new? (new-row? el r))
   (define lines (hash-ref looks 'gridline))
-  (define kl (kind-look looks (kind-at el r c)))
+  (define kl (kind-look looks (kind-at el r c new?)))
   (define in? (and range (grid-range-contains? range r c)))
-  (define st (style-at el r c))
+  (define st (style-at el r c new?))
   (paint-cell-ground el g looks in? kl st x y cw rh)
-  (define d (drawing-at el r c))
+  (define d (drawing-at el r c new?))
   (define drawn? (and d (paint-drawing el g d (hash-set (hash-ref looks 'look) 'foreground (cell-ink el looks in? kl st)) x y cw rh)))
   (define mark (and st (cell-style-mark st)))
   (when mark (mark! mark x y cw))
   (unless (or (and drawn? (not (cell-drawing-text? d)))
               (and e (= r (draft-row e)) (= c (draft-column e)))
               (and (pair? runs) (for/or ([one (in-list runs)]) (= c (run-column one)))))
-    (paint-cell-text el g looks r c x y cw rh (align-at el r c) in? kl st)
+    (paint-cell-text el g looks r c x y cw rh (align-at el r c new?) in? kl st new?)
     ;; the line for a new row says what it is, until it is typed in
-    (when (and (zero? c) (new-row? el r) (not in?))
+    (when (and new? (zero? c) (not in?))
       (paint-text g (word 'new-row) x y cw rh (font-of looks) (heading-ink looks) 'start)))
   (define line (line-of-cells looks))
   (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
@@ -266,15 +267,15 @@
   (define own (and st (or fill (not in?)) (text-style-color (cell-style-text st))))
   (cond [own (cell-color el own)] [(and in? (not fill)) (look-ref (hash-ref looks 'selected) 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
 ;; The text of (r, c) in a box, which is its cell's or that of a run. in?: whether the cell is selected; kl: its kind's look, or #f; st: its style, or #f
-(define (paint-cell-text el g looks r c x y w h align in? kl st)
+(define (paint-cell-text el g looks r c x y w h align in? kl st new?)
   (define ink (cell-ink el looks in? kl st))
-  (define t (grid-view-text-at el r c))
+  (define t (grid-view-text-at el r c new?))
   (if st
       (draw-styled! el g t x y w h (cell-font el r c st) ink align st)
       (paint-text g t x y w h (look-ref (or kl (hash-ref looks 'look)) 'font (font-of looks)) ink align)))
 (define (paint-run el g looks range one r y h)
   (define c (run-column one))
-  (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c)))
+  (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) #f))
 (define (kind-look looks kind) (case kind [(header row-header section) (hash-ref looks kind)] [else #f]))
 
 ;; The active cell's ring.

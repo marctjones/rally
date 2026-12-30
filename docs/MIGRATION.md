@@ -1,3 +1,10 @@
+# From 0.74 to 0.75
+
+Nothing changes for a program that does none of these:
+
+- **A program that asks for `(current-place)` in what runs later**, as in a timer, a thread or the answer of a dialog: it is `#f` there. Take it while the command runs, `(define place (current-place))`, and use that later (#751).
+- **A program that counts on `(current-author)` there:** it is `'person`. `call-as-author` puts later work down to somebody else (#751).
+
 # From 0.63 to 0.64
 
 A program that declares its commands with `action` or `command` needs no change (#706, #700).

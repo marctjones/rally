@@ -9,7 +9,7 @@
 ;; the same one at the same place in its order. Operations are paired from the start, and from the end when one list is
 ;; longer. Two clips, two translations or two scales that are alike are compared by what is in them. An operation that does not
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
-;; own clip gets damage no larger than the parts that changed.
+;; own clip gets damage no larger than the parts that changed. Once that is all of a clip, the rest in it is not compared.
 (require "../base/contract.rkt" racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
 (provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]
                        [same-drawing? (-> list? list? boolean?)]))
@@ -19,8 +19,8 @@
   (define (compare was now dx dy clip)
     (define-values (a b) (if (= (length was) (length now)) (values was now) (unpaired was now)))
     (if (= (length a) (length b))
-        (append* (for/list ([p (in-list a)] [q (in-list b)]) (compare-one p q dx dy clip)))
-        (append (places a dx dy clip) (places b dx dy clip))))
+        (gather clip (lambda (p q) (compare-one p q dx dy clip)) a b)
+        (gather clip (lambda (op) (places-of op dx dy clip)) (append a b))))
   (define (compare-one p q dx dy clip)
     (match* (p q)
       [(_ _) #:when (eq? p q) '()]
@@ -43,32 +43,45 @@
          on)]
       [(_ _) (if (same? p q) '() (places (list p q) dx dy clip))]))
   ;; where the operations draw
-  (define (places ops dx dy clip)
-    (append*
-     (for/list ([op (in-list ops)])
-       (match op
-         [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
-         [(or (vector 'opacity _ x y w h _) (vector 'mask _ x y w h _ _)) (inside (rect x y w h) 1 dx dy clip)]
-         [(vector 'shadow shadows x y w h _)
-          (define-values (l t r b) (shadow-reach shadows))
-          (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
-         [(vector 'translate x y inner) (places inner (+ dx x) (+ dy y) clip)]
-         [(or (vector 'fill-rect _ x y w h) (vector 'fill-rounded-rect _ x y w h _) (vector 'image-scaled _ x y w h))
-          (inside (rect x y w h) 1 dx dy clip)]
-         [(or (vector 'stroke-rect _ width x y w h) (vector 'stroke-rounded-rect _ width x y w h _))
-          (inside (rect x y w h) (add1 width) dx dy clip)]
-         [(vector 'stroke-line _ width x0 y0 x1 y1 _ ...)
-          (inside (rect (min x0 x1) (min y0 y1) (abs (- x1 x0)) (abs (- y1 y0))) (add1 width) dx dy clip)]
-         [(vector 'smoothing _) (list clip)]   ; holds for all that is drawn after it in this clip
-         [_ (list clip)]))))
+  (define (places ops dx dy clip) (gather clip (lambda (op) (places-of op dx dy clip)) ops))
+  (define (places-of op dx dy clip)
+    (match op
+      [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
+      [(or (vector 'opacity _ x y w h _) (vector 'mask _ x y w h _ _)) (inside (rect x y w h) 1 dx dy clip)]
+      [(vector 'shadow shadows x y w h _)
+       (define-values (l t r b) (shadow-reach shadows))
+       (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
+      [(vector 'translate x y inner) (places inner (+ dx x) (+ dy y) clip)]
+      [(or (vector 'fill-rect _ x y w h) (vector 'fill-rounded-rect _ x y w h _) (vector 'image-scaled _ x y w h))
+       (inside (rect x y w h) 1 dx dy clip)]
+      [(or (vector 'stroke-rect _ width x y w h) (vector 'stroke-rounded-rect _ width x y w h _))
+       (inside (rect x y w h) (add1 width) dx dy clip)]
+      [(vector 'stroke-line _ width x0 y0 x1 y1 _ ...)
+       (inside (rect (min x0 x1) (min y0 y1) (abs (- x1 x0)) (abs (- y1 y0))) (add1 width) dx dy clip)]
+      [(vector 'smoothing _) (list clip)]   ; holds for all that is drawn after it in this clip
+      [_ (list clip)]))
   (remove-duplicates (compare was now 0 0 area)))
+;; All the rectangles that f gives for the operations of a list, or of two side by side; the clip alone as soon as one of them is all of it.
+(define gather
+  (case-lambda
+    [(clip f ops)
+     (let loop ([ops ops] [found '()])
+       (if (null? ops) (reverse found)
+           (let ([more (f (car ops))]) (if (memq clip more) (list clip) (loop (cdr ops) (append (reverse more) found))))))]
+    [(clip f as bs)
+     (let loop ([as as] [bs bs] [found '()])
+       (if (null? as) (reverse found)
+           (let ([more (f (car as) (car bs))]) (if (memq clip more) (list clip) (loop (cdr as) (cdr bs) (append (reverse more) found))))))]))
 
-;; r grown by margin, for what a fill's or a pen's edge spreads, out to whole points and cut by clip: a list of one or none.
+;; r grown by margin, for what a fill's or a pen's edge spreads, out to whole points and cut by clip: a list of one or none. The very clip
+;; where that is all of it.
 (define (inside r margin dx dy clip)
   (define x0 (floor (+ dx (- (rect-x r) margin)))) (define y0 (floor (+ dy (- (rect-y r) margin))))
   (define x1 (ceiling (+ dx (rect-right r) margin))) (define y1 (ceiling (+ dy (rect-bottom r) margin)))
   (define cut (rect-intersect clip (rect x0 y0 (- x1 x0) (- y1 y0))))
-  (if (rect-empty? cut) '() (list cut)))
+  (cond [(rect-empty? cut) '()]
+        [(and (= (rect-w cut) (rect-w clip)) (= (rect-h cut) (rect-h clip))) (list clip)]
+        [else (list cut)]))
 
 ;; What is left of two lists without the operations alike at their starts and at their ends.
 (define (unpaired was now)

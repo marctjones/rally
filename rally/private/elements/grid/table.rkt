@@ -41,17 +41,17 @@
   (define f (property el 'choices))
   (and f (perform #:default #f #:element el #:name 'choices f r c)))
 (define (new-row? el r) (and (adds-rows? el) (= r (data-rows el))))
-;; What the source says of a row, and what is so of the line for a new one.
-(define (grid-view-text-at el r c) (if (new-row? el r) "" (grid-source-cell (src el) r c)))
+;; What the source says of a row, and what is so of the line for a new one. new?: whether r is that, for who asks several of these of each cell.
+(define (grid-view-text-at el r c [new? (new-row? el r)]) (if new? "" (grid-source-cell (src el) r c)))
 ;; What the program draws in the cell, and the text that is drawn there: none where its drawing stands for it (rally #639).
-(define (drawing-at el r c) (and (not (new-row? el r)) (grid-source-cell-drawing (src el) r c)))
+(define (drawing-at el r c [new? (new-row? el r)]) (and (not new?) (grid-source-cell-drawing (src el) r c)))
 (define (shown-text-at el r c)
   (define d (drawing-at el r c))
   (if (and d (not (cell-drawing-text? d))) "" (grid-view-text-at el r c)))
 ;; What an edit of the cell begins with.
 (define (grid-view-edit-text-at el r c) (if (new-row? el r) "" (grid-source-cell-edit-text (src el) r c)))
-(define (kind-at el r c) (if (new-row? el r) 'plain (grid-source-cell-kind (src el) r c)))
-(define (align-at el r c) (if (new-row? el r) 'start (grid-source-align (src el) r c)))
+(define (kind-at el r c [new? (new-row? el r)]) (if new? 'plain (grid-source-cell-kind (src el) r c)))
+(define (align-at el r c [new? (new-row? el r)]) (if new? 'start (grid-source-align (src el) r c)))
 (define (grid-view-row-label el r) (if (new-row? el r) "+" (grid-source-row-label (src el) r)))
 (define (row-name el r) (if (new-row? el r) (word 'new-row) (grid-source-row-label (src el) r)))
 (define (grid-view-takes-text? el r c)

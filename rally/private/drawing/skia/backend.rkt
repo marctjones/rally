@@ -3,7 +3,7 @@
 ;; is on the Mac's GPU when the host shows such frames and there is one to use (gpu.rkt), and otherwise pixels in memory.
 ;;
 ;;   (open-skia)   -> the backend, or a string that says why there is none
-(require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
+(require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc void/reference-sink) ffi/vector
          "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
 (lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
@@ -35,8 +35,15 @@
   ;; one that follows another may be followed by a larger one, as when a window's edge is dragged
   (define room (cond [serves? there] [old (+ size (quotient size 8))] [else size]))
   (define pixels (if serves? (frame-pointer old) (malloc room 'atomic-interior)))
-  (memset pixels (if transparent? 0 255) size)
-  (frame skia-backend wide high scale transparent? 'pixels pixels stride room))
+  (define f (frame skia-backend wide high scale transparent? 'pixels pixels stride room))
+  ;; by Skia: Racket's memset goes byte by byte, 45 ms for a window of 2880 x 1800 pixels, at each step of a resize
+  (define ws (make-words))
+  (put-blank! ws wide high transparent?)
+  (paint-pixels f ws 1)      ; in pixels, so that no edge is left out at a scale such as 1.75
+  f)
+(define (paint-pixels f ws scale)
+  (define t0 (current-inexact-monotonic-milliseconds))
+  (begin0 (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum scale) (words-data ws) (words-count ws)) (log-message (current-logger) 'info 'paintms "" (cons (- (current-inexact-monotonic-milliseconds) t0) (words-count ws)) #f)))
 
 (define (paint f ops clear)
   (define ws (make-words))
@@ -46,7 +53,7 @@
     (cond
       [(on-gpu? f) (paint-gpu-frame f ws)]
       [else
-       (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum (frame-scale f)) (words-data ws) (words-count ws))
+       (paint-pixels f ws (frame-scale f))
        #t]))
   (void/reference-sink ops f)     ; the ids are good, and the pixels there, until now
   painted?)

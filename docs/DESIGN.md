@@ -654,7 +654,7 @@ An element that draws many parts that change apart may ask to be damaged by diff
 #183). Marked for paint, it damages nothing at once. When the frame's layout is done the root runs its painter,
 compares the list with the kept one, which is what is on screen, and damages where the two differ
 (`drawing/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
-does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
+does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own, and once a whole clip differs nothing more in it is compared; a replay
 passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
 caret two slivers. The grid does so too (#644), and keeps the list of each row beside the text, kind, alignment, style and selection it was
 painted with, relative to the row's top: a row where these are the same is not painted again, wherever it has been scrolled to. A row with a
@@ -667,7 +667,8 @@ thumb's strip beside a row stays apart.
 Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
 rectangles it was painted in (#188, #191). A few rules see to it. An image's surface starts `'aligned`, and a smoothing
 mode ends with the clip or translation it was set in. And
-`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap, and only where the first opaque
+fills of what is painted leave it to be seen (`drawing/covered-ground.rkt`, #747). Skia reckons a
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
 itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour
 give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
@@ -2591,6 +2592,7 @@ Change first what is expensive to change later.
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
+| 0.73 | A new bitmap is blanked by Skia, and the window's ground is laid only where it can be seen; less work for each cell of a table and each color (#746, #747) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

@@ -92,6 +92,60 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.73: everyday actions beside 0.70 and 0.71, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, a window of 1440 x 900 points at scale 2, from the event to the end of its frame. The median of 40 to 80 steps, and of three rounds in turn the least, since the machine's neighbours make it up to twice as slow.
+
+| | 0.70 | with #746 and #747 |
+| --- | --- | --- |
+| One step of a resize: plain text | 46 ms | 8.4 ms |
+| rich text | 50 ms | 11 ms |
+| on pages | 47 ms | 7.6 ms |
+| a table | 53 ms | 15 ms |
+| a form of 300 rows | 53.5 ms | 18.5 ms |
+| Scrolling a table down | 14.3 ms | 10 ms |
+| sideways | 22.3 ms | 11.5 ms |
+| so far that every cell is new | 56.8 ms | 47 ms |
+| Scrolling plain text of 60,000 lines | 6.2 ms | 4.3 ms |
+| a list | 5.6 ms | 3.9 ms |
+| a form of 300 rows | 10.3 ms | 10.2 ms |
+
+On one of GitHub's Macs (Apple silicon), beside 0.71, the same way, headless, the least of three rounds in turn:
+
+| | 0.71 | with #746 and #747 |
+| --- | --- | --- |
+| One step of a resize: plain text | 26.2 ms | 3.8 ms |
+| rich text | 29.7 ms | 6.7 ms |
+| on pages | 25.5 ms | 3.8 ms |
+| a table | 38.6 ms | 6.2 ms |
+| a form of 300 rows | 45.5 ms | 10.7 ms |
+| Scrolling a table down | 8.1 ms | 5.9 ms |
+| sideways | 16.6 ms | 6.4 ms |
+| so far that every cell is new | 34.3 ms | 22.8 ms |
+| Scrolling a form of 300 rows | 7.8 ms | 6.4 ms |
+| 2.6 MB of plain text opened, with its first frame | 58 ms | 21 ms |
+
+On GitHub's Windows machine, the same three rounds:
+
+| | 0.71 | with #746 and #747 |
+| --- | --- | --- |
+| One step of a resize: plain text | 12.5 ms | 1.2 ms |
+| rich text | 13.6 ms | 2.3 ms |
+| on pages | 12.2 ms | 1.0 ms |
+| a table | 15.1 ms | 3.1 ms |
+| a form of 300 rows | 19.8 ms | 6.7 ms |
+| Scrolling a table down | 3.6 ms | 2.9 ms |
+| sideways | 9.9 ms | 4.0 ms |
+| so far that every cell is new | 19.6 ms | 17.1 ms |
+| Scrolling a form of 300 rows | 3.4 ms | 3.3 ms |
+| 2.6 MB of plain text opened, with its first frame | 33 ms | 13 ms |
+
+A small window there, 800 x 600, in turn with 0.66, three rounds of three starts, the middle one: its first frame 587 ms after the launch for 0.66, 592 for 0.71 and 578 now. Private memory after 20 s at rest: 243 to 254 MB for 0.66, 219 to 228 for 0.71 (#702), 217 to 219 now. On the Mac the same window rests at 211 to 214 MB for 0.66, 208 to 210 for 0.71 and 203 to 208 now; its starts there differ too much to compare.
+
+Opening a document, the document made and its first frame, on 0.70: 2.6 MB of plain text 85 ms, 52 MB 523 ms; 1,200 paragraphs of rich text 128 ms, on pages 135; 6,000 paragraphs 482 ms, of which showing them is 72, on pages 91.
+
+Working in a large document for long: 12,000 keys in 600,000 characters, with new lines, undo, redo, jumps and paging. What Racket has in use goes from 172 to 176 MB in plain text, from 174 to 178 in rich text and from 172 to 181 in a table; private memory settles after the first 1,500 to 3,000 keys. A key takes 3 ms at the end as at the start, and none in plain text took over 12.
+
 ## 0.72 beside 0.71, 30 December 2026
 
 On one Linux machine in the cloud with four processors. A program makes a list of 1.2 to 7 million things and types 1,200 letters at once, each with some 3 MB of garbage.

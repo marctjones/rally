@@ -5,33 +5,42 @@
 ;;   (make-words)              an empty buffer of them, a words?
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
+;;   (put-blank! ws w h transparent?)   what a new frame of w x h points begins with: clear, or white when nothing can be seen through it
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
 (require "../../base/contract.rkt" racket/flonum racket/list (only-in racket/math pi) ffi/vector
          "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
-         "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe void/reference-sink))
+         "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe memcpy _double void/reference-sink) (only-in racket/unsafe/ops unsafe-f64vector-set!))
 (provide (contract-out
           [words? (-> any/c boolean?)]
           [make-words (-> words?)]
           [words-count (-> words? exact-nonnegative-integer?)]
           [words-data (-> words? f64vector?)]
           [put-clear! (-> words? rect? void?)]
+          [put-blank! (-> words? real? real? boolean? void?)]
           [put-list! (-> words? list? void?)]))
 
 (struct words (data count) #:mutable #:constructor-name new-words)
 (define (make-words) (new-words (make-f64vector 1024) 0))
 (define (put-word! ws v)
   (define n (words-count ws))
-  (when (= n (f64vector-length (words-data ws)))
-    (define larger (make-f64vector (* 2 n)))
-    (for ([i (in-range n)]) (f64vector-set! larger i (f64vector-ref (words-data ws) i)))
-    (set-words-data! ws larger))
-  (f64vector-set! (words-data ws) n (real->double-flonum v))
+  (define data
+    (let ([data (words-data ws)])
+      (cond
+        [(< n (f64vector-length data)) data]
+        [else
+         (define larger (make-f64vector (* 2 n)))
+         (memcpy (f64vector->cpointer larger) (f64vector->cpointer data) n _double)
+         (set-words-data! ws larger)
+         larger])))
+  (unsafe-f64vector-set! data n (if (flonum? v) v (real->double-flonum v)))     ; n is less than its length: a table is 16,000 words a frame
   (set-words-count! ws (add1 n)))
 (define-syntax-rule (put! ws v ...) (begin (put-word! ws v) ...))
 ;; the fields of op from the i-th on, all numbers
 (define (put-fields! ws op i) (for ([v (in-vector op i)]) (put-word! ws v)))
 
 (define (put-clear! ws r) (put! ws 16 (rect-x r) (rect-y r) (rect-w r) (rect-h r)))
+(define (put-blank! ws w h transparent?)
+  (if transparent? (put-clear! ws (rect 0 0 w h)) (put-list! ws (list (vector 'fill-rect "white" 0 0 w h)))))
 
 (define (put-list! ws ops)
   (for ([op (in-list ops)])
