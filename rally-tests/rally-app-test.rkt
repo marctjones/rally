@@ -147,3 +147,21 @@
   (for ([w (list a plain)]) (press! w '(meta #\j)) (turns))
   (check-equal? (take ran 2) '(later a))
   (for-each window-close! (list dialog a b plain)))
+
+(require (only-in "../rally/platform/recovery.rkt" take-slot slot-write! slot-release!))
+(test-case "run: a window for each file, and what a crash left is offered in one more"
+  (save (hash 1 (matter 1 "One")) (file "one.rktd"))
+  (save (hash 1 (matter 1 "Two")) (file "two.rktd"))
+  (define slot (take-slot "Matters"))
+  (slot-write! slot #:extension #".rktd" #:path #f #:stamp #f (lambda (p) (save (hash 1 (matter 1 "Lost")) p)))
+  (slot-release! slot)
+  (define seen '())
+  (define a (matters #:keep (in-files #:read file->value #:write save)))
+  (define (look-and-end [n 200])
+    (cond [(and (< (length (app-opened a)) 3) (positive? n)) (call-soon (lambda () (look-and-end (sub1 n))))]
+          [else (set! seen (sort (append-map titles (app-opened a)) string<?))
+                (for ([o (app-opened a)]) (window-close! (opened-window o)))]))
+  (parameterize ([current-choice-answer (lambda (_m bs) (or (index-of bs "Recover") 0))])
+    (call-soon look-and-end)
+    (check-true (app-run a (list (file "one.rktd") (file "two.rktd")))))
+  (check-equal? seen '("Lost" "One" "Two")))

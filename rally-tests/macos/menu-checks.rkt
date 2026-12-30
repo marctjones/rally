@@ -3,7 +3,7 @@
 ;; this. While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 (require rackunit ffi/unsafe ffi/unsafe/objc
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/tree/action.rkt" "../../rally/private/tree/key-profile.rkt" "../../rally/private/mechanisms/menu-bar.rkt"
-         "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
+         "../../rally/private/elements/text-field.rkt" (only-in "../../rally/private/elements/text.rkt" text) "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
          "first-window.rkt")
 
 (test-case "the menu bar is updated in place: no item is allocated after the first"
