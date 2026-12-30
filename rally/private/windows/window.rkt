@@ -63,6 +63,7 @@
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
 ;;       #:on-activate: (on? -> any), on the host's thread: #t when the window becomes the key window
 ;;       (it gets the keyboard: the app came to the front, or the person clicked it), #f when it stops
+;;       #:menu-bar: a menu bar of the window's own, for a program whose windows differ in what New, Save or Undo is about
 ;;       #:menu-bar? (default #t): whether the window shows the drawn menu bar where the host draws
 ;;       one; #f for a palette or a dialog. On macOS the bar is the application's: ignored there
 ;;   (set-app-name! s)       the application's name: the menu bar and Dock (macOS), recent files (GTK); call it
@@ -148,7 +149,7 @@
   [open-window (->* (element?) (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?)
                                 #:width (or/c size/c 'content) #:height (or/c size/c 'content) #:theme (or/c #f theme/c)
                                 #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? can-close/c #:on-close (-> any)
-                                #:on-activate (-> boolean? any) #:menu-bar? boolean?
+                                #:on-activate (-> boolean? any) #:menu-bar? boolean? #:menu-bar (or/c #f menu-bar*?)
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width least/c #:min-height least/c #:resizable? boolean?
                                 #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f picture?))
@@ -343,10 +344,19 @@
   the-control)
 
 
-(define current-bar #f)      ; what is shown: a menu bar of commands
+(define current-bar #f)      ; the application's menu bar, of commands, or #f
 ;; the bar's actions as commands, kept current: a change of an action's enabled? signal shows in every
 ;; window's bar. The signal is held here for as long as the bar is set.
 (define live-bar (signal #f))
+;; window -> a box of the menu bar that is its own (open-window's #:menu-bar), as current-bar has it
+(define own-bars (make-weak-hasheq))
+(define owners (make-weak-hasheq))      ; window -> the one that owns it
+;; The bar of a window: its own, or that of the window that owns it, or the application's
+(define (bar-of w)
+  (define own (hash-ref own-bars w #f))
+  (cond [own (unbox own)]
+        [(hash-ref owners w #f) => bar-of]
+        [else current-bar]))
 ;; the application's Settings and About (windows/application.rkt), a pair of actions or #f
 (define application-actions (signal '(#f . #f)))
 (define (set-application-actions! settings about) (signal-set! application-actions (cons settings about)))
@@ -368,30 +378,39 @@
 (define/any-thread (open-window tree #:title [title ""] #:edited? [edited? #f] #:file [file #f] #:width [width 480] #:height [height 320] #:theme [theme #f]
                      #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                      #:on-close [on-close void] #:on-activate [on-activate void]
-                     #:menu-bar? [bar? #t]
+                     #:menu-bar? [bar? #t] #:menu-bar [own-bar #f]
                      #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
                      #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
                      #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
-  (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
+  (define own-live (and own-bar (live-menu-bar own-bar)))
+  (define stop-own void)
+  (define frame
+    (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar (cond [own-live (signal-peek own-live)] [owner (bar-of owner)] [else current-bar]))))
   (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
                                 #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
-                                #:can-close? can-close? #:on-close on-close
+                                #:can-close? can-close? #:on-close (lambda () (stop-own) (on-close))
                                 #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
                                 #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
-                                #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
+                                #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w) (show-native-bar!)) (on-activate in?))))
   (root-set-menus! (native-window-root w) menus)
+  (when owner (hash-set! owners w owner))
+  (when own-live
+    (define shown (box (signal-peek own-live)))
+    (hash-set! own-bars w shown)
+    (set! stop-own
+      (signal-observe! own-live (lambda (mb) (set-box! shown mb) (for ([x (in-list (open-windows (backend)))] #:when (hash-ref frames x #f)) (set-bar! x (bar-of x))) (show-native-bar!)))))
   (unless (draws-menu-bar?)
     (define r (native-window-root w))
     (root-add-frame-hook! r (lambda (r) (note-edits! w)))
     ;; a key that the system's bar left, since its command is off (runtime/root/off.rkt)
-    (hash-set! (element-data (root-element r)) 'off-key (lambda (key mods) (and current-bar (menu-bar-off-because-for current-bar key mods))))
-    (root-add-key-hook! r (lambda (type key mods) (and (memq type '(key-down key-sequence)) (run-hidden-shortcut! r key mods)))))
+    (hash-set! (element-data (root-element r)) 'off-key (lambda (key mods) (let ([bar (bar-of w)]) (and bar (menu-bar-off-because-for bar key mods)))))
+    (root-add-key-hook! r (lambda (type key mods) (and (memq type '(key-down key-sequence)) (run-hidden-shortcut! w r key mods)))))
   (define behind (host-service backdrop-service?))
   (when behind
     (root-set-backdrops! (native-window-root w) (backdrop-service-names behind)
                          (lambda (backdrops) ((backdrop-service-show! behind) (native-window-handle w) backdrops))))
   (cond [frame (hash-set! frames w frame)]
-        [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
+        [else (show-native-bar!)])
   w)
 
 (define (window-root w) (native-window-root w))
@@ -426,12 +445,14 @@
 (define (window-active? w) (native-window-active? w))
 (define/interface-thread (window-to-front! w)
   (set! front w)                   ; the system says later that it is the active one
-  (native-window-to-front! w))
+  (native-window-to-front! w)
+  (show-native-bar!))
 
 ;; The system's own menu bar hears the one key a command shows. Its others come to the window as any key does, and are heard
 ;; before the focused element, as the shown one is (#296).
-(define (run-hidden-shortcut! r key mods)
-  (define c (and current-bar (menu-bar-command-for current-bar key mods #:hidden? #t)))
+(define (run-hidden-shortcut! w r key mods)
+  (define bar (bar-of w))
+  (define c (and bar (menu-bar-command-for bar key mods #:hidden? #t)))
   (cond [(not c) #f]
         [(more-keys? c) (await-more-keys!) #t]
         [else (root-perform! r (menu-command*-action c)) #t]))
@@ -452,25 +473,30 @@
   (define open (open-windows (backend)))
   (cond [(memq front open) front] [(pair? open) (car open)] [else #f]))
 
-(define (set-bar! w mb)
-  (define f (hash-ref frames w #f))
-  (if f
-      (menu-bar-frame-set-bar! f mb)
-      ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
+(define (set-bar! w mb) (menu-bar-frame-set-bar! (hash-ref frames w) mb))
+;; The system's menu bar is one for all windows, so it shows the bar of the window in front, or while that has none, the last one shown.
+(define (show-native-bar!)
+  (unless (draws-menu-bar?)
+    (define w (front-window))
+    (define mb (and w (bar-of w)))
+    (when mb ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb))))
+;; A signal of mb with its actions as commands, and with the application's Settings and About
+(define (live-menu-bar mb)
+  (computed (lambda ()
+              (define ours (signal-ref application-actions))
+              (define commands
+                (menu-bar-commands (menu-bar-with-application mb (car ours) (cdr ours) (not (draws-menu-bar?)))))
+              (if (draws-menu-bar?) commands (menu-bar-ready commands (signal-ref edits))))))
 (define/interface-thread (set-menu-bar! mb)
   (check-program 'set-menu-bar!)
   (stop-following)
-  (set! live-bar (computed (lambda ()
-                             (define ours (signal-ref application-actions))
-                             (define commands
-                               (menu-bar-commands (menu-bar-with-application mb (car ours) (cdr ours) (not (draws-menu-bar?)))))
-                             (if (draws-menu-bar?) commands (menu-bar-ready commands (signal-ref edits))))))
+  (set! live-bar (live-menu-bar mb))
   (set! stop-following (signal-observe! live-bar show-bar!))
   (show-bar! (signal-ref live-bar)))
 (define (show-bar! mb)
   (set! current-bar mb)
-  (for ([w (in-list (open-windows (backend)))] #:when (or (hash-ref frames w #f) (not (draws-menu-bar?))))
-    (set-bar! w mb)))
+  (for ([w (in-list (open-windows (backend)))] #:when (hash-ref frames w #f)) (set-bar! w (bar-of w)))
+  (show-native-bar!))
 
 (define (wait-for-windows) (native-host-run! (backend)))
 (define (run-host-step! #:timeout [timeout 0]) (native-host-step! (backend) #:timeout timeout))

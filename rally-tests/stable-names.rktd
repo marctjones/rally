@@ -107,7 +107,7 @@
    modal?
    icon)
   (contract
-   "(->* (element?) (#:can-close? (or/c (-> any/c) (-> (-> any) any)) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?) #:follow-appearance (or/c #f (-> system-look? (or/c #f (or/c theme? (-> theme?))))) #:height (or/c (and/c real? positive?) (quote content)) #:icon (or/c #f picture?) #:menu-bar? boolean? #:min-height (or/c (>=/c 0) (quote content)) #:min-width (or/c (>=/c 0) (quote content)) #:modal? boolean? #:on-activate (-> boolean? any) #:on-close (-> any) #:owner (or/c #f open-window?) #:placement (or/c #f placement?) #:resizable? boolean? #:screen (or/c #f natural?) #:theme (or/c #f (or/c theme? (-> theme?))) #:title (or/c string? signal?) #:width (or/c (and/c real? positive?) (quote content)) #:x (or/c #f rational?) #:y (or/c #f rational?)) native-window?)"))
+   "(->* (element?) (#:can-close? (or/c (-> any/c) (-> (-> any) any)) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?) #:follow-appearance (or/c #f (-> system-look? (or/c #f (or/c theme? (-> theme?))))) #:height (or/c (and/c real? positive?) (quote content)) #:icon (or/c #f picture?) #:menu-bar (or/c #f menu-bar*?) #:menu-bar? boolean? #:min-height (or/c (>=/c 0) (quote content)) #:min-width (or/c (>=/c 0) (quote content)) #:modal? boolean? #:on-activate (-> boolean? any) #:on-close (-> any) #:owner (or/c #f open-window?) #:placement (or/c #f placement?) #:resizable? boolean? #:screen (or/c #f natural?) #:theme (or/c #f (or/c theme? (-> theme?))) #:title (or/c string? signal?) #:width (or/c (and/c real? positive?) (quote content)) #:x (or/c #f rational?) #:y (or/c #f rational?)) native-window?)"))
  (window? rally procedure (arguments "1") (required) (options) (contract #f))
  (window-close!
   rally

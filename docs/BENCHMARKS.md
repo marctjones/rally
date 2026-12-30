@@ -92,6 +92,32 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.72 beside 0.71, 30 December 2026
+
+On one Linux machine in the cloud with four processors. A program makes a list of 1.2 to 7 million things and types 1,200 letters at once, each with some 3 MB of garbage.
+
+| | 0.71 | 0.72 |
+| --- | --- | --- |
+| The longest letter after opening 2 million things | 132 ms | 17 ms |
+| after opening 7 million | 200 ms | 9 ms |
+| In use after those letters, 7 million | 698 MB | 695 MB |
+| Rackmac, a Word file of 141 pages: the longest collection while typing | 31 ms | 13 ms |
+| Rackmac with that file open, nobody typing, after 24 s | 710 MB | 525 MB |
+
+A start, headless, three rounds of five in turn: 645, 691 and 720 ms of processor time for 0.71, 664, 882 and 693 for 0.72, whose spread is the machine's; 353.9 MB allocated until the first frame and 354.5; 135.9 MB held at rest and 520 module files in both.
+
+## 0.71 beside 0.70, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, three rounds of five starts and of 500 windows opened and closed, in turn. No drawing or typing code changed.
+
+| | 0.70 | 0.71 |
+| --- | --- | --- |
+| Allocated until the first frame | 354.5 MB | 354.4 MB |
+| Held by Racket at rest | 135.9 MB | 135.9 MB |
+| Module files | 520 | 520 |
+| Processor time of a start | 680, 702 and 660 ms | 695, 653 and 647 ms |
+| A window opened and closed | 1.0 ms | 1.0 to 1.1 ms |
+
 ## 0.70 beside 0.68 and 0.69, 30 December 2026
 
 On one Linux machine in the cloud with four processors, from the key to the pixels on X11 without a graphics card, in Rackmac with a window of 1270 x 1000 and some 350 to 450 MB in use. A letter of over 0.2 s is a full collection.

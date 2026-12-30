@@ -244,7 +244,7 @@
 
 (test-case "a door's client reads the console and can do nothing in it"
   (define dir (make-temporary-file "rally-doors-~a" 'directory))
-  (define d (open-door (list window) #:name "Notes" #:directory dir))
+  (define d (open-door (list window) #:name "Notes" #:window-access 'act #:directory dir))
   (define (outside thunk)
     (define got #f)
     (define done (make-semaphore 0))

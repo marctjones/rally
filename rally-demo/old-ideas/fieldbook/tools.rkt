@@ -3,11 +3,9 @@
 ;; window, so a model's host can read it too.
 (require racket/contract/base "../../../rally/door-tools.rkt")
 (provide (contract-out [read-fields-tool door-tool?] [read-tables-tool door-tool?] [suggest-changes-tool door-tool?] [ask-person-tool door-tool?] [read-answers-tool door-tool?]
-                       [left-out (listof string?)] [door-name string?] [instructions string?]))
+                       [door-name string?] [instructions string?]))
 
 (define door-name "Fieldbook")
-;; Of what Rally's door can do itself, nothing: no window is read and no button is pressed from outside.
-(define left-out '("windows" "tree" "text" "watch" "act"))
 (define (text-of what #:most most) (hasheq 'type "string" 'minLength 1 'maxLength most 'description what))
 (define read-fields-tool
   (door-tool "read_fields" 'read

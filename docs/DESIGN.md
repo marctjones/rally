@@ -46,6 +46,24 @@ Three facts bound everything else:
 3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
    Other threads post work to it. No part of the toolkit runs in a second process but the decoding of pictures from strangers, when a program asks for it (§9, #445).
 
+### What belongs in it
+
+Marc decided this test on 2026-12-30, after a review of Rally as one design:
+
+> Rally is for desktop programs about a person's own things: records, documents and text. What is on the screen is the thing itself, each operation is declared once, and every change has a name, an author and a way back,
+> whoever made it.
+
+An idea is taken up when it makes that truer. The test rules out web content embedded in a window, more themes and small controls, a visual designer, a word processor's rules, file formats, formulas and network protocols.
+
+Four areas are finished. Their faults are corrected, and nothing is added to them:
+
+- extensions in the system's sandbox (`rally/extensions`)
+- diagrams (`rally/diagram`)
+- the themes and the small controls of `rally-kit`
+- the language in Rhombus's notation
+
+A part with a library that most programs don't need is a package of its own (section 3).
+
 ## 2. Idiom rules
 
 These hold for every module, and each is checked by a test or by review. They are the project's
@@ -133,7 +151,7 @@ Rally is one package with one install address (#455). It holds several collectio
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
 
-The native libraries are packages of their own, which `rally` depends on:
+The native libraries are packages of their own. `rally` depends on those of AccessKit, the sandbox and Skia, which every window or every program that decodes a stranger's picture may need:
 
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
@@ -142,6 +160,10 @@ The native libraries are packages of their own, which `rally` depends on:
 | `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+
+The web page's program and SQLite come with `rally-web-page/` and `rally-search/`, two packages that a program adds when it uses them (#737, Marc 2026-12-30). Each is a folder with an `info.rkt` that names the
+libraries' addresses, and depends on `rally`. The modules `rally/web-page` and `rally/platform/search` stay in Rally: they load without the package and name it when its library is wanted
+(`rally/platform/private/optional-package.rkt`). So no path changed, the tests see both cases, and Rally's own modules are not spread over packages that must fit each other. `rally/sign-in` uses the person's browser and needs neither.
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
@@ -1545,6 +1567,11 @@ their folders' format and where answers are kept are the application's. Things o
     takes all but the oldest generation. What survives the third generation stays in it while that is under 32 MB: moved to the oldest, which nothing collects meanwhile, one small thing would hold the 16 MB of a block, and whether it does goes by the address the system happened to give, in one run of eight on Linux and in all on Windows. In the test of that pattern Rally held up to 546 MB more, and holds 60 to 300, by where the system puts the blocks, which stays level.
   - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
     next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`, but for the third as said above: `(collect 3 1 3)`, as Racket has it for its incremental mode.
+  - Not a generation that has a lot in it, though (#745). What opening a long document leaves may all be in the third, and going over 350 MB takes 0.4 s, a freeze like the one that is put off. So while somebody is at
+    the program, with an input in the last 2 s, only generations are collected that together hold less than 32 MB, and one that is smaller than 8 MB below a large one stays what it is, `(collect g 1 g)`, since garbage moved into the large one would lie there. While the
+    program works, as when it opens the document, they are all collected, whatever they hold, which moves the document out of the way. After something large was opened (in use grew by half and by 64 MB between two inputs) the bound is counted from there, once until the next full collection.
+  - Racket's log shows none of these collections, so the test times each letter instead of counting what is logged.
+  - What the opening leaves is as much again as the document. It is collected once the program has rested for a second, without the longer pause, unless somebody has typed since: whoever waited for a document looks at it first. The same goes for what the start leaves.
   - This is sound since a collect request handler is where Chez Scheme's manual has a program call `collect`: every other thread is stopped then, and interrupts are off. What Racket does
     around its own collections it does in the collection of new things that follows in the same request: the size of the table of hash codes, finalizers of foreign things, the log, and the callbacks of
     `unsafe-add-collect-callbacks`. These callbacks are not called for the collection of the older ones; they are there to show that memory is collected. What only a full collection does, the memory of each custodian and the count
@@ -2226,6 +2253,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   The steps end with the program unless it writes `work->steps-data` in its file. That is never done unasked: whoever gets the file could read what was deleted.
   The data say what each standing step changed, worked out in one pass as if what was taken back had never been, so nothing of that is in them. They are checked
   against the value when they are read. A program that saves by itself keeps earlier copies of its file (`rally/platform/earlier-copies`).
+- **A whole application** (`rally/app`, `windows/app.rkt`, #734). `app` joins `work`, `document`, commands, menus and `run-application`, and an `opened` hands each back, so a program
+  can do beside it whatever it could without it. No base class, no layout, no extension points: a framework that owns the program's shape was the common end of those that were given up. What a person
+  does is a function (old value, things) -> new value beside a `command` (`change-command`), so it can be asked beforehand, and every way in gives one step with its author. `opened-at` finds
+  the window's work from the place that a command runs at. Each window has a menu bar of its own (`open-window`'s `#:menu-bar`): with one for the application, a click in a window that was
+  not in front could have reached the other's document before the bar followed.
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
   In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and the gallery has a
@@ -2425,7 +2457,7 @@ They are in section 3's table.
   - `rally-tests/stable-names.rktd` records what each takes, and `rally-stable-names-test.rkt` compares. `racket rally-tools/stable.rkt record` writes it again, which is right only when a name accepts more or is new.
     `rally-tests/stable-program.rkt` is a program of stable names alone that is never changed. `rally-manual-test.rkt` holds the notes in the manual to the table.
   - Open on purpose: actions, commands and menus, until a command is declared in one way; documents, forms, records, settings, extensions and the door, until it is decided whether they become a layer of their own; grids, the text editor and new elements, which come next.
-  A program requires one or more of the public modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/work` (a program's data with undo), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of the public modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/work` (a program's data with undo), `rally/app` (a whole application joined from its parts), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
@@ -2577,6 +2609,9 @@ Change first what is expensive to change later.
 | 0.68 | A letter leaves the items of a text's lists as they are (#710); the places of an edited line's characters are found together for assistive technology (#725); what a start leaves is collected in two pauses (#702) | Nothing |
 | 0.69 | A program's own data with undo and who did what: `rally/work`; `document-save-copy!`; `rally/platform/earlier-copies` (#730) | Nothing |
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
+| 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
+| 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
+| 0.73 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737) | Yes: a program that opens a door, shows a web page or searches changes a line |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2703,8 +2738,8 @@ a measurement at 4K holds the typing budget, the default theme uses Rally's glas
 
 ### 13.6 The door for scripts and models (#366; built)
 
-`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
-windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
+`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process sends the requests that the program declares and, where the program
+allows it, reads the windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
 nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has the format and says what a client can do.
 
 - **A table of operations** (#463). `windows/door-operations.rkt` has each request's name, whether it reads or acts, the thread it runs on and what it does, and
@@ -2712,8 +2747,11 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   writes nothing and waits for no client.
 - **One source.** A door serves the kept tree (section 7), which the accessibility bridge sends, and runs that tree's actions.
   A client can see and do what a person with a screen reader can. There is no second description of a control.
-- **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
-  environment variable or setting opens one.
+- **Off unless opened.** Nothing listens until the program calls `open-door`. No environment variable or setting opens one.
+- **Its windows are off unless given** (#736, Marc 2026-12-30). A door has the program's declared requests and no others. Rally's own requests, which read whole windows and run what is in them, are there only when the program says
+  `#:window-access 'read` or `'act`; until 0.73 every door had them. The programs that had a door for an assistant had each switched them off, and a request says what it gives where a window gives all it shows. A door with neither
+  is an error at `open-door`, so that a program written for the old rule is told, not silently emptied. `serve-door` and `rally-kit/door-control` follow the same setting, and the kit's questions say what a client would get.
+  `rally/live`'s door, for a program being written, has all: who writes a program looks at its windows.
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
@@ -2740,7 +2778,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
 - **A program's own requests** (#649). `base/door-own.rkt` (public as `rally/door-tools`) says what a request is, as data: a name, a kind, a description, and inputs as a record's declaration (`rally/records`) or a
   JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure, or a command (#706), of which the tool is checked to ask for what the command takes. The tool stays data of its own: a model's host must not learn from a running program what it can do. The rules it keeps:
-  - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
+  - *The door refuses, not the list of tools.* What the program doesn't give is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
     that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
     it needs to take its question away or to come to an end.

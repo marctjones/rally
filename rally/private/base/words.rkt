@@ -46,6 +46,9 @@
    'save-changes "Save the changes to \u201C~a\u201D?" 'changes-lost "They are lost if you don\u2019t save them." 'dont-save "Don\u2019t Save"
    'cannot-open "\u201C~a\u201D cannot be opened." 'not-saved "\u201C~a\u201D was not saved."
    'copy-is-itself "This is the document\u2019s own file. Choose another name for the copy."
+   ;; an app's (windows/app.rkt): its menus, and what is told of its one file
+   'file-menu "&File" 'edit-menu "&Edit" 'commands-menu "&Commands" 'save-without-steps "Save a Copy Without History\u2026"
+   'own-file-unreadable "\u201C~a\u201D can\u2019t be read." 'own-file-aside "It is kept as \u201C~a\u201D.\n\n~a" 'use-earlier-copy "Use an Earlier Copy" 'start-anew "Start Anew"
    'changed-outside "\u201C~a\u201D was changed by another program." 'save-anyway "Save Anyway"
    'replace-file "Replace \u201C~a\u201D?" 'replacing-loses "A file of this name is there already. What is in it now will be lost." 'replace "Replace"
    'saving-replaces "Saving replaces what the other program wrote."

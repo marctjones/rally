@@ -23,7 +23,7 @@
          "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt"
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
          "../description/view-kinds.rkt" "../description/extension-views.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
-         "../controls/commands.rkt" (only-in "../tree/kind.rkt" kind? kind-keyed? kind-name kind-test kind-key) "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests door-tool-kind door-tool-name))
+         "../controls/commands.rkt" (only-in "../tree/kind.rkt" kind? kind-keyed? kind-name kind-test kind-key) "door-operations.rkt" (only-in "../base/door-own.rkt" door-tool-kind door-tool-name))
 ;; so that `raco make` of a program compiles the other one too (#506)
 (module compiled-too racket/base (require (for-label (only-in "../description/extension-start.rkt"))))
 (provide
@@ -105,8 +105,8 @@
   (define module (simplify-path (path->complete-path file)))
   (unless (file-exists? module) (raise-arguments-error 'start-extension "there is no such file" "file" module))
   (define gone (make-semaphore 0))
-  (define served (make-served (lambda () '()) #t #f))      ; before the custodian below: what an operation has open outlives the extension by a moment
-  (define table (operations-with operations built-in-requests))
+  (define served (make-served (lambda () '()) #f))      ; before the custodian below: what an operation has open outlives the extension by a moment
+  (define table (operations-with operations #f))
   (define asking       ; the requests that put a question to the person, of those it may make
     (if (eq? may 'read) '() (for*/list ([o (in-list operations)] [t (in-value (door-operation-tool o))] #:when (eq? (door-tool-kind t) 'ask)) (door-tool-name t))))
   (define visitor (visit served void #:may may #:gone (semaphore-peek-evt gone) #:name name #:kind (quote extension)))

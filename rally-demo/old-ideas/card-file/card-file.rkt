@@ -11,7 +11,7 @@
 ;;
 ;; The model is in model.rkt and store.rkt, and knows nothing of this window. It is one immutable value in one signal.
 (module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
-(require racket/contract/base racket/file racket/list racket/match racket/string racket/runtime-path compiler/find-exe
+(require racket/contract/base racket/file racket/list racket/match racket/string racket/runtime-path "../base/run-apart.rkt"
          (except-in "../../../rally/main.rkt" step-number) (only-in "../../../rally/objects.rkt" command kind need recognizer hint-line) "../../../rally/forms.rkt" "../../../rally/documents.rkt" "../../../rally/door.rkt"
          (only-in "../../../rally/element.rkt" property theme-color) (only-in "../../../rally/draw.rkt" fill-rounded-rect! stroke-rounded-rect!) (only-in "../../../rally/editor.rkt" text-view? text-view-selection) "../../../rally-kit/badge.rkt" "../../../rally-kit/empty-state.rkt"
          "store.rkt" "file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt")
@@ -332,7 +332,7 @@
     (unless (signal-peek helping?)
       (define before (length (proposals (now))))
       (define folder (make-temporary-directory "card-file-~a"))
-      (define door (open-door (list window) #:name door-name #:directory folder #:without left-out
+      (define door (open-door (list window) #:name door-name #:directory folder
                               #:operations (list (door-operation read-cards-tool read-cards) (door-operation suggest-tool take-suggestion))))
       (define finished (signal #f))
       (signal-observe! finished
@@ -346,12 +346,7 @@
                 [else (say! "The helper found nothing new.")])))
       (signal-set! helping? #t)
       (say! "The helper is reading the cards…")
-      (thread (lambda ()
-                (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) helper-program (path->string folder)))
-                (close-output-port in)
-                (subprocess-wait p)
-                (close-input-port out)
-                (signal-post! finished (subprocess-status p))))
+      (thread (lambda () (signal-post! finished (run-apart helper-program (path->string folder)))))
       (void)))
 
   ;; ---- sharing: other programs on this computer read the cards as they are at that moment, and change nothing

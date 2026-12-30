@@ -8,7 +8,8 @@
 (define folder (make-temporary-directory "cardstock-test-~a"))
 (current-paths-backend (make-test-paths-backend folder))
 (define today "2027-01-04")
-(define (open! #:stack [s #f]) (if s (open-cardstock #:stack s #:today (lambda () today)) (open-cardstock #:today (lambda () today))))
+(define doors (build-path folder "doors"))     ; its own, since another run of this test may have its door open too
+(define (open! #:stack [s (new-stack)]) (open-cardstock #:stack s #:today (lambda () today) #:doors doors))
 (define (now c) (work-value (signal-peek (cardstock-state c))))
 (define (all-steps c) (work-steps (signal-peek (cardstock-state c))))
 (define (here c) (signal-peek (cardstock-here c)))
@@ -254,11 +255,9 @@
 (test-case "an assistant reads and proposes, and can do nothing else"
   (define c (open! #:stack (sample-stack today)))
   (press-it! c "Let an Assistant In" 'toggle-button)
-  (define env (environment-variables-copy (current-environment-variables)))
-  (define-values (p out in _e)
-    (subprocess #f #f (current-error-port) (find-exe) "-e"
-                (format "(require (file ~s) (file ~s)) (current-paths-backend (make-test-paths-backend (string->path ~s))) (dynamic-require '(submod (file ~s) main) #f)"
-                        (path->string (simplify-path (build-path assistant 'up "../../../rally/main.rkt"))) (path->string (simplify-path (build-path assistant 'up "../../../rally/test.rkt"))) (path->string folder) (path->string (simplify-path assistant)))))
+  ;; its errors go nowhere when this program's error port is no file, as within rally-tests/replay.rkt
+  (define-values (p out in errors)
+    (subprocess #f #f (and (file-stream-port? (current-error-port)) (current-error-port)) (find-exe) assistant doors))
   (define n 0)
   (define (send! method params) (set! n (add1 n)) (write-json (hasheq 'jsonrpc "2.0" 'id n 'method method 'params params) in) (newline in) (flush-output in)
     (define answer (signal #f))
@@ -279,7 +278,8 @@
   (press-it! c "Let an Assistant In" 'toggle-button)
   (define refused (call "read_stack"))
   (check-false (regexp-match? #rx"Table top" refused))
-  (close-output-port in) (subprocess-kill p #t) (close-input-port out))
+  (close-output-port in) (subprocess-kill p #t) (close-input-port out)
+  (when errors (close-input-port errors)))
 
 (test-case "files and addresses: only names beside the stack, and a failure has words"
   (check-pred failure? (values (write-text! folder "../out.txt" "x")))
