@@ -48,9 +48,8 @@
           (if (cdr p) (button "Run" #:name (format "Run ~a" (thing-field (car p) 'name)) #:action (cdr p)) (quiet "It can't be read")))))
     (row #:padding 10 (segmented '(steps prompt) #:name "Make a script" #:label (lambda (h) (if (eq? h 'steps) "From what was done" "Written")) #:selected how #:on-change (lambda (h) (set! how h))))
     (if (eq? how 'steps)
-        ;; the control turns the list round, and what was done last is to be at the top
         (grid #:grow 1 #:key 'steps #:padding 16 #:columns (list (fr 1)) #:rows (list (fr 1))
-          (snapshot (script-maker (signal-map reverse (steps-to-pick b)) (commands-of b) #:on-make (lambda (s) (keep-script! b s)))))
+          (script-maker (steps-to-pick b) (lambda () (signal-peek (commands-in b))) #:on-make (lambda (s) (keep-script! b s))))
         (grid #:grow 1 #:key 'prompt #:columns (list (fr 1)) #:rows (list (fr 1)) (scripting-panel (book-scripting b windows))))))      ; neither takes #:grow
 
 ;; ---- the field --------------------------------------------------------------------------------------

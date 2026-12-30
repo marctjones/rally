@@ -90,7 +90,7 @@
   (check-equal? (value b "Repairs" "Crack in the top" "Maker") "Marlowe")
   (check-equal? (signal-peek (book-proposed b)) '())
   (define done (first (work-steps (signal-peek (book-state b)))))
-  (check-equal? (list (author-name (work-step-author done)) (work-step-label done)) '("The assistant" "Write Marlow as Marlowe (Ines Hollis said yes)"))
+  (check-equal? (list (work-step-author done) (work-step-label done)) '("The assistant" "Write Marlow as Marlowe (Ines Hollis said yes)"))
   (undo! b)
   (check-equal? (value b "Repairs" "Crack in the top" "Maker") "Marlow"))
 

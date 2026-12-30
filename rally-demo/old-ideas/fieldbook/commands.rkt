@@ -73,16 +73,18 @@
 (define (scripts-of v) (store-things v 'script))
 (define (thing->script t) (data->script (string->jsexpr (thing-field t 'steps))))
 (define saved (make-ephemeron-hasheq))
+;; A script can use those that were made before it, so none leads back to itself
 (define (saved-scripts b)
-  (define (as-command t)
+  (define (who) (let ([a (current-author)]) (if (author? a) (author-name a) (book-author b))))        ; an assistant that runs it, or the person
+  (define (as-command t before)
     (cons t (with-handlers ([exn:fail? (lambda (_) #f)])                    ; the file came from elsewhere
-              (script->command (thing->script t) (commands-of b) #:id (string->symbol (thing-field t 'id)) #:work (book-state b)))))
-  (hash-ref! saved b (lambda () (signal-map (lambda (ts) (map as-command ts)) (signal-map scripts-of (book-value b) #:equal? equal?)))))
+              (script->command (thing->script t) (append (commands-of b) (filter values (map cdr before))) #:id (string->symbol (thing-field t 'id)) #:work (book-state b) #:author who))))
+  (hash-ref! saved b (lambda () (signal-map (lambda (ts) (for/fold ([all '()]) ([t (in-list ts)]) (append all (list (as-command t all))))) (signal-map scripts-of (book-value b) #:equal? equal?)))))
 (define (commands-in b) (signal-map (lambda (made) (append (commands-of b) (filter values (map cdr made)))) (saved-scripts b)))
 (define (keep-script! b s)
   (define id (script-id s))
   (cond [(or (memq id (map command-id (append (commands-of b) (reading-commands b)))) (ormap (lambda (t) (equal? (symbol->string id) (thing-field t 'id))) (scripts-of (now b))))
-         (say! b (format "There is a command called ~a already." (script-name s)))]
+         (off-because (format "There is a command called ~a already." (script-name s)))]
         [else (change! b (format "Make the Script ~a" (script-name s))
                        (lambda (v) (define-values (v1 _) (add-thing v 'script (hasheq 'name (script-name s) 'id (symbol->string id) 'steps (jsexpr->string (script->data s))))) v1))]))
 
@@ -168,7 +170,7 @@
   (define (steps-as name) (with-handlers ([exn:fail:command-input? exn-message]) (data->script (hasheq 'name name 'steps runs))))
   (define (do! b name)
     (define s (steps-as name))
-    (if (string? s) (off-because s) (script-run s (to-propose (commands-of b)) #f #:work (book-state b) #:author (author 'client by))))
+    (if (string? s) (off-because s) (script-run s (to-propose (commands-of b)) #f #:work (book-state b) #:author by)))
   (proposal title why by
             (lambda (v)
               (define b (make-book (work v) #:author "Nobody"))
