@@ -86,6 +86,10 @@
        (define due 0.9)
        ;; Chez Scheme calls this with every other thread stopped. An exception here would end the process, and a Racket thread cannot be switched to.
        (define (collect!)
+         (define from (current-inexact-milliseconds))
+         (collect!*)
+         (let ([took (- (current-inexact-milliseconds) from)]) (when (> took 25) (let ([o (current-error-port)]) (thread (lambda () (write-string (string-append "OWN " (number->string took) "\n") o)))))))
+       (define (collect!*)
          (cond
            [(and (< (current-inexact-milliseconds) until) (not (at-bound?)))
             (set! times (add1 times))

@@ -1,0 +1,50 @@
+#lang racket/base
+;; The program that open-hidden.rkt times: a window, a long formatted text with lists, about 590,000 letters, opened in it after a while, and MB of small
+;; things beside it. Then letters, 90 to 150 ms apart.
+(provide program)
+(require racket/list racket/string "../rally/main.rkt" "../rally/editor.rkt" "../rally/print.rkt" (only-in "../rally/private/runtime/root.rkt" root-focus! root-key!)
+         (only-in "../rally/private/host/native/driver/window.rkt" native-window-frames native-window-backend)
+         (only-in "../rally/private/host/native/driver/work.rkt" note-last-input! work-of))
+(define words (string-split "the rows of a table and the lines of a paragraph are laid out only where a person can see them so a long text opens at once"))
+(define (some from n) (string-join (for/list ([i (in-range from (+ from n))]) (list-ref words (modulo i (length words))))))
+(define pages (page-setup #:paper (quote letter) #:margins 72))
+(define (make)
+  (define ps (for/list ([i 3000]) (some (* 7 i) 45)))
+  (define d (text-document (string-append (string-join ps "\n") "\n") #:extensions (list (rich-text-extension))))
+  (define steps
+    (append* (for/fold ([l '()] [at 0] #:result (reverse l)) ([p ps] [i (in-naturals)])
+               (define end (+ at (string-length p)))
+               (values (cons (append (list (property-step at (+ at 30) 'bold #t) (property-step end (add1 end) 'space-after 8))
+                                     (if (< (modulo i 5) 3) (list (property-step end (add1 end) 'list-level 1) (property-step end (add1 end) 'list-marker 'decimal)) '())) l)
+                       (add1 end)))))
+  (apply-transaction d (rich-text-transaction d (rich-text-change (changes-empty (editor-state-length d)) steps) #f)))
+;; about 100 bytes a piece: a hash's entry would do as well, but its table would be one large thing
+(define (beside MB) (for/list ([i (in-range (* MB 10000))]) (vector i (number->string i) (list i i))))
+
+(define (program MB after letters)
+  (define words-now 0)       ; what a program does with each letter: it counts the words, for a status bar
+  (define (count! s) (set! words-now (for/fold ([n 0] [in? #f] #:result n) ([c (in-string (editor-state-string s))]) (define word? (not (char-whitespace? c))) (values (if (and word? (not in?)) (add1 n) n) word?))))
+  (define d (signal (text-document "" #:extensions (list (rich-text-extension))) #:equal? eq?))
+  (define v (text-view d #:name "Text" #:grow 1 #:styled? #t #:pages pages #:on-change (lambda (new _tr) (signal-set! d new) (count! new))))
+  (define w (open-window v #:title "Long" #:width 1000 #:height 700))
+  (define kept #f) (define ready (make-semaphore 0))
+  (call-after 4000 (lambda ()
+    (set! kept (beside MB)) (signal-set! d (make)) (text-view-select! v 0 0) (root-focus! (window-root w) v)
+    (call-after after (lambda () (eprintf "open\n") (semaphore-post ready)))))
+  (define typist
+    (thread (lambda ()
+      (semaphore-wait ready)
+      (for ([i letters])
+        (define from (current-inexact-milliseconds))
+        (define frames #f)
+        (call-soon (lambda ()
+                     (note-last-input! (work-of (native-window-backend w)) #t)       ; as the driver does with a typed letter
+                     (set! frames (native-window-frames w))
+                     (root-key! (window-root w) 'key-down (integer->char (+ 97 (modulo (* i 7) 26))))))
+        (let loop () (sleep 0.001) (unless (or (and frames (> (native-window-frames w) frames)) (> (- (current-inexact-milliseconds) from) 5000)) (loop)))
+        (eprintf "LETTER ~a\n" (/ (round (* 10 (- (current-inexact-milliseconds) from))) 10))
+        (sleep (/ (+ 90 (random 60)) 1000.0)))
+      (eprintf "typed ~a letters\n" (- (editor-state-length (signal-ref d)) (editor-state-length (make))))
+      (exit 0))))
+  (wait-for-windows)
+  (when (void? kept) (display kept)))
