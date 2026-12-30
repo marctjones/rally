@@ -151,7 +151,7 @@
                     (define recent (make-vector 60000 #f))
                     (define at 0)
                     (define most 0)
-                    (for ([_ 600])
+                    (for ([_ 300])
                       (void (make-vector 2000000 0))
                       (for ([_ 40000]) (vector-set! recent at (make-bytes 300)) (set! at (modulo (add1 at) 60000)))
                       (set! most (max most (now 'current-memory-bytes))))

@@ -17,7 +17,7 @@
 ;; held may grow by more, since work of a moment, as when a program saves a large file, takes room that it soon no longer needs. It is kept from growing for
 ;; good. A large thing takes a block of memory of just its size from the system, and Chez Scheme puts no other as large into that block, only smaller things, or can't once a small thing sits beside it (its segment.c, S_find_segments).
 ;; So nearly each large thing takes a new one, and a block goes back only when it is wholly empty, Chez Scheme is told to look, and more is empty than it is to keep. So from the first
-;; input on it keeps less, what the older collections empty is given back at once, and with held past twice what Racket lets it the next one takes all but the oldest.
+;; input on it keeps less, what the older collections empty is given back at once, and with held past twice what Racket lets it each of them takes all but the oldest.
 ;;
 ;; The rule is Racket's own (rumble/memory.ss, the same in 9.0 to 9.4): what is in use, or what is held, with the empty memory in it, has grown by
 ;; 8192 times its square root. While somebody is at the program Racket's own handler, which knows only its own count, is not asked at all.
@@ -53,6 +53,7 @@
        (define release (primitive 'release-minimum-generation))
        (define reserve (primitive 'heap-reserve-ratio))
        (define usually (and release (release)))
+       (define little (* 32 1024 1024))
        (define until 0.0)
        (define times 0)                                ; that the full collection was put off since the last one
        (define (note!) (set! in-use-then (in-use)) (set! held-then (held)) (set! times 0))
@@ -66,11 +67,13 @@
          (cond
            [(and (< (current-inexact-milliseconds) until) (not (grown? 3.0 4.0)))
             (set! times (add1 times))
-            (define older (cond [(zero? (modulo times 64)) 3] [(zero? (modulo times 16)) (if (past? (held) held-then 2.0) 3 2)] [(zero? (modulo times 4)) 1] [else #f]))
+            (define older (cond [(not (zero? (modulo times 4))) #f] [(or (zero? (modulo times 64)) (past? (held) held-then 2.0)) 3] [(zero? (modulo times 16)) 2] [else 1]))
             (when older
               ;; a block that this empties goes back to the system, beyond the reserve that heap-reserve-ratio keeps
               (when release (release older))
-              (collect older 1 (add1 older))
+              ;; What is moved among the oldest is not collected again before the full collection, and one small thing there holds its whole block, 16 MB beside a large one. So the
+              ;; third generation stays the third while it is small. When it is large, as after a document was opened, it is moved, since it would be copied each time
+              (collect older 1 (if (and (= older 3) (< (in-use 3) little)) older (add1 older)))
               (when release (release usually)))
             ;; collect-garbage calls the handler, so for this one it is Racket's. When the program has asked for everything meanwhile, that is what it does
             (collect-request-handler racket-collect!)
