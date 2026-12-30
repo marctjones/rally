@@ -5,6 +5,13 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+**Resizing and scrolling keep up with the hand.** No program has to change anything.
+
+- **Resizing a large window** takes about a third of the time or less (#746): a step in a window of 1440 x 900 points at scale 2 took 46 to 54 ms, and takes 8 to 19. The first frame of a large window comes some 45 ms sooner, for the same reason: a new bitmap was blanked a byte at a time.
+- **Scrolling a large table** (#747): sideways 11.5 ms a frame for 22, down 10 for 14. Plain text and lists scroll in two thirds of the time. A jump through a table, where every cell is new, still takes 47 ms (#748).
+
+These times are from Linux, without a screen. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 ## 0.71, beta (30 December 2026)
 
 **A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.

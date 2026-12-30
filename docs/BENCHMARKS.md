@@ -92,6 +92,28 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## Everyday actions beside 0.70, 30 December 2026
+
+On one Linux machine in the cloud with four processors, headless, a window of 1440 x 900 points at scale 2, from the event to the end of its frame. The median of 40 to 80 steps, and of three rounds in turn the least, since the machine's neighbours make it up to twice as slow.
+
+| | 0.70 | with #746 and #747 |
+| --- | --- | --- |
+| One step of a resize: plain text | 46 ms | 8.4 ms |
+| rich text | 50 ms | 11 ms |
+| on pages | 47 ms | 7.6 ms |
+| a table | 53 ms | 15 ms |
+| a form of 300 rows | 53.5 ms | 18.5 ms |
+| Scrolling a table down | 14.3 ms | 10 ms |
+| sideways | 22.3 ms | 11.5 ms |
+| so far that every cell is new | 56.8 ms | 47 ms |
+| Scrolling plain text of 60,000 lines | 6.2 ms | 4.3 ms |
+| a list | 5.6 ms | 3.9 ms |
+| a form of 300 rows | 10.3 ms | 10.2 ms |
+
+Opening a document, the document made and its first frame, on 0.70: 2.6 MB of plain text 85 ms, 52 MB 523 ms; 1,200 paragraphs of rich text 128 ms, on pages 135; 6,000 paragraphs 482 ms, of which showing them is 72, on pages 91.
+
+Working in a large document for long: 12,000 keys in 600,000 characters, with new lines, undo, redo, jumps and paging. What Racket has in use goes from 172 to 176 MB in plain text, from 174 to 178 in rich text and from 172 to 181 in a table; private memory settles after the first 1,500 to 3,000 keys. A key takes 3 ms at the end as at the start, and none in plain text took over 12.
+
 ## 0.71 beside 0.70, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, three rounds of five starts and of 500 windows opened and closed, in turn. No drawing or typing code changed.
