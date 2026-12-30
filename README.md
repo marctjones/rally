@@ -56,6 +56,13 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
+Two parts have a library that most programs don't need, so each has a package of its own: `rally-web-page` for `rally/web-page`, and `rally-search` (SQLite) for full-text search in `rally/platform/search`.
+
+```sh
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-web-page"
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-search"
+```
+
 The same in Rally's own language, which the manual's chapter "The language" explains and [rally-demo/language](rally-demo/language) has programs in:
 
 ```racket
@@ -69,7 +76,7 @@ The same in Rally's own language, which the manual's chapter "The language" expl
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data, a table of records to sort and edit), `rally/dock` (panes that can be moved),
 `rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/work` (undo for a program's own data, with who did what), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
+`rally/system` (notifications, the tray, keys that work everywhere) `rally/sign-in` (signing in at a service through the person's browser), `rally/web-page` (a web page in a window of its own, with the package below) and `rally/owners` (other people's code in a program's windows). There are twenty more modules for particular work: `rally/startup` (for a program that is to open its window sooner), `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),

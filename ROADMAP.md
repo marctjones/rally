@@ -27,7 +27,11 @@ Marc chose what comes next on 2026-12-30, in this order:
    hands every part back. No class to start from, and no layout.
 2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
+Between the two, a small release (#736, #737): an assistant reads windows and presses buttons only where the program turns that on, and the web page window and the text search become packages that a program adds when it wants them.
+
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+
+A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
 Beside the releases, without a number yet:
 

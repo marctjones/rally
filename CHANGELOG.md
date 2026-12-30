@@ -5,6 +5,16 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+**An assistant sees a program's windows only when the program says so, and Rally installs less.** A program with a door, a web page window or full-text search has to change a line: [docs/MIGRATION.md](docs/MIGRATION.md) says which.
+
+- **A door gives the requests that the program declares, and nothing else until it is told to** (#736). Reading the windows and using what is in them used to be on in every door. Now a program turns it on: `#:window-access 'read`, or `'act`
+  for both. The same holds for `serve-door` and for rally-kit's switch and question, which tell the person what a client would get: the program's own requests, all that its windows show, or the use of them. **A program that opens a door today adds
+  that setting**, or its clients get only its own requests. `#:act?` and `#:without` are gone.
+- **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
+  package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
+- **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
+- Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.
+
 ## 0.69, beta (30 December 2026)
 
 **Undo for a program's own data, with who did what.** It is the first half of the application framework in the roadmap, and useful alone. No program has to change anything.

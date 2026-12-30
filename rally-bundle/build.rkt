@@ -70,7 +70,7 @@
 (define (tell-what-is-missing files)
   (define (uses? module) (for/or ([file (in-list files)]) (regexp-match? module (regexp-replace* #rx"\\\\" (path->string file) "/"))))
   (define (tell! name what)
-    (eprintf "rally-bundle: ~a To have it in the program, install the package and pack again:\n  ~a\n" what (optional-package-command name)))
+    (eprintf "rally-bundle: ~a To have it in the program, install the package, or update it if an older one is there, and pack again:\n  ~a\n" what (optional-package-command name)))
   (when (and (uses? #rx"/rally/platform/web-page[.]rkt$") (not (web-page-program #:named? #f)))
     (tell! "rally-web-page" "the program uses rally/web-page, and what shows a page is not installed here. Its pages will open in the person's browser."))
   (when (and (uses? #rx"/rally/platform/private/sqlite-ffi[.]rkt$") (not (own-sqlite-library)))

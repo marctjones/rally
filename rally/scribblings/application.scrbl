@@ -258,6 +258,13 @@ The code can be used once and for a short time. Printing an answer does not show
 For a help page, a service's own page or anything else that is made for a browser. The system's web view shows it: WebKit on macOS, Edge's WebView2 on Windows, WebKitGTK on Linux. The window belongs to a
 small program of Rally's, so nothing of the page is in yours, and a program that shows no page loads nothing for it.
 
+That small program is not installed with Rally. The package @tt{rally-web-page}, which is in Rally's repository, brings it:
+
+@commandline{raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-web-page"}
+
+A program that is a package itself names that address among the @racketidfont{deps} of its @filepath{info.rkt}, beside Rally's. Update both together. Without it this module still loads, a page opens in the
+person's browser, and @racket[web-page-problem] says what to install. @secref["sign-in"] does not need it.
+
 @racketblock[
 (require rally/web-page)
 (define help (open-web-page "https://docs.example.org/start" #:title "Help"

@@ -46,6 +46,24 @@ Three facts bound everything else:
 3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
    Other threads post work to it. No part of the toolkit runs in a second process but the decoding of pictures from strangers, when a program asks for it (§9, #445).
 
+### What belongs in it
+
+Marc decided this test on 2026-12-30, after a review of Rally as one design:
+
+> Rally is for desktop programs about a person's own things: records, documents and text. What is on the screen is the thing itself, each operation is declared once, and every change has a name, an author and a way back,
+> whoever made it.
+
+An idea is taken up when it makes that truer. The test rules out web content embedded in a window, more themes and small controls, a visual designer, a word processor's rules, file formats, formulas and network protocols.
+
+Four areas are finished. Their faults are corrected, and nothing is added to them:
+
+- extensions in the system's sandbox (`rally/extensions`)
+- diagrams (`rally/diagram`)
+- the themes and the small controls of `rally-kit`
+- the language in Rhombus's notation
+
+A part with a library that most programs don't need is a package of its own (section 3).
+
 ## 2. Idiom rules
 
 These hold for every module, and each is checked by a test or by review. They are the project's
@@ -133,7 +151,7 @@ Rally is one package with one install address (#455). It holds several collectio
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
 
-The native libraries are packages of their own, which `rally` depends on:
+The native libraries are packages of their own. `rally` depends on those of AccessKit, the sandbox and Skia, which every window or every program that decodes a stranger's picture may need:
 
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
@@ -142,6 +160,10 @@ The native libraries are packages of their own, which `rally` depends on:
 | `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+
+The web page's program and SQLite come with `rally-web-page/` and `rally-search/`, two packages that a program adds when it uses them (#737, Marc 2026-12-30). Each is a folder with an `info.rkt` that names the
+libraries' addresses, and depends on `rally`. The modules `rally/web-page` and `rally/platform/search` stay in Rally: they load without the package and name it when its library is wanted
+(`rally/platform/private/optional-package.rkt`). So no path changed, the tests see both cases, and Rally's own modules are not spread over packages that must fit each other. `rally/sign-in` uses the person's browser and needs neither.
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and

@@ -57,7 +57,8 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
       (list "Windows" @elem{@filepath{Tasks}, with @filepath{Tasks.exe}} @filepath{Tasks-1.0-setup.exe} "Inno Setup 6.3 or later"))]
 
 @filepath{rally-demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
-at that moment (Skia, AccessKit).
+at that moment (Skia, AccessKit). For a program that searches (@racketmodname[rally/platform/search]) or shows web pages (@racketmodname[rally/web-page]), install the package that brings that part first. When it is missing,
+@exec{raco rally-bundle} says so and makes the application without it.
 
 @bold{The program's modules} are compiled files in a folder of the application, and not packed into the executable as @exec{raco exe} does it. The program starts sooner so and takes less memory, since Racket reads a module only when something
 requires it. What the program requires late has to be named in a way that can be found: @racket[lazy-require], @racket[define-runtime-path] or @racket[define-runtime-module-path-index]. A module whose name is only computed while the program

@@ -27,7 +27,7 @@ of them brought.
 
 ## One full round, on the release's commit
 
-1. Everything is in it: version numbers, `CHANGELOG.md`, `README.md`, the native set's number and addresses.
+1. Everything is in it: version numbers (`info.rkt`, and those of `rally-platform/`, `rally-web-page/` and `rally-search/` with the tags they name), `CHANGELOG.md`, `README.md`, the native set's number and addresses.
 2. Start it, and write down the commit. The commit that is tagged is the one that the round ran on, or differs from it in text alone.
    ```
    gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'

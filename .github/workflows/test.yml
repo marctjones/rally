@@ -214,6 +214,22 @@ jobs:
             if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a bash start.sh "$file" || ended=1
             else bash start.sh "$file" || ended=1; fi
           done; [ -z "$ended" ]; } 2>&1 | tee logs/programs.txt
+      - name: The web page window and the search come with packages of their own
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.libraries }}
+        run: |
+          cat > optional.rkt <<'END'
+          #lang racket/base
+          (require rally/web-page rally/platform/search rally/platform/web-page)
+          (printf "~a\n~a\n" (with-handlers ([exn:fail:unsupported? exn-message]) (sqlite-library-path)) (web-page-program))
+          END
+          {
+            # an update keeps what the older Rally brought, until somebody removes it
+            if [ "$WAY" = install ]; then racket optional.rkt | tee without.txt; [ "$(grep -c rally-search without.txt)" -ge 1 ]; tail -1 without.txt | grep -qx '#f'; fi
+            for package in rally-web-page rally-search; do raco pkg install --auto --batch --no-docs "$SOURCE?path=$package#$GITHUB_SHA"; done
+            racket optional.rkt | tee with.txt
+            grep -q sqlite3-rally with.txt; grep -q rally_webpage with.txt
+            raco pkg remove --auto rally-web-page rally-search
+          } 2>&1 | tee logs/optional.txt
       - name: Removing it leaves nothing behind
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

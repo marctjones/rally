@@ -56,7 +56,7 @@
     (raise (exn:fail:unsupported
             (format (string-append
                      "rally/platform/search: no SQLite library~a, and none installed\n"
-                     "  The package rally-search brings it:\n"
+                     "  The package rally-search brings it (raco pkg update in place of install, if an older one is there):\n"
                      "    ~a\n"
                      "  Or build it, with FTS5, with racket -l- rally/platform/tools/build-sqlite, or point RALLY_SQLITE_LIB or current-sqlite-library at one.")
                     (if candidate (format " at ~a" candidate) " is built here")
