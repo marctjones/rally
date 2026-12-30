@@ -1647,6 +1647,13 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **A command is declared once** (#653): `command` says what it takes, as `need`s, each a predicate with a prompt. `#:commands`, on any element, has a list of them. `runtime/root/offers.rkt` reads it where a menu, a key or a click
   asks, and nothing is kept. The struct (`tree/command.rkt`) has a procedure that starts it, given by `controls/commands.rkt`, so the root needs nothing of the layer that asks questions. The commands of all elements around a thing
   count, the nearest first, while of `#:object-menu` only the nearest does. A key alone is only taken for a thing that has the focus; a shortcut asks.
+- **A command is an action** (#706): the struct is a subtype, so whatever takes an action takes a command, and `controls/commands.rkt` gives the action's procedure. There is no second way to run one: a menu, a key, a script, a door and `command-run-on` end in `run-command`
+  (`tree/command.rkt`). A recorder has one place to listen at.
+- **A command gets things as they are now** (#706). A need with a kind that has keys looks its thing up again before `#:enabled?` and `run`. Where it is run from is known meanwhile (`current-place`, `tree/request.rkt`), a parameter, as nothing that is declared once could be given it.
+- **By keys and values** (#706, `tree/command-data.rkt`): what a command takes, as names. The needs say it already, a kind by its key and a record by its parts, so nothing is declared twice. A command that takes a thing by a predicate alone is refused when the program starts, and not when a client asks.
+  What the program raises goes to whoever asked, and not to the invoker: a script and a client are told, and nobody may be at the window.
+- **Who asked** (#700) is `current-author`, beside the place. A text edit keeps the source `'person` and gets the author as an annotation of its own (`rally-text/state.rkt`). The source decides which Undo takes a step back, and people expect theirs to undo what an assistant did in their text. A program that wants
+  otherwise gives such edits a source of their own.
 - **A command is off for a thing** (#697): its `#:enabled?` may be a procedure of the first thing. It is called when a menu, a hint or a key asks, and nothing is kept.
 - **A click for a command** is taken before the element hears it, and only the click: the press went to the element before. It needs the pointer to be where it was pressed, so that selecting a text that has a name in it runs nothing.
 - **One thing for another** (#654): a `conversion` belongs to the program. It is part of a `need` and not of the window, so a command says from what it can be reached. Rally tries it when it looks for what lights up and again when
@@ -2658,7 +2665,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   Whether a model may evaluate code in the running program is not decided, so there is no tool for it. Every result says that what a window shows is data.
   `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
 - **A program's own requests** (#649). `base/door-own.rkt` (public as `rally/door-tools`) says what a request is, as data: a name, a kind, a description, and inputs as a record's declaration (`rally/records`) or a
-  JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure. The rules it keeps:
+  JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure, or a command (#706), of which the tool is checked to ask for what the command takes. The tool stays data of its own: a model's host must not learn from a running program what it can do. The rules it keeps:
   - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
     that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
@@ -2690,7 +2697,7 @@ in `call-retryable` runs again, since what it did before it failed was done; an 
 - **Why its own language.** Racket's `eval` in a packaged application needs the expander, the compiler and the modules' declarations, and a namespace is no wall: whatever is reachable from a value or a macro is reachable. Racket's sandbox
   holds an evaluator back by a security guard, and the application's windows run in the same process outside of it. An interpreter has what its table has. It adds 0.6 MB to an application, and no compiler.
 - **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque.
-- An action can be such a command. One that is off ends the script with its reason (#697), and names the step that would allow it only when that is a command of the script's too.
+- A `command` of the application is one too (#706), called with keys and values, and an action is, without any. One that is off ends the script with its reason (#697), and names the step that would allow it only when that is a command of the script's too.
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
