@@ -111,7 +111,13 @@
 (define (work-undo w)
   (define h (work*-history w))
   (define-values (after change _) (history-undo h (work*-value w)))
-  (moved w after change (lambda () (define id (history-obstacle h)) (off-because (if id (built-on h id) (word 'nothing-to-undo))))))
+  (moved w after change
+         (lambda ()
+           ;; a step that Undo wants may have nothing left to take back, since another's step stands in its place: that one is named
+           (define mine (history-steps h #:queue (work*-queue w)))
+           (define later (if (pair? mine) (undo-plan-dependents (history-undo-plan h (work*-value w) (car mine))) '()))
+           (define id (or (history-obstacle h) (and (pair? later) (car later))))
+           (off-because (if id (built-on h id) (word 'nothing-to-undo))))))
 (define (work-redo w)
   (define-values (after change _) (history-redo (work*-history w) (work*-value w)))
   (moved w after change (lambda () (off-because (word 'nothing-to-redo)))))

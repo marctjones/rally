@@ -66,6 +66,9 @@
 (test-case "a step of another's in the way is named, where the value is one whole"
   (define w (work-change (work-change (work 1 #:undo-wants (lambda (a) (eq? a 'person))) "Two" (lambda (_) 2)) "Three" (lambda (_) 3) #:author helper))
   (check-equal? (why (work-undo w)) "Something later was built on it: Three, by Helper"))
+(test-case "and where it set the same key"
+  (define w (work-change (work-change (work start #:undo-wants (lambda (a) (eq? a 'person))) "Mine" (put 'title "M")) "Helper's" (put 'title "H") #:author helper))
+  (check-equal? (why (work-undo w)) "Something later was built on it: Helper's, by Helper"))
 (test-case "the author is who asked"
   (define w (call-as-author helper (lambda () (work-change (work start) "Close" (put 'open? #f)))))
   (check-equal? (work-step-author (first (work-steps w))) helper))
