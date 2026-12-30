@@ -18,7 +18,7 @@
   (check-equal? (again "if Due is before 2027-03-18 and status is not done, or if any repairs is urgent") "Due is before 2027-03-18 and Status is not \"Done\"\nor if any Repairs is Urgent")
   (check-equal? (again "its Hours is at least 3 and Customer is Dana Whitlock") "Hours is at least 3 and Customer is \"Dana Whitlock\"")
   (check-equal? (again "Town of Customer is \"Saltby and more\"") "Town of Customer is \"Saltby and more\"")
-  (for ([t '("Due is before 2027-03-18" "Hours is over 3" "Paid" "not Paid" "Notes is empty" "Customer is not a Pays first" "every Repairs is not Paid" "count of Repairs is over 1" "(Hours > 1 or Paid) and Due > Received")])
+  (for ([t '("Due is before 2027-03-18" "Due is on or after 2027-03-18" "Hours is at most 3 and Due is on or before 2027-03-18" "Hours is over 3" "Paid" "not Paid" "Notes is empty" "Customer is not a Pays first" "every Repairs is not Paid" "count of Repairs is over 1" "(Hours > 1 or Paid) and Due > Received")])
     (define once (again t))
     (check-equal? (again once) once t)))
 (test-case "a rule that goes on from record to record"

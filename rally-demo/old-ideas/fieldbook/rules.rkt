@@ -48,7 +48,9 @@
             [else (values (string-append now (cdr p)) done)])))
   (map (lambda (t) (string-trim (string-trim (string-trim t) "," #:left? #f))) (reverse (cons now done))))
 
-(define (text->ways t)
+(define (text->ways text)
+  ;; the one comparison with an `or` in it
+  (define t (string-append* (for/list ([p (in-list (pieces text))]) (if (car p) (regexp-replaces (cdr p) '([#px"(?i:\\bis\\s+on\\s+or\\s+before\\b)" "<="] [#px"(?i:\\bis\\s+on\\s+or\\s+after\\b)" ">="])) (cdr p)))))
   (for*/list ([line (in-list (string-split t "\n"))] #:unless (string=? "" (string-trim line))
               [way (in-list (split-at-word (regexp-replace #px"^\\s*(?i:or\\s+)?(?i:if\\s+)?" line "") "or(?:\\s+if)?"))])
     (split-at-word way "and")))
