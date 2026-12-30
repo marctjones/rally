@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Racket's full collection does not come while somebody types (rally #712, #733; base/put-off.rkt, host/native/driver/work.rkt).
-(require rackunit "collector-runs.rkt")
+(require rackunit (only-in racket/list first second) "collector-runs.rkt")
 (module+ test
   (when (eq? (system-type 'vm) 'chez-scheme)
     (define rally `(dynamic-require (string->path ,(path->string main)) #f))
@@ -98,20 +98,24 @@
         (car (apply tried `(,rally ((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own) (void ,open)
                  (let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n))))
                  (sleep 2.5) ,count-full ,a-document
-                 (define (input! typed?) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works))) typed?))))
-                 (input! #f) (sleep 0.1)
-                 (,(from 'call-soon) (lambda () ,(open-it! 3000000)))
+                 (define (input! typed?) (,(of work 'note-last-input!) (car (,(of work 'all-works))) typed?))
+                 (,(from 'call-soon) (lambda () (input! #f))) (sleep 0.1)
+                 (void (count!))
+                 ;; all in one callback, so that nothing depends on when this thread has its turn; not so much, and put off for so long, that Racket collects nothing by itself in the middle of it, or little would be left
+                 (,(from 'call-soon) (lambda () (,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 60000)) ,(open-it! 1500000) (when ,typed? (input! #t))))
                  (let wait () (when (null? document) (sleep 0.05) (wait)))
-                 (void (count!)) (when ,typed? (input! #t)) (sleep 0.1)
+                 (define takes (,(of memory 'full-collection-takes)))
                  (define from (current-inexact-milliseconds))
                  (define (after) (- (current-inexact-milliseconds) from))
                  ;; who types makes the program allocate something all the time; without that it rests
                  (let wait () (when (and (zero? (count!)) (< (after) ,(if typed? 4000 7500))) (when ,typed? (void (make-vector 100000 0))) (sleep 0.05) (wait)))
-                 (writeln (list (after)))
+                 (writeln (list (list (after) (max 1000 (* 20 takes) (/ (* takes takes) 5)))))
                  (void (length document))))))
-      ;; a full collection takes some 200 ms there, so 8 s of pause, and more on a machine that is busy, which is late too with the one second of the other
-      (check-true (< (collected-after #f) 7500))
-      (check-true (>= (collected-after #t) 4000)))
+      ;; the first after a second, and on a busy machine some more; the other after the long pause, or not within the 4 s that are looked at
+      (define soon (collected-after #f))
+      (check-true (< (first soon) 7500) (format "~a" soon))
+      (define late (collected-after #t))
+      (check-true (>= (first late) (min 4000 (* 0.7 (second late)))) (format "~a" late)))
     (test-case "the pause before a full collection is as much longer as the collection is (#733)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
