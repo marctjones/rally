@@ -76,7 +76,7 @@
     (call-as-atomic
      (lambda ()
        (define popover (gtk_popover_new))
-       (define shown (new-strips))
+       (define shown (new-strips #f))
        (define area (strips-area shown))
        (define parent (parent-of gw anchor))
        (define p (gpop gw parent popover area shown '(0 . 0) '(0 . 0) '(0 0 0 0) '() '() #t callbacks))

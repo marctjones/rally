@@ -10,12 +10,14 @@
 (define glib-lib (lib "libglib-2.0" '("0" "")))
 (define gobject-lib (lib "libgobject-2.0" '("0" "")))
 (define gio-lib (lib "libgio-2.0" '("0" "")))
+(define cairo-lib (lib "libcairo" '("2" "")))
 (define pango-lib (lib "libpango-1.0" '("0" "")))
 
 (define-ffi-definer define-gtk gtk-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-glib glib-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gobject gobject-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gio gio-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-cairo cairo-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-pango pango-lib #:default-make-fail make-not-available)
 
 (define _gboolean (make-ctype _int (lambda (v) (if v 1 0)) (lambda (v) (not (zero? v)))))
@@ -272,6 +274,12 @@
 (define-gtk gdk_memory_texture_new (_fun _int _int _int _pointer _size -> _pointer))
 (define-gtk gtk_snapshot_new (_fun -> _pointer))
 (define-gtk gtk_snapshot_append_texture (_fun _pointer _pointer (_list i _float) -> _void))    ; a graphene_rect_t
+(define-gtk gtk_snapshot_append_node (_fun _pointer _pointer -> _void))
+(define-gtk gsk_cairo_node_new (_fun (_list i _float) -> _pointer))                             ; a graphene_rect_t
+(define-gtk gsk_cairo_node_get_draw_context (_fun _pointer -> _pointer))
+(define-gtk gsk_render_node_draw (_fun _pointer _pointer -> _void))
+(define-gtk gsk_render_node_ref (_fun _pointer -> _pointer))
+(define-gtk gsk_render_node_unref (_fun _pointer -> _void))
 (define-gtk gtk_snapshot_free_to_paintable (_fun _pointer (_list i _float) -> _pointer))       ; a graphene_size_t
 (define-gobject g_value_init (_fun _pointer _size -> _pointer))
 (define-gobject g_value_unset (_fun _pointer -> _void))
@@ -283,6 +291,19 @@
 (define-glib g_bytes_unref (_fun _pointer -> _void))
 (define-glib g_slist_free (_fun _pointer -> _void))
 (define G_TYPE_STRING 64)       ; 16 << G_TYPE_FUNDAMENTAL_SHIFT
+(define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
+(define-cairo cairo_surface_destroy (_fun _pointer -> _void))
+(define-cairo cairo_image_surface_get_data (_fun _pointer -> _pointer))
+(define-cairo cairo_image_surface_get_stride (_fun _pointer -> _int))
+(define-cairo cairo_surface_flush (_fun _pointer -> _void))
+(define-cairo cairo_surface_mark_dirty (_fun _pointer -> _void))
+(define-cairo cairo_create (_fun _pointer -> _pointer))
+(define-cairo cairo_destroy (_fun _pointer -> _void))
+(define-cairo cairo_scale (_fun _pointer _double _double -> _void))
+(define-cairo cairo_translate (_fun _pointer _double _double -> _void))
+(define-cairo cairo_set_source_surface (_fun _pointer _pointer _double _double -> _void))
+(define-cairo cairo_paint (_fun _pointer -> _void))
+(define CAIRO_FORMAT_ARGB32 0) (define CAIRO_FORMAT_RGB24 1)
 (define GDK_MEMORY_DEFAULT 0)   ; B8G8R8A8, premultiplied
 
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------

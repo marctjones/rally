@@ -15,8 +15,9 @@
          "../../rally/private/host/native/driver.rkt" "../../rally/private/host/native/placement.rkt" "../../rally/private/host/native/accesskit.rkt" "../../rally/private/host/gtk/backend.rkt"
          "../../rally/private/host/native/backend.rkt" (only-in "../../rally/private/host/gtk/gwin.rkt" gwin-tick-id set-gwin-framed-at! gwin-strips)
          "../../rally/private/host/gtk/strips.rkt"
-         ffi/unsafe/vm (only-in ffi/unsafe malloc memset cast _intptr _size _bytes void/reference-sink)
-         (only-in "../../rally/private/host/gtk/ffi.rkt" gtk-lib g_object_ref g_object_ref_sink g_object_unref)
+         ffi/unsafe/vm (only-in ffi/unsafe malloc memset memcpy cast _intptr _size _bytes void/reference-sink)
+         (only-in "../../rally/private/host/gtk/ffi.rkt" g_object_ref_sink g_object_unref gsk_render_node_draw gsk_render_node_ref gsk_render_node_unref cairo_create cairo_destroy cairo_translate cairo_image_surface_create
+                  cairo_image_surface_get_data cairo_surface_destroy cairo_surface_flush CAIRO_FORMAT_ARGB32)
          (only-in "../../rally/private/drawing/drawing-backend.rkt" frame) (only-in "../../rally/private/drawing/skia/backend.rkt" open-skia)
          "../../rally/private/mechanisms/accessibility.rkt" "../../rally/private/tree/semantics.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/input.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
@@ -732,10 +733,17 @@
      (run 100)
      (check-equal? (list (system-look-text-scale (system-look-now)) (system-look-reduced-motion? (system-look-now))) '(3 #f)))
 
-   ;; what a texture has, as the bytes of its pixels
-   (define (pixels-of t wide)
-     (define b (make-bytes (* 4 wide ((get-ffi-obj 'gdk_texture_get_height gtk-lib (_fun _pointer -> _int)) t))))
-     ((get-ffi-obj 'gdk_texture_download gtk-lib (_fun _pointer _bytes _size -> _void)) t b (* 4 wide))
+   ;; what a strip of a frame at scale 1 draws, as the bytes of its pixels
+   (define (pixels-of node top wide high)
+     (define pixels (cairo_image_surface_create CAIRO_FORMAT_ARGB32 wide high))
+     (define cr (cairo_create pixels))
+     (cairo_translate cr 0.0 (- (exact->inexact top)))
+     (gsk_render_node_draw node cr)
+     (cairo_destroy cr)
+     (cairo_surface_flush pixels)
+     (define b (make-bytes (* 4 wide high)))
+     (memcpy b (cairo_image_surface_get_data pixels) (bytes-length b))
+     (cairo_surface_destroy pixels)
      b)
    (test-case "a large frame arrives whole when memory is collected while it is kept (#696)"
      ;; before Racket 9.4 a collection moves memory of 2 MB, as this frame's. Here one comes at nearly every step
@@ -743,36 +751,36 @@
      (define all (* 4 wide high))
      (define trip-bytes (vm-eval 'collect-trip-bytes))
      (define usual (trip-bytes))
-     (define st (new-strips))
+     (define st (new-strips #t))
      (g_object_ref_sink (strips-area st))
      (for ([k (in-range 1 100)])
        (define pixels (malloc all 'atomic-interior))
        (memset pixels k all)
        (define f (frame (open-skia) wide high 1 #f 'pixels pixels (* 4 wide) all))
        (dynamic-wind (lambda () (trip-bytes 2048)) (lambda () (show-frame! st f (list (rect 0 0 wide high)))) (lambda () (trip-bytes usual)))
-       (check-true (for*/and ([t (in-vector (strips-textures st))] [b (in-value (pixels-of t wide))] [i (in-range 0 (bytes-length b) 9973)]) (= k (bytes-ref b i))))
+       (check-true (for*/and ([(n strip) (in-indexed (strips-nodes st))] [top (in-value (* 64 strip))] [b (in-value (pixels-of n top wide (min 64 (- high top))))] [i (in-range 0 (bytes-length b) 9973)]) (= k (bytes-ref b i))))
        (void/reference-sink f))
      (drop-strips! st)
      (g_object_unref (strips-area st)))
 
    (test-case "a frame changes only the strips that its damage touches (#709)"
-     (define st (new-strips))
+     (define st (new-strips #t))
      (g_object_ref_sink (strips-area st))
-     (define (textures) (for/list ([t (in-vector (strips-textures st))]) (cast t _pointer _intptr)))
+     (define (nodes) (for/list ([t (in-vector (strips-nodes st))]) (cast t _pointer _intptr)))
      (define (show! wide high scale damage)
        (define pixels (malloc (* 4 wide high) 'atomic-interior))
        (memset pixels 7 (* 4 wide high))
-       (define was (textures))
+       (define was (nodes))
        (define f (frame (open-skia) wide high scale #f 'pixels pixels (* 4 wide) (* 4 wide high)))
        ;; GTK keeps what it shows, so that no new one gets the address of an old one
-       (define held (for/list ([t (in-vector (strips-textures st))]) (g_object_ref t)))
+       (define held (for/list ([t (in-vector (strips-nodes st))]) (gsk_render_node_ref t)))
        (show-frame! st f damage)
-       (define now (textures))
-       (for-each g_object_unref held)
+       (define now (nodes))
+       (for-each gsk_render_node_unref held)
        (void/reference-sink f)
        (if (= (length was) (length now)) (for/list ([a was] [b now] [i (in-naturals)] #:unless (= a b)) i) 'all))
      (check-equal? (show! 300 200 1 '()) 'all "the first has all, whatever its damage")
-     (check-equal? (length (textures)) 4)
+     (check-equal? (length (nodes)) 4)
      (check-equal? (show! 300 200 1 (list (rect 5 10 20 14))) '(0))
      (check-equal? (show! 300 200 1 (list (rect 5 60 20 14) (rect 0 193 300 7))) '(0 1 3))
      (check-equal? (show! 300 200 1 (list (rect 5 64 20 64))) '(1) "one that ends where the next begins")
@@ -788,13 +796,13 @@
        (check-true (and (exact-positive-integer? points) (integer? (* points (/ n 120))) (>= (* points (/ n 120)) 64)) (format "~a/120" n)))
      (check-equal? (map strip-points '(1 2 1.5 1.25)) '(64 32 44 52)))
    (test-case "one letter in a window changes few of its strips"
-     (define (now) (for/list ([t (in-vector (strips-textures (gwin-strips (native-window-handle nw))))]) (g_object_ref t)))
+     (define (now) (for/list ([t (in-vector (strips-nodes (gwin-strips (native-window-handle nw))))]) (gsk_render_node_ref t)))
      (native-window-render! nw) (run 200)
      (define was (now))
      (set-text-field-value! field "changed") (native-window-render! nw)
      (define then (now))
      (define changed (for/sum ([a was] [b then]) (if (equal? a b) 0 1)))
-     (for-each g_object_unref (append was then))
+     (for-each gsk_render_node_unref (append was then))
      (check-true (<= 1 changed 2) (format "~a of ~a" changed (length was)))
      (set-text-field-value! field ""))
 

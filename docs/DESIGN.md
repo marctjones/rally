@@ -1548,8 +1548,8 @@ their folders' format and where answers are kept are the application's. Things o
     comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-memory-test.rkt` would tell.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
-- A window's last frame is there as strips across it, 64 pixels high or a little more, each a texture (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
-  counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the textures of the strips that its damage touches. For that the area is of a class
+- A window's last frame is there as strips across it, 64 pixels high or a little more, each a node of Cairo's kind in what GTK draws (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
+  counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the nodes of the strips that its damage touches. Textures would do too, but GTK's Cairo renderer copies every one of them for each frame. For that the area is of a class
   of Rally's own, a `GtkDrawingArea` in all but its snapshot function. A strip's edge lies on a whole point and a whole pixel at every scale of 120ths, so that two meet without a seam.
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.

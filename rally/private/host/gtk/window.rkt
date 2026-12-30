@@ -21,7 +21,7 @@
 (define (open-window* o w h callbacks)
   (define win (gtk_window_new))
   (gtk_window_set_title win (window-options-title o))
-  (define shown (new-strips))
+  (define shown (new-strips #t))
   (define area (strips-area shown))
   (gtk_widget_set_focusable area #t)
   (gtk_window_set_child win area)
