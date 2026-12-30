@@ -5,6 +5,9 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Jumping through a large table** (#748): a frame in which every cell is new takes about 23 ms on Linux where it took 63, for some 740 texts in a window of 1440 x 900 points at scale 2. A line of plain ASCII in one font is shaped
+  without a paragraph of Skia's, which looked for directions, breaks and fonts in it; its letters are in the same places. Labels of every control gain by it. This needs new native libraries, set 21, which come with an install or an update.
+
 ## 0.73, beta (30 December 2026)
 
 **Resizing and scrolling keep up with the hand.** No program has to change anything.

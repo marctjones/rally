@@ -731,7 +731,7 @@ keys are pure functions over that data, so they are right in any script and agre
   tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
-- A layout cost about 15 µs for a short label with Pango (#173); Skia's was not measured. A
+- A layout cost about 15 µs for a short label with Pango (#173); Skia's takes 17 µs as a paragraph and 5 as one line of plain ASCII, which the library shapes without one (#748). A
   line has its width from the backend, and its clusters are read when a caret, a click or a cut first asks for them, which a
   label seldom does. Those asked for lately are held, some 20,000 letters, since each key asks for the rows in sight again; others only while something uses them. The library lets go of Skia's paragraph once its glyphs are cut (#651): a store
   that counts layouts cannot see that one holds 20 KB. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout

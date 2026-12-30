@@ -49,6 +49,8 @@ compile Skia, since none is published that way (rust-skia #616). One that `cargo
 - Justified lines are as wide as the width given, and wrap where the same text does at its start. The last line, one that a line break
   ends and one with no place to widen are not. The spaces a line starts with, and all up to its last tab, are as they were.
 - Text that is all of one colour is shaped without it, and each drawing names it. A run may have a colour of its own.
+- One unwrapped line of printable ASCII, a single run in a font that has all of those characters, is shaped without a paragraph (`Shaped::label` in `src/text.rs`), in a third of the time. The font, the features, the line's height and
+  its baseline are those that a paragraph gave for the same look, and the shaper is the one that paragraphs use, so the glyphs and their places are the same.
 - Glass blurs what is under it. Damage that touches glass has to take in all of the glass and three sigma around it.
 - In memory a wide blur is made at half or a quarter of the size; the tests hold it within 12 of 255 of the full one. On the
   GPU it is made at full size. On paper there is only the tint.
