@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **The language can say a whole application** (#683). In `#lang rally` a window keeps something with `kept` in place of `state`, and it has undo by name; with `#:files` it has New, Open, Save and recovery after a crash as well. `command` says what a person can do, and it is in the menus, on its keys and at the door. The example is `rally-demo/language/matters.rkt`, 32 lines beside the 58 in plain Racket.
+- **A window with places that come and go no longer keeps all it has shown.** In a program of the language, where such places stood beside each other, everything that had been shown before stayed in memory for as long as the program ran. The same could happen while a program was changed as it ran.
+- An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
+- The card file of the old ideas is written in the language.
 - **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
 
 ## 0.71, beta (30 December 2026)

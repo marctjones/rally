@@ -1,8 +1,8 @@
-#lang racket/base
+#lang rally
 ;; What is found in the words that a person writes, without a window: the names of cards, and days. The rules are plain ones and say why.
 ;; What is written in full is certain. What is a guess, such as "Dana" for Dana Reyes, is proposed, and somebody has to say yes.
 ;; Once they did, the same word is certain the next time.
-(require racket/contract/base racket/list racket/match racket/string "store.rkt" "days.rkt")
+(require racket/contract/base racket/match "store.rkt" "days.rkt")
 (provide
  (contract-out
   [struct guess ([relation (or/c 'about 'when)] [object object/c] [state state/c] [why string?] [passages (listof passage?)])]

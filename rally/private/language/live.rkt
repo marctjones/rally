@@ -12,11 +12,12 @@
 ;;   (live-set! who v new)     sets it, or says that it can't be set
 ;;   (keep-with! s set)        what a signal of something kept is set with (kept.rkt)
 ;;   (call-as-step label group thunk)     what thunk changes of what is kept is one step
+;;   (add-commands el cs)      el with these commands
 ;;   (each-child items key make options)   one element for each item, kept while its key is there; make gets a signal of its item
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
 (require racket/list "../base/site.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
-(provide keep-with! call-as-step (rename-out [now-step current-step]) step-label step-group
+(provide add-commands keep-with! call-as-step (rename-out [now-step current-step]) step-label step-group
          follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading value-now start-noting! stop-noting!)
 
 ;; ---- names ------------------------------------------------------------------------------------------
@@ -133,6 +134,11 @@
         [(void? first-made) #f]
         [else first-made]))
 
+;; For what a window's body declares: el with these commands beside its own. It gets no element around it, which would not fill the window as it does
+(define (add-commands el cs)
+  (set-property! el 'commands (append (property el 'commands) cs))
+  el)
+
 ;; ---- a place whose element changes ------------------------------------------------------------------
 
 ;; It takes the size, and the wishes to its container, of the element in it; without one it takes no room.
@@ -148,6 +154,7 @@
 ;; several: what makes one element of several, which stand as they would in the container itself
 (define (changing-place s make several [first-made #f])
   (define el (changing))
+  (hash-set! (element-data el) 'chooses-its-child #t)      ; so it takes over nothing for later when it is empty (tree/element/carrying.rkt)
   (define shown (void))
   (define (one v) (if (and (pair? v) (pair? (cdr v))) (several v) v))
   (define (show! v)

@@ -191,3 +191,21 @@
 (test-case "a program has rally/startup before the rest is read, unless it says itself what comes first"
   (check-true (starts-with-startup? loan))
   (check-equal? (with-output-to-string (lambda () (dynamic-require (module-path-index-join '(submod "." starts-by-itself configure-runtime) (variable-reference->module-path-index (#%variable-reference))) #f))) "mine"))
+
+(module faces "../rally/language.rkt"
+  (provide show! open-main-window)
+  (state shown 0)
+  (define (show! n) (set! shown n))
+  (state problem #f)
+  (define (face n)
+    (column #:key n (when problem (text "wrong")) (when (even? shown) (text "even")) (when (odd? shown) (text "odd")) (button (format "Face ~a" n) #:action void)))
+  (window "Faces" (column (face shown))))
+(require (prefix-in faces: 'faces))
+(test-case "what was shown before is let go, however often the place changes"
+  (in-a-window (w (faces:open-main-window))
+    (define olds
+      (for/list ([n 12])
+        (faces:show! n) (run-host-step!)
+        (make-weak-box (handle-element (find w #:role 'button #:name (format "Face ~a" n))))))
+    (collect-garbage) (collect-garbage)
+    (check-true (<= (length (filter weak-box-value olds)) 2) "the one that shows, and perhaps the last")))

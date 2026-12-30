@@ -1,4 +1,4 @@
-#lang racket/base
+#lang rally
 ;; A card file to begin with. Every name in it is invented, and the licenses are described in a few words only.
 (require racket/contract/base "store.rkt" "model.rkt" "days.rkt")
 (provide (contract-out [sample-store (->* (day/c) (#:time exact-integer?) store?)]))

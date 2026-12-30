@@ -124,7 +124,7 @@ under such names as `rally/rhombus/grid`.
 | a definition that reads state once, in sight | the same through a function |
 | an event given what is done at once, `#:action (set! n 2)` | |
 | a text or a number where an element belongs | |
-| an `each` without a key; two windows that open by themselves; a window without an element | |
+| an `each` without a key, or with one that says nothing of the item; two windows that open by themselves; a window without an element | |
 
 An option's value is not checked earlier, though a contract is there for each: that would load Rally into the compiler. In Rhombus's notation misspelt options are said in its own spelling, and
 the other messages still show Racket's.

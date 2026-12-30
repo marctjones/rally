@@ -1,4 +1,4 @@
-#lang racket/base
+#lang rally
 ;; The little language of a card's buttons, after HyperTalk. A script is text that a person can read and change:
 ;;
 ;;   write line "Call {name} tomorrow"       writes a line, which files itself
@@ -8,7 +8,7 @@
 ;;
 ;; {name}, or any other field in braces, is what this card has there. A line that begins with -- is a remark.
 ;; A script can do these four things and no others, so it can be read before it runs and there is nothing to be afraid of in it.
-(require racket/contract/base racket/match racket/string)
+(require racket/contract/base racket/match)
 (provide (contract-out [struct problem ([line exact-positive-integer?] [what string?])]
                        [parse-script (-> string? (or/c problem? (listof list?)))]
                        [fill-in (-> string? (-> symbol? string?) string?)]))

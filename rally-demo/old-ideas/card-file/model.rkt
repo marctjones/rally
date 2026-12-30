@@ -1,11 +1,11 @@
-#lang racket/base
+#lang rally
 ;; What can be done with a card file, without a window. Everything that changes something is one step with an author.
 ;;
 ;;   cards      things of the kinds person, matter, license and note, with a name, other names (also) and a note
 ;;   lines      things of the kind line: a text, and whether it is done. They are filed by facts, 'about a card and 'when a day
 ;;   buttons    things of the kind button: a title, a script, and what they are on: every card of a kind, or one card by its id
 ;;   links      facts 'mentions from a card to one that its note names, and 'see from a card to another that somebody thinks belongs to it
-(require racket/contract/base racket/list racket/match racket/string "store.rkt" "filing.rkt" "days.rkt" "script.rkt")
+(require racket/contract/base racket/match "store.rkt" "filing.rkt" "days.rkt" "script.rkt")
 (provide
  (contract-out
   [kind-name (-> symbol? string?)] [kind-names (-> symbol? string?)] [kind-fields (-> symbol? (listof (cons/c symbol? string?)))]

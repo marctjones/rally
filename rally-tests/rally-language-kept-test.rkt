@@ -140,5 +140,6 @@
   (check-says #rx"no option #:key; did you mean #:keys" (window "A" (kept a 1) (command (b) "B" #:key '(#\b) (set! a 2)) (text "a")))
   (check-says #rx"\\(command \\(name" (command b "B" 1))
   (check-says #rx"hides the language's own" (require rally/objects) (window "A" (command (b) "B" (void)) (text "a")))
+  (check-says #rx"write it with x, as \\(f x\\)" (define (f x) x) (window "A" (column (each ([x '(1)]) #:key f (text "a")))))
   (check-says #rx"known only in the body of a window that keeps" (define a this-work))
   (check-says #rx"reads a once" (window "A" (kept a 1) (define b (add1 a)) (text "a"))))

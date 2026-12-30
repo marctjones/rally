@@ -19,11 +19,11 @@
             [(not (exact-nonnegative-integer? v)) (raise-argument-error 'badge "(or/c string? exact-nonnegative-integer?)" v)]
             [(> v most) (format "~a+" most)]
             [else (number->string v)]))
-    (define neutral? (eq? kind 'neutral))
+    (define (by-kind f) (if (signal? kind) (signal-map f kind) (f kind)))
     ;; an empty row at each side: the gap is the room between the words and the round ends
     (pass row #:gap 5 #:align 'center #:align-self 'center #:min-height 16
-          #:backdrop (ground #:fill (if neutral? 'control-pressed kind) #:radius 'round)
+          #:backdrop (by-kind (lambda (k) (ground #:fill (if (eq? k 'neutral) 'control-pressed k) #:radius 'round)))
           (row)
           (text (if (signal? content) (signal-map shown content) (shown content))
-                #:font 'caption #:foreground (if neutral? 'text 'on-accent))
+                #:font 'caption #:foreground (by-kind (lambda (k) (if (eq? k 'neutral) 'text 'on-accent))))
           (row))))

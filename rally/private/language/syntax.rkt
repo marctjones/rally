@@ -24,7 +24,7 @@
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          (for-label (only-in "../../objects.rkt" [command o:command]))      ; to tell it from this one, not to load it
          "live.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon column)))
+         (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each snapshot signal-of this-window
          kept command step this-work this-document
          plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
@@ -359,7 +359,7 @@
                    (syntax-case f () [(c (name . _) . _) (and (identifier? #'c) (is? #'c command) (identifier? #'name)) #'name] [_ #f]))))
 (define-for-syntax (with-commands forms element)
   (define names (commands-of forms))
-  (if (null? names) element #`(r:column #:commands (list #,@names) #,element)))
+  (if (null? names) element #`(add-commands #,element (list #,@names))))
 ;; What the main submodule calls
 (define-for-syntax (run-name stx) (datum->syntax stx '|run the window|))
 (define-for-syntax (keeps? f) (define h (head-of f)) (and h (is? h kept)))
@@ -493,6 +493,9 @@
 
 (define-syntax (each stx)
   (syntax-parse stx
+    [(_ ([x:id items:expr]) #:key key:expr o:option ... form:expr ...+)
+     #:when (not (mentions? #'key #'x))
+     (raise-syntax-error #f (format "the key says nothing of the item, so all of them would have the same: write it with ~a, as (~a ~a)" (syntax-e #'x) (if (identifier? #'key) (syntax-e #'key) "task-id") (syntax-e #'x)) stx #'key)]
     [(_ ([x:id items:expr]) #:key key:expr o:option ... form:expr ...+)
      (quasisyntax/loc stx
        (without-reading (lambda ()

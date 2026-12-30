@@ -1,4 +1,4 @@
-#lang racket/base
+#lang rally
 ;; What the demos of old ideas keep: things with an identity that never changes, facts that somebody proposed or confirmed, and
 ;; every step that led to what there is now, with who made it. It is one immutable value, and it knows no window and no file.
 ;;
@@ -7,7 +7,7 @@
 ;;
 ;; What there is now follows from the steps alone. A step changes single fields, so that two copies of a store that were changed
 ;; apart can be put together again: two people collide only where they changed the same field of the same thing.
-(require racket/contract/base racket/list racket/match racket/random racket/string file/sha1)
+(require racket/contract/base racket/match racket/random file/sha1)
 (provide
  (contract-out
   [struct thing ([id id/c] [kind symbol?] [fields fields/c])]

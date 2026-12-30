@@ -14,8 +14,8 @@
 ;; A program that outgrows it writes the lines of app-open itself.
 (require "../base/contract.rkt" racket/list racket/file racket/path
          "window.rkt" "application.rkt" "documents.rkt" "../tree/work.rkt" "../tree/signal.rkt" "../tree/action.rkt" "../tree/settings.rkt" "../tree/request.rkt"
-         "../base/words.rkt" "../mechanisms/menu-bar.rkt" "../mechanisms/edit-menu.rkt" "../mechanisms/layout.rkt" "../controls/commands.rkt"
-         (only-in "../tree/element-author.rkt" element?) (only-in "../runtime/root.rkt" root? element-root-of)
+         "../base/words.rkt" "../mechanisms/menu-bar.rkt" "../mechanisms/edit-menu.rkt" "../controls/commands.rkt"
+         (only-in "../tree/element-author.rkt" element? property set-property!) (only-in "../runtime/root.rkt" root? element-root-of)
          (only-in "../base/platform-lib.rkt" app-name? app-paths app-dirs-data) "../base/earlier-copies-lib.rkt")
 (provide
  change-command
@@ -164,7 +164,9 @@
   (define (front! on?)
     (when on? (set-app*-opened! a (cons o (remq o (app*-opened a))))))
   (define (closed!) (set-app*-opened! a (remq o (app*-opened a))))
-  (define body (column #:commands commands ((app*-view a) o)))
+  ;; the view fills the window, as an element that open-window is given does
+  (define body ((app*-view a) o))
+  (set-property! body 'commands (append (property body 'commands) commands))
   (define more ((app*-more a) o))
   (define (both k ours) (define theirs (assq k more)) (if theirs (lambda args (apply ours args) (apply (cdr theirs) args)) ours))
   (define (window! open . arguments)

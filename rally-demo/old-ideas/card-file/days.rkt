@@ -1,6 +1,6 @@
-#lang racket/base
+#lang rally
 ;; Days as texts, 2027-01-05, and the days that a line speaks of: today, tomorrow, Tuesday, in 3 days, 5 January, 2027-01-05.
-(require racket/contract/base racket/list racket/match racket/string)
+(require racket/contract/base racket/match)
 (provide (contract-out [day/c flat-contract?] [today (-> day/c)] [day-after (-> day/c exact-integer? day/c)] [day-text (-> day/c string?)] [day-short (-> day/c string?)]
                        [days-in (-> string? day/c (listof (list/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?) day/c string?)))]))
 

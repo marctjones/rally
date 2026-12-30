@@ -1,7 +1,7 @@
-#lang racket/base
+#lang rally
 ;; A store in a file: JSON, so that other programs can read it. The steps are written and nothing else, since all the rest follows
 ;; from them. So who changed what is known after the program was closed. What is read is checked: a file can come from anywhere.
-(require racket/contract/base racket/file racket/list json "store.rkt")
+(require racket/contract/base (only-in racket/file call-with-atomic-output-file) json "store.rkt")
 (provide (contract-out [store->jsexpr (-> store? jsexpr?)] [jsexpr->store (-> any/c store?)]
                        [write-store! (-> store? path-string? void?)] [read-store (-> path-string? store?)]
                        [thing->jsexpr (-> thing? jsexpr?)]))
