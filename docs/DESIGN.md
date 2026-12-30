@@ -674,7 +674,7 @@ An element that draws many parts that change apart may ask to be damaged by diff
 #183). Marked for paint, it damages nothing at once. When the frame's layout is done the root runs its painter,
 compares the list with the kept one, which is what is on screen, and damages where the two differ
 (`drawing/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
-does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
+does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own, and once a whole clip differs nothing more in it is compared; a replay
 passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
 caret two slivers. The grid does so too (#644), and keeps the list of each row beside the text, kind, alignment, style and selection it was
 painted with, relative to the row's top: a row where these are the same is not painted again, wherever it has been scrolled to. A row with a
@@ -687,7 +687,8 @@ thumb's strip beside a row stays apart.
 Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
 rectangles it was painted in (#188, #191). A few rules see to it. An image's surface starts `'aligned`, and a smoothing
 mode ends with the clip or translation it was set in. And
-`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap, and only where the first opaque
+fills of what is painted leave it to be seen (`drawing/covered-ground.rkt`, #747). Skia reckons a
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
 itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour
 give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
@@ -1883,6 +1884,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `text-flow/beside.rkt` | what stands beside the text and takes room from its rows, from piece to piece (#537) |
+| `text-flow/carried.rkt` | the pieces that a flow takes over from the one before it, moved by what the edit added (#735) |
 | `text-floats.rkt` | what stands beside, over or under a text, and where each is among placed rows (#537) |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
@@ -2178,6 +2180,10 @@ there for a name, a `floating` value, and the character property `'floating` tie
 - **How the rows are laid out** (`text-flow/beside.rkt`). The library that shapes text lays out a paragraph at one width. But a long line is laid out in pieces already, each starting where a row starts, so a
   line beside a box is cut into pieces too, where the room changes. What reaches from above into a piece is part of what the piece is made from: a list of boxes, each with how far below the piece's top it begins and
   ends. One piece passes what is left of them to the next. Text that has no box near it asks nothing and passes nothing.
+- **What an edit leaves alone is taken over** (`text-flow/carried.rkt`, #735). An edit makes another flow of all of the text, and so do decorations that a program gives anew, though nearly every line in view is what
+  it was. The new flow is told the one before it and the change between them. It reads off the pieces that were laid out where the two say something else: the text, the properties, the numbers of list items, the decorations,
+  each with a line around it, since a piece also goes by the line before and the one after. A piece that meets none of that is moved and not made again. A piece is laid out anew when it is part of a line, holds an element,
+  or a fold goes out of it, when something stands beside the text, or when more than 100 places differ. `rally-tests/rally-carried-lines-test.rkt` compares it with a fresh layout after random edits.
 - **Finding what reaches a place** starts at the paragraph of a box that nothing from above reaches. To know that a box ends before the next one's paragraph, the text between them is laid out as it is without
   boxes, no further than the box is high: rows beside a box only ever take more height, so that is a limit. So a place asks about the boxes just before it, and not about all of the text before.
 - **Heights** (`flow-heights.rkt`). A measured block keeps the boxes that reached it, and is joined to the next one while a box goes on into that, as a table's rows are under a merged cell. After an edit the blocks
@@ -2611,7 +2617,8 @@ Change first what is expensive to change later.
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
-| 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737) | Yes: a program that opens a door, shows a web page or searches changes a line |
+| 0.73 | A new bitmap is blanked by Skia, and the window's ground is laid only where it can be seen; less work for each cell of a table and each color (#746, #747) | Nothing |
+| 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737); an edit lays out only the lines that changed (#735) | Yes: a program that opens a door, shows a web page or searches changes a line |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

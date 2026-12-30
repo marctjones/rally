@@ -21,6 +21,7 @@ A program with a web page window or full-text search adds a package. [docs/MIGRA
   that setting**, or its clients get only its own requests. `#:act?` and `#:without` are gone.
 - **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
   package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
+- **A letter in a long formatted text shows sooner** (#735). An edit laid out every line in view again, though only one had changed. Now the others are taken over as they are, and what they look like is looked up once and not for each step. In Rackmac with a Word file of 141 pages, on Linux, the usual letter took 19 to 20 ms from the key to the screen and takes 16 to 17; nine in ten are within 21, where it was 24.
 - **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
 - **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
 - **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
@@ -32,6 +33,29 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
 @RUN@
+
+## 0.73, beta (30 December 2026)
+
+**Resizing and scrolling keep up with the hand.** No program has to change anything.
+
+- **Resizing a large window** takes about a third of the time or less (#746): a step in a window of 1440 x 900 points at scale 2 took 46 to 54 ms, and takes 8 to 19. The first frame of a large window comes some 45 ms sooner, for the same reason: a new bitmap was blanked a byte at a time.
+- **Scrolling a large table** (#747): sideways 11.5 ms a frame for 22, down 10 for 14. Plain text and lists scroll in two thirds of the time. A jump through a table, where every cell is new, still takes 47 ms (#748).
+
+These times are from Linux, without a screen. On GitHub's Macs a resize step takes 4 to 11 ms for 25 to 46, and on its Windows machines 1 to 7 ms for 12 to 20; a table scrolls sideways in 6 and 4 ms a frame for 17 and 10. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.73"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.73"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.72.
+- **Speed and memory** beside 0.70 on Linux, and beside 0.71 on macOS and Windows.
+- **The gallery's pictures**, 103 pages, light and dark, scrolled, resized and with the other theme: each pixel is as in 0.71. The page of the language could not be compared.
+
+Not tried: the same actions in a real window with a graphics card, and by a person. Then all that 0.72 and the versions before it list as not tried.
 
 ## 0.72, beta (30 December 2026)
 

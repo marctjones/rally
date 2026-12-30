@@ -17,9 +17,11 @@
 ;; stand there, and the table's last row is the last one (rally #583).
 ;; floats: what stands beside the text, over it or under it (floats, below), or #f where there is nothing; and in the flow of a cell
 ;; geometry: what the editing commands ask (text-geometry.rkt), which is worked out by modules above this one.
+;; carry: a box with what goes over from the flow before (carried.rkt), or #f.
+;; starts: a place -> where the pieces that lead to it start (pieces.rkt's walk-start), which a frame asks of the same few places again and again.
 ;; width: of the rows, or #f where they are as long as their lines. Or a vector of (cons start width), the first at 0, for a text whose sections have
 ;; paper of different widths (rally #621): each is so wide from the paragraph that starts there on.
-(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? line-after-table? floats geometry)
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces starts ranges line base properties tables range zoom unlettered larger-space? line-after-table? floats geometry carry)
   #:property prop:text-geometry (lambda (f) (text-flow-geometry f)))
 (define (flow-width-at f pos)
   (define w (text-flow-width f))

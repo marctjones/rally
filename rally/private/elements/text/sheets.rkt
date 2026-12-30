@@ -215,7 +215,7 @@
 (define (starts-page? row rows top) (and (eq? row (car rows)) (>= (+ (placed-row-y row) (lead (placed-row-row row))) (- top 0.01))))
 (define (row-base f row) (- (placed-row-y row) (below-top f (placed-row-row row))))
 
-;; Where on the desk the view starts in state s. What state-at-desk was asked for is kept, since it is asked again and again.
+;; Where on the desk the view starts in state s. What state-at-desk was asked for is kept, and what is found here, since a frame asks again and again.
 (define (desk-top el [s (view el)])
   (define f (flow-of el)) (define p (pages-of el f))
   (define-values (top off part) (values (text-view-state-top s) (text-view-state-offset s) (text-view-state-part s)))
@@ -227,11 +227,14 @@
      (define start (flow-row-start r))
      (define n (or (and part (page-of-part el p f r part off)) (page-with p f start (max off (lead r)))))
      (define rows (own-rows p f n))
-     (cond
+     (define Y
+      (cond
        [(null? rows) (max 0 (+ (room-top el p n) (- off (below-end p n))))]
        [else
         (define row (or (findf (lambda (q) (= (flow-row-start (placed-row-row q)) start)) rows) (car rows)))
-        (if (and (= off 0) (starts-page? row rows (own-top p f n))) (page-start el p n) (max 0 (+ (room-top el p n) (row-base f row) off)))])]))
+        (if (and (= off 0) (starts-page? row rows (own-top p f n))) (page-start el p n) (max 0 (+ (room-top el p n) (row-base f row) off)))]))
+     (set-text-state-desk! (state el) (vector p top off part Y))
+     Y]))
 ;; The page that is `part` pages after the first of those that row r goes over, or #f when the row is not there, as after an edit in it, or the view does not start on that page
 (define (page-of-part el p f r part off)
   (define n (+ part (page-with p f (flow-row-start r) (lead r))))

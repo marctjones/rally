@@ -79,7 +79,7 @@
 
 (define (flow-afresh f)
   (define own (make-flow-cache (flow-cache-reading (text-flow-cache f))))   ; one reading for all of them: what one reads, no other reads again (rally #529)
-  (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())] [floats (floats-afresh (text-flow-floats f))]))
+  (struct-copy text-flow f [cache own] [carry #f] [pieces (make-hasheqv)] [starts (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())] [floats (floats-afresh (text-flow-floats f))]))
 (define (flow-measures-as? f g)
   (and (or (not (text-flow-floats f)) (not (text-flow-floats g)) (equal? (floats-key (text-flow-floats f)) (floats-key (text-flow-floats g))))
        (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))
