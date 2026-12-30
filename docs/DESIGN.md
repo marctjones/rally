@@ -1532,13 +1532,13 @@ their folders' format and where answers are kept are the application's. Things o
   In the next pause the driver does it a second time (#702). Racket gives back to the system only blocks that are wholly empty, and after a start the first collection leaves many
   that are nearly so: a small window at rest on a Mac held 215 to 221 MB for the 147 in use, and 198 to 202 after a second one.
   On Linux the gallery holds 277 for 310, with 219 in use.
-  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
-  twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
+  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or longer
+  where the collection would take long (below); never while a file is read or an animation runs (#676). Racket would wait until twice as much is
   in use. A document that is closed allocates nothing, so what it held goes with the next such collection.
 - Racket's own full collection does not come while somebody types (`base/put-off.rkt`, #712, #733). Racket collects everything when what is in use, or what is held with the empty memory in it, has
   grown since the last time by 8192 times its square root (`rumble/memory.ss`, the same in 9.0 to 9.4), and typing is what makes it grow: with a long document open, some letters took half a
   second. From the first input on, once the start is over, a collect request handler of Rally's reckons the same, and after each input it collects only the newer things. The driver takes the
-  full collection in the next pause. That is twenty times as long as the collection is going to take, from 1 to 10 seconds: whoever goes on typing at just that moment waits for it, and the longer somebody has been
+  full collection in the next pause. That is the longer, the longer the collection is going to take: a second for 50 ms, 2 for 100, 8 for 200, and 30 at most. Whoever goes on typing at just that moment waits for it, and the longer somebody has been
   away, the less likely that is. **The bound:** when what is in use has grown by three times what Racket lets it, or what is held by four times, Racket collects everything, whoever is typing. With 350 MB in use that is some 460 MB more.
   - What is held must not grow for good meanwhile. A large thing takes a block of just its size from the system, and once that is empty Chez Scheme puts only smaller things into it (`S_find_segments` in its `segment.c`), so the next large thing takes a new block.
     It gives back only blocks that are wholly empty, only in a collection of a generation that it is told to do so for (`release-minimum-generation`), and only what is more than its reserve (`heap-reserve-ratio`). So from the first input on the reserve is a quarter of what is in use, each collection of older things gives back at once what it empties, beyond the reserve, and when what is held has grown by twice what Racket lets it the next larger one

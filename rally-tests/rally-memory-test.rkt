@@ -171,9 +171,9 @@
              `(define (input!) (,(from 'call-soon) (lambda () (,(of work 'note-last-input!) (car (,(of work 'all-works)))))))
              '(input!) '(sleep 0.1) '(grow! 1.2) '(input!)
              '(define from (current-inexact-milliseconds))
-             '(let wait ([i 600]) (cond [(positive? (count!)) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))
+             '(let wait ([i 1200]) (cond [(positive? (count!)) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))
              '(define after (- (current-inexact-milliseconds) from))
-             '(unless (> after (min 9000 (* 15 takes))) (error "too soon" after takes))
+             '(unless (> after (min 25000 (max (* 15 takes) (/ (* takes takes) 7)))) (error "too soon" after takes))
              '(void (length many))))
     (test-case "what was put off is collected in the next pause (#712)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
@@ -184,7 +184,7 @@
              '(input!) '(sleep 0.1)
              '(for ([i 25]) (input!) (grow! (* 0.05 (add1 i))) (sleep 0.08))
              '(define n (count!)) '(unless (zero? n) (error "collected while somebody typed" n))
-             '(let wait ([i 100]) (define m (count!)) (cond [(positive? m) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))))
+             '(let wait ([i 900]) (define m (count!)) (cond [(positive? m) (void)] [(zero? i) (error "not collected in a pause")] [else (sleep 0.05) (wait (sub1 i))]))))
     (test-case "a program that turns the loop itself has its collector as it was"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (check-equal? (cadr (tried rally `(void ,open) '(sleep 1.5))) (cadr usual)))))

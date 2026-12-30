@@ -110,7 +110,9 @@
 ;; nobody should be waiting for (rally #450). What a large file leaves is collected later on, when enough has been allocated to be worth
 ;; it (rally #676), or when Racket is about to collect everything of its own accord, which would be while somebody types: that is put off
 ;; after each input, and taken in the next pause (rally #712). With a large document it takes half a second, and whoever goes on typing just then waits for it. So the
-;; program has to have been left alone for twenty times as long as it is going to take, 10 s at most: who has been away for long seldom comes back in the very next moment. Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
+;; program has to have been left alone for longer, the longer it is going to take: a second for 50 ms, 2 for 100, 8 for 200, and 30 at most. Who has been away for
+;; long seldom comes back in the very next moment, and until then the memory that typing leaves stays within bounds without it (put-off.rkt). Twenty times as long as it takes was tried,
+;; 7 s for 350 ms, and met as many letters as a pause of 2 s, since people pause for some seconds all the time (rally #733). Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
 ;;
 ;; What the start leaves is collected twice, the second time in the next pause. Racket takes memory from the system in blocks and gives back only blocks that are
 ;; wholly empty. The first time leaves 15 to 20 MB more in blocks that are nearly empty than the second does (rally #702). They are two pauses, and not one of
@@ -126,8 +128,10 @@
 (define looking? #f)
 (define of-the-start 2)                                                 ; how often what the start left is still to be collected
 (define left-alone 1000)                                                ; ms
-(define longest-pause 10000)                                            ; ms
-(define (pause) (min longest-pause (max left-alone (* 20 (full-collection-takes)))))
+(define longest-pause 30000)                                            ; ms
+(define (pause)
+  (define takes (full-collection-takes))
+  (min longest-pause (max left-alone (* 20 takes) (/ (* takes takes) 5))))
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn
