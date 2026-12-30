@@ -16,6 +16,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
   was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
 - Corrected: what a derived value's code starts for later, such as a timer, may set state (#750).
+- Corrected: what a person does in a window that an assistant's or a script's command opened is the person's, and no longer the assistant's in a text's history and in `rally/work`. What a timer, a thread or `call-soon` does later is the person's too, as the manual said (#751).
+  In the same way `(current-place)` is `#f` by then: a command that needs it later asks for it while it runs.
 
 ## 0.73, beta (30 December 2026)
 
