@@ -607,7 +607,7 @@
     find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?))
   ("rally/private/tree/action.rkt"
    ((rally settled)
-    action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
+    action action-checked? action-edit action-enabled? action-icon action-id action-keys action-keys-now action-title action-with action? edit/c)
    ((rally/element settled)
     action-check-now action-enabled-now? action-offered? action-ready? edits/c perform))
   ("rally/private/tree/app-progress.rkt"   ; progress on the Dock and taskbar icon (#361): new
@@ -664,9 +664,17 @@
     call-retryable failure-fault failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
-    current-key-os default-text-keymap key-spec/c)
+    current-key-os key-spec/c shortcut/c)
    ((rally/element settled)
-    key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?))
+    key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
+   ((rally/element may-change)   ; keys in sequence (#691): new
+    await-more-keys! more-keys? shortcut-keys shortcut-pressed system-text-keymap))
+  ("rally/private/tree/key-profile.rkt"   ; one switch for a program's keys (#691)
+   ((rally settled)
+    default-text-keymap)
+   ((rally may-change)
+    current-key-profile emacs-key-profile find-key-profile key-profile key-profile-id key-profile-name key-profile? key-profiles
+    set-key-profile! system-key-profile))
   ("rally/private/tree/owner.rkt"   ; whose code runs (#461, #411): new
    ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))

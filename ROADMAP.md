@@ -17,13 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.58
+## After 0.59
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **Key profiles** ([milestone 86](https://github.com/marctjones/rally/milestone/86)): one switch for the keys of a whole program, keys pressed in sequence, and a profile with the shortcuts of Emacs (#691, #573). The usual shortcuts of each system stay the default.
-
-What is left besides are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+Two slowdowns are corrected next (#694, #695). What is left after them are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 Beside the releases, without a number yet:
 
@@ -412,3 +410,9 @@ The issues are on the milestone [85](https://github.com/marctjones/rally/milesto
 - **A change in one row of a scrolled list** lays out and paints that row, and no other (#686).
 - **Boxes on half a pixel** keep their width (#688), and what is drawn in a box too narrow for it stays inside.
 - Looked at and left: the filter of a large table. Its time is the program's own comparison of texts.
+
+## 0.59: key profiles (released)
+
+The issues are on the milestone [86](https://github.com/marctjones/rally/milestone/86).
+
+One switch gives a whole program the shortcuts of Emacs in place of the system's, and a shortcut can be keys pressed in sequence, such as Ctrl-X Ctrl-S. The system's stay the default (#691, #573). On macOS a frame no longer waits for the graphics card (#432).

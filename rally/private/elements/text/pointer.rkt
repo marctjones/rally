@@ -138,9 +138,9 @@
 (define (on-event el e)
   ;; a key that an element in the text did not take is not for the text
   (define on? (and (element-enabled? el)
-                   (not (and (memq (event-type e) '(key-down compose commit copy cut paste select-all undo redo)) (focus-inside? el)))))
+                   (not (and (memq (event-type e) '(key-down key-sequence compose commit copy cut paste select-all undo redo)) (focus-inside? el)))))
   (case (event-type e)
-    [(key-down) (cond [(and (text-view-margin-view el) (eq? (key-event-key e) 'escape) (focus-inside? el)) (close-margin! el) #t] [else (and on? (on-key el e))])]
+    [(key-down key-sequence) (cond [(and (text-view-margin-view el) (eq? (key-event-key e) 'escape) (focus-inside? el)) (close-margin! el) #t] [else (and on? (on-key el e))])]
     [(compose commit) (and on? (on-text el e))]
     [(copy cut paste select-all undo redo) (and on? (on-edit el (event-type e)))]
     [(pointer-down) (when on? (on-pointer-down el e)) on?]

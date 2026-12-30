@@ -10,6 +10,7 @@
 ;;   (check-replays part)   the suites of one part, 0 to 3, one after another in this process: rally-replay-check-1-test.rkt to
 ;;       -4-test.rkt have a part each, so that they can run beside each other
 (require racket/contract/base rackunit racket/runtime-path racket/path racket/port racket/list
+         (only-in "../rally-tools/component-bench.rkt" copies runs)
          "../rally/private/runtime/display-list.rkt" "../rally/private/tree/element.rkt" (only-in "../rally/private/windows/window.rkt" all-windows window-close!))
 (provide (contract-out [check-replays (-> (integer-in 0 3) any)]))
 (define-runtime-path here ".")
@@ -18,10 +19,11 @@
 (define left-out
   '("rally-display-list-test.rkt"   ; counts painter runs
     "rally-boundary-test.rkt"       ; counts painter runs
-    "rally-component-budget-test.rkt"   ; counts what is allocated, for minutes on the kind of machine that its figures are of
     "rally-layering-test.rkt"       ; reads sources, draws nothing
     "rally-packaging-test.rkt"      ; packages a program, draws nothing here
     "rally-bundle-prompts-test.rkt" "rally-bundle-refusals-test.rkt" "rally-door-mcp-program-test.rkt" "rally-bundled-pictures-test.rkt"   ; the same
+    "rally-carried-files-test.rkt" "rally-bundle-notices-test.rkt" "rally-bundled-extension-test.rkt" "rally-bundled-links-test.rkt"   ; the same
+    "rally-bundled-services-test.rkt" "rally-bundled-web-page-test.rkt"   ; the same
     "rally-manual-test.rkt" "rally-surface-test.rkt"   ; no list of theirs is compared here, and the manual takes 4 minutes
     "rally-door-mcp-test.rkt"       ; the programs that draw are processes of their own
     "rally-app-progress-again-test.rkt"   ; draws nothing, and puts a service of its own in the place of the host's, for the whole process
@@ -66,7 +68,8 @@
        (lambda ()
          ;; the suites' own checks pass in their own runs; here a few fail, where they count painter runs
          (parameterize ([current-output-port quiet] [current-error-port quiet]
-                        [current-test-case-around unjudged] [current-check-around unjudged])
+                        [current-test-case-around unjudged] [current-check-around unjudged]
+                        [copies 1] [runs 1])   ; one of each control shows a stale list as well as the hundred that are measured
            (unjudged
             (lambda ()
               (dynamic-require f #f)

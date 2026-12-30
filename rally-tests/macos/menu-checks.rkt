@@ -2,7 +2,7 @@
 ;; The Mac's menu bar: its items, their keys, icons and submenus, and the commands that edit. What cocoa.rkt says holds for
 ;; this. While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 (require rackunit ffi/unsafe ffi/unsafe/objc
-         "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/tree/action.rkt" "../../rally/private/mechanisms/menu-bar.rkt"
+         "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/tree/action.rkt" "../../rally/private/tree/key-profile.rkt" "../../rally/private/mechanisms/menu-bar.rkt"
          "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
          "first-window.rkt")
 
@@ -138,3 +138,33 @@
   (window-close! w3) (settle)
   (perform-menu-command! "Plain") (settle)
   (check-equal? ran '(plain)))
+
+
+(test-case "the keys of Emacs: a sequence behind a title, heard by the window, and Option with a key that they use (#691)"
+  (define ran '())
+  (define (did id title keys) (action id title #:keys keys #:run (lambda () (set! ran (cons id ran)))))
+  (set-menu-bar! (menu-bar (bar-menu "File" (did 'save "Save" '((meta #\s))) (did 'close "Close" '()))))
+  (define field (text-field "one two"))
+  (define w4 (open-window (column field) #:width 200 #:height 80 #:theme light-theme))
+  (root-focus! (window-root w4) field) (settle)
+  (define v4 (view-of (native-window-handle w4)))
+  (define (key! chars code flags) (tellv v4 keyDown: (key-event chars code #:flags flags)) (settle))
+  (define control (arithmetic-shift 1 18)) (define option (arithmetic-shift 1 19))
+  (dynamic-wind
+   (lambda () (set-key-profile! emacs-key-profile) (settle))
+   (lambda ()
+     (check-equal? (menu-item-state "Save") (list #t #f "s") "Command-S stays the item's own")
+     (check-equal? (menu-item-state "Close [⌃X K]") (list #t #f ""))
+     (key! "x" 7 control) (key! "s" 1 control)
+     (key! "x" 7 control) (key! "k" 40 0)
+     (check-equal? ran '(close save))
+     (check-equal? (text-field-value field) "one two" "nothing was typed")
+     (key! "a" 0 control) (key! "\u192" 3 option)     ; Option-F types ƒ
+     (check-equal? (text-field-value field) "one two")
+     (key! "\u153" 12 option)                          ; Option-Q types œ, and has no use here
+     (check-equal? (text-field-value field) "one\u153 two" "and the caret is a word on"))
+   (lambda () (set-key-profile! system-key-profile) (settle)))
+  (check-equal? (menu-item-state "Close") (list #t #f ""))
+  (key! "\u192" 3 option)
+  (check-equal? (text-field-value field) "one\u153\u192 two" "with the system's keys it types")
+  (window-close! w4) (settle))

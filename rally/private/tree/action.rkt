@@ -7,8 +7,9 @@
 ;;   (action 'save "Save" #:keys '((meta #\s)) #:enabled? dirty? #:run save!)
 ;;       id        a symbol, how views written as data and tests name it
 ;;       title     what a person reads; "&" may mark a mnemonic, as in menu-bar.rkt
-;;       keys      its shortcuts, each a key or a list of modifiers ending in one ('meta is Command
-;;                 on macOS and Control elsewhere); a menu shows the first, and each runs it
+;;       keys      its shortcuts, each a key, a list of modifiers ending in one ('meta is Command
+;;                 on macOS and Control elsewhere), or keys in sequence, '(sequence (control #\x) #\k); a menu shows the
+;;                 first, and each runs it. Which of them count is the key profile's to say (key-profile.rkt): action-keys-now
 ;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
 ;;       checked?  for a command that is on or off (Show Toolbar): a boolean or a signal of one, which a
 ;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item
@@ -27,8 +28,7 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?))
-(define shortcut/c key-spec/c)
+(require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" shortcut/c) (only-in "key-profile.rkt" keys-now) (only-in "../drawing/icon.rkt" icon-name?))
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
@@ -46,6 +46,7 @@
   [action-id (-> action? symbol?)]
   [action-title (-> action? string?)]
   [action-keys (-> action? (listof (and/c pair? shortcut/c)))]
+  [action-keys-now (-> action? (listof (and/c pair? shortcut/c)))]
   [action-enabled? (-> action? (or/c boolean? signal?))]
   [action-enabled-now? (-> action? boolean?)]
   [action-checked? (-> action? (or/c 'none boolean? signal?))]
@@ -56,7 +57,6 @@
   [action-ready? (-> action? edits/c boolean?)]
   [edits/c flat-contract?]
   [edit/c flat-contract?]
-  [shortcut/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?)) #:rest list? any)]))
 
 ;; owner: whose code made it (owner.rkt), which run then is, wherever the action is put
@@ -82,6 +82,11 @@
 (define action-id action*-id)
 (define action-title action*-title)
 (define action-keys action*-keys)
+;; Those that run a under the key profile in use, which a computed signal follows. An owner's action (owner.rkt) has its own alone: its id is
+;; its own word, and must not get it the key of a command of the program's.
+(define (action-keys-now a)
+  (define ours? (not (action*-owner a)))
+  (for/list ([k (in-list (keys-now (and ours? (action*-id a)) (and ours? (action*-edit a)) (action*-keys a)))]) (if (pair? k) k (list k))))
 (define action-enabled? action*-enabled?)
 (define action-checked? action*-checked?)
 (define action-icon action*-icon)

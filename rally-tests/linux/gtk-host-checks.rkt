@@ -554,6 +554,8 @@
         (define (heap) (collect-garbage) (collect-garbage) (current-memory-use))
         (define m0 (heap))
         (cycle 300)
+        ;; the last Escape may take longer than its turn on a slow machine
+        (for ([_ 300] #:unless (null? (root-overlays r))) (run 100))
         (check-equal? (root-overlays r) '())
         (define grown (- (heap) m0))
         (printf "Racket heap after 300 menus: ~a KiB\n" (quotient grown 1024))

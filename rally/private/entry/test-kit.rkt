@@ -51,7 +51,7 @@
   [click! (->* (handle?) (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer?
                           #:mods (listof (or/c 'shift 'control 'alt 'meta)))
                void?)]
-  [press! (-> place/c key-spec/c void?)]
+  [press! (-> place/c shortcut/c void?)]
   [type! (-> place/c string? void?)]
   [act! (->* (handle? symbol?) (any/c) void?)]
   [drag! (->* (handle? handle?) (#:at (list/c (real-in 0 1) (real-in 0 1)) #:mods (listof symbol?) #:drop? any/c) void?)]
@@ -204,8 +204,9 @@
 
 (define (press! p key)
   (when (handle? p) (focus! 'press! p))
-  (define chord (key-chord key))
-  (key! (target-of p) (if (pair? chord) (last chord) chord) (if (pair? chord) (drop-right chord 1) '())))
+  (for ([k (in-list (shortcut-keys key))])      ; a sequence: one after the other
+    (define chord (key-chord k))
+    (key! (target-of p) (if (pair? chord) (last chord) chord) (if (pair? chord) (drop-right chord 1) '()))))
 (define (key! t key mods)
   (for ([type (in-list '(key-down key-up))])
     (post! t (host-key (native-window-handle t) type key mods #f)))

@@ -2,10 +2,11 @@
 ;; The overlays, opened and closed, and the focus, which each of the two moves of the other's: a menu takes the focus and gives it
 ;; back, and suggestions close when it goes elsewhere.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "damage.rkt" "route.rkt" "contacts.rkt"
-         "popups.rkt"
+         "popups.rkt" "../../base/geom.rkt" "../../mechanisms/tooltip.rkt" (only-in "../../mechanisms/menu-bar.rkt" shortcut->string) (only-in "../../base/words.rkt" word)
+         (only-in "../../tree/keys.rkt" pressed-chord pressed-chords)
          (only-in "../../tree/owner.rkt" current-owner))
 (provide root-focused root-focus! note-input! root-open-overlay! root-close-overlay! dismiss! root-dismiss-overlay! dismiss-suggestions!
-  root-dismiss-overlays! hide-tooltip!)
+  root-dismiss-overlays! hide-tooltip! (struct-out keys-held) keys-awaited hold-keys! end-keys! tell-of-keys!)
 
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
@@ -21,6 +22,7 @@
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
+    (end-keys! r)
     (set-root-accessibility-dirty?! r #t)      ; the two elements are marked as their states change
     ((root-request r))
     (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (make-focus-event 'blur)))
@@ -117,8 +119,39 @@
 ;; suggestions close, as for a press outside them, and so does a tooltip.
 (define (root-dismiss-overlays! r)
   (hide-tooltip! r)
+  (end-keys! r)
   (for ([o (in-list (filter (of-kind? 'menu 'suggestions) (root-overlays r)))]) (root-dismiss-overlay! r (overlay-element o))))
 (define (hide-tooltip! r)
   (set-root-tip-pending! r #f)
   (define shown (root-tip r))
   (when shown (root-dismiss-overlay! r (cdr shown))))
+
+;; The keys of a sequence that were pressed so far (rally #573), while the root waits for the next. pressed: each as pressed-chords has it,
+;; for current-keys-before; chords: each as it is shown; from: where the next one goes in place of the element with the focus, or #f; sign: the
+;; box at the window's foot that shows them.
+(struct keys-held (pressed chords from sign))
+(define (hold-keys! r before key mods from)
+  (define chords (append (if before (keys-held-chords before) '()) (list (pressed-chord key mods))))
+  (define sign (show-sign! r (word 'keys-so-far (chords->string chords))))
+  (set-root-keys-held! r (keys-held (append (if before (keys-held-pressed before) '()) (list (pressed-chords key mods))) chords from sign)))
+(define (chords->string chords) (shortcut->string (if (null? (cdr chords)) (car chords) (cons 'sequence chords))))
+;; They were all, or the person went elsewhere.
+(define (end-keys! r)
+  (define held (root-keys-held r))
+  (when held
+    (set-root-keys-held! r #f)
+    (root-close-overlay! r (if (keys-held? held) (keys-held-sign held) held))))
+(define (keys-awaited r) (let ([held (root-keys-held r)]) (and (keys-held? held) held)))
+;; Says for a moment that nothing goes by these keys, or until the next key or press. The root holds the sign alone then.
+(define told-ms 1500)
+(define (tell-of-keys! r before key mods)
+  (define sign (show-sign! r (word 'keys-do-nothing (chords->string (append (keys-held-chords before) (list (pressed-chord key mods)))))))
+  (set-root-keys-held! r sign)
+  (element-wake! sign told-ms (lambda (_now) (when (eq? sign (root-keys-held r)) (end-keys! r)))))
+;; At the foot of the window, where the reading begins. It is told to a screen reader.
+(define (show-sign! r text)
+  (define theme (root-theme* r))
+  (define sign (make-tooltip text theme #:live 'polite))
+  (define at (rect 8 (max 0 (- (root-height r) (tooltip-height theme) 8)) 0 0))
+  (root-open-overlay! r sign #:anchor at #:placement 'pointer #:kind 'tooltip #:from (root-element r))
+  sign)
