@@ -29,7 +29,7 @@
 (define (next-question) (turn-until (lambda () (and (pair? asked) (begin0 (car asked) (set! asked (cdr asked)))))))
 (define (refused? thunk) (with-handlers ([exn:fail:door? (lambda (e) (exn:fail:door-code e))]) (thunk) #f))
 (define-syntax-rule (with-asking-door d e ...)
-  (let ([d (open-door (list window) #:name "Asks" #:directory dir #:ask ask)]) e ... (door-close! d) (set! asked '())))
+  (let ([d (open-door (list window) #:name "Asks" #:window-access 'act #:directory dir #:ask ask)]) e ... (door-close! d) (set! asked '())))
 (define (connect name) (door-connect "Asks" #:directory dir #:as name))
 
 (test-case "the person is asked about each client, and the answer says what the client may"
@@ -175,12 +175,12 @@
       (check-false (coming)))))
 
 (test-case "one that has no token is not asked about, and an ask that raises refuses"
-  (define d (open-door (list window) #:name "Raises" #:directory dir #:ask (lambda (_name _answer) (error "oops"))))
+  (define d (open-door (list window) #:name "Raises" #:window-access 'act #:directory dir #:ask (lambda (_name _answer) (error "oops"))))
   (check-equal? (outside (refused? (lambda () (door-connect "Raises" #:directory dir)))) "refused")
   (door-close! d))
 
 (test-case "what is marked is read, and nothing is done in it"
-  (define d (open-door (list window) #:name "Marks" #:directory dir))
+  (define d (open-door (list window) #:name "Marks" #:window-access 'act #:directory dir))
   (define c (outside (door-connect "Marks" #:directory dir)))
   (define inside (outside (door-find c 1 #:name "Inside")))
   (check-equal? (hash-ref inside 'actions) '())
@@ -196,7 +196,7 @@
   (door-close! d))
 
 (test-case "a menu over what is marked is read only too, and so is a command that would edit there (#526)"
-  (define d (open-door (list window) #:name "Menus" #:directory dir))
+  (define d (open-door (list window) #:name "Menus" #:window-access 'act #:directory dir))
   (define c (outside (door-connect "Menus" #:directory dir)))
   (define line (find window #:name "Line"))
   (define (settle) (for ([_ 5]) (run-host-step!)))
@@ -232,7 +232,7 @@
 (test-case "a door that clients leave before an answer, one after the other, asks no more; an answer begins the count anew"
   (define gone #f)
   (define shown '())      ; when each question came
-  (define d (open-door (list window) #:name "Asks" #:directory dir
+  (define d (open-door (list window) #:name "Asks" #:window-access 'act #:directory dir
                        #:ask (lambda (name answer gone?) (set! gone gone?) (set! shown (cons (current-inexact-monotonic-milliseconds) shown)) (ask name answer))))
   (define (leave-one!)
     (define leave! (client-of "Restless"))
@@ -254,7 +254,7 @@
 
 (test-case "an ask that takes a signal hears that the client went, and the next client is asked about at once (#650)"
   (define gones '())
-  (define d (open-door (list window) #:name "Asks" #:directory dir #:ask (lambda (name answer gone?) (set! gones (cons gone? gones)) (ask name answer))))
+  (define d (open-door (list window) #:name "Asks" #:window-access 'act #:directory dir #:ask (lambda (name answer gone?) (set! gones (cons gone? gones)) (ask name answer))))
   ;; more often than the door takes a no
   (for ([_ 4])
     (define leave! (client-of "Hasty"))

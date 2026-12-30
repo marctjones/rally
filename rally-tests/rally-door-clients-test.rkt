@@ -16,7 +16,7 @@
 (define window (open-window (column (text-field "Ada" #:name "Name") (column (for/list ([i 100]) (text (make-string 2000 #\w)))) (button "Go" #:action (lambda () (set! presses (add1 presses)))))
                             #:title "Many" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
-(define door (open-door (list window) #:name "Many" #:directory dir))
+(define door (open-door (list window) #:name "Many" #:window-access 'act #:directory dir))
 (define token (hash-ref (call-with-input-file (door-file door) read-json) 'token))
 
 ;; What thunk gives, run on another thread while the host turns here
@@ -128,7 +128,7 @@
 (test-case "a client that takes nothing of its reply is let go in the end"
   (define patient (stalled-seconds))
   (stalled-seconds 0.3)
-  (define one (open-door (list window) #:name "Impatient" #:directory dir))
+  (define one (open-door (list window) #:name "Impatient" #:window-access 'act #:directory dir))
   (define secret (hash-ref (call-with-input-file (door-file one) read-json) 'token))
   (define-values (in out) (tcp-connect "127.0.0.1" (door-port one)))
   (define c (raw in out))
@@ -163,7 +163,7 @@
   (define small (open-window (column (text note) (text-field secret #:name "Password" #:obscured? #t #:on-change (lambda (s) (signal-set! secret s))))
                              #:title "Small" #:width 200 #:height 100))
   (turn!)
-  (define d (open-door (list small) #:name "Small" #:directory dir))
+  (define d (open-door (list small) #:name "Small" #:window-access 'act #:directory dir))
   (with-client (asks w) "Small"
     (with-client (does-not v) "Small"
       (outside (door-watch! asks w))
@@ -244,16 +244,17 @@
   (tcp-close l))
 
 (test-case "the hello says which operations there are, and each has a capability and a thread"
-  (define all (make-served (lambda () (list window)) #t)) (define some (make-served (lambda () (list window)) #f))
+  (define s (make-served (lambda () (list window)) #t))
+  (define all (visit s void)) (define some (visit s void #:may 'read))
   (check-equal? (allowed-operations all) '("act" "text" "tree" "watch" "windows"))
   (check-equal? (allowed-operations some) '("text" "tree" "watch" "windows"))
   ;; a table of one's own: an operation for the session's thread runs there, and needs no turn of the host
   (define here (current-thread))
   (define table (hash "where" (operation 'read 'session (lambda (v m) (lambda () (hasheq 'here (eq? here (current-thread))))))
                       "raise" (operation 'act 'session (lambda (v m) (error "no such luck")))))
-  (check-equal? (answer (visit all void) (hasheq 'op "where" 'id 3) table) (hasheq 'ok #t 'id 3 'here #t))
-  (check-equal? (code-of (answer (visit all void) (hasheq 'op "raise") table)) "failed")
-  (check-equal? (code-of (answer (visit some void) (hasheq 'op "raise") table)) "not-allowed")
-  (check-equal? (code-of (answer (visit some void) (hasheq 'op "tree") table)) "unknown-op"))
+  (check-equal? (answer all (hasheq 'op "where" 'id 3) table) (hasheq 'ok #t 'id 3 'here #t))
+  (check-equal? (code-of (answer all (hasheq 'op "raise") table)) "failed")
+  (check-equal? (code-of (answer some (hasheq 'op "raise") table)) "not-allowed")
+  (check-equal? (code-of (answer some (hasheq 'op "tree") table)) "unknown-op"))
 
 (window-close! window)

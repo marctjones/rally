@@ -5,10 +5,12 @@
 
 @title[#:tag "door"]{A door for scripts and models}
 
-A program can open a @deftech{door}: one documented way for another process, a script or a model, to read what its
-windows mean and to do in them what a person could. A door serves the tree that assistive technology is given, the
-one @racket[find] searches in a test, and runs the actions that tree offers. So a client sees and does what a person
-with a screen reader can, and nothing else.
+A program can open a @deftech{door}: one documented way for another process, a script or a model, to ask it for something. By itself a door has
+only the requests that the program declares (@secref["door-own"]).
+
+A program can let clients have its windows too, to read what they mean, or also to do in them what a person could. Then the door serves the tree that assistive
+technology is given, the one @racket[find] searches in a test, and runs the actions that tree offers. So a client sees and does what a person
+with a screen reader can. The program turns that on with @racket[#:window-access]; without it a client gets nothing of the windows (rally #736).
 
 
 @section[#:tag "door-safety"]{What a client can do, and who can be one}
@@ -42,13 +44,17 @@ name. So the question keeps out a client that the person did not expect, and doe
 that says the same name is asked about too.
 @racketidfont{rally-kit/door-control} has the switch, the question and a sign that shows while the door is open, for an application that people use.
 
-@bold{What a client with the token can do.}
+@bold{What a client with the token can do.} Send the requests that the program declared. Of the windows, nothing, unless the program said more. With @racket[#:window-access 'read] a client can also
 
 @itemlist[
- @item{List the windows the program named, with their titles and sizes.}
- @item{Read each window's tree: every node's role, name, value, states, bounds and the names of its actions. That
-       includes all text that is in view, and through a node's text, the whole text of a document that a text view shows.}
- @item{Run any action a node offers: press a button, choose a row, set a field's text, open a menu, give something the
+ @item{list the windows the program named, with their titles and sizes;}
+ @item{read each window's tree: every node's role, name, value, states, bounds and the names of its actions. That
+       includes all text that is in view, and through a node's text, the whole text of a document that a text view shows.}]
+
+With @racket[#:window-access 'act] it can also
+
+@itemlist[
+ @item{run any action a node offers: press a button, choose a row, set a field's text, open a menu, give something the
        focus. It can do whatever a person could do in the window with these, and so whatever the program does in answer:
        save, delete, send.}]
 
@@ -68,37 +74,39 @@ that says the same name is asked about too.
 
 A client can press whatever a person can. If the program has a control that shows a password, a client can press
 it, and the field is then an ordinary one whose text is read. A program that opens a door to such a window decides
-that with open eyes, or opens the door with @racket[#:act? #f], with which a client reads and can do nothing by itself.
+that with open eyes, or gives @racket['read] and no more, so that nothing in the windows can be pressed.
 
 @bold{What an application's window shows can be written by others}: a letter, a web page, a shared document. A model that reads it may take
 a sentence there for an instruction. The tools below tell the model that what is shown is data, which helps and is no guarantee. So
-let a model that you have not watched read only, keep what may never be done by it in @racket[door-read-only], and have the program ask the person
+declare the few requests that a model needs rather than give it the windows. If it has them, let one that you have not watched read only, keep what may never be done by it in @racket[door-read-only], and have the program ask the person
 with the system's own alert before it does what cannot be undone: an alert is not in the tree, and a client cannot answer it.
 
 @section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
 @defmodule[rally/door]
 
-A program that lets scripts and models read its windows and act in them.
+A program that lets scripts and models ask it for something, and, if it says so, read its windows and act in them.
 
 @racketblock[
 (define window (open-window (column (button "Save" #:on-click save!)) #:title "Tasks"))
-(define door (open-door (list window) #:name "Tasks"))]
+(define door (open-door (list window) #:name "Tasks" #:window-access 'act))]
 
 @defproc[(open-door [windows (or/c (listof window?) (-> (listof window?)))]
                     [#:name name string? "rally"]
-                    [#:act? act? boolean? #t]
                     [#:directory directory path-string? (door-directory)]
                     [#:ask ask (or/c #f
                                      (-> string? (-> (or/c 'act 'ask 'read 'refuse) any) any)
                                      (-> string? (-> (or/c 'act 'ask 'read 'refuse) any) signal? any)) #f]
                     [#:operations operations (listof door-operation?) '()]
-                    [#:without without (listof (or/c "windows" "tree" "text" "watch" "act")) '()])
+                    [#:window-access window-access (or/c #f 'read 'act) #f])
          door?]{
 Opens a door to @racket[windows]: a list, or a procedure that gives the list as it is now, for a program whose windows
 come and go. The procedure runs on the interface thread. A closed window in the list is left out.
 
-@racket[name] is what clients call the program; it need not be unique. With @racket[act?] as @racket[#f] a client can
-read and run no action. The door's file is written in @racket[directory]: by default the folder of this person's
+@racket[operations] are requests of the program's own: @secref["door-own"]. @racket[window-access] says what clients may do with the windows themselves. With @racket[#f] nothing: the
+door doesn't have Rally's requests for them. With @racket['read] they can read them, and all the text in them, and be told when they change. With @racket['act] they can also run any action in them. It is the most that any client gets;
+@racket[ask] may let one in for less. A door with neither @racket[operations] nor @racket[window-access] would give nothing, and is an error.
+
+@racket[name] is what clients call the program; it need not be unique. The door's file is written in @racket[directory]: by default the folder of this person's
 doors, @racket[(door-directory)].
 
 @racket[ask] is called on the interface thread when a client comes, unless it was let in before and shows the pass it got then. It gets the client's
@@ -108,9 +116,6 @@ A client may go before the person has answered. An @racket[ask] that takes a thi
 door is closed: take the question away. The next client is asked about, after half a second, so that a press meant for one question does not answer the next. When ten
 clients in a row went without an answer, the door asks no more, as after three refusals. With an @racket[ask] of two arguments the next client waits until the old question is
 answered (rally #650). Without @racket[ask] any client with the token comes in.
-With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read and ask, no more.
-
-@racket[operations] are requests of the program's own, and @racket[without] names those of Rally's that this door does not have, for any client: @secref["door-own"].
 
 The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
 removed when the door is closed and when the program exits. A program that is killed leaves its file; a client
@@ -141,7 +146,7 @@ back, and the client as its author: @racket[history-node-author] tells it, and t
 @section[#:tag "door-own"]{Requests of the program's own: @racketidfont{rally/door-tools}}
 @defmodule[rally/door-tools]
 
-A program can offer a client more than its windows: a document whole, or a change that the person is asked about (rally #649). It says what there is in a
+A program offers a client requests of its own: to read a document whole, or to change something, about which the person is asked (rally #649). It says what there is in a
 module of its own, as plain data. This module loads no window, so the same declarations serve the program and the tools that a model gets.
 
 @racketblock[
@@ -160,7 +165,7 @@ module of its own, as plain data. This module loads no window, so the same decla
 The program says what each does, and opens its door with them:
 
 @racketblock[
-(open-door (list window) #:name "Letters" #:ask ask-person #:without '("act")
+(open-door (list window) #:name "Letters" #:ask ask-person
            #:operations
            (list (door-operation read-letter
                                  (lambda (input caller) (letter-text (hash-ref input 'number))))
@@ -173,7 +178,7 @@ The program says what each does, and opens its door with them:
 A model's host starts a program that you ship beside the application, and which has the same list:
 
 @racketblock[
-(serve-door "Letters" #:tools (list read-letter offer-text) #:without '("act")
+(serve-door "Letters" #:tools (list read-letter offer-text)
             #:server "letters" #:version "1.0")]
 
 @defproc[(door-tool [name string?] [kind (or/c 'read 'ask 'act)] [#:description description string?] [#:title title (or/c #f string?) #f]
@@ -236,7 +241,7 @@ client has gone or cancelled, or the door was closed: take the question away the
  @item{make what changes something an @racket['ask], and show the person exactly what will happen, in the program's own words;}
  @item{treat a client's texts as written by a stranger, also where you show them: a text can be as long as a line of the format, 4 MB, and can hold characters that turn the writing round, so
        cut it and set it apart from your own words;}
- @item{leave out @racket["act"] with @racket[#:without] when your requests are enough. A client that can press buttons can press yours, so a question to the person belongs in the system's
+ @item{leave @racket[#:window-access] away when your requests are enough. With @racket['act] a client can press your buttons too, so a question to the person belongs in the system's
        alert (@racket[ask-choice]) or in a part marked @racket[door-read-only];}
  @item{a client may ask again as soon as it was answered, or when it went and came back. Count, if that would be a nuisance; closing the door ends it.}]
 
@@ -324,8 +329,8 @@ new text, @racket['replace-selection] with a string, @racket['set-selection] wit
 @racket['submit]. It returns
 when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code
 @racket["no-such-action"] and the names of those it has. For something that is off and says why, the message begins with the reason, which is in the node's description too, and the step that would allow it is
-among the node's actions (@secref["why-off"]). A door opened with @racket[#:act? #f] answers
-@racket["not-allowed"].}
+among the node's actions (@secref["why-off"]). A door that doesn't let clients use the windows (@racket[open-door]'s @racket[#:window-access]) answers @racket["unknown-op"], and one that let
+this client in only to read @racket["not-allowed"].}
 
 @defproc[(door-watch! [connection door-connection?] [window (or/c exact-positive-integer? hash?)] [on? boolean? #t]) void?]{
 Asks the door to tell when what it says of @racket[window] changes, and when the window closes; with @racket[#f], no longer. Nothing is
@@ -386,22 +391,21 @@ as the person at it allows:
 
 @verbatim|{claude mcp add notes -- racket -l- rally/door-mcp Notes}|
 
-Put @exec{--read-only} in front of the name for a program that lets others only read: the model then gets no tool @tt{act}. @tt{Notes} is the name that the program gave its door; without a name it is the only door there is. For people who have no Racket, @exec{racket rally-tools/door-mcp-program.rkt} makes a program of
+The program's door must let its windows be read and used (@racket[open-door]'s @racket[#:window-access]). Put @exec{--read-only} in front of the name for a program that lets others only read: the model then gets no tool @tt{act}. @tt{Notes} is the name that the program gave its door; without a name it is the only door there is. For people who have no Racket, @exec{racket rally-tools/door-mcp-program.rkt} makes a program of
 it, @tt{rally-door-mcp}, for the system that it is run on: @tt{claude mcp add notes -- /path/to/rally-door-mcp Notes}.
 
 An application that was installed as a Flatpak cannot be reached so: it keeps its files, the door's among them, where a program outside does not look,
 and its network is its own.
 
-@defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)] [#:act? act? boolean? #t]
-                     [#:tools tools (listof door-tool?) '()] [#:without without (listof (or/c "windows" "tree" "text" "act" "wait")) '()]
+@defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)]
+                     [#:tools tools (listof door-tool?) '()] [#:window-access window-access (or/c #f 'read 'act) #f]
                      [#:server server string? "rally"] [#:version version string? "0.42"] [#:instructions instructions (or/c #f string?) #f]
                      [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
-the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew. With
-@racket[#f] for @racket[act?] there is no tool @tt{act} in the list, for a program whose door lets a client only read (@racket[open-door]'s @racket[#:act?]). It protects nothing: the door is what
-refuses (rally #650).
+the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew.
 
 @racket[tools] are the program's own requests (@secref["door-own"]), which come first in the list. They are what is installed with this server: a running program or a document can add none. What they give
-is marked as data for the model, like all else. @racket[without] leaves out tools of Rally's. @racket[server], @racket[version] and @racket[instructions] are what the host is told of the
+is marked as data for the model, like all else. @racket[window-access] adds tools for the program's windows: with @racket['read] @tt{windows}, @tt{tree}, @tt{text} and @tt{wait}, and with @racket['act] @tt{act} too. Give the same as the program gives
+@racket[open-door]. It protects nothing: the door is what refuses. With neither tools nor access there would be none, which is an error. @racket[server], @racket[version] and @racket[instructions] are what the host is told of the
 server; Rally's own instructions come after yours.}
 @defproc[(serve-program [file path-string?] [#:arguments arguments (listof string?) '()]
                         [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves

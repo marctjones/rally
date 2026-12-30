@@ -46,6 +46,24 @@ Three facts bound everything else:
 3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
    Other threads post work to it. No part of the toolkit runs in a second process but the decoding of pictures from strangers, when a program asks for it (§9, #445).
 
+### What belongs in it
+
+Marc decided this test on 2026-12-30, after a review of Rally as one design:
+
+> Rally is for desktop programs about a person's own things: records, documents and text. What is on the screen is the thing itself, each operation is declared once, and every change has a name, an author and a way back,
+> whoever made it.
+
+An idea is taken up when it makes that truer. The test rules out web content embedded in a window, more themes and small controls, a visual designer, a word processor's rules, file formats, formulas and network protocols.
+
+Four areas are finished. Their faults are corrected, and nothing is added to them:
+
+- extensions in the system's sandbox (`rally/extensions`)
+- diagrams (`rally/diagram`)
+- the themes and the small controls of `rally-kit`
+- the language in Rhombus's notation
+
+A part with a library that most programs don't need is a package of its own (section 3).
+
 ## 2. Idiom rules
 
 These hold for every module, and each is checked by a test or by review. They are the project's
@@ -133,7 +151,7 @@ Rally is one package with one install address (#455). It holds several collectio
 
 An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
 
-The native libraries are packages of their own, which `rally` depends on:
+The native libraries are packages of their own. `rally` depends on those of AccessKit, the sandbox and Skia, which every window or every program that decodes a stranger's picture may need:
 
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
@@ -142,6 +160,10 @@ The native libraries are packages of their own, which `rally` depends on:
 | `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+
+The web page's program and SQLite come with `rally-web-page/` and `rally-search/`, two packages that a program adds when it uses them (#737, Marc 2026-12-30). Each is a folder with an `info.rkt` that names the
+libraries' addresses, and depends on `rally`. The modules `rally/web-page` and `rally/platform/search` stay in Rally: they load without the package and name it when its library is wanted
+(`rally/platform/private/optional-package.rkt`). So no path changed, the tests see both cases, and Rally's own modules are not spread over packages that must fit each other. `rally/sign-in` uses the person's browser and needs neither.
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
@@ -1864,6 +1886,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `text-flow/beside.rkt` | what stands beside the text and takes room from its rows, from piece to piece (#537) |
+| `text-flow/carried.rkt` | the pieces that a flow takes over from the one before it, moved by what the edit added (#735) |
 | `text-floats.rkt` | what stands beside, over or under a text, and where each is among placed rows (#537) |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
@@ -2159,6 +2182,10 @@ there for a name, a `floating` value, and the character property `'floating` tie
 - **How the rows are laid out** (`text-flow/beside.rkt`). The library that shapes text lays out a paragraph at one width. But a long line is laid out in pieces already, each starting where a row starts, so a
   line beside a box is cut into pieces too, where the room changes. What reaches from above into a piece is part of what the piece is made from: a list of boxes, each with how far below the piece's top it begins and
   ends. One piece passes what is left of them to the next. Text that has no box near it asks nothing and passes nothing.
+- **What an edit leaves alone is taken over** (`text-flow/carried.rkt`, #735). An edit makes another flow of all of the text, and so do decorations that a program gives anew, though nearly every line in view is what
+  it was. The new flow is told the one before it and the change between them. It reads off the pieces that were laid out where the two say something else: the text, the properties, the numbers of list items, the decorations,
+  each with a line around it, since a piece also goes by the line before and the one after. A piece that meets none of that is moved and not made again. A piece is laid out anew when it is part of a line, holds an element,
+  or a fold goes out of it, when something stands beside the text, or when more than 100 places differ. `rally-tests/rally-carried-lines-test.rkt` compares it with a fresh layout after random edits.
 - **Finding what reaches a place** starts at the paragraph of a box that nothing from above reaches. To know that a box ends before the next one's paragraph, the text between them is laid out as it is without
   boxes, no further than the box is high: rows beside a box only ever take more height, so that is a limit. So a place asks about the boxes just before it, and not about all of the text before.
 - **Heights** (`flow-heights.rkt`). A measured block keeps the boxes that reached it, and is joined to the next one while a box goes on into that, as a table's rows are under a merged cell. After an edit the blocks
@@ -2593,6 +2620,7 @@ Change first what is expensive to change later.
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
 | 0.73 | A new bitmap is blanked by Skia, and the window's ground is laid only where it can be seen; less work for each cell of a table and each color (#746, #747) | Nothing |
+| 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737); an edit lays out only the lines that changed (#735) | Yes: a program that opens a door, shows a web page or searches changes a line |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2719,8 +2747,8 @@ a measurement at 4K holds the typing budget, the default theme uses Rally's glas
 
 ### 13.6 The door for scripts and models (#366; built)
 
-`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
-windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
+`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process sends the requests that the program declares and, where the program
+allows it, reads the windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
 nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has the format and says what a client can do.
 
 - **A table of operations** (#463). `windows/door-operations.rkt` has each request's name, whether it reads or acts, the thread it runs on and what it does, and
@@ -2728,8 +2756,11 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   writes nothing and waits for no client.
 - **One source.** A door serves the kept tree (section 7), which the accessibility bridge sends, and runs that tree's actions.
   A client can see and do what a person with a screen reader can. There is no second description of a control.
-- **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
-  environment variable or setting opens one.
+- **Off unless opened.** Nothing listens until the program calls `open-door`. No environment variable or setting opens one.
+- **Its windows are off unless given** (#736, Marc 2026-12-30). A door has the program's declared requests and no others. Rally's own requests, which read whole windows and run what is in them, are there only when the program says
+  `#:window-access 'read` or `'act`; until 0.74 every door had them. The programs that had a door for an assistant had each switched them off, and a request says what it gives where a window gives all it shows. A door with neither
+  is an error at `open-door`, so that a program written for the old rule is told, not silently emptied. `serve-door` and `rally-kit/door-control` follow the same setting, and the kit's questions say what a client would get.
+  `rally/live`'s door, for a program being written, has all: who writes a program looks at its windows.
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
@@ -2756,7 +2787,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
 - **A program's own requests** (#649). `base/door-own.rkt` (public as `rally/door-tools`) says what a request is, as data: a name, a kind, a description, and inputs as a record's declaration (`rally/records`) or a
   JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure, or a command (#706), of which the tool is checked to ask for what the command takes. The tool stays data of its own: a model's host must not learn from a running program what it can do. The rules it keeps:
-  - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
+  - *The door refuses, not the list of tools.* What the program doesn't give is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
     that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
     it needs to take its question away or to come to an end.

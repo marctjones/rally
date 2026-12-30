@@ -17,7 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.73
+## After 0.74
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
@@ -27,6 +27,8 @@ Marc chose what comes next on 2026-12-30:
 2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+
+A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
 Beside the releases, without a number yet:
 
@@ -499,3 +501,11 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **Resizing a large window** in about a third of the time or less (#746), and its first frame sooner.
 - **Scrolling a large table** in a half to two thirds of the time (#747). A jump through one, where every cell is new, is left for later (#748).
+
+## 0.74: a narrower door, and two optional packages (released)
+
+- **A door gives the requests that a program declares** (#736). Its windows can be read, or used, only where the program turns that on.
+- **The web page window and the text search** bring their libraries as packages that a program adds when it wants them (#737).
+- **A letter in a long formatted text** shows sooner: only what changed is laid out again (#735, its first part).
+- **A step that changes thousands of things** is joined and taken back at once (#744), and three larger samples after old ideas join the demos (#738).
+- **What belongs in Rally**, and what is finished, is written down in [docs/DESIGN.md](docs/DESIGN.md).

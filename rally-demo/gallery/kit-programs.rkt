@@ -75,7 +75,7 @@
 (define entries
   (list (list 'scripts "Scripting" "Try (add-note \"Eggs\"), or (for ([n (range 3)]) (add-note n)). (help) lists the commands." scripts)
         (list 'one-command "One command, everywhere" "Send a bill by its menu or the button, or type (send 1043). One that is sent says so." one-command)
-        (list 'door "Other programs" "Off until you say yes. Then a program of yours, such as an AI assistant's tools, may ask to use this window." door)))
+        (list 'door "Other programs" "Off until you say yes. Then a program of yours, such as an AI assistant's tools, may ask to offer a motto. It can't read or use this window: the page doesn't allow that." door)))
 
 (define programs-page
   (page 'kit-programs "Kit: scripts and programs" #:icon 'link #:about "A scripting prompt, and a door for other programs, from rally-kit, with their code."

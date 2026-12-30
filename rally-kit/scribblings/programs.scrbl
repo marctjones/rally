@@ -13,20 +13,20 @@ application has them only when it asks for them. All are off until the person tu
 The person's side of a door (@racketmodname[rally/door]). Put the switch in the settings and the sign at the top of each window:
 
 @racketblock[
-(define outside (make-door-control "Notes" (lambda () (list window))))
+(define outside (make-door-control "Notes" (lambda () (list window)) #:operations (list read-note offer-note)))
 (define window
   (open-window (column (door-sign outside) (notes-page) (door-switch outside))))]
 
 @defproc[(make-door-control [name string?] [windows (-> (listof window?))]
                             [#:directory directory (or/c #f path-string?) #f]
                             [#:operations operations (listof door-operation?) '()]
-                            [#:without without (listof string?) '()]) door-control?]{A door that is closed, for the program
+                            [#:window-access window-access (or/c #f 'read 'act) #f]) door-control?]{A door that is closed, for the program
 @racket[name] and the windows that @racket[windows] gives at the time. Whether it was open is not kept from one start of the application to the next.
 
-When it is open, the person is asked about each program that comes, by the name that it gives itself, which nobody checks: it may do what the person can, or
-only read, or is refused. The answer holds until the door is closed. After three refusals nobody is asked any more.
+When it is open, the person is asked about each program that comes, by the name that it gives itself, which nobody checks: it may do all that the program offers, or
+less, or is refused. The answer holds until the door is closed. After three refusals nobody is asked any more.
 
-@racket[operations] and @racket[without] are those of @racket[open-door]: requests of the program's own, and those of Rally's that are left out. The questions then say what a program
+@racket[operations] and @racket[window-access] are those of @racket[open-door]: requests of the program's own, and what others may do with the windows themselves, which is nothing unless you say so. One of the two is needed. The questions then say what a program
 that is let in may do. Where it could act and could also only ask, the person chooses between these two, and cannot let it read alone: what it asks is answered each time anyway.}
 @defproc[(door-control? [v any/c]) boolean?]{Whether @racket[v] is one.}
 @defproc[(door-switch [control door-control?]) element?]{The switch: @italic{Let other programs use Notes}. Turned on, it asks first.}
@@ -36,7 +36,7 @@ A program that is in can read the switch and the sign and cannot use them.}
               @defproc[(door-control-clients [control door-control?]) signal?])]{Signals: whether the door is open, and the names of the programs that are in.}
 @defproc[(door-control-close! [control door-control?]) void?]{Closes the door and lets go of all who are in.}
 
-What a program that was let in can do is all that the person can do in the windows. Leave out of @racket[windows] what no other program should see, and put
+With @racket['act] as @racket[window-access] a program that was let in can do all that the person can do in the windows. Leave out of @racket[windows] what no other program should see, and put
 @racket[door-read-only] around what only the person may use.
 
 @section{Extensions: @racketidfont{rally-kit/extension-control}}
