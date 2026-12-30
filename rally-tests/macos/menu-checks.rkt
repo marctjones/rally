@@ -3,7 +3,7 @@
 ;; this. While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 (require rackunit ffi/unsafe ffi/unsafe/objc
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/tree/action.rkt" "../../rally/private/tree/key-profile.rkt" "../../rally/private/mechanisms/menu-bar.rkt"
-         "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
+         "../../rally/private/elements/text-field.rkt" (only-in "../../rally/private/elements/text.rkt" text) "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
          "first-window.rkt")
 
 (test-case "the menu bar is updated in place: no item is allocated after the first"
@@ -182,3 +182,13 @@
   (key! "\u192" 3 option)
   (check-equal? (text-field-value field) "one\u153\u192 two" "with the system's keys it types")
   (window-close! w4) (settle))
+
+(test-case "the bar is that of the window in front, where windows have their own (#734)"
+  (define (bar name) (menu-bar (bar-menu "File" (menu-command name void))))
+  (define-values (a b) (values (open-window (text "A") #:menu-bar (bar "Of A")) (open-window (text "B") #:menu-bar (bar "Of B"))))
+  (window-to-front! a) (settle)
+  (check-not-false (menu-item-state "Of A"))
+  (window-to-front! b) (settle)
+  (check-not-false (menu-item-state "Of B"))
+  (check-false (menu-item-state "Of A"))
+  (for-each window-close! (list a b)) (settle))

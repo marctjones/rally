@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.72, beta (30 December 2026)
+
 **An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
 
 ```racket
@@ -21,6 +23,27 @@ A program with a web page window or full-text search adds a package. [docs/MIGRA
   package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
 - **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
 - Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.72"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.72"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
+
+## 0.71, beta (30 December 2026)
+
+**A whole application from its parts, by one function.** It is the second half of the application framework in the roadmap. No program has to change anything.
+
+- **A whole application from its parts** (#734). `rally/app` has one function, `app`, that joins what a program has: its data with undo, its files or one file of its own, its commands and its view. New, Open, Save, recovery after a crash, the menus, keys and several windows come with it. There is no class to start from, and each part is handed back for what `app` doesn't do. A change is a function from the old value to the new, declared as a command, so a menu, a script and an assistant have it too. The example is `rally-demo/apps/matters.rkt`, and the gallery's page "An application from its parts".
+- **A window can have a menu bar of its own**, by `open-window`'s `#:menu-bar`, so that Save and Undo are those of the window they are chosen in. `document` takes `#:recent? #f` for a file that the person doesn't know of.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.71"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.71"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
 
 ## 0.70, beta (30 December 2026)
 

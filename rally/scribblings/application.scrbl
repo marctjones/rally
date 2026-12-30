@@ -109,7 +109,8 @@ content is and how it is read and written.
                    [#:recovery recovery (or/c #f string?) #f]
                    [#:autosave? autosave? boolean? #f]
                    [#:autosave-after after (>=/c 0) 5000]
-                   [#:on-saved on-saved (-> path? any) void])
+                   [#:on-saved on-saved (-> path? any) void]
+                   [#:recent? recent? any/c #t])
          document?]{
 A document that is in no file yet. @racket[content] holds what the person edits, as an immutable value.
 @racket[read] gives the content of a file, and @racket[write] puts content in one. Either raises when it cannot, and the person is
@@ -130,7 +131,8 @@ milliseconds after a change; see @racket[recoveries]. With @racket[autosave?] th
 file then, once it has one, unless another program changed that file.
 
 @racket[on-saved] gets the path each time the content was written to the document's file: by Save, by Save As, and when the document
-saves itself. It is not called for a copy kept for @racket[recoveries].}
+saves itself. It is not called for a copy kept for @racket[recoveries]. With @racket[#f] for @racket[recent?], for a file
+that the person did not choose and does not know of, it is not put among the @racket[recent-files].}
 @defproc[(document? [v any/c]) boolean?]{}
 @defproc[(open-document-window [document document?] [tree element?] [option any/c] ...) window?]{As
 @racket[open-window], with the same options after their keywords. The window's title, its mark for unsaved changes and its file are the document's; closing it
@@ -196,6 +198,7 @@ made, in seconds; and deleting it.}
 
 @include-section["document-set.scrbl"]
 @include-section["work.scrbl"]
+@include-section["app.scrbl"]
 
 @section[#:tag "sign-in"]{Signing in at a service}
 @defmodule[rally/sign-in]

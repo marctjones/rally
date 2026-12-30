@@ -248,6 +248,9 @@
   (define c (presenter-contents p))
   (cond
     [(not c) #f]
+    ;; past its end there may be no memory at all, and the read would end in a fault or give what is beside it
+    [(not (and (< -1 x (presenter-pw p)) (< -1 y (presenter-ph p))))
+     (raise-arguments-error 'presented-argb "there is no such pixel" "x" x "y" y "wide" (presenter-pw p) "high" (presenter-ph p))]
     [(not (presenter-image p))
      (IOSurfaceLock c 1 #f) ; read-only
      (define base (IOSurfaceGetBaseAddress c))

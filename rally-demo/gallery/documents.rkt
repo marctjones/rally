@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of documents: several texts in tabs, with what a document set keeps of each (rally #392).
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" "../../rally/documents.rkt" "../../rally/dock.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-frame! headless-key! root-focus!))
+         "page.rkt" "../../rally/main.rkt" "../../rally/documents.rkt" "../../rally/app.rkt" "../../rally/work.rkt" "../../rally/objects.rkt" "../apps/matters.rkt" "../../rally/dock.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-frame! headless-key! root-focus!))
 (provide (contract-out [document-pages (listof page?)]))
 
 ;; No copies of unsaved work are kept here (#:recovery), so a page that goes away with its window leaves nothing behind.
@@ -92,4 +92,33 @@
                   (expect "as it was" (tab-titles el) '("Untitled"))
                   (expect "no file to rename" (element-enabled? (part el 'rename)) #f))))))
 
-(define document-pages (list documents))
+;; ---- a whole application (rally/app) ----------------------------------------------------------------------
+;; Its window opens beside the gallery's, with a menu bar of its own.
+(define (app-view)
+  (define opened (signal '()))
+  (define (look!) (signal-set! opened (app-opened matters)))
+  (column #:gap 10 #:padding 4 #:align 'start
+          (text "Matters and their deadlines. The program says what the value is, what can be done to it, how a file has it and what the window shows. Undo by name, New, Open, Save, the menus and several windows come from joining these." #:wrap? #t)
+          (button "Open a window" #:key 'open #:action (lambda () (app-open matters) (look!)))
+          (button "Add a matter in the window in front" #:key 'add #:enabled? (signal-map pair? opened)
+                  #:action (lambda ()
+                             (look!)
+                             (define o (and (pair? (signal-peek opened)) (car (signal-peek opened))))
+                             (when o (command-run-with (car (opened-commands o)) o (hash 'title "Lease" 'due "2027-02-01")))))
+          (text "The same command is in that window's menu, where it asks for the name and the day. The program is rally-demo/apps/matters.rkt." #:wrap? #t #:style-class 'secondary)))
+(define app-page
+  (page 'app "An application from its parts" #:icon 'window-console #:about "One function joins a program's data with undo, its files, its commands and its view, and hands each part back."
+        #:view app-view
+        #:checks
+        (list
+         (check "a command run from outside is a step in the window in front, and Undo there takes it back"
+                (lambda (hl el)
+                  (press-button! hl el 'open) (press-button! hl el 'add)
+                  (define o (car (app-opened matters)))
+                  (define (how-many) (hash-count (signal-peek (opened-value o))))
+                  (expect "one matter" (how-many) 1)
+                  ((work-undo-action (opened-work o)))
+                  (expect "taken back" (how-many) 0)
+                  (window-close! (opened-window o)))))))
+
+(define document-pages (list documents app-page))
