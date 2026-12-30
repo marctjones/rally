@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
-(require racket/list (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated last-gave-back-in) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
+(require racket/list "../../../base/put-off.rkt" (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated last-gave-back-in) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
 (provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! wake-for-posted! box-change! work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
@@ -116,11 +116,13 @@
 (define last-input 0)
 (define (note-last-input! w)
   (set! last-input (current-inexact-milliseconds))
-  (when (and given-back? (not looking?)) (look-later! w (pause))))
+  (put-off-until! (+ last-input 1500.0))
+  (when (and given-back? (not looking?)) (look-later! w left-alone)))
 (define looking? #f)
 (define given-back? #f)
 (define left-alone 1000)                                                ; ms
-(define (pause) (max left-alone (* 20 (last-gave-back-in))))
+(define (pause) (if (full-near?) left-alone (pause*)))
+(define (pause*) (max left-alone (* 20 (last-gave-back-in))))
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn
@@ -134,8 +136,8 @@
     (define left (- (+ last-input (pause)) (current-inexact-milliseconds)))
     (define rests? (< (- (allocated) allocated-before) at-rest))
     (cond
-      [(positive? left) (look-later! w left)]
-      [(or (not given-back?) (and rests? (worth-giving-back?)))
+      [(positive? left) (look-later! w (min left left-alone))]
+      [(or (not given-back?) (full-near?) (and rests? (worth-giving-back?)))
        (set! given-back? #t)
        (set! looking? #f)
        (give-back-memory!)

@@ -16,7 +16,7 @@
 ;; What is loaded could be put where no later collection looks at it (Chez Scheme's static generation): some 15 MB less at rest, and a full collection of 1 ms in
 ;; place of 80. It is not done, since what is dead there goes on holding all that it points to. A queue in use at that moment, a program's own or
 ;; an async-channel, would then keep everything that ever passes through it.
-(require "contract.rkt" "start-collector.rkt" ffi/unsafe/vm)
+(require "contract.rkt" "start-collector.rkt" "put-off.rkt" ffi/unsafe/vm)
 (provide (contract-out [give-back-memory! (-> void?)]
                        [worth-giving-back? (-> boolean?)]
                        [allocated (-> exact-nonnegative-integer?)]
@@ -33,11 +33,12 @@
     (define from (current-inexact-monotonic-milliseconds))
     (collect-garbage)
     (set! took (- (current-inexact-monotonic-milliseconds) from))
-    (set! allocated-then (allocated))))
+    (set! allocated-then (allocated))
+    (full-collected!)))
 
 (define took 0)
 (define allocated-then 0)
 (define least-worth (* 64 1024 1024))
 (define (last-gave-back-in) took)
 (define (allocated) (current-memory-use 'cumulative))
-(define (worth-giving-back?) (and chez? (>= (- (allocated) allocated-then) (max least-worth (quotient (current-memory-use) 2)))))
+(define (worth-giving-back?) (and chez? (or (full-near?) (>= (- (allocated) allocated-then) (max least-worth (quotient (current-memory-use) 2))))))
