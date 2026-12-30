@@ -1,0 +1,32 @@
+#lang racket/base
+;; opening a long rich text, headless; args: pages|column paragraphs [profile]
+(require racket/list racket/string profile profile/render-text
+  "../rally/main.rkt" "../rally/print.rkt" "../rally/editor.rkt"
+  (only-in "../rally/test.rkt" current-host-loop run-host-step!)
+  (only-in "../rally-text/main.rkt" empty-property-set property-set-paste)
+  (only-in "../rally/private/windows/window.rkt" window-run-frame!))
+(define args (current-command-line-arguments))
+(define pages? (equal? (vector-ref args 0) "pages")) (define N (string->number (vector-ref args 1))) (define prof (and (> (vector-length args) 2) (vector-ref args 2)))
+(define words (string-split "the rows of a table and the lines of a paragraph are laid out only where a person can see them so a long text opens at once"))
+(define (some from n) (string-join (for/list ([i (in-range from (+ from n))]) (list-ref words (modulo i (length words))))))
+(define ps (for/list ([i N]) (some (* 7 i) 45)))
+(define str (string-append (string-join ps "\n") "\n"))
+(define steps
+  (append* (for/fold ([l '()] [at 0] #:result (reverse l)) ([p ps] [i (in-naturals)])
+    (define end (+ at (string-length p)))
+    (values (cons (append (list (list at (+ at 30) 'bold #t) (list (- end 20) (- end 5) 'italic #t) (list end (add1 end) 'space-after 8))
+                          (if (< (modulo i 5) 3) (list (list end (add1 end) 'list-level 1) (list end (add1 end) 'list-marker 'decimal)) '())) l) (add1 end)))))
+(define (now) (current-inexact-monotonic-milliseconds))
+(define (mem) (collect-garbage) (collect-garbage) (/ (current-memory-use) 1e6))
+(define m0 (mem))
+(define-syntax-rule (timed what e) (let ([t (now)]) (begin0 (let ([go (lambda () e)]) (if (equal? prof what) (let ([v #f]) (profile-thunk (lambda () (set! v (go))) #:delay 0.001 #:render (lambda (p o) (render p o #:truncate-source 60 #:hide-self 0.01 #:hide-subs 0.02))) v) (go))) (printf "~a: ~a ms\n" what (real->decimal-string (- (now) t) 1)))))
+(define props (timed "properties" (property-set-paste empty-property-set 0 steps)))
+(define d (timed "text" (make-editor-state str #:properties props #:extensions (list (rich-text-extension)))))
+(define m1 (mem))
+(define document (signal d #:equal? eq?))
+(define w (timed "window" (let ([v (text-view document #:name "R" #:grow 1 #:styled? #t #:pages (and pages? (page-setup #:paper 'letter #:margins 72)) #:on-change (lambda (d _t) (signal-set! document d)))])
+  (void (current-host-loop 'stepped)) (open-window v #:title "b" #:width 1200 #:height 900))))
+(timed "first frame" (window-run-frame! w))
+(define-values (longest total) (for/fold ([l 0] [t 0]) ([_ 200]) (define a (now)) (run-host-step! #:timeout 0) (window-run-frame! w) (define x (- (now) a)) (values (max l x) (+ t x))))
+(printf "200 turns after: ~a ms, longest ~a\n" (real->decimal-string total 1) (real->decimal-string longest 1))
+(printf "~a characters; the document ~a MB, the view ~a MB\n" (string-length str) (real->decimal-string (- m1 m0) 1) (real->decimal-string (- (mem) m1) 1))
