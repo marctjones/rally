@@ -168,7 +168,7 @@
            (if (and act (not (memq '#:enabled? kws0)))
                (with-keyword kws0 vals0 '#:enabled? (or (and (action-edit act) #t) (action-enabled? act)))
                (values kws0 vals0)))
-         (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-ref c)))))
+         (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-peek c)))))
          (define kids (for/list ([c (in-list content)]) (if (texty? c) (text c #:look-from 'parent) c)))
          (define el (keyword-apply button kws vals kids))
          (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-property! el 'min-width 64))

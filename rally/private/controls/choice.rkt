@@ -32,7 +32,7 @@
     (define open? (signal #f))
     (define n (length choices))
     (define (text-of i) (if (and i (< -1 i n)) (list-ref labels i) ""))
-    (define highlight (signal (signal-ref current)))                 ; the open list's own
+    (define highlight (signal (signal-peek current)))                 ; the open list's own
     (define list-el
       (list-view #:source (list-source (range n) #:label text-of) #:role 'list-box #:style 'popup-list
              #:selected highlight #:on-select (lambda (i) (signal-set! highlight i))

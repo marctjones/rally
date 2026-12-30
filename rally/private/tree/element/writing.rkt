@@ -23,7 +23,7 @@
 ;; without being closed.
 (define (bind-property! el name o)
   (define p (the-property el name))
-  (set-local! el name (signal-ref o))
+  (set-local! el name (signal-peek o))
   (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
   (define wb (make-weak-box el))
   (define (follow! v)

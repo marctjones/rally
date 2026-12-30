@@ -73,7 +73,7 @@
     ;; each may be a signal
     (define (now k)
       (define v (hash-ref opts k))
-      (if (signal? v) (signal-ref v) v))
+      (if (signal? v) (signal-peek v) v))
     (define low+high (list (hash-ref opts '#:min) (hash-ref opts '#:max)))
     (define range (if (ormap signal? low+high)
                       (apply signal-map cons (for/list ([v (in-list low+high)]) (if (signal? v) v (signal v))))

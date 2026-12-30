@@ -108,7 +108,7 @@
       (unbind! el name)
       (cond [(signal? v) (define before (hash-ref (element-locals el) name none))
                          (bind-property! el name v)
-                         (unless (property-same? p before (signal-ref v)) (changed! el p))]
+                         (unless (property-same? p before (signal-peek v)) (changed! el p))]
             [(property-spec-comparable? p) (set-property! el name v)]
             [else (set-local! el name v) (changed! el p)]))))
 (define (unbind! el name)

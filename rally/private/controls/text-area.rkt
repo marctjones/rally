@@ -15,7 +15,7 @@
   (properties [on-change #f #:contract (or/c #f (takes/c (-> string? any)))])
   (lambda (opts pass [value ""])
     (define on-change (hash-ref opts '#:on-change))
-    (define held (text-document (if (signal? value) (signal-ref value) value)))
+    (define held (text-document (if (signal? value) (signal-peek value) value)))
     (define (document-for s)
       (unless (string=? s (editor-state-string held)) (set! held (text-document s)))
       held)

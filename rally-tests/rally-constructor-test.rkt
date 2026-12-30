@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Constructors and their contracts (tree/constructor.rkt, rally #34): every element's and control's procedure carries a
 ;; contract that lists its keywords, each with its property's contract, and refuses what the contract refuses.
-(require rackunit racket/contract/base racket/list racket/set
+(require (only-in "../rally/private/controls/number-field.rkt" number-field) rackunit racket/contract/base racket/list racket/set
          "../rally/private/tree/element-author.rkt" "../rally/private/tree/property.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/description/describe.rkt" "../rally/private/mechanisms/dock-layout.rkt"
          (only-in "../rally/private/tree/constructor.rkt" property-keyword) "../rally/private/paint-kit/base.rkt"
          "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
@@ -81,3 +81,14 @@
   (check-equal? (hash-ref seen '#:unit) "g")
   (check-equal? (map property-spec-name (constructor-own-properties meter)) '(format-with unit))
   (check-equal? (map property-spec-default-source (constructor-own-properties meter)) '(~a* "kg")))
+
+(test-case "a computed signal that makes an element doesn't depend on what the element follows by itself (#683)"
+  (define-syntax-rule (check-made-once s v e)
+    (let* ([runs 0] [c (computed (lambda () (set! runs (add1 runs)) e))])
+      (signal-peek c) (signal-set! s v) (signal-peek c)
+      (check-equal? runs 1 (format "~s" 'e))))
+  (let ([s (signal "a")])
+    (check-made-once s "b" (text s)) (check-made-once s "a" (button s #:action void)) (check-made-once s "b" (text-field s #:name "x"))
+    (check-made-once s "a" (text-area s #:name "x")))
+  (let ([s (signal "a")]) (check-made-once s "b" (choice (list "a" "b") #:selected s #:name "x")))
+  (let ([s (signal 0)]) (check-made-once s 2 (number-field (signal 5) #:min s #:max 9 #:name "x"))))
