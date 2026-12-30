@@ -22,6 +22,8 @@
    'commands "Commands" 'find-command "Find a command" 'no-commands "No command has that name"
    ;; a picker: a list with nothing that goes with what is typed, one that is still coming, and the way back
    'nothing-found "Nothing found" 'looking "Looking\u2026" 'step-back "Back"
+   ;; what to do in place of something that is off
+   'instead "What to do instead" 'nothing-instead "There is nothing to do about it here"
    ;; an info bar: its kinds, which only a screen reader says, and its button
    'info "Information" 'success "Done" 'caution "Warning" 'error "Error" 'dismiss "Dismiss"
    ;; a breadcrumb: itself, the place shown, and the button for the places left out
@@ -101,6 +103,7 @@
    (string-append "Scripting lets you type commands that change what is in ~a, many at a time. If somebody asks you to turn this on and to paste something, "
                   "they may be trying to misuse it. Use only commands that you understand.")
    'script-help "Type (help) for the commands." 'script-runs "The script is at work" 'script-busy "A script is still at work. Stop it first."
+   'command-off "~a is off now." 'allowed-by "(~a) would allow it."
    'script-stopped "Stopped." 'script-memory "The script took too much memory and was ended. What scripts have defined is gone." 'script-prints "The script prints too much and was ended."
    'run-pasted "Run what you pasted?"
    'run-pasted-detail "The commands can change what is in ~a. Run them only if you know what they do, or trust the person who wrote them."

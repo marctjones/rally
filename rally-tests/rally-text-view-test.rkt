@@ -734,7 +734,7 @@
   (check-equal? (spans el) '(1 1))
   (define plain (table-view #:styled? #t #:no-merged-cells "Markdown has no merged cells.")) (define hl (show plain))
   (select-cells! plain '(0 0) '(1 1))
-  (check-equal? (text-view-refusal plain 'merge-cells) "Markdown has no merged cells.")
+  (check-equal? (text-view-refusal plain 'merge-cells) (off-because "Markdown has no merged cells."))
   (check-false (text-view-refusal plain 'split-cell))
   (check-false (text-view-run! plain 'merge-cells))
   (set-clipboard! (c:clip (c:as-html "<table><tr><td colspan=2>x<tr><td>y<td>z</table>") (c:as-text "x")))

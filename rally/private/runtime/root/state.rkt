@@ -8,7 +8,7 @@
   root-theme-changed! damage-everything! element-theme add-damage! effect-due! nothing rect-with grown root-add-frame-hook! root-remove-frame-hook!
   root-add-key-hook! root-remove-key-hook! mark-accessibility! stale-hints! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
   element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
-  menus within? root-overlays* element-wake! element-root-of element-root-of?)
+  menus within? root-overlays* element-wake! element-root-of)
 
 (struct root (element effects [effects-due #:mutable]
               [reshaped #:mutable]   ; those of effects whose filters blur or move them (reshapes?), element -> #t
@@ -50,7 +50,9 @@
               [scrolling #:mutable]    ; what fingers scroll: where they began and up from it, or '()
               [contents-watch #:mutable]   ; a box that is set when anything in the window's own tree changes, or #f: nobody asks
               sights                   ; element -> what to ask in each frame once its layout is done (element-watch-sight!)
-              stale-hints))            ; an element that says what is under the pointer or has the focus -> whether that may have changed
+              stale-hints              ; an element that says what is under the pointer or has the focus -> whether that may have changed
+              [explained #:mutable]    ; the explanation that is open, why something is off: (cons element panel), or #f (off.rkt)
+              [off-pressed #:mutable]))   ; what is off and says why, while the left button is down on it, or #f
 
 ;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
 ;; change the tree while it runs.
@@ -248,4 +250,3 @@
   (define h (element-host (element-root el)))
   (and h ((tree-host-root h))))
 
-(define (element-root-of? r el) (eq? (element-root el) (root-element r)))

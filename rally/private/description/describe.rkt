@@ -19,6 +19,8 @@
          "../tree/text-sides.rkt" "../mechanisms/cell-look.rkt" (only-in "../mechanisms/grid-source.rkt" cell-style?)      ; neither draws
          (for-syntax racket/base racket/syntax "view-kinds.rkt" "../tree/property.rkt"))
 (define event-id/c (or/c #f symbol?))
+;; Why something is off is data too, but not a step that it offers, which is a procedure
+(define described-enabled/c (and/c enabled/c plain-data?))
 (define actions/c (non-empty-listof (or/c 'move 'copy)))
 (define natural/c exact-nonnegative-integer?)
 (define properties/c (listof (list/c natural/c natural/c symbol? plain-data?)))
@@ -30,7 +32,7 @@
                      [children (listof description?)])
     #:omit-constructor]
   [item (->* (plain-data? string?)
-             (#:cells (listof string?) #:detail (or/c #f string?) #:icon (or/c #f symbol?) #:enabled? boolean?
+             (#:cells (listof string?) #:detail (or/c #f string?) #:icon (or/c #f symbol?) #:enabled? described-enabled/c
               #:presents plain-data? #:text (or/c #f string?) #:children (listof item?))
              item?)]
   [item? (-> any/c boolean?)]
@@ -44,7 +46,7 @@
   [item-text (-> item? any/c)]
   [item-children (-> item? any/c)]
   [action-data (->* (symbol? string?)
-                    (#:keys (listof shortcut/c) #:enabled? boolean? #:checked? (or/c 'none boolean?) #:icon (or/c #f icon-name?))
+                    (#:keys (listof shortcut/c) #:enabled? described-enabled/c #:checked? (or/c 'none boolean?) #:icon (or/c #f icon-name?))
                     action-data?)]
   [action-data? (-> any/c boolean?)]
   [action-data-id (-> action-data? any/c)]

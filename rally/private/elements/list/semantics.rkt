@@ -1,6 +1,7 @@
 #lang racket/base
 ;; What assistive technology is told of the rows.
 (require racket/list (only-in racket/string string-join) "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
+         (only-in "../../tree/action.rkt" off-because-why off-because-offer) (only-in "../../tree/semantics.rkt" normalize-actions)
          (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt"
          "row-views.rkt")
 (provide a11y-rows)
@@ -23,6 +24,12 @@
   (define said (if (columns el) (filter (lambda (c) (and (string? c) (not (string=? c "")))) (source-cells s it)) '()))
   (and (pair? said) (string-join said ", ")))
 
+;; The step that a row which is off offers, as an action of its node: in a menu, which closes first, as its explanation does
+(define (offer-of el why)
+  (define offer (and why (off-because-offer why)))
+  (define close! (element-datum el 'before-offer void))
+  (for/hasheq ([(id run) (in-hash (normalize-actions (if offer (list offer) '())))]) (values id (lambda (arg) (close!) (run arg)))))
+
 (define (a11y-rows el)
   (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
   (define tree? (eq? role 'tree))
@@ -38,6 +45,7 @@
     (define i (car p)) (define rr (cdr p))
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define on? (source-enabled? s it))
+    (define why (and (not on?) (source-off-because s it)))
     (define-values (pos size)
       (cond
         [tree?
@@ -59,7 +67,7 @@
                             (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()])
                             (case popup [(open) '(has-popup expanded)] [(closed) '(has-popup collapsed)] [else '()]))
            #:actions (cond
-                       [(not on?) (hasheq)]
+                       [(not on?) (offer-of el why)]
                        [else
                         (define key (source-row-key r))
                         (define (idx) (rows-index (list-view-rows el) key))
@@ -71,7 +79,7 @@
                           ;; to open its menu is to activate it
                           [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
            #:element (row-view-of el (source-row-key r))
-           #:description (further-cells el s it)
+           #:description (let ([cells (further-cells el s it)] [said (and why (off-because-why why))]) (if (and cells said) (string-append said ". " cells) (or said cells)))
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size

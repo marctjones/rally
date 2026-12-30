@@ -74,7 +74,7 @@
 ;;                                     is a margin-text; -> the text view that it is edited in, or #f. A double click does it for a header or a footer, and a click at the foot
 ;;   (text-view-margin-view el)        that view, or #f while none is open; (text-view-close-margin! el) closes it, as Escape and a press on the text do
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
-;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
+;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, an off-because for its button's #:enabled?, or #f
 ;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
 ;;                                     '(bold): for a toolbar. They may be others after on-selection and after on-change
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
@@ -108,7 +108,7 @@
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
 ;; those before it: state, document, column, edge-lines, sheets, geometry, edges, floats, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics; margin, before inlines. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
-(require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
+(require "../base/contract.rkt" (only-in "../tree/action.rkt" off-because?) "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" carry-edits! text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
@@ -140,7 +140,7 @@
           [text-view-close-margin! (-> text-view? any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
-          [text-view-refusal (-> text-view? symbol? (or/c #f string?))]
+          [text-view-refusal (-> text-view? symbol? (or/c #f off-because?))]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
           [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
           [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]

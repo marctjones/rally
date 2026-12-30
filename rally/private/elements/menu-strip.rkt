@@ -77,7 +77,7 @@
         [(submenu*? c) (struct-copy submenu* c [items (entries (submenu*-items c))])]
         [else
          (menu-item (menu-command*-label c) (menu-command*-action c)
-                    #:enabled? (menu-command-ready? c edits)
+                    #:enabled? (menu-command-on c edits)
                     #:shortcut (let ([s (menu-command-shortcut c)]) (and s (shortcut->string s #:os os)))
                     #:check (menu-command-check c)
                     #:icon (menu-command*-icon c))]))))
@@ -154,7 +154,7 @@
   ;; opened from the keyboard, the first command is highlighted, as Down on a title does
   (when keyboard?
     (define first-on (for/first ([e (in-list entries)] [j (in-naturals)]
-                                 #:when (and (menu-item? e) (menu-item-enabled? e)))
+                                 #:when (and (menu-item? e) (or (menu-item-enabled? e) (menu-item-off-because e))))
                        j))
     (set-property! m 'selected first-on))
   ((menu-service-show-mnemonics! service) m (and (data el 'underline?) #t))
@@ -405,6 +405,11 @@
 
 (define (menu-bar-frame content #:bar [mb #f] #:os [os (this-os)])
   (define f (menu-bar-frame* (menu-strip #:bar mb #:os os) content))
+  ;; why the command of a shortcut is off, once nothing took the key (runtime/root/off.rkt)
+  (hash-set! (element-data f) 'off-key
+             (lambda (key mods)
+               (define s (strip-of f))
+               (menu-bar-off-because-for (menu-bar-ready (menu-bar* (menus s)) (edits-now s)) key mods #:os (property s 'os))))
   (hash-set! (element-data f) 'content content)   ; where keys go while nothing has the focus (root.rkt)
   ;; the bar's keys come first in whichever root the frame is in, while it is in it
   (while-attached! f (lambda ()

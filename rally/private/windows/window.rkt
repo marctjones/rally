@@ -115,7 +115,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/late.rkt" load-late) (only-in "../base/interface-thread.rkt" check-interface-thread)
-         (only-in "../tree/element.rkt" element-focusable? element-descendants) (only-in "../tree/service.rkt" set-host-service-source! host-service program-name)
+         (only-in "../tree/element.rkt" element-focusable? element-descendants element-data) (only-in "../tree/service.rkt" set-host-service-source! host-service program-name)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
          (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-answers.rkt"
          (only-in "../host/native/backend.rkt" backend-window-set-menu-bar! backend-screens
@@ -383,6 +383,8 @@
   (unless (draws-menu-bar?)
     (define r (native-window-root w))
     (root-add-frame-hook! r (lambda (r) (note-edits! w)))
+    ;; a key that the system's bar left, since its command is off (runtime/root/off.rkt)
+    (hash-set! (element-data (root-element r)) 'off-key (lambda (key mods) (and current-bar (menu-bar-off-because-for current-bar key mods))))
     (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
   (define behind (host-service backdrop-service?))
   (when behind

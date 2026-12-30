@@ -6,7 +6,7 @@
 ;; An application mostly needs none of this: it makes elements with their constructors and gives
 ;; them signals and actions. An element's author needs it: a hook gets the element, reads its
 ;; properties, keeps its state in element-data, and says what changed with invalidate!.
-(require "../base/contract.rkt" (except-in "element.rkt" define-element) (rename-in (only-in "element.rkt" define-element) [define-element own:define-element]) "constructor.rkt" "property.rkt" "../base/geom.rkt" "signal.rkt" "owner.rkt")
+(require "../base/contract.rkt" (only-in "action.rkt" off-because?) (except-in "element.rkt" define-element) (rename-in (only-in "element.rkt" define-element) [define-element own:define-element]) "constructor.rkt" "property.rkt" "../base/geom.rkt" "signal.rkt" "owner.rkt")
 ;; As element.rkt's, for a type that is not Rally's own: its hooks go through the invoker.
 (define-syntax-rule (define-element name option ...) (own:define-element name #:outside? #t option ...))
 (define kind/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
@@ -74,6 +74,7 @@
   ;; states and change
   [element-visible? (-> element? boolean?)]
   [element-enabled? (-> element? boolean?)]
+  [element-off-because (-> element? (or/c #f off-because?))]
   [element-focusable? (-> element? any/c)]
   [has-state? (-> element? symbol? boolean?)]
   [add-state! (-> element? symbol? any)]

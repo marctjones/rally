@@ -2,10 +2,10 @@
 ;; The overlays, opened and closed, and the focus, which each of the two moves of the other's: a menu takes the focus and gives it
 ;; back, and suggestions close when it goes elsewhere.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "damage.rkt" "route.rkt" "contacts.rkt"
-         "popups.rkt"
+         "popups.rkt" "../../base/geom.rkt" "../../mechanisms/tooltip.rkt"
          (only-in "../../tree/owner.rkt" current-owner))
 (provide root-focused root-focus! note-input! root-open-overlay! root-close-overlay! dismiss! root-dismiss-overlay! dismiss-suggestions!
-  root-dismiss-overlays! hide-tooltip!)
+  root-dismiss-overlays! hide-tooltip! (struct-out tip-wait) wait-for-tip! show-tip! tooltip-delay off-tip-text)
 
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
@@ -23,13 +23,17 @@
     (set-root-focus! r el)
     (set-root-accessibility-dirty?! r #t)      ; the two elements are marked as their states change
     ((root-request r))
+    (when (and old (let ([t (or (root-tip r) (let ([p (root-tip-pending r)]) (and p (list (tip-wait-owner p)))))]) (and t (eq? (car t) old)))) (hide-tooltip! r))
     (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (make-focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
         (hash-set! (element-data a) 'roving-current el))
       (add-state! el 'focused)
       (when (root-keyboard? r) (add-state! el 'focus-visible))
-      (route! r el (make-focus-event 'focus)))
+      (route! r el (make-focus-event 'focus))
+      ;; the keyboard came to something that is off: it says why, as it does to a pointer that rests on it
+      (define why (and (root-keyboard? r) (element-off-because el)))
+      (when why (wait-for-tip! r el (off-tip-text (property el 'tooltip) why) (lambda () (element-absolute-bounds el)) 'below (current-inexact-milliseconds))))
     (dismiss-suggestions! r el)))
 
 ;; The person used the keyboard, or the pointer. The focus shows its ring ('focus-visible) to who is moving it with
@@ -78,6 +82,12 @@
 (define (root-close-overlay! r el)
   (define o (overlay-of r el))
   (when o
+    ;; what was said of something in it goes with it
+    (let ([tip (root-tip r)]) (when (and tip (within? (car tip) el)) (hide-tooltip! r)))
+    (let ([said (root-explained r)])
+      (when said
+        (cond [(eq? (cdr said) el) (set-root-explained! r #f)]
+              [(within? (car said) el) (root-close-overlay! r (cdr said))])))
     (leave-surface! r el)
     (set-root-overlays! r (remq o (root-overlays r)))
     (mark-opener! r (overlay-from o))
@@ -118,6 +128,25 @@
 (define (root-dismiss-overlays! r)
   (hide-tooltip! r)
   (for ([o (in-list (filter (of-kind? 'menu 'suggestions) (root-overlays r)))]) (root-dismiss-overlay! r (overlay-element o))))
+;; What rests until due, and is then shown beside anchor
+(struct tip-wait (owner text anchor placement due))
+(define tooltip-delay 500)
+(define (wait-for-tip! r owner text anchor placement now)
+  (hide-tooltip! r)
+  (set-root-tip-pending! r (tip-wait owner text anchor placement (+ now tooltip-delay)))
+  ((root-request r)))      ; the host is to know when it is due
+;; live?: assistive technology says it, as it stands for something that the person did and not for what they came to
+(define (show-tip! r owner text anchor placement #:live? [live? #f])
+  (hide-tooltip! r)
+  (define tip (make-tooltip text (element-theme owner)))
+  (when live? (set-property! tip 'live 'polite))
+  (set-root-tip! r (cons owner tip))
+  (root-open-overlay! r tip #:anchor anchor #:placement placement #:kind 'tooltip #:from owner
+                      #:on-dismiss (lambda () (set-root-tip! r #f))))
+;; What the tooltip of something that is off says: its own, and why
+(define (off-tip-text tooltip why)
+  (define own (and (string? tooltip) (not (string=? tooltip "")) tooltip))
+  (if own (string-append own "\n" (off-because-why why)) (off-because-why why)))
 (define (hide-tooltip! r)
   (set-root-tip-pending! r #f)
   (define shown (root-tip r))

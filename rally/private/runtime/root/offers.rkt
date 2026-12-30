@@ -3,7 +3,7 @@
 ;; every element around the thing count, the nearest first (rally #653).
 (require "../../tree/element.rkt" "../../tree/command.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/command-hints.rkt"
          (only-in "../../tree/keys.rkt" key-lookup) "objects.rkt" "state.rkt")
-(provide commands-around thing-actions key-offer press-offer)
+(provide commands-around thing-actions key-offer key-off-because press-offer)
 
 (define (commands-of el) (if (element-enabled? el) (property el 'commands) '()))
 
@@ -15,20 +15,28 @@
 ;; fits, a shortcut asks for one, but a key that is pressed alone, as Delete, is left to what else hears it.
 (define (key-offer r target e)
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
-       (let ([mine (commands-of target)] [mods (key-event-mods e)])
-         (and (pair? mine)
-              (for/or ([c (in-list mine)]
-                       #:when (for/or ([k (in-list (command-keys c))]) (key-lookup (hash k #t) (key-event-key e) mods))
-                       #:when (command-ready? c))
-                (cond
-                  [(not (command-on-things? c)) (command-on c r '())]
-                  [else
-                   (define f (root-focused* r))
-                   ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others
-                   (define on (and f (or (eq? f target) (memq target (element-ancestors f))) (object-focused f (lambda (v) (command-fits? c v)))))
-                   (cond [on (command-on c r (list (shown-object-value on)))]
-                         [(pair? (remq 'shift mods)) (command-on c r '())]
-                         [else #f])]))))))
+       (for/or ([c (in-list (commands-of-key target e))])
+         (cond
+           [(not (command-on-things? c)) (and (command-ready? c) (command-on c r '()))]
+           [else
+            (define on (thing-for-key r target c))
+            (cond [on (define thing (shown-object-value on)) (and (command-ready? c thing) (command-on c r (list thing)))]
+                  [(pair? (remq 'shift (key-event-mods e))) (and (command-ready? c) (command-on c r '()))]
+                  [else #f])]))))
+;; Why the command that the key would run there is off, or #f
+(define (key-off-because r target e)
+  (for/or ([c (in-list (commands-of-key target e))])
+    (define on (and (command-on-things? c) (thing-for-key r target c)))
+    (and (or on (not (command-on-things? c)) (pair? (remq 'shift (key-event-mods e))))
+         (command-off-because c (and on (shown-object-value on))))))
+(define (commands-of-key target e)
+  (for/list ([c (in-list (commands-of target))]
+             #:when (for/or ([k (in-list (command-keys c))]) (key-lookup (hash k #t) (key-event-key e) (key-event-mods e))))
+    c))
+(define (thing-for-key r target c)
+  (define f (root-focused* r))
+  ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others
+  (and f (or (eq? f target) (memq target (element-ancestors f))) (object-focused f (lambda (v) (command-fits? c v)))))
 (define (root-focused* r) (still-in r (root-focus r)))
 
 ;; The command that a click runs on the thing, which el shows, as an action, or #f
@@ -36,5 +44,5 @@
   (define kind (case (pointer-event-clicks e) [(1) 'click] [(2) 'double-click] [else #f]))
   (for/or ([c (in-list (commands-around el))]
            #:when (and kind (command-press c) (press-is? (command-press c) kind (pointer-event-mods e)))
-           #:when (and (command-ready? c) (command-fits? c thing)))
+           #:when (and (command-fits? c thing) (command-ready? c thing)))
     (command-on c r (list thing))))

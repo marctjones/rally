@@ -1,9 +1,9 @@
 #lang racket/base
 ;; What an element's properties are, by the three sources and the context, and what follows from them: whether it is visible, enabled, in the flow,
 ;; can take the focus, and the states that its style goes by.
-(require "../property.rkt" "type.rkt" "node.rkt" "base.rkt")
+(require (only-in "../action.rkt" enabled-value? off-because?) "../property.rkt" "type.rkt" "node.rkt" "base.rkt")
 (provide the-property property-source property (struct-out context) context-changed! context-name? element-shown? element-visible?
-         element-in-flow? element-enabled? element-focusable? element-style-states)
+         element-in-flow? element-enabled? element-on-itself? element-off-because element-focusable? element-style-states)
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
@@ -52,7 +52,7 @@
   (if (eq? v none) (hash-ref (element-style-map el) name none) v))
 (define (own-flag el name)
   (define v (own-value el name))
-  (and (if (eq? v none) (property-spec-default (hash-ref (element-type-props base-type) name)) v) #t))
+  (enabled-value? (if (eq? v none) (property-spec-default (hash-ref (element-type-props base-type) name)) v)))
 
 (define (element-context el)
   (define c (element-context-cache el))
@@ -81,10 +81,25 @@
   (and (element-visible? el) (not (element-type-out-of-flow? (type-of el)))))
 ;; Enabled, and visible, with every ancestor: from the element's context, so neither walks.
 (define (element-enabled? el) (context-enabled? (element-context el)))
+;; By its own #:enabled? alone, whatever it is in
+(define (element-on-itself? el) (own-flag el 'enabled?))
+;; Why el is off, in the program's words, or #f. Of what it is in and is off, the outermost says it: that would keep el off, whatever
+;; else is changed.
+(define (element-off-because el)
+  (and (not (element-enabled? el))
+       (let up ([a el] [why #f])
+         (cond [(not a) why]
+               [(own-flag a 'enabled?) (up (element-parent a) why)]
+               [else (define v (own-value a 'enabled?)) (up (element-parent a) (and (off-because? v) v))]))))
+;; One that is off is a stop of the keyboard where it says why by itself: it hears no key, and the root shows the reason (root/off.rkt).
 (define (element-focusable? el)
   (define f (element-type-focusable? (type-of el)))
   (and (if (procedure? f) (call-hook el event focusable? element-type-focusable? #f) f)
-       (let ([c (element-context el)]) (and (context-enabled? c) (context-visible? c)))))
+       (let ([c (element-context el)])
+         (and (context-visible? c)
+              (or (context-enabled? c)
+                  (and (off-because? (own-value el 'enabled?))
+                       (let ([above (element-parent el)]) (or (not above) (element-enabled? above)))))))))
 
 ;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
 ;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.

@@ -6,6 +6,8 @@
 ;;   takes      a list of needs, the first for what the command works on. '(): it works on nothing in particular
 ;;   press      #f, or the click that runs it on a thing: 'click, 'double-click, or modifiers ending in 'click, as '(meta click)
 ;;   start      (root given) runs it, given a list of the things that are known, and asks for the others
+;;   enabled?   as an action's, or a procedure of the thing it works on that gives a boolean or an off-because: "already sent" is true of one
+;;              invoice and not of another. Before there is a thing, such a command is on, and asks for one
 ;;   owner      whose code declared it (owner.rkt), which is whose code runs
 ;;
 ;;   (command-run-on c r given)     runs c on all the things it takes, which are checked first: for who finds them without a person
@@ -13,8 +15,8 @@
 ;; An asked-need is no thing on the screen: (ask root title answer!) gets its value from the person, as from a dialog, and right? knows one.
 ;;
 ;; A need's accepts? says which things will do. A conversion leads from another thing to one: (to thing) gives it, or #f.
-(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "keys.rkt" current-key-os key-mods-on))
-(provide press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-fits? command-on)
+(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on))
+(provide press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
 
 (struct need (accepts? prompt conversions more))
 (struct asked-need need (ask right?))
@@ -32,8 +34,17 @@
   (define (on-this-system ms) (key-mods-on ms (current-key-os)))
   (and (eq? (last all) kind) (equal? (on-this-system (drop-right all 1)) (on-this-system mods))))
 
-(define (command-ready? c)
-  (action-enabled-now? (command-on c void '())))
+;; Whether c can run now, on a thing where there is one, and why it can't, where the program says
+(define (command-ready? c [thing #f]) (enabled-value? (command-now c thing)))
+(define (command-off-because c [thing #f]) (let ([v (command-now c thing)]) (and (off-because? v) v)))
+(define (command-now c thing)
+  (define e (command-enabled? c))
+  (cond [(signal? e) (signal-ref e)]
+        [(not (procedure? e)) e]
+        [thing (or (perform #:default #f #:owner #f #:name 'enabled? e thing) #f)]
+        [else #t]))
+;; The same as what an action's #:enabled? takes
+(define (command-enabled c thing) (if (procedure? (command-enabled? c)) (command-now c thing) (command-enabled? c)))
 ;; Whether c works on a thing that is shown, and not on nothing in particular
 (define (command-on-things? c) (and (pair? (command-takes c)) (not (asked-need? (first (command-takes c))))))
 ;; Whether c works on this thing. The tests are asked as the program: an owner's command can only have one that the program let it use.
@@ -44,7 +55,7 @@
 (define (command-on c r given)
   (run-as (command-owner c)
           (lambda ()
-            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled? c)
+            (action (command-id c) (command-title c) #:keys (command-keys c) #:icon (command-icon c) #:enabled? (command-enabled c (and (pair? given) (first given)))
                     #:run (lambda () ((command-start c) r given))))))
 ;; Raises when c is not to run now, or one of the things is not what it takes there. A conversion is a person's choice, so none is used.
 (define (command-run-on c r given)
@@ -54,5 +65,8 @@
   (for ([n (in-list takes)] [v (in-list given)])
     (define ok? (if (asked-need? n) (asked-need-right? n) (need-accepts? n)))
     (unless (and v (run-as #f (lambda () (ok? v)))) (refuse "it does not take this thing" "given" v)))
-  (unless (command-ready? c) (refuse "it is not enabled now"))
+  (define thing (and (pair? given) (first given)))
+  (unless (command-ready? c thing)
+    (define why (command-off-because c thing))
+    (if why (refuse "it is off now" "because" (unquoted-printing-string (off-because-why why))) (refuse "it is not enabled now")))
   (perform (command-on c r given)))

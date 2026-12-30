@@ -609,7 +609,9 @@
    ((rally settled)
     action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
    ((rally/element settled)
-    action-check-now action-enabled-now? action-offered? action-ready? edits/c perform))
+    action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
+   ((rally may-change)              ; why something is off (#697): new
+    action-off-because off-because off-because-offer off-because-why off-because?))
   ("rally/private/tree/app-progress.rkt"   ; progress on the Dock and taskbar icon (#361): new
    ((rally/system may-change)
     set-app-progress!)
@@ -639,6 +641,8 @@
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
     element-owner)
+   ((rally/element may-change)     ; why it is off (#697): new
+    element-off-because)
    ((rally/element may-change)     ; which control an element is (#462): new
     element-control))
   ("rally/private/tree/row-texts.rkt"   ; the texts of rows, those out of view too (#466): new

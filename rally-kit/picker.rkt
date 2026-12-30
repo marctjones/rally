@@ -13,6 +13,8 @@
 ;;   #:title       what it asks, said by the window and the field; #:prompt is the field's, when that is another
 ;;   #:key         what tells an item from the others, itself unless this says otherwise, as in an item source
 ;;   #:label #:icon #:detail     of an item: its text, its icon, and what stands at the end of its row
+;;   #:enabled?    of an item: #t, or an off-because. One that is off is shown after the others, dimmed, with the reason at the end of its row, and
+;;                 choosing it shows that and offers the step that would allow it. Left out when this is #f
 ;;   #:rank        (rank typed item) -> a number, higher first, or #f to leave the item out. Those that go equally well keep their order.
 ;;                 #f: the items are shown as they are, for a source that searches itself (#:on-type)
 ;;   #:on-choose   gets the item. What it gives says what comes next:
@@ -27,19 +29,19 @@
 (provide picker
          (contract-out
           [picker-step (->* ((or/c items? signal?) #:title string?)
-                            (#:prompt string? #:key of-item/c #:label (-> any/c string?) #:icon of-item/c #:detail (-> any/c (or/c #f string?))
+                            (#:prompt string? #:key of-item/c #:label (-> any/c string?) #:icon of-item/c #:detail (-> any/c (or/c #f string?)) #:enabled? (-> any/c (or/c boolean? off-because?))
                              #:rank (or/c #f (-> string? any/c (or/c #f real?))) #:on-choose (-> any/c any) #:row-actions (or/c #f (-> any/c (listof action?)))
                              #:on-type (or/c #f (-> string? any)) #:empty string?)
                             step?)]
           [rename step? picker-step? (-> any/c boolean?)]
           [text-rank (-> string? string? (or/c #f real?))]))
 
-(struct step (items title prompt key label icon detail rank on-choose row-actions on-type empty))
+(struct step (items title prompt key label icon detail enabled? rank on-choose row-actions on-type empty))
 
-(define (picker-step items #:title title #:prompt [prompt title] #:key [key values] #:label [label ~a*] #:icon [icon (lambda (_) #f)] #:detail [detail (lambda (_) #f)]
+(define (picker-step items #:title title #:prompt [prompt title] #:key [key values] #:label [label ~a*] #:icon [icon (lambda (_) #f)] #:detail [detail (lambda (_) #f)] #:enabled? [enabled? (lambda (_) #t)]
                      #:rank [rank (lambda (typed item) (text-rank typed (label item)))] #:on-choose [on-choose void]
                      #:row-actions [row-actions #f] #:on-type [on-type #f] #:empty [empty (kit-word 'nothing-found)])
-  (step items title prompt key label icon detail rank on-choose row-actions on-type empty))
+  (step items title prompt key label icon detail enabled? rank on-choose row-actions on-type empty))
 (define (~a* v) (if (string? v) v (format "~a" v)))
 
 ;; Each word typed is in the text. Best when the text starts with what is typed, then when each word starts one of its words.
@@ -67,6 +69,21 @@
   (define before? (signal-map (lambda (s) (lambda (a b) (and s (> a b)))) typed #:equal? eq?))
   (items-sort before? (items-filter keep? items) #:key (lambda (item) (rank (signal-peek typed) item))))
 
+;; ---- items that are off (rally #697) ----
+(define (why-off s item) (let ([on ((step-enabled? s) item)]) (and (off-because? on) on)))
+(define (detail-of s)
+  (lambda (item) (let ([why (why-off s item)]) (if why (off-because-why why) ((step-detail s) item)))))
+;; After all that can be chosen, among themselves as the step ranks them
+(define ((rank-of s) typed item)
+  (define n (and ((step-enabled? s) item) ((step-rank s) typed item)))
+  (if (and n (why-off s item)) (- n 1000000) n))
+;; The question that choosing one leads to: why, and the step that it offers
+(define (why-step why perform!)
+  (define offer (let ([a (off-because-offer why)]) (and a (action-enabled-now? a) a)))
+  (picker-step (if offer (list offer) '()) #:title (off-because-why why) #:prompt (kit-word 'instead) #:empty (kit-word 'nothing-instead)
+               #:label (lambda (a) (menu-label-text (action-title a))) #:icon action-icon
+               #:on-choose (lambda (a) (lambda () (perform! a)))))
+
 (define widest 560) (define highest 320)
 (define from-top 48)   ; how far below the window's top it opens
 
@@ -88,7 +105,7 @@
                   (define s (signal-ref now))
                   (define given (step-items s))
                   (define items (if (signal? given) (signal-ref given) given))
-                  (if (step-rank s) (likeliest (step-rank s) items typed) items))
+                  (if (step-rank s) (likeliest (rank-of s) items typed) items))
                 #:equal? eq?))
     (define current
       (computed (lambda ()
@@ -112,7 +129,9 @@
       (with-transaction
         (signal-set! now s) (signal-set! earlier before) (signal-set! typed typed-then) (signal-set! chosen chosen-then)))
     (define (choose! item)
-      (define next ((step-on-choose (signal-peek now)) item))
+      (define s (signal-peek now))
+      (define why (why-off s item))
+      (define next (if why (why-step why perform!) ((step-on-choose s) item)))
       (cond [(step? next) (ask! next (cons (list (signal-peek now) (signal-peek typed) item) (signal-peek earlier)) "" #f)]
             [(and (procedure? next) (procedure-arity-includes? next 0)) (close-then! next)]
             [else (close!)]))
@@ -131,9 +150,8 @@
                   (define item (signal-ref current))
                   (if (and of item) (of item) '()))
                 #:equal? eq?))
-    (define (run! act)
-      (define r (element-root-of el))
-      (close-then! (lambda () (root-perform! r act))))
+    (define (perform! act) (root-perform! (element-root-of el) act))
+    (define (run! act) (close-then! (lambda () (perform! act))))
     ;; an element's keys come before what it does with them itself
     (define keys
       (computed (lambda ()
@@ -144,7 +162,7 @@
                 #:equal? eq?))
 
     (define rows
-      (list-view #:source (signal-map (lambda (s items) (list-source items #:key (step-key s) #:label (step-label s) #:icon (step-icon s) #:detail (step-detail s)))
+      (list-view #:source (signal-map (lambda (s items) (list-source items #:key (step-key s) #:label (step-label s) #:icon (step-icon s) #:detail (detail-of s) #:dimmed? (lambda (item) (why-off s item))))
                                       now shown #:equal? eq?)
                  #:activate-on 'click #:copy #f #:style 'popup-list #:name (signal-map step-title now) #:height height
                  #:empty (signal-map step-empty now) #:empty-while-arriving (kit-word 'looking)
@@ -158,7 +176,7 @@
                     #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 'radius-lg
                     (row #:gap 4 #:align 'center #:visible? later?
                          (icon-button 'arrow-left #:name (kit-word 'step-back) #:action back!)
-                         (text (signal-map step-title now) #:style-class 'subtitle #:live 'polite))
+                         (text (signal-map step-title now) #:style-class 'subtitle #:live 'polite #:wrap? #t #:grow 1))
                     (text-field typed #:name (signal-map step-prompt now) #:placeholder (signal-map step-prompt now) #:keys keys
                                 #:suggestions rows #:on-edit type!)
                     rows
@@ -187,6 +205,6 @@
 (define (action-button act run!)
   (define title (menu-label-text (action-title act)))
   (define shortcuts (action-keys act))
-  (button #:style-class 'subtle #:enabled? (action-offered? act) #:action (lambda () (run! act)) #:name title
+  (button #:style-class 'subtle #:enabled? (or (action-offered? act) (action-off-because act) #f) #:action (lambda () (run! act)) #:name title
           (text title)
           (text (if (pair? shortcuts) (shortcut->string (first shortcuts)) "") #:style-class 'secondary)))

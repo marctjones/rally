@@ -58,7 +58,7 @@
          (only-in "root/drag.rkt" root-drag-preview root-drag-over! root-drag-leave! root-drop! root-dragged root-drag-ended!)
          (only-in "root/open.rkt" make-root root-close!)
          (only-in "root/frame.rkt" root-needs-frame? root-resize! root-frame! root-natural-size)
-         (only-in "root/press.rkt" tooltip-delay)
+         (only-in "root/overlays.rkt" tooltip-delay)
          (only-in "root/keys.rkt" focus-order root-key! root-text-input! root-caret-rect)
          (only-in "root/pointer.rkt" root-cursor root-pointer! root-gesture!)
          (only-in "root/time.rkt" root-next-deadline root-tick! root-tooltip))

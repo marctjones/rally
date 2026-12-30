@@ -38,7 +38,11 @@
          [(escape) (and (eq? layer (car (root-overlays (element-root-of layer)))) (begin (run-callback! layer 'on-escape) #t))]
          [(enter)
           (define a (property layer 'on-enter))
-          (when (and a (action-enabled-now? a)) (run-callback! layer 'on-enter))
+          (when a
+            (if (action-enabled-now? a)
+                (run-callback! layer 'on-enter)
+                ;; why it does nothing, at its button
+                (let ([b (element-datum layer 'default-button #f)]) (when b (root-explain-element! (element-root-of layer) b)))))
           (and a #t)]
          [else #f])))
 
@@ -83,12 +87,14 @@
   (set-property! box 'backdrop (draw-behind layer))
   ;; the focus goes to what is to be filled in, or to the default button when there is nothing
   (define its-buttons (if default-button (list default-button) '()))
+  (define (ready? el) (and (element-focusable? el) (element-enabled? el)))      ; one that is off and says why takes the focus too
   (define (first-focus)
     (or (for*/first ([c (in-list (filter element? (flatten content)))] [el (in-list (cons c (element-descendants c)))]
-                     #:when (element-focusable? el))
+                     #:when (ready? el))
           el)
-        (findf element-focusable? (append its-buttons (element-descendants box)))))
+        (let ([all (append its-buttons (element-descendants box))]) (or (findf ready? all) (findf element-focusable? all)))))
   (hash-set! (element-data layer) 'first-focus first-focus)
+  (hash-set! (element-data layer) 'default-button default-button)
   layer)
 
 (define-properties own-properties

@@ -11,7 +11,7 @@
 ;;       children gives, are items too
 ;;   The data is read where it is: nothing is copied but a list, once. Where it says how it changes
 ;;   (items-revision), the rows follow: rows-changes! tells a view what happened since it last asked.
-;;   both also take #:enabled? (item -> boolean), #:detail (item -> string or #f: a menu item's
+;;   both also take #:enabled? (item -> boolean, or an off-because of tree/action.rkt), #:detail (item -> string or #f: a menu item's
 ;;   shortcut), #:separator? (item -> boolean: a line between groups, never selected),
 ;;   #:cells (item -> list of strings: the second and later columns of a list with columns) and
 ;;   #:dimmed? (item -> boolean: drawn in the disabled ink, but still chosen like any row) and
@@ -35,14 +35,15 @@
 ;;   (rows-parent-index rs i) -> index of row i's parent, or #f at the top level
 ;;   row: item key depth kind, kind 'leaf, 'collapsed or 'expanded
 ;;   (source-label src item)  (source-icon src item)  (source-key src item)  (source-tree? src)
-;;   (source-enabled? src item)  (source-detail src item)  (source-separator? src item)
+;;   (source-enabled? src item)  (source-off-because src item): why it is off, or #f
+;;   (source-detail src item)  (source-separator? src item)
 ;;   (source-has-separators? src)
 ;;   (source-copy-cells src item cells?)   the item as text, a string for each column: its #:text alone, else its label and, with
 ;;                                         cells?, its cells
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
 (require (for-syntax racket/base racket/syntax) "../base/contract.rkt" racket/format racket/fixnum "items.rkt" "tree-rows.rkt"
-         (only-in "../tree/signal.rkt" signal? signal-peek))
+         (only-in "../tree/signal.rkt" signal? signal-peek) (only-in "../tree/action.rkt" enabled-value? off-because?))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
 (define ((always v) _) v)
@@ -52,6 +53,7 @@
   [item-source? (-> any/c boolean?)]
   [source-tree? (-> item-source? boolean?)]
   [source-has-separators? (-> item-source? boolean?)]
+  [source-off-because (-> item-source? any/c (or/c #f off-because?))]
   [source-children (-> item-source? any/c list?)]
   [source-has-children? (-> item-source? any/c boolean?)]
   [source-copy-cells (-> item-source? any/c boolean? (listof string?))]
@@ -106,7 +108,7 @@
   [label ~a item-fn/c source-label string? #:by (string-of "#:label" #f)]
   [icon (always #f) item-fn/c source-icon any/c]
   [key values item-fn/c source-key any/c]
-  [enabled? (always #t) item-pred/c source-enabled? boolean? #:by (lambda (s f it) (and (f it) (not (source-separator? s it))))]
+  [enabled? (always #t) item-pred/c source-enabled? boolean? #:by (lambda (s f it) (and (enabled-value? (f it)) (not (source-separator? s it))))]
   [detail (always #f) item-fn/c source-detail (or/c #f string?) #:by (string-of "#:detail" #t)]
   [separator? #f (or/c #f item-pred/c) source-separator? boolean? #:by yes?]
   [cells (always '()) (-> any/c (listof string?)) source-cells (listof string?)]
@@ -117,6 +119,7 @@
   [presents values item-fn/c source-presents any/c]
   [text #f (or/c #f (-> any/c string?)) source-text string? #:by (lambda (s f it) (if f (f it) (source-label s it)))])
 
+(define (source-off-because s it) (let ([v ((item-source-enabled? s) it)]) (and (off-because? v) v)))
 (define (source-has-separators? s) (and (item-source-separator? s) #t))
 
 (define (source-copy-cells s it cells?)
