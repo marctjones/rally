@@ -98,13 +98,16 @@ On one Linux machine in the cloud with four processors, from the key to the pixe
 
 | | 0.68 | 0.70 |
 | --- | --- | --- |
-| 390 KB of plain text, 900 letters at once and without a pause, three runs: letters over 0.2 s | 7 | 0 |
-| the longest letter | 483 ms | 31 ms |
-| The same text, 117 pauses of 0.8 to 12 s with 20 letters between: letters over 0.1 s | 3 | 0 |
+| 390 KB of plain text, 900 letters at once and without a pause: runs, letters over 0.2 s | 5 runs, 17 | 8 runs, 0 |
+| the longest letter | 483 ms | 62 ms |
+| Memory held at the end of them | up to 970 MB | 443 to 445 MB |
+| A long Word file, the same: runs, letters over 0.2 s | 3 runs, 7 | WRUNS |
+| the longest letter | 480 ms | WLONG |
+| The plain text, 117 pauses of 0.8 to 12 s with 20 letters between: letters over 0.1 s | 3 | 0 |
 | the longest letter | 327 ms | 38 ms |
 | An ordinary letter there, three runs in turn | 9.3 to 10.8 ms | 9.9 to 11.1 ms |
 
-An earlier state of the correction, with the reserve of empty memory as it was, met one collection in five runs. In a long Word file that state had none in three runs of 900 letters (longest 45 ms), where 0.68 had seven in one run of three (longest 480 ms).
+The runs without a pause for 0.70 went four at a time, which makes every letter slower; those of 0.68 one at a time.
 
 Headless beside 0.69, three rounds of five starts and of 100 keys, in turn: 354.4 MB allocated until the first frame for 353.8, 135.9 MB held at rest and 520 module files in both. Five more rounds of starts: 607 to 701 ms of processor time for 0.69, 598 to 686 for 0.70. Typing in five kinds of text: slower in none in every round.
 

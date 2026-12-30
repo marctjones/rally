@@ -11,7 +11,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 - **A letter no longer waits while Racket collects all memory** (#733). 0.65 put that off, but in a program with 350 MB or more in use a letter could still take 0.3 to 0.6 s:
   - when somebody opened a long document and typed on without a pause. Rally put the collection off only after the first pause; now it does from the first input on.
-  - when memory held from the system had grown to a limit, because Racket's memory manager takes a new block for nearly every large thing. Now empty blocks go back while somebody types.
+  - when memory held from the system had grown to a limit. Racket's memory manager takes a new block for nearly every large thing, and one small thing can hold the whole block. Now empty blocks go back while somebody types, and small things are kept from holding them. Rally made such a large thing itself, 16 MB each time it read a small file of settings; it no longer does.
   - when somebody went on typing just as a pause of 1 or 2 s was over, which Rally had taken for the collection. A long one now waits for a longer pause, up to 30 s. A short one, as in a small program, still takes a pause of a second.
 - **What it costs:** a large program holds what a closed document left for longer, up to 30 s after the last input. Memory may grow by three times what Racket allows, where it was twice, before everything is collected in spite of somebody typing.
 
@@ -27,8 +27,8 @@ What was run on this version's code. All of it on machines in the cloud, the Mac
 - **From key to screen on Linux**, in Rackmac on Rally, beside 0.68. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **Speed and memory** beside 0.69, headless on Linux: the same.
 
-Not tried: freezes on macOS and Windows with a long document, in a real window. On Windows large things still leave some blocks held, so somebody who types for many minutes without a pause may meet the limit. A pause of 12 to 30 s followed by typing
-at the very moment of the collection. Then all that 0.69 and the versions before it list as not tried.
+Not tried: freezes on macOS and Windows with a long document, in a real window. A pause of 12 to 30 s followed by typing at the very moment of the collection. A program that makes a new large thing every few letters can still
+reach the limit after minutes of typing without a pause, and then has one such letter. Then all that 0.69 and the versions before it list as not tried.
 
 ## 0.69, beta (30 December 2026)
 
