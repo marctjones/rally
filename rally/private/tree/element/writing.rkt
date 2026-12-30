@@ -65,6 +65,9 @@
      (context-changed!)
      (invalidate-subtree! el (property-spec-affects p))]
     [else (invalidate! el (property-spec-affects p))])
+  ;; the texts that go by it look again (elements/text/inlines.rkt)
+  (when (eq? (property-spec-name p) 'recognizers)
+    (for ([e (in-list (cons el (element-descendants el)))]) ((element-datum e 'recognizers-changed void))))
   (define watchers (element-datum el 'watchers #f))
   (when watchers
     (for ([w (in-list watchers)] #:when (memq (property-spec-name p) (car w))) ((cdr w)))))

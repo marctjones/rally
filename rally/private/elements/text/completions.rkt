@@ -3,7 +3,7 @@
 (require racket/list (only-in racket/string string-prefix?) "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../tree/signal.rkt" "../../tree/invoker.rkt"
          "../../mechanisms/input.rkt" "../../mechanisms/item-source.rkt" "../../mechanisms/text-view-state.rkt" "../../runtime/element-services.rkt" "../list-view.rkt"
          "state.rkt" "document.rkt" "geometry.rkt")
-(provide open-completions text-view-completions text-view-completion-list ask-completions! close-completions! completion-key! completions-after-edit! completion-chosen)
+(provide start-work open-completions text-view-completions text-view-completion-list ask-completions! close-completions! completion-key! completions-after-edit! completion-chosen)
 
 ;; The state's completer, once the view has asked: the list, what it shows and which of it is chosen.
 ;; cancel: stops the question that is out, so that its answer never arrives. shown: the completions that are open, or #f.

@@ -2,7 +2,7 @@
 ;; What the keyboard, an input method and the menus do in a text view.
 (require "../../base/text-lib.rkt" "../../base/words.rkt" "../../tree/element.rkt" (only-in "../../tree/keys.rkt" system-text-keymap) (only-in "../../tree/action.rkt" action) (only-in "../../tree/key-profile.rkt" default-text-keymap)
          "../../mechanisms/input.rkt" (only-in "../../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../../mechanisms/menu-bar.rkt" menu-separator)
-         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-compose) "state.rkt" "document.rkt" "completions.rkt" "change.rkt")
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-compose) (only-in "../../tree/text-decoration.rkt" recognized-name) "state.rkt" "document.rkt" "completions.rkt" "change.rkt")
 (provide own-menu on-key on-edit on-text edits-of)
 
 ;; Its own menu: the editing commands of its keymap, and of a text that is only read those that leave it as it is.
@@ -10,10 +10,15 @@
   (define keymap (keymap-of el))
   (define has (hash-values keymap))
   (define (bound commands) (filter (lambda (c) (memq c has)) commands))
-  (append (edit-menu #:keymap (or (property el 'keymap) (system-text-keymap)) #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
+  (append (link-entry el)
+          (edit-menu #:keymap (or (property el 'keymap) (system-text-keymap)) #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
           (if (and (property el 'styled?) (not (property el 'read-only?)))
               (style-menu el keymap (if (property el 'keymap) (bound style-commands) style-commands))
               '())))
+;; For a name that a recognizer found where the menu opened: a right press puts the caret there (rally #698)
+(define (link-entry el)
+  (define (entry d id) (and d (list (action id (word id (recognized-name d)) #:run (lambda () (text-view-run! el id))) menu-separator)))
+  (or (entry (caret-link el) 'dont-link) (entry (caret-link el recognition-refused) 'link-again) '()))
 ;; What a text that the person may style has besides, after a line. Rally's own keymap has no key for some of them, and they are
 ;; offered all the same; a keymap of the program's says which it wants (#497, #551).
 (define style-commands

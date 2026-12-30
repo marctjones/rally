@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of names that stay linked to what they stand for (rally #647): the same lawyers and matters in a table, a note
 ;; and a drawing. A right press offers what can be done with one, a command asks for one by pointing, and one is dragged and copied as itself.
-(require racket/contract/base racket/list racket/match
+(require racket/contract/base racket/list racket/match racket/string
          "page.rkt" "../../rally/main.rkt"
          (only-in "../../rally/transfer.rkt" as-own as-text clip drag drag-data drag-data-value drop-event-data drop-target request-clipboard set-clipboard!)
          (only-in "../../rally/grid.rkt" grid-source grid-view)
@@ -170,4 +170,58 @@
                      (click! hl (part el 'paste))
                      (expect "said" (said el 'heard) "Pasted: Clara Voss, number 3."))))))))
 
-(define linked-pages (list linked-page))
+;; ---- names as they are typed (rally #698) -------------------------------------------------------------
+
+;; Nothing in the note says what is a name: the program says how one looks and what it stands for, and Rally finds them in what is written.
+(define (typed-view)
+  (define known (signal lawyers))
+  (define heard (signal "Write a lawyer's name or a matter's number in the note."))
+  (define (say! f . args) (signal-set! heard (apply format f args)))
+  (define (label v) (if (matter? v) (matter-title v) (lawyer-name v)))
+  ;; the names of the lawyers there are now; and a number after #, where a matter has it
+  (define by-number (recognizer #rx"#[0-9]+" (lambda (s) (findf (lambda (m) (eqv? (matter-id m) (string->number (substring s 1)))) matters)) #:name label))
+  (define finders
+    (signal-map (lambda (ls) (list (recognizer (map lawyer-name ls) (lambda (s) (findf (lambda (l) (string=? (lawyer-name l) s)) ls))) by-number)) known))
+  (define note (text-view (text-document "Ask Ada Birch whether #24 can wait. Dana Reyes joins on Monday and takes #22.")
+                          #:key 'typed #:name "Note" #:height 96))
+  (define (add! name)
+    (define n (string-trim name))
+    (cond [(string=? n "") (say! "Write a name first.")]
+          [(findf (lambda (l) (string=? (lawyer-name l) n)) (signal-peek known)) (say! "~a is there already." n)]
+          [else (signal-update! known (lambda (ls) (append ls (list (lawyer (add1 (length ls)) n "#7a4fd0"))))) (say! "~a is a lawyer now." n)]))
+  (define field (text-field "Dana Reyes" #:key 'new #:name "New lawyer" #:width 200))
+  (define commands
+    (list (command 'who "Who has it?" #:takes (list (need matter? "Which matter?")) #:keys '((meta shift #\i))
+                   #:run (lambda (m) (say! "~a is with ~a." (matter-title m) (lawyer-name (lawyer-of (matter-lawyer m))))))
+          (command 'matters-of "Show matters" #:takes (list (need lawyer? "Whose matters?")) #:press '(meta click)
+                   #:run (lambda (l)
+                           (define theirs (filter (lambda (m) (= (matter-lawyer m) (lawyer-id l))) matters))
+                           (say! "~a: ~a." (lawyer-name l) (if (null? theirs) "no matters yet" (string-join (map matter-title theirs) ", ")))))))
+  (column #:gap 12 #:padding 4 #:commands commands #:recognizers finders
+          note
+          (row #:gap 8 #:align 'center (text "New lawyer") field (button "Add" #:key 'add #:action (lambda () (add! (text-field-text field)))))
+          (text heard #:key 'heard #:live 'polite)
+          (hint-line)))
+;; They are looked for once the person pauses.
+(define (await-names hl el wanted)
+  (wait-for hl (format "the names ~s" wanted) (lambda () (equal? (map shown-object-name (shown-objects (part el 'typed))) wanted)) #:seconds 30))
+
+(define typed-page
+  (page 'typed-names "Names as you type" #:icon 'link
+        #:about "Write a lawyer's name or a matter's number, such as #23, and after a pause it is the real thing. Right-click one for what can be done with it, or to have it as plain text. Add a lawyer, and the name in the note is found too."
+        #:view typed-view
+        #:checks
+        (list
+         (check "names and numbers are found in what is written, and a matter's command runs from there"
+                (lambda (hl el)
+                  (await-names hl el '("Ada Birch" "License audit" "Trademark filing"))
+                  (menu-at! hl el "License audit" 0 "Who has it?")
+                  (expect "said" (said el 'heard) "License audit is with Clara Voss.")))
+         (check "a new lawyer is found where the name was written before"
+                (lambda (hl el)
+                  (await-names hl el '("Ada Birch" "License audit" "Trademark filing"))
+                  (click! hl (part el 'add))
+                  (await-names hl el '("Ada Birch" "License audit" "Dana Reyes" "Trademark filing"))
+                  (expect "said" (said el 'heard) "Dana Reyes is a lawyer now."))))))
+
+(define linked-pages (list linked-page typed-page))

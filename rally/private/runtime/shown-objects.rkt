@@ -63,17 +63,17 @@
                                  (define on (if (root-keyboard? r) (focused) 'not-asked))
                                  ;; what the person used last says which counts: the pointer, once it moves, or the keyboard
                                  (cond [(not (equal? point last-point)) (set! by-pointer? #t)]
-                                       [(and (root-keyboard? r) (not (and (pair? on) (pair? last-on) (eq? (car on) (car last-on)) (eq? (cdr on) (cdr last-on))))) (set! by-pointer? #f)])
+                                       [(and (root-keyboard? r) (not (and (pair? on) (pair? last-on) (eq? (car on) (car last-on)) (eq? (shown-object-value (cdr on)) (shown-object-value (cdr last-on)))))) (set! by-pointer? #f)])
                                  (set! last-point point)
                                  (set! last-on on)
-                                 (define (of-focus) (let ([on (if (eq? on 'not-asked) (focused) on)]) (and on (command-hints (car on) (cdr on)))))
+                                 (define (of-focus) (let ([on (if (eq? on 'not-asked) (focused) on)]) (and on (command-hints (car on) (shown-object-value (cdr on)) #:written? (written-object? (cdr on))))))
                                  (say (run-as #f (lambda () (or (and by-pointer? (hint-at r point)) (of-focus)))))
                                  (hash-set! stale el #f))))))
-;; (element . thing) for the thing that the keyboard is on, or #f
+;; (element . shown-object) for the thing that the keyboard is on, or #f
 (define (at-focus r)
   (define el (root-focused r))
   (define s (and el (object-focused el values)))
-  (and s (cons el (shown-object-value s))))
+  (and s (cons el s)))
 (define (hint-at r point)
   (define found (and point (object-at r (car point) (cdr point) values)))
-  (and found (command-hints (cdr found) (shown-object-value (car found)))))
+  (and found (command-hints (cdr found) (shown-object-value (car found)) #:written? (written-object? (car found)))))

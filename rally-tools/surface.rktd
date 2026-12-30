@@ -689,7 +689,7 @@
     value-for-owner value-from-owner))
   ("rally/private/tree/semantics.rkt"
    ((rally/objects)     ; a thing that an element shows (#647): new
-    object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
+    object-mark object-mark-bounds object-mark-name object-mark-value object-mark? recognizer recognizer?)
    ((rally/element rally/test)
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name
     semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs

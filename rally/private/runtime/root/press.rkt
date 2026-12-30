@@ -56,7 +56,8 @@
   (and (pair? (commands-around cap))
        (< (+ (abs (- x (event-x from))) (abs (- y (event-y from)))) 4)
        (let ([found (object-at r x y values)])
-         (and found (press-offer r (cdr found) (shown-object-value (car found)) click)))))
+         (and found (not (and (written-object? (car found)) (null? (remq 'shift (event-mods click)))))
+              (press-offer r (cdr found) (shown-object-value (car found)) click)))))
 ;; The element at (x, y) that an open menu lets the pointer's moves through to, where it shows, or #f. None from behind a
 ;; modal overlay.
 (define (passed-through r x y)

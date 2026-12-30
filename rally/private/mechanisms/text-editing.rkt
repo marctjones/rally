@@ -626,6 +626,7 @@
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
    'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
    'merge-cells merge-cells 'split-cell split-cell 'page-break (lambda (c) 'page-break)
+   'dont-link (lambda (c) 'dont-link) 'link-again (lambda (c) 'link-again)
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
    'bold (switch-style 'bold) 'italic (switch-style 'italic)
    'underline (switch-style 'underline) 'strike (switch-style 'strike) 'code (switch-style 'code)))

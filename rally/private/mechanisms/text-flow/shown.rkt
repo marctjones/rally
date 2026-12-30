@@ -68,7 +68,7 @@
   (define at (showing-at w))
   (define end (+ at (string-length (styled-run-text run))))
   (set-showing-runs! w (cons run (showing-runs w)))
-  (when (or (text-style-background st) (memq (text-style-underline st) '(line wavy)) (eq? (text-style-strike st) 'line))
+  (when (or (text-style-background st) (memq (text-style-underline st) '(line wavy dotted)) (eq? (text-style-strike st) 'line))
     (set-showing-paints! w (cons (paint at end st (styled-run-ink run)) (showing-paints w))))
   (set-showing-at! w end))
 (define (add-spot! w sp) (set-showing-spots! w (cons sp (showing-spots w))))

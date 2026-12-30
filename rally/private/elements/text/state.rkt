@@ -2,7 +2,7 @@
 ;; What a text view keeps (rally #468): what is the person's, its document and its text-view-state, which go along when an element is made
 ;; in its place (#:keeps), and the rest. What is asked of those alone is here too.
 (require "../../tree/element.rkt" "../../runtime/element-services.rkt" "../../base/geom.rkt" "../../base/text-lib.rkt" "../../mechanisms/text-view-state.rkt")
-(provide (struct-out text-state) state (struct-out heights) heights-moved! kept-document keep-document! view keep-view!
+(provide (struct-out text-state) state (struct-out heights) heights-moved! (struct-out recognition) recognition-moved! show-recognized! caret-link recognizers-of kept-document keep-document! view keep-view!
          printed? make-printed! margin-view? make-margin-view! ranges-of one-range? selected-spans lone-caret same-selection? selection-within view-selecting
          laid-out? active? typing? focus-inside? holds-focus?)
 
@@ -47,12 +47,13 @@
  completer     ; the list of what could be typed (completions.rkt)
    ;; what stands at a page's foot and in its margins
    foot          ; (cons key plan), the foot-plan of the pages, and what it was made of (sheets.rkt)
-   margin)       ; the text in a margin or at a foot that is being edited (margin.rkt)
+   margin        ; the text in a margin or at a foot that is being edited (margin.rkt)
+  recognition)  ; what the program's recognizers found, once there are some for the view (recognition.rkt)
   #:mutable #:authentic)
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'text #f)
-      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f #f #f)])
+      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f #f #f #f)])
         (hash-set! data 'text st)
         st)))
 
@@ -109,3 +110,68 @@
 (define (heights-moved! el c)
   (define held (text-state-heights (state el)))
   (when (and held (heights-edits held)) (set-heights-edits! held (changes-compose (heights-edits held) c))))
+
+;; ---- what was recognized (rally #698) ---------------------------------------------------------------
+
+;; Decoration sets, which move with every edit, until recognition.rkt has looked again:
+;; marks: what was found (text-decoration.rkt's recognized-range). refused: the places of names that the person said are no link here.
+;; shown: marks without those, which is what is drawn and what the menu, the keys and the program find. looked: the pieces of the text that
+;; were looked at and have not changed since.
+;; by: the recognizers it was done by. edited: when the text last changed, in ms. cancel: ends the search that is under way. waiting?: whether
+;; a look is to come once the person pauses. known: what was found in pieces of text looked at lately.
+(struct recognition ([marks #:mutable] [refused #:mutable] [shown #:mutable] [looked #:mutable] [by #:mutable] [edited #:mutable]
+                     [cancel #:mutable] [waiting? #:mutable] [known #:mutable]))
+(define (recognition-moved! el c)
+  (define k (text-state-recognition (state el)))
+  (when (and k (not (changes-empty? c)))
+    (define ranges (changes-ranges c))
+    ;; a name whose letters changed is that name no more; one that something is typed beside stays until that was looked at
+    (define (moved s beside) (decoration-set-map (without s ranges beside) c))
+    (set-recognition-marks! k (moved (recognition-marks k) 0))
+    (set-recognition-refused! k (moved (recognition-refused k) 0))
+    (set-recognition-shown! k (moved (recognition-shown k) 0))
+    (set-recognition-looked! k (moved (recognition-looked k) 1))
+    (set-recognition-edited! k (current-inexact-milliseconds))
+    ((recognition-cancel k))
+    (set-recognition-cancel! k void)))
+;; The decorations of s that have something of from..to, or that a place between two letters is inside of: one that only touches it is not among them
+(define (overlapping s from to)
+  (filter (lambda (d) (and (< (decoration-from d) to) (< from (decoration-to d)))) (decorations-in s from to)))
+;; s without the decorations that a replaced range (list from to size) meets, or for beside = 1 touches
+(define (without s ranges beside)
+  (for/fold ([s s]) ([r (in-list ranges)])
+    (define-values (from to) (values (max 0 (- (car r) beside)) (+ (cadr r) beside)))
+    (for/fold ([s s]) ([d (in-list (overlapping s from to))])
+      (define-values (left gone) (decoration-set-remove-starting s (decoration-from d) (add1 (decoration-from d))))
+      left)))
+;; After marks or refused changed. The set that is shown stays the one it is when it says the same, so that nothing is laid out for it.
+;; -> whether it changed
+(define (show-recognized! k)
+  (define refused (recognition-refused k))
+  (define now (if (= 0 (decoration-set-count refused))
+                  (recognition-marks k)
+                  (decoration-set-filter (recognition-marks k) (lambda (d) (null? (overlapping refused (decoration-from d) (decoration-to d)))))))
+  (define old (recognition-shown k))
+  (define same? (or (eq? now old)
+                    (and (= (decoration-set-count now) (decoration-set-count old))
+                         (for/and ([a (in-list (decoration-set->list now))] [b (in-list (decoration-set->list old))])
+                           (and (= (decoration-from a) (decoration-from b)) (= (decoration-to a) (decoration-to b)) (eq? (decoration-spec a) (decoration-spec b)))))))
+  (unless same? (set-recognition-shown! k now))
+  (not same?))
+;; The one of a set that all of from..to is in or at the edge of, or #f
+(define (link-near s from to)
+  (for/first ([d (in-list (decorations-in s (max 0 (sub1 from)) (add1 to)))] #:when (<= (decoration-from d) from to (decoration-to d))) d))
+;; The one that the caret, or all of the selection, is on, or #f. of: recognition-shown, or -refused
+(define (caret-link el [of recognition-shown])
+  (define k (text-state-recognition (state el)))
+  (define s (view el))
+  (and k (one-range? s) (not (text-view-state-preedit s)) (link-near (of k) (view-selection-from s) (view-selection-to s))))
+;; The recognizers of the nearest element around el that says any, el too, or #f. One counts only for the texts of whose code it is, the program's
+;; or an owner's, and none reaches into a view that an owner's code made: a text is not for others to look into, and what is found in it
+;; would tell its owner what the program knows.
+(define (recognizers-of el)
+  (let up ([a el])
+    (cond [(not a) #f]
+          [(and (eq? (element-owner a) (element-owner el)) (property a 'recognizers)) => values]
+          [(element-edge? a) #f]
+          [else (up (element-parent a))])))

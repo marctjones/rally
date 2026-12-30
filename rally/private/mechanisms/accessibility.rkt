@@ -57,6 +57,7 @@
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 (provide
+ vnode-in-writing
  (contract-out
   [struct accessibility-node
     ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)] [value any/c] [states (listof symbol?)]
@@ -115,6 +116,9 @@
                                                   (row-span . ,row-span) (column-span . ,column-span)
                                                   (text-range . ,text-range) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
                 bounds children element))
+
+;; A node for a name in a text that can be edited: runtime/root/objects.rkt leaves what the text itself hears to the text (rally #698)
+(define (vnode-in-writing v) (struct-copy virtual-node v [semantics (let ([s (virtual-node-semantics v)]) (semantics-with-extras s (cons '(written . #t) (semantics-extras s))))]))
 
 ;; ---- the one reading ------------------------------------------------------------------------------
 

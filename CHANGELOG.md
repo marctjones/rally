@@ -5,6 +5,32 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.63, beta (29 December 2026)
+
+**Names in a text become the things they stand for.** No program has to change anything.
+
+- **New in `rally/objects`: `recognizer`, and `#:recognizers` on every element.** The program says which names it knows, or what a number of its own looks like, and every `text-view` and `text-area` in the element finds them in what is typed, pasted or read from a file. Such a name gets a quiet dotted line,
+  and the thing's commands are in its menu, on their shortcuts and on a click with a key held down. A plain click or key stays the text's, unless the text is only read (#698).
+- A name is looked for after a pause in typing, in what is in sight, on a thread of its own. It is no part of the document: it isn't saved, copied, undone or reported as a change. "Don't Link" in the menu refuses one, for as long as the view is there (#698).
+- The recognizers of a program don't look into the texts of an extension, nor those of an extension into the program's (#698).
+- A screen reader is told that a name is linked when the caret comes onto it (#698).
+- New: the text commands `'dont-link` and `'link-again`, the style `'recognized` of a theme, and `'dotted` for the underline of a `text-style` (#698).
+- The gallery has a page "Names as you type".
+
+Fields of one line and cells of a grid recognize nothing. The program can't be told which of two people of the same name is meant: a pick by typing @ is planned (#708).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.63"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.63"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. On Windows one test of the web page window failed the first time, where the machine stood still for 0.8 s; the test now bears that, and all of Windows passed after it.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.62.
+- **Names in texts**, typed, pasted, changed, refused and scrolled to, with pointer and key events made by the tests, on all three systems; and pictures of them looked at, light and dark. What a screen reader is told was read from the accessibility tree, and not heard from a real screen reader.
+- **Speed and memory** beside 0.62 on one Linux machine: typing and starting go as fast, and 0.2 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 ## 0.62, beta (29 December 2026)
 
 **The names that nearly every program uses are now stable, and a command that is off can say why.** There is no 0.61: its stable names came out with this version. Three changes may need a change in a program; [docs/MIGRATION.md](docs/MIGRATION.md) has them.
