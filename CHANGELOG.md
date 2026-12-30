@@ -45,7 +45,16 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.58"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.58"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version is added here before it is released.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. Its first run found the fault in the log (#692), and the round ran again with the correction. macOS and Windows passed. On Linux one test gave a menu too little time
+  to close; the test is corrected, and the Linux part passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.57.
+- **Random layouts**, 4,000 to 16,000 after each step of the work: changed bit by bit, and compared with the same made anew, by places and by pixels. Every place was right. One picture in 6,000 differs still, by a few pixels above a text in a box of 5 pixels (#689).
+- **The gallery's pages**, driven step by step beside 0.57: they draw the same but for what is named above, and less of it again. The page of Rally's language could not be compared so.
+- **Speed and memory** beside 0.57 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.04 MB more at rest, and two figures of memory that are higher, with their cause.
+
+Not tried: how the faster lists feel on a person's own computer, and their speed on macOS and Windows. Then all that 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.57, beta (29 December 2026)
 
