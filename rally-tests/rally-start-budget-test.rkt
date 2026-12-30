@@ -9,6 +9,7 @@
 ;; 487 since the element tree, the text flow and the default theme are folders of parts (#599, #600, #601, #606, #543): the 24 files more are
 ;; those parts and nothing else. They allocate 3 MB more until the first frame, and the window at rest has what it had.
 ;; Two more with key profiles (#691): the profile in use, which every text and menu asks for its keys, and the cuts that a profile may keep.
+;; One more with the ground that is laid only where it can be seen, which every window's frame asks (521).
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
 ;; So that `raco make` of this file alone, as for a quick run, compiles the host that is loaded late: compiled in memory it brings the compiler's part along.
