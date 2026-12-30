@@ -53,18 +53,21 @@
   (check-equal? (said "Repairs" "New frets" "Total" then) "204.65")
   (check-equal? (said "Repairs" "New frets" "Total") "276.65"))
 (test-case "a line with = makes a field that is worked out"
-  (define-values (name formula) (read-new-field "Deposit = Total / 2"))
-  (check-equal? (list name formula) '("Deposit" "Total / 2")))
+  (define (read words) (call-with-values (lambda () (read-new-field words)) list))
+  (check-equal? (read "Deposit = Total / 2") '("Deposit" "formula" "Total / 2"))
+  (check-equal? (read "Owed = if Paid then 0 else Total") '("Owed" "formula" "if Paid then 0 else Total"))
+  (check-equal? (read "Cheap if Price = 3") '("Cheap" "rule" "Price = 3"))
+  (check-equal? (read "Deposit") '("Deposit" #f #f)))
 
 (define (tried title why changes) ((proposal-change (runs->proposal title why "The assistant" changes)) s))
 (define (try-one command with) (tried "A" "B" (list (hasheq 'command command 'with with))))
 (test-case "what is proposed is tried in a book of its own, and what it does is told"
   (define found (notice s))
   (check-equal? (map (lambda (x) (hash-ref x 'title)) found)
-                '("Write Marlow as Marlowe" "Add up hours for each of the customers" "Make suppliers a table of its own"))
+                '("Write Marlow as Marlowe" "Add up hours for each of the customers" "Show which of the customers have repairs that are urgent" "Make suppliers a table of its own"))
   (define (after x) (tried (hash-ref x 'title) (hash-ref x 'why) (hash-ref x 'changes)))
   (check-not-false (member "Dana Whitlock, Hours in all: 6" (effects s (after (second found)))))
-  (check-regexp-match #rx"^Suppliers: a table of 3" (first (effects s (after (third found)))))
+  (check-regexp-match #rx"^Suppliers: a table of 3" (first (effects s (after (fourth found)))))
   (check-equal? (effects s (try-one "delete-record" (hasheq 'record '("Parts" "Hide glue")))) '("Parts: Hide glue is deleted" "Loose neck, Parts used: 0, and was 9.50" "Loose neck, Total: 90, and was 99.50"))
   (check-equal? (said "Repairs" "New frets" "Total") "276.65"))
 (test-case "several commands build on each other, by the names that a person sees"

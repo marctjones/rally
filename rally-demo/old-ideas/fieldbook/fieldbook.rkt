@@ -12,12 +12,13 @@
 (require racket/contract/base racket/file racket/list racket/string compiler/find-exe racket/runtime-path
          (except-in "../../../rally/main.rkt" step-number) "../../../rally/documents.rkt" "../../../rally/door.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/info-bar.rkt"
          "../../../rally/work.rkt" "../../../rally/objects.rkt" "../base/things.rkt" "../base/past.rkt" "model.rkt"
-         "sample.rkt" "open-file.rkt" "making.rkt" "book.rkt" "commands.rkt" "worlds.rkt" "page.rkt" "lists.rkt" "panel.rkt" "tools.rkt")
+         "sample.rkt" "open-file.rkt" "making.rkt" "book.rkt" "commands.rkt" "worlds.rkt" "planning.rkt" "page.rkt" "lists.rkt" "panel.rkt" "tools.rkt")
 (provide (contract-out
           [book-view (-> worlds? (hash/c symbol? action?) element?)]
           [book-actions (->* (worlds?) ((-> any/c)) (hash/c symbol? action?))]
           [open-fieldbook (->* (work?) (#:as string? #:by (or/c #f string?) #:file (or/c #f path-string?)) (values worlds? any/c))]))
 (define-runtime-path assistant-program "assistant.rkt")
+(define-runtime-path let-in-program "let-in.rkt")
 
 ;; ---- what can be done -------------------------------------------------------------------------------
 
@@ -35,6 +36,14 @@
   (define (and-open s) (signal-map (lambda (a c) (if (eq? a #t) c a)) open? s))
   (define (moving make icon) (let ([a (make (of-it book-state) #:move (lambda (f) (move! (it) f)))]) (action-with a #:icon icon #:enabled? (and-open (action-enabled? a)))))
   (define asking? (signal #f))
+  ;; for an assistant of the person's own, as long as they like. What it may read is theirs to say, at any time.
+  (define standing (signal #f))
+  (define records? (signal #f))
+  (define (let-in!)
+    (define d (signal-peek standing))
+    (cond [d (door-close! d) (signal-set! standing #f) (say! (it) "No assistant can read this now.")]
+          [else (signal-set! standing (open-door (filter values (list (window))) #:name door-name #:without left-out #:operations (operations shown records?)))
+                (say! (it) (format "An assistant on this computer can now read the names of your tables and fields, ask and propose. It can change nothing. For Claude Code, once: claude mcp add fieldbook -- racket ~a" (path->string let-in-program)))]))
   (define all
     (list
      (action 'new "&New Record" #:icon 'add #:keys '((meta #\n)) #:enabled? (and-open browse?) #:run (lambda () (new-record! (it) (signal-peek (book-table (it))))))
@@ -70,17 +79,39 @@
                                       (define wrong (with-handlers ([exn:fail:filesystem? exn-message]) (write-fieldbook! (without-history (signal-peek (book-state (it)))) (first paths)) #f))
                                       (say! (it) (or wrong "The copy holds the tables as they are now, and nothing of what was there before.")))))))
      (action 'ask "&Ask the Assistant" #:icon 'chat #:enabled? (signal-map (lambda (p a) (cond [(not (eq? p #t)) p] [a (off-because "The assistant is reading the file")] [else #t])) open? asking?)
-             #:run (lambda () (ask-assistant! (it) window asking?)))))
+             #:run (lambda () (ask-assistant! (it) window asking?)))
+     (action 'let-in "&Let an Assistant In" #:checked? (signal-map (lambda (d) (and d #t)) standing) #:run let-in!)
+     (action 'let-records "It May Read the &Records Too" #:checked? records? #:enabled? (signal-map (lambda (d) (if d #t (off-because "No assistant is let in"))) standing) #:run (lambda () (signal-update! records? not)))))
   (for/hash ([a (in-list all)]) (values (action-id a) a)))
 
-;; The assistant is another program. It comes in by a door that is there for it alone, and only while it works.
+;; What comes in by a door. records?: whether it may read them; if not, it gets no name of one, not even in what a proposal would do. shown: a
+;; signal with the book that it works on, which is the one that the person sees.
+(define (operations shown records?)
+  (define (it) (signal-peek shown))
+  (define (fields) (hasheq 'tables (for/list ([t (in-list (tables->jsexpr (now (it))))]) (hash-set (hash-remove t 'records) 'records (length (hash-ref t 'records)))) 'commands (for-assistants (book-commands (it)))))
+  (define (suggest input who)
+    (define b (it))
+    (define before (now b))
+    (define x (runs->proposal (hash-ref input 'title) (hash-ref input 'why) who (hash-ref input 'changes)))
+    (define wrong (propose! b x))
+    (define after ((proposal-change x) before))
+    (cond [wrong (format "Not proposed: ~a" wrong)]
+          [else (signal-set! (book-panel b) 'proposed)
+                (if (signal-peek records?) (format "Proposed, and the person will be asked. It would do this:\n~a" (string-join (effects before after 20) "\n"))
+                    (format "Proposed, and the person will be asked.~a" (string-append* (map (lambda (n) (string-append " " n)) (rule-counts before after)))))]))
+  (list (door-operation read-fields-tool (lambda (_input _caller) (fields)))
+        (door-operation read-tables-tool (lambda (_input _caller) (if (signal-peek records?) (hash-set (fields) 'tables (tables->jsexpr (now (it)))) "The person lets you read the names of tables and fields, and no records.")))
+        (door-operation suggest-changes-tool (lambda (input caller) (suggest input (door-caller-name caller))))
+        (door-operation ask-person-tool (lambda (input caller) (ask! (it) (hash-ref input 'question) (door-caller-name caller)) "The person will be asked. read_answers has the answer once there is one."))
+        (door-operation read-answers-tool (lambda (_input caller) (hasheq 'answers (for/list ([q (in-list (signal-peek (book-questions (it))))] #:when (equal? (door-caller-name caller) (question-author q))) (hasheq 'question (question-words q) 'answer (or (question-answer q) 'null))))))))
+
+;; The assistant that comes with this is another program. It comes in by a door that is there for it alone, and only while it works.
 (define (ask-assistant! b window asking?)
   (define before (length (signal-peek (book-proposed b))))
   (define folder (make-temporary-directory "fieldbook-~a"))
   (define door
     (open-door (filter values (list (window))) #:name door-name #:directory folder #:without left-out
-               #:operations (list (door-operation read-tables-tool (lambda (_input _caller) (hasheq 'tables (tables->jsexpr (now b)) 'commands (for-assistants (book-commands b)))))
-                                  (door-operation suggest-changes-tool (lambda (input _caller) (or (propose! b (runs->proposal (hash-ref input 'title) (hash-ref input 'why) "The assistant" (hash-ref input 'changes))) "The person will be asked."))))))
+               #:operations (operations (signal b) (signal #t))))
   (define finished (signal #f))
   (signal-observe! finished
     (lambda (code)
@@ -103,14 +134,14 @@
 
 (define (book-view ws as)
   (define (a id) (hash-ref as id))
-  (define commands (world-commands ws))
+  (define commands (append (planning-commands ws) (world-commands ws)))
   (column #:align 'stretch #:commands commands
     (toolbar #:name "Records" (a 'new) (a 'delete) menu-separator (a 'find) (a 'all) menu-separator (a 'undo) (a 'redo) menu-separator (a 'rows) (a 'ask) menu-separator (command-called commands 'what-if))
     (worlds-bar ws)
     (signal-view (computed (lambda () (define w (signal-ref (worlds-shown ws))) (list w (and w (signal-ref (worlds-beside? ws)))))) #:grow 1 #:align-self 'stretch
       (lambda (what)
         (define w (first what))
-        (if (second what) (both-view ws w) (one-view (if w (world-book w) (worlds-file ws)) (a 'ask)))))
+        (if (second what) (both-view ws w) (one-view (if w (world-book w) (worlds-file ws)) (a 'ask) (lambda (name f) (define r (try-in-one! ws name f)) (when (off-because? r) (say! (worlds-file ws) (off-because-why r))))))))
     (toolbar #:name "Status" #:style-class 'status (text (format "~a is at work" (book-author (worlds-file ws)))) (row #:width 24) (hint-line #:grow 1))))
 
 ;; The file and what is tried, as tabs. There is no bar before there is a world.
@@ -130,13 +161,13 @@
     (button "Keep It" #:style-class 'accent #:tooltip "The file becomes as it is here, in one step that can be taken back" #:visible? tried? #:action (if-seen keep-world!))
     (button "Throw It Away" #:visible? tried? #:action (if-seen drop-world!))))
 
-(define (one-view b ask)
+(define (one-view b ask try)
   (column #:align 'stretch
     (notices b)
     (row #:grow 1 #:align 'stretch
       (signal-view (book-then b) #:grow 1 #:align-self 'stretch
         (lambda (t) (workspace (if t (cdr t) b) b)))
-      (column #:align 'stretch #:commands (book-commands b) (side-panel b ask)))))
+      (column #:align 'stretch #:commands (book-commands b) (side-panel b ask #:try try)))))
 (define (notices b)
   (define past? (signal-map pair? (book-then b)))
   (define news (book-news b))
@@ -210,11 +241,12 @@
   (define as (book-actions ws (lambda () w)))
   (define (a id) (hash-ref as id))
   (set! w (open-document-window file (book-view ws as) #:width 1360 #:height 860))
-  (define tries (world-commands ws))
+  (define tries (append (planning-commands ws) (world-commands ws)))
   (set-menu-bar! (menu-bar (bar-menu "&File" (document-menu file) menu-separator (a 'without-history)) (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (edit-menu #:commands '(cut copy paste select-all)))
                            (bar-menu "&Record" (a 'new) (a 'delete) menu-separator (a 'find) (a 'all))
-                           (bar-menu "&Try" (for/list ([id '(what-if compare-what-if keep-what-if drop-what-if)]) (command-called tries id)))
-                           (bar-menu "&Bring In" (a 'rows) (a 'paste-rows) (a 'sample-rows) menu-separator (a 'copy) menu-separator (a 'ask))))
+                           (bar-menu "&Try" (for/list ([id '(what-if compare-what-if keep-what-if drop-what-if)]) (command-called tries id)) menu-separator (command-called tries 'plan-week) (command-called tries 'stop-planning))
+                           (bar-menu "&Bring In" (a 'rows) (a 'paste-rows) (a 'sample-rows) menu-separator (a 'copy))
+                           (bar-menu "&Assistant" (a 'ask) menu-separator (a 'let-in) (a 'let-records))))
   (when path (document-open! file path))
   (values ws w))
 

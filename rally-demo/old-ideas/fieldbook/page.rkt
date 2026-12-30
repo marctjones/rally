@@ -30,7 +30,7 @@
              (and (not other) (text made #:style-class 'secondary #:font 'caption #:visible? there?)))
         (text (signal-map (lambda (id) (if (and other id) "There is no such record here." "No record yet. Press + for a new one.")) (book-record b)) #:style-class 'secondary #:visible? (signal-map not there?))
         (fields b #:against (and other (cons other-name other)))
-        (and (book-live? b) (line-for "Add a field: a name, or a name = a formula, such as Deposit = Total / 2" "New field" (lambda (t) (make-field! b (signal-peek (book-table b)) t)))))
+        (and (book-live? b) (line-for "Add a field: a name, or Deposit = Total / 2, or Late if Due is before 2027-03-18" "New field" (lambda (t) (make-field! b (signal-peek (book-table b)) t)))))
       (related b))))
 
 ;; A line that makes something out of what is typed when Return is pressed. make! answers an off-because when it can't.
@@ -106,7 +106,7 @@
                       #:keys (hash 'left (step! 0 -1) 'right (step! 0 1) 'up (step! -1 0) 'down (step! 1 0) '(shift left) (grow! -1) '(shift right) (grow! 1))
                       (text label #:font 'caption #:foreground (signal-map (lambda (on?) (if on? 'on-accent 'text-2)) chosen?)))
               (text label #:font 'caption #:style-class 'secondary #:height 18))
-          (cond [(equal? "formula" (field-type f)) (result-box b id its-field)]
+          (cond [(worked-out? f) (result-box b id its-field)]
                 [(book-live? b) (value-box b f its-field p)]
                 [else (past-box b p its-field)])
           (and other (otherwise-line b (cdr other) (car other) its-field))))
@@ -234,14 +234,14 @@
     (computed (lambda ()
                 (define s (signal-ref (book-value b))) (define r (signal-ref (book-current b))) (define f (field-of s way))
                 (if (and r f) (filter (lambda (x) (equal? (thing-id r) (thing-field x (field-key f)))) (table-records s table)) '()))))
-  (define heading (signal-map (lambda (s rs) (format "~a (~a)" (table-name s table) (length rs))) (book-value b) rows))
+  (define heading (signal-map (lambda (s rs) (format "~a~a (~a)" (table-name s table) (let ([f (field-of s way)]) (if (and f (equal? table (field-to f))) (format ", by ~a" (field-label f)) "")) (length rs))) (book-value b) rows))
   (card #:padding 20 #:gap 8 #:visible? (signal-map thing? (book-current b))
     (text heading #:font 'body-strong)
     (signal-view (computed (lambda () (list (signal-ref (book-value b)) (signal-ref rows)))) #:align-self 'stretch
       (lambda (both)
         (define s (first both))
         ;; those that tell most at a glance: results, numbers, lists and days before texts
-        (define (weight f) (case (field-type f) [("formula") 0] [("number") 1] [("choice") 2] [("date") 3] [("text") 4] [else 9]))
+        (define (weight f) (case (field-type f) [("formula" "rule") 0] [("number") 1] [("choice") 2] [("date") 3] [("text") 4] [else 9]))
         (define others (filter (lambda (f) (and (not (equal? way (field-id f))) (< (weight f) 9))) (let ([fs (table-fields s table)]) (if (pair? fs) (cdr fs) '()))))
         (define chosen (let ([some (take (sort others < #:key weight) (min shown-fields (length others)))]) (filter (lambda (f) (memq f some)) others)))
         (define (wide f) (if (member (field-type f) '("text" "choice")) 140 96))

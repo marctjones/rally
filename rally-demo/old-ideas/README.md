@@ -5,7 +5,7 @@ Three programs that try ideas of older systems on Rally. They are samples to use
 - **`card-file/`**: cards as in HyperCard, lines that file themselves as in Lotus Agenda, and links that both ends know.
   `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`
 - **`cardstock/`**: a HyperCard for now. You start with an empty card, draw on it and use it, in one window.
-  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, `--sample` for the cut list of a small workshop, or `--desk` for slips that could become a table.
+  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, `--sample` for the cut list of a small workshop, `--desk` for slips that could become a table, or `--ask` for a shop to ask about.
 - **`fieldbook/`**: a FileMaker for now. You type a name to relate two records, and change a form where you use it.
   `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`
 
@@ -37,8 +37,19 @@ No sample calls a service. The assistants that come with them are stand-ins that
   one, or say once that the hours always give way. It works through conditions, dates and other tables. What had to be rounded is said.
 - **What if.** Split the whole file in two, raise the rates in one (`Hourly rate * 1.1` for all records at once), and see both side by side, with what it comes to for each customer.
   Keep it as one step, or throw it away. What changes in the file meanwhile shows in the what-if too. What-ifs are saved with the file, but their steps are not.
+- **Rules in plain words.** Type `Late if Due is before 2027-03-18 and Status is not Done` as a new field. A rule may name what other rules say, and itself: a repair is urgent if one that
+  waits for it is urgent. "Why" goes down to what was typed. "What would make it so" finds the changes that would, each to be done or seen as a what-if.
+  - What a rule means is Datalog, the small relative of Prolog that always comes to an end, with "not" added in stages. A rule that would go by its own opposite is refused, in words.
+  - Racket's own `datalog` checks the answers in the tests, and isn't used here: it has no "not", gives no reasons, and took 26 s where this takes 0.2 s (2,000 records, one run on Linux).
+- **Plan a week** (*Try, Plan a Week*): each open repair gets a day before it is due, after what it waits for, and no day is too full. It says whether it found a plan, showed that there is
+  none and why, or stopped at two million steps without knowing. Each plan opens as a what-if. `plan-racklog.rkt` has the same search in Racklog, Racket's Prolog:
+  the same answers in the same steps, 150 to 1,000 times slower.
 - **Proposals show what they would do** before you say yes: those of the assistant, and what another copy of the file has changed differently.
 - **Other programs can read and change the file.** [FORMAT.md](fieldbook/FORMAT.md) says how. What they change is a step with their name.
+
+- **An assistant of your own can come in** (*Assistant, Let an Assistant In*): for Claude Code, `claude mcp add fieldbook -- racket /full/path/to/fieldbook/let-in.rkt`. It gets the names of tables and
+  fields, and the records only if you turn that on. It can ask you what a word means, and propose a field, a rule or a change. A rule that can't be read goes back to it with the reason. Even
+  without the records it is told for how many of them a rule is so. What it reads goes to whoever runs it.
 
 ## Cardstock
 
@@ -49,10 +60,28 @@ What HyperCard did best was that using and building were one thing. That is kept
   Every slip becomes a card. Drop a later slip on the table and it finds its fields; drag a row off and it is a slip again.
   - It goes by where slips lie and by the dates, amounts, units and labels on them, in any order. A slip above them that says only `Boards:` names the table.
     What fits no field goes into the notes, so no word is lost. Say *Leave Them* and it asks again only when two more lie there.
-  - It counts and compares, and calls no service. An assistant that is let in sees the cards, and not the slips.
+  - It counts and compares, and calls no service. An assistant that is let in sees the cards, and of the slips only those that you give it.
   - It misses what a person sees at once: plain lists of names, and pairs of slips side by side. For those, choose the slips and press *Make a Table*.
     A day is read only as `2027-03-15` or `15 March 2027`, since 3/4 means two days.
   - The idea is spatial hypertext, after [VIKI](https://people.engr.tamu.edu/shipman/abstracts/chi95-abstract.html) by Shipman, Marshall and Moran (1995), which looked for structure in how people lay things out.
+- **A slip can be read for what it says.** Choose slips and *Read What It Says*: an assistant that is let in may then read these slips, and proposes facts from them, such as
+  *Customer: Tomas Reed*. Each stands beside the words that it came from, which are marked on the slip, and you accept, correct or refuse it by itself.
+  - Cardstock checks what it can: the quoted words have to be on the slip, a text has to stand in them or be the one name here that they mean, and a day, a number or a choice has to be one.
+    Whether Friday means that day is for you to see, so a value that isn't written that way is pointed out.
+  - A short name is written out where it can mean only one: *Tomas* becomes *Tomas Reed*, so that a question finds the two together. The program does this, by comparing, and not the model.
+  - What a slip doesn't say, the assistant is told to leave out. A card remembers which words a fact came from: *Where Is This From?*
+  - Accepted facts make a new card. A slip that corrects an old card, such as a new telephone number, doesn't change that card yet.
+  - Tried once on 2026-12-30 with three Claude models on 20 invented slips, with 48 facts to find, fixed beforehand: Haiku found 45 and made one up (a customer "Ines or Bea"), Sonnet and Opus
+    found 47 and made none up. Haiku and Opus wrote names as short as the slips did, so none of their repairs would have
+    found its customer. That is why the program now writes names out: put to it again, all 12 known customers in each model's facts are found. None obeyed a slip that gave orders to an assistant. One small trial says little about other slips.
+  - The built-in helper only reads labels, such as `Customer: Ana`. Loose sentences need a real assistant.
+- **A question is a card with blanks.** Under *Ask*, take a card and fill in what you know: a word, `> 100`, `< today`, `not Done`, `empty`. The cards that fit fill the
+  rest, one after the other, and all of them stand in a table below. No field is the one that is asked for, so the same card finds a customer's repairs and a repair's customer.
+  - A second card asks about both at once. Where two fields say the same, such as *Customer* of a repair and *Name* of a customer, they share a blank from the start;
+    the chain beside a field changes that. *There is no such card* finds customers without a repair. A line above says in words what is asked.
+  - Asking changes nothing. *Keep This* saves the question with the stack, and it finds what fits then.
+  - It is [Query by Example](https://dblp.org/rec/conf/afips/Zloof75) (Moshe Zloof, 1975) and Prolog's pattern with blanks, without a variable to write. Underneath is plain matching
+    with an index, and no Prolog or Datalog: a question has no rules in it, and Racket's `datalog` takes seconds for 3,000 cards. A test holds the two against each other.
 - **Use and Build are a switch.** Build, then draw fields, buttons, words, lines, frames, ovals and pencil strokes on the card, move them and size them, with
   the mouse or with Tab, the arrows and Shift with the arrows. Then use the same card. A part is on every card of its kind, or on one card only.
 - **One script language**, a line for each thing: `set Due to today + 14`, `for each Cut where Sawn is no`, `show left & " pieces"`. A button has a script, and so has a kind of

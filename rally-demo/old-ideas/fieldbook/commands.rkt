@@ -6,6 +6,9 @@
 ;; running it: in a book of its own, made of the file's value, which is then thrown away.
 (require racket/contract/base racket/list racket/string json (except-in "../../../rally/main.rkt" step-number) "../../../rally/objects.rkt" "../../../rally/forms.rkt" "../../../rally/work.rkt"
          "../base/things.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "backwards.rkt" "book.rkt")
+(define-record rule-form
+  [rule "When is it so?" (text-value #:lines 3 #:placeholder "Due is before 2027-03-18 and Status is not Done")])
+
 (provide
  (contract-out
   [book-commands (-> book? (listof command?))]
@@ -15,6 +18,7 @@
   [came-and-went (-> things? things? (listof string?))]
   [struct cell ([record string?] [field field?] [old string?] [new string?])]
   [changed-cells (-> things? things? (listof cell?))]
+  [rule-counts (-> things? things? (listof string?))]                      ; of new rules, for how many records each is so: no names
   [effects (->* (things? things?) (exact-nonnegative-integer?) (listof string?))]))
 
 (define-record new-field-form
@@ -58,7 +62,7 @@
             #:run (lambda (r f v) (write! b (thing-id r) f v)))
    (command 'reach-result "Make a Result Come Out As…" #:help "Changes one field so that a field that is worked out gives the wanted result, as a total of 400 by changing the hours. Say which field is to change. Without it, it is only done when no other could give that."
             #:takes (list (need a-record "Of which record?") (need a-field "Which result? Point at its name.") (record-need reach-form-record "What it should be" #:done "Change It"))
-            #:enabled? (if-open (lambda (x) (if (and (field? x) (not (equal? "formula" (field-type x)))) (off-because "This field is typed, not worked out") #t)))
+            #:enabled? (if-open (lambda (x) (cond [(not (field? x)) #t] [(equal? "rule" (field-type x)) (off-because "This goes by a rule: its field says what would make it so")] [(equal? "formula" (field-type x)) #t] [else (off-because "This field is typed, not worked out")])))
             #:run (lambda (r f wanted)
                     (define-values (v by) (values (reach-form-value wanted) (reach-form-by wanted)))
                     (define names (remove-duplicates (map cdr (inputs-of (now b) (thing-id r) f))))
@@ -67,11 +71,11 @@
                           [else (reach! b (thing-id r) f v g)])))
    (command 'change-all "Change in All Records…" #:help "Puts what a formula gives into one field of every record of its table, as Hourly rate * 1.1 into Hourly rate. Records for which the formula gives nothing stay as they are."
             #:takes (list (need a-field "Which field?") (words 'formula "What does it become? A formula, such as Hourly rate * 1.1"))
-            #:enabled? (if-open (lambda (f) (if (equal? "formula" (field-type f)) (off-because "This is worked out already") #t)))
+            #:enabled? (if-open (lambda (f) (if (worked-out? f) (off-because "This is worked out already") #t)))
             #:run (lambda (f text) (change-all! b (map thing-id (table-records (now b) (store-value (now b) (field-id f) 'table))) f text)))
    (command 'delete-record "Delete Record" #:help "Deletes a record." #:takes (list (need a-record "Delete which record?")) #:enabled? (if-open) #:icon 'delete #:run (lambda (r) (delete-record! b (thing-id r))))
    (command 'new-table "New Table…" #:help "Makes a table with one field, Name." #:takes (list (words 'name "What is the table called?")) #:enabled? open? #:run (lambda (name) (make-table! b name)))
-   (command 'new-field "New Field…" #:help "Makes a field for all records of a table. Its name alone, or a name = a formula, such as Total = Hours * Rate or Spent = sum of Price of Parts."
+   (command 'new-field "New Field…" #:help "Makes a field for all records of a table. Its name alone, or a name = a formula, such as Total = Hours * Rate or Spent = sum of Price of Parts, or a name if a rule, such as Late if Due is before 2027-03-18 and Status is not Done."
             #:takes (list (need a-table "In which table?") (record-need new-field-form-record "New field" #:done "Add")) #:enabled? (if-open)
             #:run (lambda (t n)
                     (define to (new-field-form-to n))
@@ -79,6 +83,9 @@
                     (cond [(and (not (string=? "" (string-trim to))) (not table)) (off-because (format "There is no table called ~a." to))]
                           [else (make-field! b (thing-id t) (new-field-form-field n) (new-field-form-holds n) #:to table
                                              #:choices (filter (lambda (l) (not (string=? l ""))) (map string-trim (string-split (new-field-form-choices n) "\n"))))])))
+   (command 'set-rule "Change a Rule…" #:help "Says anew when a yes or no by rules is so."
+            #:takes (list (need a-field "Which field?") (record-need rule-form-record "When it is so" #:done "Change It")) #:enabled? (if-open (lambda (f) (if (and (field? f) (not (equal? "rule" (field-type f)))) (off-because "This field has no rule") #t)))
+            #:run (lambda (f r) (write-rule! b f (rule-form-rule r))))
    (command 'field-to-table "Make It a Table…" #:help "The names in a field become the records of a new table, each once, and the field leads to them."
             #:takes (list (need a-field "Which field?") (words 'name "What is the table called?")) #:enabled? (if-open (lambda (f) (if (first-field? f) (off-because "The records are called by this field") #t)))
             #:run (lambda (f name) (table-of-field! b f name)))
@@ -93,7 +100,7 @@
 
 ;; ---- what an assistant may propose ------------------------------------------------------------------
 
-(define proposable '(new-record set-value reach-result change-all delete-record new-table new-field field-to-table remove-field))
+(define proposable '(new-record set-value reach-result change-all delete-record new-table new-field set-rule field-to-table remove-field))
 (define (for-assistants commands)
   (for/list ([id (in-list proposable)])
     (define c (command-called commands id))
@@ -112,14 +119,32 @@
                 (and (off-because? said) (off-because-why said))]))
   (if (and (list? runs) (pair? runs) (<= (length runs) 500)) (or (ormap one runs) (now b)) "There is nothing to do."))
 
-;; What is another than before, in words: tables and fields that came, records that came or went, and results that changed
+;; What is another than before, in words: tables and fields that came, records that came or went, and results that changed. Of a new
+;; rule, what it says and for which records it is so.
 (define (effects before after [most 8])
-  (define came (came-and-went before after))
+  (define (rule? f) (equal? "rule" (field-type f)))
+  (define came (append (came-and-went before after) (append-map (lambda (f) (rule-words after f)) (new-rules before after))))
   (define cells
-    (for/list ([c (in-list (changed-cells before after))])
+    (for/list ([c (in-list (changed-cells before after))] #:unless (and (rule? (cell-field c)) (not (store-thing before (field-id (cell-field c))))))
       (define-values (old new) (values (cell-old c) (cell-new c)))
       (format "~a, ~a: ~a" (record-title after (cell-record c)) (field-label (cell-field c)) (if (string=? old "") new (format "~a, and was ~a" (if (string=? new "") "empty" new) old)))))
   (append came (shortened cells (max 1 (- most (length came))))))
+;; Rules that were not there, or say something else
+(define (new-rules before after)
+  (for*/list ([t (in-list (tables after))] [f (in-list (table-fields after (thing-id t)))] #:when (equal? "rule" (field-type f))
+              #:unless (let ([old (field-of before (field-id f))]) (and old (equal? (field-formula old) (field-formula f)))))
+    f))
+(define (rule-counts before after)
+  (for/list ([f (in-list (new-rules before after))])
+    (define rs (table-records after (store-value after (field-id f) 'table)))
+    (format "~a: yes for ~a of ~a records." (field-label f) (count (lambda (r) (so? after (thing-id r) (field-id f))) rs) (length rs))))
+(define (rule-words s f)
+  (define table (store-value s (field-id f) 'table))
+  (define rs (table-records s table))
+  (define so (filter (lambda (r) (so? s (thing-id r) (field-id f))) rs))
+  (list (format "~a, ~a: yes if ~a" (table-name s table) (field-label f) (string-replace (rule->text s (field-formula f)) "\n" " "))
+        (or (rule-problem s f)
+            (format "~a: yes for ~a of ~a~a" (field-label f) (length so) (length rs) (if (null? so) "" (format ": ~a" (string-join (shortened (map (lambda (r) (record-title s (thing-id r))) so) 12) ", ")))))))
 ;; One thing that a record says otherwise: what it was and what it is, as a person reads it
 (struct cell (record field old new) #:transparent)
 (define (changed-cells before after)
