@@ -90,7 +90,7 @@ On one Linux machine in the cloud with four processors, headless, in turn: three
 | Key in a cell of a table of 500 rows | 5.4 ms | 5.4 ms |
 
 The times of a start went from 568 to 939 ms of processor time, with both versions on both sides, so they say nothing about a difference. The key in a program's text took 9.3 ms in one of the two rounds of 0.62, and 6.0 and 6.7 with 0.60;
-the frames after the keys, measured apart, took 7.1 to 7.5 ms with 0.62 and 6.8 to 7.0 with 0.60. The memory is the panel and the texts that say why a command is off, which every window can need.
+the frames after the keys, measured apart, took 7.1 to 7.5 ms with 0.62 and 6.8 to 7.0 with 0.60. The memory was not taken apart. The two new modules are the one that says why a command is off and the one that choices of any values share.
 
 ## 0.60 beside 0.59, 29 December 2026
 
