@@ -23,7 +23,15 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.59"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.59"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version is added here before it is released.
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. Its first run found that Rally did not compile with those checks on, and that a check on Windows gave up when Windows ended the sizing of a window by itself.
+  Both are corrected, and the whole round passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.58.
+- **The keys of the Emacs profile** in text views, fields, cells and menus, with key events made by the tests, on all three systems.
+- **Speed and memory** beside 0.58 on one Linux machine: a program starts and typing goes as fast, and 0.8 MB more is in use at rest, for the profiles.
+
+Not tried: a person who is used to Emacs working with the profile for a while, keyboards other than the US one with it, and #432 on a Mac with a graphics card of its own. Then all that 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.58, beta (29 December 2026)
 
