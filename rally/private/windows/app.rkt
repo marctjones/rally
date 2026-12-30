@@ -16,7 +16,7 @@
          "window.rkt" "application.rkt" "documents.rkt" "../tree/work.rkt" "../tree/signal.rkt" "../tree/action.rkt" "../tree/settings.rkt" "../tree/request.rkt"
          "../base/words.rkt" "../mechanisms/menu-bar.rkt" "../mechanisms/edit-menu.rkt" "../mechanisms/layout.rkt" "../controls/commands.rkt"
          (only-in "../tree/element-author.rkt" element?) (only-in "../runtime/root.rkt" root? element-root-of)
-         (only-in "../base/platform-lib.rkt" app-name? app-paths app-dirs-data keep-earlier-copy! earlier-copies earlier-copy-file))
+         (only-in "../base/platform-lib.rkt" app-name? app-paths app-dirs-data) "../base/earlier-copies-lib.rkt")
 (provide
  change-command
  (contract-out

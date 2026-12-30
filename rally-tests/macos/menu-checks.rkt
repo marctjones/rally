@@ -182,3 +182,13 @@
   (key! "\u192" 3 option)
   (check-equal? (text-field-value field) "one\u153\u192 two" "with the system's keys it types")
   (window-close! w4) (settle))
+
+(test-case "the bar is that of the window in front, where windows have their own (#734)"
+  (define (bar name) (menu-bar (bar-menu "File" (menu-command name void))))
+  (define-values (a b) (values (open-window (text "A") #:menu-bar (bar "Of A")) (open-window (text "B") #:menu-bar (bar "Of B"))))
+  (window-to-front! a) (settle)
+  (check-not-false (menu-item-state "Of A"))
+  (window-to-front! b) (settle)
+  (check-not-false (menu-item-state "Of B"))
+  (check-false (menu-item-state "Of A"))
+  (for-each window-close! (list a b)) (settle))
