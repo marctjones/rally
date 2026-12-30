@@ -1,3 +1,11 @@
+# From 0.62 to 0.64: commands and kinds
+
+A program that declares its commands with `action` or `command` needs no change (#706, #700).
+
+- `command-run-on` gives an `off-because` where it raised because the command was off. It still raises for a thing that the command does not take. It gives what the command's procedure gives.
+- A step of a text's history that a door's client made has an author. Its source is `'person`, as before.
+- New names: rally has `author`, `author?`, `author-kind`, `author-name`, `current-author` and `call-as-author`; rally/objects has the names of `kind` and of commands by keys and values; rally/text has `author-annotation` and `history-node-author`.
+
 # From 0.60 to 0.62
 
 There is no 0.61: its stable names came out with 0.62.

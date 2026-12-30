@@ -5,6 +5,12 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **A command is declared once and works everywhere** (#706). What `command` makes goes in menus, buttons, toolbars and palettes, on things that are shown, in the scripting prompt and at the door. `#:help` says what it does and `#:gives` of which kind its result is. A script calls it with keys, as `(send 1042)`, and a door's client gets a tool from `command-door-tool`.
+- **Kinds of things** (#706): `kind` says once how to tell an invoice, what to call it, and how to write one down and find it again. A command looks its things up again before it runs, so it never works on an old copy, and says so when one is gone.
+- `value-need` asks for one value, as `record-need` does for a record. `command-inputs` and `command-run-with` reach a command by keys and values.
+- **Who made a change is known** (#700): `(current-author)` in the program's code, `history-node-author` in a text's history, and the client's name in `history-list`. The person's Undo takes such a change back, as before.
+- Changed: `command-run-on` answers an `off-because` where a command is off, and raised before (#706).
+
 ## 0.62, beta (29 December 2026)
 
 **The names that nearly every program uses are now stable, and a command that is off can say why.** There is no 0.61: its stable names came out with this version. Three changes may need a change in a program; [docs/MIGRATION.md](docs/MIGRATION.md) has them.
