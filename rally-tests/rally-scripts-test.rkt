@@ -147,6 +147,19 @@
     (void (call-as-author (author 'client "Helper") (lambda () (command-run-with (script->command s commands) o (hasheq 'matter 2)))))
     (check-equal? (by) (author 'client "Helper"))))
 
+(test-case "a script that comes to run itself is refused, and nothing is changed"
+  (with-app o
+    (define all commands)
+    (define (every) all)
+    (define a (data->script (hasheq 'name "A" 'steps (list (hasheq 'command "close" 'with (hasheq 'matter 1)) (hasheq 'command "b")))))
+    (define b (data->script (hasheq 'name "B" 'steps (list (hasheq 'command "a")))))
+    (set! all (append commands (list (command 'a "A" #:run (lambda () (script-run a (every) o))) (command 'b "B" #:run (lambda () (script-run b (every) o))))))
+    (define before (value o))
+    (define said (script-run a (every) o))
+    (check-regexp-match #rx"runs itself" (off-because-why said))
+    (check-equal? (value o) before)
+    (check-equal? (labels o) '())))
+
 (test-case "a change by hand can say which command it is, and typing comes to the last"
   (with-app o
     (define (typed! s) (define m (hash-ref (value o) 1)) (call-as-command rename (list m s) (lambda () (opened-change! o "Rename" #:group 'title (lambda (all) (put all (struct-copy matter (hash-ref all 1) [title s])))))))

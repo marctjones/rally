@@ -101,6 +101,8 @@ Only @racket[commands] can be run, so a program lists what a script may do. All 
 @bold{What a command did elsewhere is not taken back}, such as a letter that was sent; the reason names it. @racket[work] is the signal that has the work, or a procedure of the place that gives it; without one it is that of the @racket[app]'s window at @racket[place]. With @racket[#f] there is
 none, and what was done stays done. @racket[author] is anything that @racket[work-change] takes.
 
+A script that comes to run itself, by way of a command that was made of another one, is refused.
+
 A program that is no @racket[app] tries a script by running it on a copy of its work. Give that run a @racket[place] of its own, and its @racket[command-log] a @racket[#:here?] that leaves that place out, or the trial is among what was done.}
 @defproc[(script-result [s script?] [commands (listof command?)] [opened opened?] [#:with with (hash/c symbol? any/c) (hasheq)]) any/c]{The value that the script would lead to in this window, or an @racket[off-because]. Nothing is changed. All its commands have to be made by @racket[change-command], as nobody
 can tell what another would do, and their kinds have to find things with @racket[find-in-work]. @racket[work-differences] says what is different.}

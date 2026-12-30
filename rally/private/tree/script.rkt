@@ -112,9 +112,10 @@
   (define problems (script-problems s commands))
   (cond
     [(pair? problems) (off-because (cdr (first problems)))]
+    [(memq s running) (off-because (word 'script-in-itself))]
     [else
      (define-values (result runs)
-       (as-asked-by author (lambda () (if (current-runs) (values (go) (current-runs)) (call-gathering-runs go)))))
+       (while-running s (lambda () (as-asked-by author (lambda () (if (current-runs) (values (go) (current-runs)) (call-gathering-runs go)))))))
      (match-define (list gave n wrong) result)
      (define after (and state (signal-peek state)))
      (define (heard! runs) (unless (current-runs) (call-at place (lambda () (for-each run-over! runs)))))
@@ -140,6 +141,11 @@
                                   " ")
                      #:offer (off-because-offer wrong))])]))
 (struct failure (exn))
+;; The scripts at work now, each run by the one behind it. One that comes to run itself, through a command that was made of another script, would never end
+(define running '())
+(define (while-running s thunk)
+  (define was running)
+  (dynamic-wind (lambda () (set! running (cons s was))) thunk (lambda () (set! running was))))
 ;; A work takes anything as an author, as a program that has names for people does; a request only its own
 (define (as-asked-by author thunk) (if (or (eq? author 'person) (author? author)) (call-as-author author thunk) (thunk)))
 (define (full-stop s) (if (regexp-match? #rx"[.?!]$" s) s (string-append s ".")))
