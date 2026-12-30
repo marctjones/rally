@@ -2626,6 +2626,7 @@ Change first what is expensive to change later.
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
 | 0.73 | A new bitmap is blanked by Skia, and the window's ground is laid only where it can be seen; less work for each cell of a table and each color (#746, #747) | Nothing |
 | 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737); an edit lays out only the lines that changed (#735) | Yes: a program that opens a door, shows a web page or searches changes a line |
+| 0.75 | A line of plain ASCII in one font is shaped without Skia's paragraph (#748, native set 21); a window draws first and tells assistive technology in the next turn (#735, #729); a change made later reaches every observer and is the person's (#750, #751) | Only for a program that asks for `(current-place)` or `(current-author)` in what runs later |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

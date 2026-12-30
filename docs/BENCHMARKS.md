@@ -92,6 +92,22 @@ On one Linux machine in the cloud with four processors, headless, three rounds i
 
 A start took 989 to 1,098 ms of processor time over both, with no difference beyond that spread. The machine was about half as fast as the one of the table for 0.64 below.
 
+## 0.75: a jump through a table beside 0.74, 30 December 2026
+
+A table of 100,000 rows and 200 columns, a different number in every cell, jumps by 768 points at a time, so that nearly every cell in view is new: some 740 texts in a window of 1440 x 900 points at scale 2 (#748). Without
+a screen, from the event to the end of its frame, the least of four rounds in turn; each version with its own published or built native library.
+
+| A frame | 0.74 | 0.75 |
+| --- | --- | --- |
+| Windows, GitHub's machine | 20.0 ms | 9.7 ms |
+| macOS, GitHub's Mac (Apple silicon) | 34.7 ms | 19.7 ms |
+| Linux, a cloud machine, busier than for 0.73 | 63 ms | 23 ms |
+
+Skia took 17 microseconds for a cell's text through its paragraph, and takes 4.7 without it. Of the 23 ms on Linux about 9 are painting, 4.5 shaping and 10 Rally's own.
+
+The twelve other actions of 0.73's table (scrolling, resizing, opening) are as they were on macOS and Windows: the differences are smaller than those between two rounds. What a table says in few different texts, such as words that
+come again, was already kept, and a jump there takes 9 ms on macOS and 5 on Windows with either.
+
 ## 0.74: a letter in a long text beside 0.73, 30 December 2026
 
 In Rackmac, with a Word file of 141 pages, from the key to the screen, in a real window on Linux without a graphics card: 200 letters in each of three rounds in turn (#735).

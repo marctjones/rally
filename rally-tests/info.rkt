@@ -5,4 +5,4 @@
 ;; five minutes on GitHub's Windows machine
 (define test-timeouts '(("rally-replay-check-1-test.rkt" 600) ("rally-replay-check-2-test.rkt" 600)
                         ("rally-replay-check-3-test.rkt" 600) ("rally-replay-check-4-test.rkt" 600)
-                        ("rally-manual-test.rkt" 600)))
+                        ("rally-manual-test.rkt" 600) ("rally-component-budget-test.rkt" 900)))   ; the budgets, measured only on Linux, take 270 s on a cloud machine alone

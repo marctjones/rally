@@ -5,14 +5,25 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.75, beta (30 December 2026)
+
+**A jump through a large table shows in half the time or less, and changes made later reach everybody.** Two kinds of program may have to change a line: [docs/MIGRATION.md](docs/MIGRATION.md) names them.
+
 - **Jumping through a large table** (#748): a frame in which every cell is new takes about 23 ms on Linux where it took 63, for some 740 texts in a window of 1440 x 900 points at scale 2. A line of plain ASCII in one font is shaped
-  without a paragraph of Skia's, which looked for directions, breaks and fonts in it; its letters are in the same places. Labels of every control gain by it. This needs new native libraries, set 21, which come with an install or an update.
+  without a paragraph of Skia's, which looked for directions, breaks and fonts in it; its letters are in the same places. Labels of every control gain by it. On GitHub's machines it takes 20 ms for 35 on macOS and 10 for 20 on Windows. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **With assistive technology switched on, a letter shows sooner** (#735, #729). A window told a screen reader about each change before it drew it. It now draws first and tells right after. In Rackmac with the same file, on Linux, the usual letter took 21 to 22 ms and takes 16 to 17, as without assistive technology. In a plain text of 180,000 characters it took 22 ms and takes 8.
 - Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
   was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
 - Corrected: what a derived value's code starts for later, such as a timer, may set state (#750).
 - Corrected: what a person does in a window that an assistant's or a script's command opened is the person's, and no longer the assistant's in a text's history and in `rally/work`. What a timer, a thread or `call-soon` does later is the person's too, as the manual said (#751).
   In the same way `(current-place)` is `#f` by then: a command that needs it later asks for it while it runs.
+
+The native libraries are new, set 21, in the release `rally-native-0.75`. Their interface is the same, so a program that builds them from the submodule works with its old ones, and gets the faster table with `cargo build --release` in `native/rally-skia`.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.75"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.75"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
 
 ## 0.74, beta (30 December 2026)
 
