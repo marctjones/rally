@@ -30,6 +30,7 @@ To the notes	Tab
 The top of them	ctrl+Home
 The first item	Down
 The second	Down
+The third, with a mark of the program's	Down
 After them	Down
 Back to an item	Up
 To the hours	Tab

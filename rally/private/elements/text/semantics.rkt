@@ -90,7 +90,8 @@
       '()))
 
 ;; What a person sees of the caret's paragraph and its text doesn't say: that it is a heading, and an item's number or bullet. The key has the
-;; paragraph's place, so that the same words are said again of another one. A program's own prefix (a line decoration's) is its own to tell.
+;; paragraph's place, so that the same words are said again of another one. Of an item it is what is
+;; shown before it, which a program's line decoration may have put in place of the marker (rally #727).
 (define (caret-line-nodes el)
   (define d (text-view-document el))
   (define t (editor-state-text d))
@@ -102,12 +103,25 @@
   (define said (said-at from))
   ;; the numbers are counted through the whole text, so they are asked for only where the paragraph says that it is an item
   (define item (and (hash-ref (said-at end) 'list-level #f) (text-list-item (state-rich-text d) from)))
+  (define marker (and item (marker-words item (prefix-at (flow-of el) from))))
   (define (says what words) (vnode (list what from) 'label words #:live 'polite))
   (append (if (hash-ref said 'heading #f) (list (says 'caret-heading (word 'heading-of (hash-ref said 'heading)))) '())
-          (if item
-              (let ([marker (if (list-item-number item) (list-item-label item) (word 'bullet))] [level (list-item-level item)])
-                (list (says 'caret-item (if (> level 1) (word 'item-level marker level) marker))))
+          (if marker
+              (let ([level (list-item-level item)]) (list (says 'caret-item (if (> level 1) (word 'item-level marker level) marker))))
               '())))
+;; What stands before the line that starts at from, or #f.
+(define (prefix-at f from)
+  (define r (flow-place-line (flow-place-at f from)))
+  (define prefix (and (flow-row-first? r) (flow-row-prefix r)))
+  (define words (and prefix (string-trim prefix)))
+  (and words (non-empty-string? words) words))
+;; How an item's marker is said: a number as it is, and a sign as a bullet, which readers pass over or call by the sign's name. "o" is the second
+;; level's bullet in word processors.
+(define (marker-words item shown)
+  (cond [(not shown) #f]
+        [(and (not (list-item-number item)) (equal? shown (list-item-label item))) (word 'bullet)]
+        [(and (regexp-match? #px"\\p{L}|\\p{N}" shown) (not (string=? shown "o"))) shown]
+        [else (word 'bullet)]))
 
 ;; What the program's recognizers found (rally #698). A reader hears the names in the text itself, and that one is linked as the caret comes onto it, or
 ;; as it is recognized there. Only a look for the program's things is given a node for each, as for those of #:objects.

@@ -47,11 +47,13 @@
 (define-values (page size on? count part tab-at done) (values (signal 0) (signal "Small") (signal #f) (signal 3) (signal "") (signal 0) (signal 1/4)))
 (define hours (vector (vector "Day" "Ada" "Grace") (vector "Monday" "3" "4") (vector "Tuesday" "5" "6")))
 (define slide (signal 1))
+; what stands before the last two lines is the program's: a mark in place of an item's number, and one before a line that is no item
+(define own-marks (decoration-set (list (line-decoration 20 #:prefix "(c) ") (line-decoration 25 #:prefix "Note: "))))
 (define notes
-  (let ([d0 (text-document "Shopping\nBread\nSalt\nThat is all" #:extensions (list (rich-text-extension)))])
-    (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty 31)
+  (let ([d0 (text-document "Shopping\nBread\nSalt\nMilk\nThat is all" #:extensions (list (rich-text-extension)))])
+    (apply-transaction d0 (rich-text-transaction d0 (rich-text-change (changes-empty 36)
                                                                       (append (list (property-step 0 8 'heading 1))
-                                                                              (for*/list ([at '(14 19)] [said '((list-level 1) (list-marker decimal))]) (property-step at (add1 at) (car said) (cadr said)))))
+                                                                              (for*/list ([at '(14 19 24)] [said '((list-level 1) (list-marker decimal))]) (property-step at (add1 at) (car said) (cadr said)))))
                                                  #f))))
 (define (open-more)
   (open-window
@@ -73,7 +75,7 @@
     (button (signal-map (lambda (n) (format "Slide ~a of 3. ~a" n (vector-ref #("The river" "The bridge" "The end") (sub1 n)))) slide)
             #:action (lambda () (signal-update! slide (lambda (n) (min 3 (add1 n))))))
     (list-view (list-source '()) #:name "Old plans" #:empty "Nothing was kept" #:height 40)
-    (text-view notes #:name "Notes" #:height 100)
+    (text-view notes #:name "Notes" #:height 120 #:decorations (list own-marks))
     (data-grid #:name "Hours" #:source (vector-grid-source hours #:header-rows 1) #:frozen-rows 1 #:height 110))))
 (module+ main
   (define more? (equal? (current-command-line-arguments) (vector "more")))
