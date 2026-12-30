@@ -7,6 +7,7 @@
 ;; - A button or a card has a script, a few lines that can be read (script.rkt). Whatever it does is one step, which Undo takes back.
 ;; - The cards are records: the same ones show as a card, a table or a calendar.
 ;; - The desk takes slips that are no kind of card yet. Lined up, those that are alike can become a table, and slips dropped on it its cards.
+;; - A question is a card too: fill in what you know, and the cards that fit fill its blanks (ask-view.rkt).
 ;; - A script reaches no file and no address before the person has said yes to that one.
 ;; - An assistant proposes single parts and lines, which show on the card and count only once they are accepted.
 ;; - A card fits a narrow window and large letters, and is read in the order in which its parts stand.
@@ -18,10 +19,10 @@
 (require racket/contract/base racket/file racket/list racket/match racket/runtime-path racket/string compiler/find-exe
          "../../../rally/main.rkt" "../../../rally/work.rkt" (only-in "../../../rally/objects.rkt" command command-run-on kind need hint-line) "../../../rally/documents.rkt" "../../../rally/door.rkt" (only-in "../../../rally/door-client.rkt" door-directory) "../../../rally/grid.rkt" (only-in "../../../rally/element.rkt" root-focused element-root element-absolute-bounds rect-w rect-h)
          (only-in "../../../rally/editor.rkt" text-view?) "../../../rally-kit/badge.rkt" "../../../rally-kit/segmented.rkt" (only-in "../../../rally-kit/private/parts.rkt" ground)
-         "../base/things.rkt" "../base/copies.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "piles.rkt" "run.rkt" "board.rkt" "desk.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
+         "../base/things.rkt" "../base/copies.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "piles.rkt" "run.rkt" "board.rkt" "desk.rkt" "asking.rkt" "ask-view.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
          (only-in "../card-file/days.rkt" [today today-now] day-text))
 (provide (contract-out [struct cardstock ([window window?] [state signal?] [here signal?] [build? signal?] [band signal?] [helping? signal?] [file document?] [go! procedure?] [door signal?] [seen-as signal?])]
-                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk) #:today (-> string?)) cardstock?)]))
+                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk 'ask) #:today (-> string?)) cardstock?)]))
 (define-runtime-path helper-program "helper.rkt")
 (define-runtime-path assistant-program "assistant.rkt")
 
@@ -56,6 +57,7 @@
   (define tool (signal #f))
   (define chosen (signal #f))                       ; the part or proposal that is chosen while building
   (define seen-as (signal first-seen))
+  (define asked (signal no-question))               ; the cards with blanks
   (define lifted (signal '()))                      ; what is chosen on the desk: ids
   (define writing (signal #f))                      ; the slip that is being written on
   (define planned (signal #f))                      ; the slips that may become a table, while one looks at that: (cons ids heading)
@@ -650,6 +652,7 @@
                    (case v
                      [(table) (signal-view (signal-map (lambda (s id) (and id (cons id (map (lambda (f) (cons (thing-id f) (part-type f))) (if (store-thing s id) (fields-of s id) '()))))) state sort-here) #:grow 1 (lambda (v) (if v (table-view (car v)) (text ""))))]
                      [(desk) (desk-view)]
+                     [(ask) (ask-view state asked today #:on-keep (lambda (q words) (change! "Keep a question" (lambda (s) (keep-question s words q)))) #:on-forget (lambda (id) (change! "Forget a question" (lambda (s) (remove-thing s id)))))]
                      [(calendar) (signal-view sort-here #:grow 1 (lambda (id) (if id (calendar-view id) (text ""))))]
                      [else
                       (signal-view face #:grow 1
@@ -825,7 +828,7 @@
     (document all #:new (lambda () (new-work (new-stack))) #:read read-stack-file #:write write-work! #:same? (lambda (a b) (equal? (work-value a) (work-value b))) #:file-name "Stack.json" #:filters '(("Stacks" ("json")))
               #:show! (lambda (s)
                         (new-step!) (leave-text!) (hash-clear! allowed) (set! changed '())
-                        (with-transaction (signal-set! all s) (signal-set! clashes '()) (signal-set! lifted '()) (signal-set! writing #f) (signal-set! planned #f) (signal-set! back '()) (signal-set! chosen #f) (signal-set! band #f) (signal-set! build? #f) (signal-set! seen-as 'card) (signal-set! here (first-card (work-value s))))
+                        (with-transaction (signal-set! all s) (signal-set! clashes '()) (signal-set! asked no-question) (signal-set! lifted '()) (signal-set! writing #f) (signal-set! planned #f) (signal-set! back '()) (signal-set! chosen #f) (signal-set! band #f) (signal-set! build? #f) (signal-set! seen-as 'card) (signal-set! here (first-card (work-value s))))
                         (when (signal-peek here) (opened! (signal-peek here))))
               #:on-saved (lambda (_) (new-step!))))
   (define titles (signal-map (lambda (s h) (cond [(and h (card-sort s h)) => (lambda (t) (define ids (map thing-id (cards-of s (thing-id t)))) (format "~a ~a of ~a" (name-of t) (add1 (or (index-of ids h) 0)) (length ids)))] [else ""])) state here))
@@ -836,7 +839,7 @@
        (toolbar #:name "Stack" previous next new-one 'separator undo redo 'separator show-steps let-in)
        (row #:padding 8 #:gap 12 #:align 'center
             (segmented '(#f #t) #:name "Use or build" #:label (lambda (b?) (if b? "Build" "Use")) #:selected build? #:on-change (lambda (b?) (unless (eq? b? (signal-peek build?)) (flip!))))
-            (segmented '(desk card table calendar) #:name "Show as" #:label (lambda (v) (string-titlecase (symbol->string v))) #:selected seen-as
+            (segmented '(desk card table calendar ask) #:name "Show as" #:label (lambda (v) (string-titlecase (symbol->string v))) #:selected seen-as
                        #:on-change (lambda (v) (settle!) (stop-writing!) (leave-text!) (unless (eq? v 'desk) (signal-set! planned #f)) (unless (eq? v 'card) (signal-set! build? #f)) (when (says? (signal-peek band)) (signal-set! band #f)) (signal-set! seen-as v)))
             (signal-view kinds (lambda (ks) (if (> (length ks) 1)
                                                 (choice (map car ks) #:name "Kind of card" #:label (lambda (id) (cdr (assoc id ks))) #:selected sort-here
@@ -866,7 +869,8 @@
   (require racket/cmdline)
   (define sample? #f)
   (define desk? #f)
-  (define path (command-line #:program "cardstock" #:once-each [("--sample") "Open a cut list for a small workshop" (set! sample? #t)] [("--desk") "Open a desk with slips on it" (set! desk? #t)] #:args ([file #f]) file))
+  (define ask? #f)
+  (define path (command-line #:program "cardstock" #:once-each [("--sample") "Open a cut list for a small workshop" (set! sample? #t)] [("--desk") "Open a desk with slips on it" (set! desk? #t)] [("--ask") "Open a shop's customers and repairs, to ask about them" (set! ask? #t)] #:args ([file #f]) file))
   (set-app-name! "Cardstock")
-  (void (call-now (lambda () (cond [desk? (open-cardstock path #:stack (sample-desk) #:show 'desk)] [sample? (open-cardstock path #:stack (sample-stack (today-now)))] [else (open-cardstock path)]))))
+  (void (call-now (lambda () (cond [ask? (open-cardstock path #:stack (sample-shop (today-now)) #:show 'ask)] [desk? (open-cardstock path #:stack (sample-desk) #:show 'desk)] [sample? (open-cardstock path #:stack (sample-stack (today-now)))] [else (open-cardstock path)]))))
   (wait-for-windows))

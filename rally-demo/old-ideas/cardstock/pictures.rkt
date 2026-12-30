@@ -38,6 +38,21 @@
 (press-button! w0 "Make the Table")
 (shot! w0 "0d-a-table-on-the-desk")
 
+;; cards with blanks: one that is filled in, and two that share a blank
+(define ca (open-cardstock #:stack (sample-shop today) #:show 'ask #:today (lambda () today)))
+(define wa (cardstock-window ca))
+(size! 1180 900)
+(press-button! wa "Ask with a card of Repair")
+(settle)
+(type! (find wa #:role 'text-input #:name "Status") "waiting")
+(settle)
+(shot! wa "0e-a-card-with-blanks")
+(press-button! wa "Ask with a card of Customer")
+(settle)
+(type! (find wa #:role 'text-input #:name "Town") "Fernhill")
+(settle)
+(shot! wa "0f-one-blank-on-two-cards")
+
 ;; an empty card, and what the helper proposes for it
 (define c (open-cardstock #:today (lambda () today)))
 (define w (cardstock-window c))

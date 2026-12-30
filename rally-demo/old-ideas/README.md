@@ -5,7 +5,7 @@ Three programs that try ideas of older systems on Rally. They are samples to use
 - **`card-file/`**: cards as in HyperCard, lines that file themselves as in Lotus Agenda, and links that both ends know.
   `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`
 - **`cardstock/`**: a HyperCard for now. You start with an empty card, draw on it and use it, in one window.
-  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, `--sample` for the cut list of a small workshop, or `--desk` for slips that could become a table.
+  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, `--sample` for the cut list of a small workshop, `--desk` for slips that could become a table, or `--ask` for a shop to ask about.
 - **`fieldbook/`**: a FileMaker for now. You type a name to relate two records, and change a form where you use it.
   `racket rally-demo/old-ideas/fieldbook/fieldbook.rkt [file]`
 
@@ -49,6 +49,13 @@ What HyperCard did best was that using and building were one thing. That is kept
   - It misses what a person sees at once: plain lists of names, and pairs of slips side by side. For those, choose the slips and press *Make a Table*.
     A day is read only as `2027-03-15` or `15 March 2027`, since 3/4 means two days.
   - The idea is spatial hypertext, after [VIKI](https://people.engr.tamu.edu/shipman/abstracts/chi95-abstract.html) by Shipman, Marshall and Moran (1995), which looked for structure in how people lay things out.
+- **A question is a card with blanks.** Under *Ask*, take a card and fill in what you know: a word, `> 100`, `< today`, `not Done`, `empty`. The cards that fit fill the
+  rest, one after the other, and all of them stand in a table below. No field is the one that is asked for, so the same card finds a customer's repairs and a repair's customer.
+  - A second card asks about both at once. Where two fields say the same, such as *Customer* of a repair and *Name* of a customer, they share a blank from the start;
+    the chain beside a field changes that. *There is no such card* finds customers without a repair. A line above says in words what is asked.
+  - Asking changes nothing. *Keep This* saves the question with the stack, and it finds what fits then.
+  - It is [Query by Example](https://dblp.org/rec/conf/afips/Zloof75) (Moshe Zloof, 1975) and Prolog's pattern with blanks, without a variable to write. Underneath is plain matching
+    with an index, and no Prolog or Datalog: a question has no rules in it, and Racket's `datalog` takes seconds for 3,000 cards. A test holds the two against each other.
 - **Use and Build are a switch.** Build, then draw fields, buttons, words, lines, frames, ovals and pencil strokes on the card, move them and size them, with
   the mouse or with Tab, the arrows and Shift with the arrows. Then use the same card. A part is on every card of its kind, or on one card only.
 - **One script language**, a line for each thing: `set Due to today + 14`, `for each Cut where Sawn is no`, `show left & " pieces"`. A button has a script, and so has a kind of

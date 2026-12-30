@@ -2,7 +2,7 @@
 ;; Cardstock's window, used as a person uses it, on a host without a screen; and the helper and the assistant's server, which are programs of their own.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit json racket/file racket/list racket/port racket/runtime-path racket/string compiler/find-exe
-         "../rally/main.rkt" "../rally/work.rkt" "../rally/documents.rkt" (except-in "../rally/test.rkt" read-text) (only-in "../rally/element.rkt" element-absolute-bounds rect-w rect-h) (only-in "../rally/objects.rkt" shown-objects shown-object-name shown-object-value shown-object-bounds shown-object-at) (only-in "../rally/draw.rkt" rect-x rect-y)
+         "../rally/main.rkt" "../rally/work.rkt" "../rally/documents.rkt" (except-in "../rally/test.rkt" read-text) (only-in "../rally/element.rkt" property element-absolute-bounds rect-w rect-h) (only-in "../rally/objects.rkt" shown-objects shown-object-name shown-object-value shown-object-bounds shown-object-at) (only-in "../rally/draw.rkt" rect-x rect-y)
          "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/cardstock/model.rkt" "../rally-demo/old-ideas/cardstock/sample.rkt" "../rally-demo/old-ideas/cardstock/outside.rkt" "../rally-demo/old-ideas/cardstock/cardstock.rkt")
 (define-runtime-path assistant "../rally-demo/old-ideas/cardstock/assistant.rkt")
 (define folder (make-temporary-directory "cardstock-test-~a"))
@@ -389,3 +389,37 @@
   (press! (win c) 'escape) (settle!)
   (press-it! c "3 alike: make a table?") (settle!) (press-it! c "Make the Table") (settle!)
   (check-true (pair? (filter (lambda (t) (regexp-match? #rx"Old" t)) (rows c "Item")))))
+
+(test-case "a card is asked with blanks, and what fits fills them, from either side"
+  (define c (open-cardstock #:stack (sample-shop today) #:show 'ask #:today (lambda () today)))
+  ((headless-control) 'resize! (last ((headless-control) 'windows)) 1180 1000 1) (settle!)
+  (define (blank name [nth 0]) (list-ref (find-all (win c) #:role 'text-input #:name name) nth))
+  (define (in-blank name) (property (handle-element (blank name)) 'placeholder))
+  (define n (steps c))
+  (press-it! c "Ask with a card of Repair") (settle!)
+  (check-true (has? c "1 of 5 answers"))
+  (type! (blank "Item") "book") (settle!)
+  (check-true (has? c "1 of 1 answer"))
+  (check-equal? (in-blank "Customer") "Tomas Reed")
+  (press-it! c "Ask with a card of Customer") (settle!)
+  (check-equal? (in-blank "Phone") "555 0117")
+  ;; the other way round: the customer is known, and not the repair
+  (write-in! c "Item" " ") (press! (win c) 'backspace) (type! (blank "Name") "ines") (settle!)
+  (check-true (has? c "1 of 2 answers"))
+  (check-equal? (in-blank "Item") "Rocking chair")
+  (press-it! c "Next answer") (settle!)
+  (check-equal? (in-blank "Item") "Oak table")
+  (check-equal? (steps c) n)                                          ; to ask changes nothing
+  ;; it is kept in the stack, and found again
+  (press-it! c "Keep This") (settle!)
+  (check-equal? (steps c) (add1 n))
+  (press-it! c "Start Again") (settle!)
+  (check-false (has? c #rx"answers"))
+  ;; customers without a repair
+  (press-it! c "Ask with a card of Customer") (settle!)
+  (press-it! c "Ask with a card of Repair") (settle!)
+  (click! (last (find-all (win c) #:role 'checkbox #:name "There is no such card"))) (settle!)
+  (check-true (has? c "1 of 1 answer"))
+  (check-equal? (in-blank "Name") "Omar Haddad")
+  (type! (blank "Hours") "many") (settle!)
+  (check-true (has? c #rx"^Hours: Nothing here is called many")))
