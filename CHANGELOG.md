@@ -21,6 +21,7 @@ A program with a web page window or full-text search adds a package. [docs/MIGRA
   that setting**, or its clients get only its own requests. `#:act?` and `#:without` are gone.
 - **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
   package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
+- **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
 - **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
 - Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.
 
