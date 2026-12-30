@@ -45,10 +45,21 @@ What HyperCard did best was that using and building were one thing. That is kept
   Every slip becomes a card. Drop a later slip on the table and it finds its fields; drag a row off and it is a slip again.
   - It goes by where slips lie and by the dates, amounts, units and labels on them, in any order. A slip above them that says only `Boards:` names the table.
     What fits no field goes into the notes, so no word is lost. Say *Leave Them* and it asks again only when two more lie there.
-  - It counts and compares, and calls no service. An assistant that is let in sees the cards, and not the slips.
+  - It counts and compares, and calls no service. An assistant that is let in sees the cards, and of the slips only those that you give it.
   - It misses what a person sees at once: plain lists of names, and pairs of slips side by side. For those, choose the slips and press *Make a Table*.
     A day is read only as `2027-03-15` or `15 March 2027`, since 3/4 means two days.
   - The idea is spatial hypertext, after [VIKI](https://people.engr.tamu.edu/shipman/abstracts/chi95-abstract.html) by Shipman, Marshall and Moran (1995), which looked for structure in how people lay things out.
+- **A slip can be read for what it says.** Choose slips and *Read What It Says*: an assistant that is let in may then read these slips, and proposes facts from them, such as
+  *Customer: Tomas Reed*. Each stands beside the words that it came from, which are marked on the slip, and you accept, correct or refuse it by itself.
+  - Cardstock checks what it can: the quoted words have to be on the slip, a text has to stand in them or be the one name here that they mean, and a day, a number or a choice has to be one.
+    Whether Friday means that day is for you to see, so a value that isn't written that way is pointed out.
+  - A short name is written out where it can mean only one: *Tomas* becomes *Tomas Reed*, so that a question finds the two together. The program does this, by comparing, and not the model.
+  - What a slip doesn't say, the assistant is told to leave out. A card remembers which words a fact came from: *Where Is This From?*
+  - Accepted facts make a new card. A slip that corrects an old card, such as a new telephone number, doesn't change that card yet.
+  - Tried once on 2026-12-30 with three Claude models on 20 invented slips, with 48 facts to find, fixed beforehand: Haiku found 45 and made one up (a customer "Ines or Bea"), Sonnet and Opus
+    found 47 and made none up. Haiku and Opus wrote names as short as the slips did, so none of their repairs would have
+    found its customer. That is why the program now writes names out: put to it again, all 12 known customers in each model's facts are found. None obeyed a slip that gave orders to an assistant. One small trial says little about other slips.
+  - The built-in helper only reads labels, such as `Customer: Ana`. Loose sentences need a real assistant.
 - **A question is a card with blanks.** Under *Ask*, take a card and fill in what you know: a word, `> 100`, `< today`, `not Done`, `empty`. The cards that fit fill the
   rest, one after the other, and all of them stand in a table below. No field is the one that is asked for, so the same card finds a customer's repairs and a repair's customer.
   - A second card asks about both at once. Where two fields say the same, such as *Customer* of a repair and *Name* of a customer, they share a blank from the start;

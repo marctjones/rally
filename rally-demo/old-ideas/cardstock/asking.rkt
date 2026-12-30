@@ -21,6 +21,7 @@
   [given-trouble (-> things? thing? string? string? (or/c #f string?))]
   [question-words (-> things? question? string?)]
   ;; ---- changing a question
+  [likely-link (-> things? id/c id/c (or/c #f (cons/c id/c id/c)))]
   [ask-for (-> things? question? id/c question?)]
   [without-card (-> question? exact-nonnegative-integer? question?)]
   [write-given (-> question? exact-nonnegative-integer? id/c string? question?)]

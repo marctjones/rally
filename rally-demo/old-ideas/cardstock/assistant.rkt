@@ -3,6 +3,6 @@
 ;;
 ;;   claude mcp add cardstock -- racket /full/path/to/rally-demo/old-ideas/cardstock/assistant.rkt
 ;;
-;; It finds the program only while "Let an Assistant In" is on there. What it can do is in tools.rkt: read the stack, and propose.
+;; It finds the program only while "Let an Assistant In" is on there. What it can do is in tools.rkt: read the stack and the slips that a person gave it, and propose.
 (require "../../../rally/door-mcp.rkt" "tools.rkt")
-(module+ main (serve-door door-name #:tools (list read-tool part-tool script-tool) #:without (append (remove "watch" left-out) '("wait")) #:server "cardstock" #:instructions instructions))
+(module+ main (serve-door door-name #:tools (list read-tool part-tool script-tool fact-tool) #:without (append (remove "watch" left-out) '("wait")) #:server "cardstock" #:instructions instructions))

@@ -62,4 +62,9 @@
           `(("Rocking chair" "Ines Moreau" "Waiting" ,(day 3) 2.5) ("Oak table" "Ines Moreau" "Done" ,(day -9) 6) ("Drawer front" "Tomas Reed" "At work" ,(day -2) 1)
             ("Picture frame" "Bea Lindqvist" "Waiting" ,(day 12) 0.5) ("Bookcase" "Tomas Reed" "Waiting" ,(day -1) 8))))
   (define note (first (sorts s)))
-  (remove-sort s (thing-id note)))
+  ;; two slips: one with labels, and one as it is written down on the telephone
+  (for/fold ([s (remove-sort s (thing-id note))]) ([t (in-list (list (format "Item: Kitchen stool\nCustomer: Bea Lindqvist\nPromised: ~a" (day 9))
+                                                                     "Tomas rang again. The bookcase wobbles, it still stands here waiting. Three hours at most. Wants it back Friday."))]
+                                                  [left (in-list '(40 280))])
+    (define-values (s* _) (put-slip s t left 60))
+    s*))

@@ -6,13 +6,13 @@
 (require racket/contract/base racket/list racket/match racket/string "../../../rally/main.rkt" "../../../rally/element.rkt" "../../../rally/draw.rkt" (only-in "piles.rkt" slip-width))
 (provide desk desk?
          (contract-out
-          [struct slip-shape ([id any/c] [text string?] [left real?] [top real?])]
+          [struct slip-shape ([id any/c] [text string?] [left real?] [top real?] [marks (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]
           [struct tray-shape ([id any/c] [name string?] [columns (listof (cons/c string? boolean?))] [rows (listof (cons/c any/c (listof string?)))] [left real?] [top real?])]
           [struct pile-shape ([ids (listof any/c)] [words string?])]
           [slip-height (->* (string?) (theme?) real?)]
           [tray-size (->* (tray-shape?) (theme?) (values real? real?))]))
 
-(struct slip-shape (id text left top) #:transparent)
+(struct slip-shape (id text left top marks) #:transparent)               ; marks: from and to, of the words that a proposed fact came from
 ;; columns: a name, and whether it holds amounts, which stand at the right. rows: a card's id and its cells
 (struct tray-shape (id name columns rows left top) #:transparent)
 ;; Slips that could be a table, and what their mark says
@@ -23,8 +23,17 @@
 (define head-high 34)
 (define most-rows 12)
 (define (body theme) (theme-type theme 'body))
-(define (lay theme t) (lay-out-text (list (styled-run (if (string=? "" t) " " t) (body theme) (theme-color theme 'text))) #:width (- slip-width (* 2 pad))))
-(define (slip-lines theme t) (map (lambda (l) (lay theme l)) (string-split t "\n" #:trim? #f)))
+(define (slip-lines theme t [marks '()])
+  (define ink (theme-color theme 'text))
+  (define (marked? i) (for/or ([m (in-list marks)]) (and (<= (car m) i) (< i (cdr m)))))
+  (define-values (lines _)
+    (for/fold ([out '()] [at 0] #:result (values (reverse out) at)) ([l (in-list (string-split t "\n" #:trim? #f))])
+      (define n (string-length l))
+      ;; where a mark begins or ends in this line
+      (define cuts (remove-duplicates (append (list 0) (filter (lambda (i) (< 0 i n)) (sort (append-map (lambda (m) (list (- (car m) at) (- (cdr m) at))) marks) <)) (list n))))
+      (define runs (for/list ([a (in-list cuts)] [b (in-list (if (= n 0) '() (cdr cuts)))]) (if (marked? (+ at a)) (styled-run (substring l a b) (body theme) (theme-color theme 'accent-text) #:underline? #t) (styled-run (substring l a b) (body theme) ink))))
+      (values (cons (lay-out-text (if (null? runs) (list (styled-run " " (body theme) ink)) runs) #:width (- slip-width (* 2 pad))) out) (+ at n 1))))
+  lines)
 (define (slip-height t [theme light-theme]) (max 36 (ceiling (+ 16 (for/sum ([l (in-list (slip-lines theme (if (string=? "" t) " " t)))]) (text-layout-height l))))))
 (define (width-of t font) (let-values ([(w _) (text-size t font)]) w))
 (define (tray-widths t theme)
@@ -244,18 +253,18 @@
     (define-values (x y) (place (tray-shape-id t) (tray-shape-left t) (tray-shape-top t)))
     (match-define (list _ _ tw th) (tray-box el t))
     (call-with-translation g x y (lambda () (paint-tray g theme t tw th chosen (equal? (tray-shape-id t) (property el 'aim))))))
-  (define (paint-slip id t x y tilt?)
+  (define (paint-slip id t x y tilt? [marks '()])
     (define sh (slip-height t theme))
     (define on? (member id chosen))
     (draw-shadow! g (list (shadow #:y (if tilt? 6 1) #:blur (if tilt? 12 3) #:color (color-with-alpha (color 'text) (if tilt? 0.25 0.18)))) x y slip-width sh 3)
     (fill-rounded-rect! g (color 'surface) x y slip-width sh 3)
     (fill-rounded-rect! g (color-with-alpha (color 'caution) 0.10) x y slip-width sh 3)
     (stroke-rounded-rect! g (color (if on? 'accent 'stroke)) (if on? 2 1) (+ x 0.5) (+ y 0.5) (- slip-width 1) (- sh 1) 3)
-    (void (for/fold ([ly (+ y 8)]) ([l (in-list (slip-lines theme t))]) (draw-text-layout! g l (+ x pad) ly) (+ ly (text-layout-height l)))))
+    (void (for/fold ([ly (+ y 8)]) ([l (in-list (slip-lines theme t marks))]) (draw-text-layout! g l (+ x pad) ly) (+ ly (text-layout-height l)))))
   (define-values (lifted lying) (partition (lambda (s) (and shift (member (slip-shape-id s) moving))) (property el 'slips)))
   (for ([s (in-list (append lying lifted))] #:unless (equal? (slip-shape-id s) (property el 'editing)))
     (define-values (x y) (place (slip-shape-id s) (slip-shape-left s) (slip-shape-top s)))
-    (paint-slip (slip-shape-id s) (slip-shape-text s) x y (and shift (member (slip-shape-id s) moving) #t)))
+    (paint-slip (slip-shape-id s) (slip-shape-text s) x y (and shift (member (slip-shape-id s) moving) #t) (slip-shape-marks s)))
   ;; a row on its way off its table
   (when (and shift hold (eq? 'row (held-kind hold)))
     (define cells (for/or ([t (in-list (property el 'trays))]) (assoc (first moving) (tray-shape-rows t))))

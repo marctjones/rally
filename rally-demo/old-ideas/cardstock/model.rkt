@@ -99,10 +99,11 @@
             'slip (list (cons 'text string?) (cons 'left size?) (cons 'top size?))
             'tray (list (cons 'sort sort?) (cons 'left size?) (cons 'top size?))
             'apart (list (cons 'ids strings?))
+            'fact (list (cons 'slip id/c) (cons 'on id/c) (cons 'value string?) (cons 'words string?) (cons 'answer string?) (cons 'by string?) (cons 'card id/c))
             'question (list (cons 'name string?) (cons 'cards question-cards?) (cons 'links question-links?))
             'proposal (part-checks (list (cons 'what (lambda (v) (member v (cons "script" whats)))) (cons 'on (lambda (v) (and (id/c v) (or (not (store-thing s v)) (memq (thing-kind (store-thing s v)) '(sort part))))))
                                          (cons 'answer string?) (cons 'by string?) (cons 'reason string?) (cons 'old string?)))))
-  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason) 'slip '(text left top) 'tray '(sort left top) 'apart '(ids) 'question '(name cards links)))
+  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason) 'slip '(text left top) 'tray '(sort left top) 'apart '(ids) 'question '(name cards links) 'fact '(slip on value words answer by)))
   (cond [(null? (sorts s)) "It holds no kind of card, so it is no stack."]
         [else
          (for*/or ([(kind its) (in-hash checks)] [t (in-list (store-things s kind))] [c (in-list its)])
