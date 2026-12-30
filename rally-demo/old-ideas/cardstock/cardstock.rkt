@@ -17,7 +17,7 @@
 (require racket/contract/base racket/file racket/list racket/match racket/runtime-path racket/string compiler/find-exe
          "../../../rally/main.rkt" "../../../rally/work.rkt" (only-in "../../../rally/objects.rkt" command command-run-on kind need hint-line) "../../../rally/documents.rkt" "../../../rally/door.rkt" (only-in "../../../rally/door-client.rkt" door-directory) "../../../rally/grid.rkt" (only-in "../../../rally/element.rkt" root-focused)
          (only-in "../../../rally/editor.rkt" text-view?) "../../../rally-kit/badge.rkt" "../../../rally-kit/segmented.rkt" (only-in "../../../rally-kit/private/parts.rkt" ground)
-         "../base/things.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "run.rkt" "board.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
+         "../base/things.rkt" "../base/copies.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "run.rkt" "board.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
          (only-in "../card-file/days.rkt" [today today-now] day-text))
 (provide (contract-out [struct cardstock ([window window?] [state signal?] [here signal?] [build? signal?] [band signal?] [helping? signal?] [file document?] [go! procedure?] [door signal?])]
                        [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:today (-> string?)) cardstock?)]))
@@ -381,12 +381,37 @@
             (row #:gap 8
                  (button "Accept" #:style-class 'accent #:enabled? (signal-map (lambda (t) (if (string=? "" t) #t (off-because t))) trouble) #:action (lambda () (do! accept-proposal id)))
                  (button "Refuse" #:action (lambda () (do! refuse-proposal id))))))
+  ;; What two copies both changed waits here until one chooses, and no longer than the stack is open
+  (define clashes (signal '()))
+  (define (value-words v) (cond [(eq? v 'absent) "nothing"] [(hash? v) "as it was changed"] [(boolean? v) (if v "yes" "no")] [(equal? v "") "empty"] [else (format "~a" v)]))
+  (define (clash-view c)
+    (define field (clash-field c))
+    (define (settled!) (signal-update! clashes (lambda (l) (remq c l))))
+    (define (take-theirs s)
+      (define id (clash-id c))
+      (define theirs (clash-theirs c))
+      (without-loose (cond [(not field) (if (eq? theirs 'absent) (hash-remove s id) (hash-set s id theirs))]
+                           [(not (store-thing s id)) s]
+                           [(eq? theirs 'absent) (hash-update s id (lambda (e) (hash-remove e field)))]
+                           [else (hash-update s id (lambda (e) (hash-set e field theirs)))])))
+    (define words (clash-words (now) (clash-id c) field))
+    (column #:gap 8 #:padding 10 #:align 'stretch #:backdrop (ground #:fill 'surface #:line 'caution #:radius 6)
+            (text words #:font 'body-strong #:wrap? #t)
+            (and field (text (format "Here: ~a. In the other copy: ~a." (value-words (clash-ours c)) (value-words (clash-theirs c))) #:wrap? #t))
+            (row #:gap 8
+                 (button "Keep This One" #:action settled!)
+                 (button "Take the Other" #:action (lambda ()
+                                                     (define after (take-theirs (now)))
+                                                     (define wrong (stack-fault after))
+                                                     (cond [wrong (say! "It can't be taken: ~a" wrong)]
+                                                           [else (leave-text!) (settled!) (change! (format "Take the other: ~a" words) (lambda (_) after))]))))))
   (define waiting (signal-map (lambda (s) (map thing-id (proposals s))) state))
   (define (suggestions)
     (column #:gap 10 #:align 'stretch
             (secondary "Say below what you need, such as “add a due date and warn me a week before”. What is proposed waits here. Change it, accept it or refuse it.")
+            (keyed-view clashes #:key values #:gap 10 clash-view)
             (keyed-view waiting #:key values #:gap 10 suggestion)
-            (text "Nothing is waiting." #:style-class 'secondary #:visible? (signal-map null? waiting))))
+            (text "Nothing is waiting." #:style-class 'secondary #:visible? (signal-map (lambda (w c) (and (null? w) (null? c))) waiting clashes))))
 
   ;; ---- what was done ----
   (define chosen-step (signal #f))
@@ -620,13 +645,27 @@
             #:run (lambda ()
                     (choose-file window 'open #:filters '(("Stacks" ("json")))
                                  (lambda (paths) (when paths (bring-in! (first paths))))))))
-  (define (bring-in! _path) (say! "Two copies can not be brought together in this version yet."))
+  (define (bring-in! path)
+    (define other (with-handlers ([exn:fail? exn-message]) (read-stack-file path)))
+    (cond
+      [(string? other) (signal-set! band (fails other #f))]
+      [(not (for/or ([id (in-hash-keys (work-value other))]) (hash-has-key? (now) id))) (signal-set! band (fails "This is another stack, and no copy of this one." #f))]
+      [else
+       (settle!) (leave-text!)
+       (define-values (s n both) (bring-together (signal-peek all) other))
+       (hash-clear! allowed)                         ; what came in was not here when something was allowed
+       (define-values (_base name _dir?) (split-path path))
+       (change! (format "Bring in ~a" name) (lambda (_) (without-loose s)))
+       (signal-set! clashes both)
+       (when (pair? both) (signal-set! side 'suggestions))
+       (signal-set! band (says (format "~a in the other copy.~a" (if (= n 1) "One step was new" (format "~a steps were new" n))
+                                       (if (null? both) "" " Both copies changed the same thing in different ways. What is here stays unless you take the other, at the right."))))]))
   (define without-steps (action 'without-steps "Save a Copy Without History…" #:run (lambda () (document-save-copy! file #:content work-forget-steps))))
   (define file
     (document all #:new (lambda () (new-work (new-stack))) #:read read-stack-file #:write write-work! #:same? (lambda (a b) (equal? (work-value a) (work-value b))) #:file-name "Stack.json" #:filters '(("Stacks" ("json")))
               #:show! (lambda (s)
                         (new-step!) (leave-text!) (hash-clear! allowed) (set! changed '())
-                        (with-transaction (signal-set! all s) (signal-set! back '()) (signal-set! chosen #f) (signal-set! band #f) (signal-set! build? #f) (signal-set! seen-as 'card) (signal-set! here (first-card (work-value s))))
+                        (with-transaction (signal-set! all s) (signal-set! clashes '()) (signal-set! back '()) (signal-set! chosen #f) (signal-set! band #f) (signal-set! build? #f) (signal-set! seen-as 'card) (signal-set! here (first-card (work-value s))))
                         (when (signal-peek here) (opened! (signal-peek here))))
               #:on-saved (lambda (_) (new-step!))))
   (define titles (signal-map (lambda (s h) (cond [(and h (card-sort s h)) => (lambda (t) (define ids (map thing-id (cards-of s (thing-id t)))) (format "~a ~a of ~a" (name-of t) (add1 (or (index-of ids h) 0)) (length ids)))] [else ""])) state here))

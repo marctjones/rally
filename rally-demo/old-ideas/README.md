@@ -44,7 +44,8 @@ What HyperCard did best was that using and building were one thing. That is kept
   window says what a click does there.
 - **Undo is Rally's** (`rally/work`). Every step has its author, an assistant's too, and any one step can be taken back by itself from the list under Steps, unless something else stands on it.
 - **A stack is one JSON file**: the things that are there, and the steps that led to them (`base/things.rkt`). It keeps what was deleted, so give away the one that
-  *Save a Copy Without History* makes. *Bring In Another Copy* puts two copies together. A file is checked when it is opened.
+  *Save a Copy Without History* makes. *Bring In Another Copy* puts two copies together: what only one changed is
+  taken, and what both changed waits at the right for you to choose. A file is checked when it is opened.
 - **A card fits its window.** In a narrow one, or with large letters, the parts stand one under the other in the order in which they are read.
 
 Not there yet: pictures, sound, links in a text, a script that draws, and stacks that use each other. `cardstock/pictures.rkt FOLDER` makes pictures of it.

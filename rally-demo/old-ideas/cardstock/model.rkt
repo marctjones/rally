@@ -15,6 +15,8 @@
   [board-width real?] [board-step exact-positive-integer?] [whats (listof string?)] [types (listof (cons/c string? string?))]
   [new-stack (->* () (string?) things?)]
   [stack-fault (-> things? (or/c #f string?))]
+  [without-loose (-> things? things?)]
+  [clash-words (-> things? id/c (or/c #f symbol?) string?)]
   ;; ---- asking
   [sorts (-> things? (listof thing?))]
   [name-of (-> thing? string?)]
@@ -98,6 +100,20 @@
            (and (if (eq? v absent-here) (memq (car c) (hash-ref needed kind)) (not ((cdr c) v)))
                 (if (and (memq (car c) '(on sort)) (id/c v)) (format "~a belongs to something that is not there." (if (eq? kind 'part) (called t) "A card")) (format "~a of ~a is not right." (car c) (thing-id t)))))]))
 (define absent-here (string->uninterned-symbol "absent"))
+
+;; Two copies brought together can hold a part or a card whose kind or card one of them deleted: it goes too.
+(define (without-loose s)
+  (define (loose? t) (case (thing-kind t) [(card) (not (store-thing s (thing-field t 'sort)))] [(part) (not (store-thing s (thing-field t 'on)))] [else #f]))
+  (define loose (filter loose? (store-things s '(card part))))
+  (if (null? loose) s (without-loose (remove-all s loose))))
+;; What two copies changed, each in its own way
+(define (clash-words s id field)
+  (define t (store-thing s id))
+  (define part (and field (store-thing s (symbol->string field))))
+  (cond [(not t) "Something that was deleted here and changed there"]
+        [(not field) (format "~a, deleted there and changed here" (if (eq? 'card (thing-kind t)) (format "The card ~a" (card-title s id)) (called t)))]
+        [part (format "~a of ~a" (name-of part) (card-title s id))]
+        [else (format "~a of ~a" (case field [(label name) "The name"] [else (string-titlecase (symbol->string field))]) (called t))]))
 
 ;; ---- asking -----------------------------------------------------------------------------------------
 

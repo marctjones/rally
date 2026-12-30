@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list racket/match "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because-why) "../base/things.rkt" "script.rkt" "model.rkt" "run.rkt")
+(require rackunit racket/list racket/match "../../../rally/work.rkt" (only-in "../../../rally/main.rkt" off-because-why) "../base/things.rkt" "../base/copies.rkt" "script.rkt" "model.rkt" "run.rkt")
 (define today "2026-12-30")
 (define-syntax-rule (second-of e) (let-values ([(_ b) e]) b))
 ;; A stack with a kind Cut: Part, Length, Due, Done, Kind of wood, Double, and three cards
@@ -126,3 +126,13 @@
   (check-equal? (troubles back) '())
   (check-regexp-match #rx"left of" (stack-fault (set-field scripted part 'left "far")))
   (check-regexp-match #rx"no stack" (stack-fault no-things)))
+(test-case "what belonged to a kind that the other copy deleted goes with it"
+  (define-values (two card) (add-sort base))
+  (define kind (thing-field (store-thing two card) 'sort))
+  (define-values (ours new) (add-card two kind))
+  (define-values (ours* _p) (add-part ours new "field" 24 24 200 56))
+  (define-values (s _n clashes) (bring-together (work-change (work two) "New card" (lambda (_) ours*)) (work-change (work two) "Delete the kind" (lambda (s) (remove-sort s kind)))))
+  (check-regexp-match #rx"belongs" (stack-fault s))
+  (check-equal? clashes '())
+  (check-false (stack-fault (without-loose s)))
+  (check-equal? (without-loose s) base))
