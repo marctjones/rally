@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What assistive technology is told of the rows.
 (require racket/list (only-in racket/string string-join) "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
-         (only-in "../../tree/action.rkt" off-because-why off-because-offer) (only-in "../../tree/semantics.rkt" normalize-actions)
+         (only-in "../../tree/action.rkt" action-with off-because-why off-because-offer)
          (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt"
          "row-views.rkt")
 (provide a11y-rows)
@@ -28,7 +28,7 @@
 (define (offer-of el why)
   (define offer (and why (off-because-offer why)))
   (define close! (element-datum el 'before-offer void))
-  (for/hasheq ([(id run) (in-hash (normalize-actions (if offer (list offer) '())))]) (values id (lambda (arg) (close!) (run arg)))))
+  (if offer (list (action-with offer #:run (lambda () (close!) (offer)))) '()))
 
 (define (a11y-rows el)
   (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
