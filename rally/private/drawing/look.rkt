@@ -39,7 +39,8 @@
 ;; drawing, and a list's rows are not laid out again when the list is drawn again.
 
 ;; One line of s. A line break in a label is drawn as a space.
-(define (one-line s) (if (regexp-match? #rx"[\n\r\u2028\u2029]" s) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
+(define (one-line s)
+  (if (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
 
 ;; The layouts kept, by text and font, and the places a text may be cut at.
 ;; Two generations: when the young one is full it becomes the old one, and what was not asked for
@@ -76,17 +77,28 @@
 ;; The same before its colour is known, which is all a measurement asks. One layout serves every colour, so a label
 ;; is laid out once, and not again in a new theme.
 (define (measured s font)
-  (kept (cons s (font-number font))
-        (lambda ()
-          (set! made (add1 made))
-          (lay-out-text (list (styled-run (one-line s) font "black"))))))
+  (define last last-measured)
+  (cond [(and last (eq? font (car last)) (string=? s (text-layout-text (cdr last)))) (cdr last)]
+        [else
+         (define l
+           (kept (cons s (font-number font))
+                 (lambda ()
+                   (set! made (add1 made))
+                   (lay-out-text (list (styled-run (one-line s) font "black"))))))
+         (set! last-measured (cons font l))
+         l]))
+;; The font and the layout asked for last: a label is measured to fit, then to be placed, and then drawn.
+(define last-measured #f)
 (define (label-width s font) (text-layout-width (measured s font)))
 
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
-  (kept (cons 'line (font-number font))
-        (lambda () (car (text-layout-lines (measured "Xg" font))))))
+  (or (hash-ref plain-lines font #f)
+      (let ([line (car (text-layout-lines (measured "Xg" font)))])
+        (hash-set! plain-lines font line)
+        line)))
+(define plain-lines (make-ephemeron-hasheq))     ; a line holds its font
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
 ;; measures the same at every scale.

@@ -9,6 +9,10 @@
 ;;   (attach-accessibility! r adapter #:start? [#t]) -> session      adapter: (accessibility-update -> any)
 ;;   (accessibility-session-start! s)   the whole tree now, if it was attached with #:start? #f and not started since. Till
 ;;       then no tree is made: that walks every element, after each frame, for nobody (#399)
+;;   #:later? to attach: a procedure that is asked after a frame in which the tree changed whether it may wait. When it says yes, whoever attached the session calls
+;;       (accessibility-session-tell! s) as soon as the frame is on the screen, so that nobody waits for the tree to see what they typed (rally #735). It waits
+;;       for one frame at most: the next one tells it with what that changed. (accessibility-session-owes? s): whether it waits. Where the focus is and what is
+;;       open never waits: a menu on the screen that VoiceOver has not been told of, it reads by itself, and says a word twice
 ;;   (detach-accessibility! s)
 ;;   (accessibility-action! s id action [arg]) -> #t when the node supports it, else #f
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
@@ -27,7 +31,9 @@
 (define id/c exact-positive-integer?)
 (provide
  (contract-out
-  [attach-accessibility! (->* (root? (-> accessibility-update? any)) (#:start? boolean?) accessibility-session?)]
+  [attach-accessibility! (->* (root? (-> accessibility-update? any)) (#:start? boolean? #:later? (-> any/c)) accessibility-session?)]
+  [accessibility-session-owes? (-> accessibility-session? boolean?)]
+  [accessibility-session-tell! (-> accessibility-session? void?)]
   [accessibility-session-start! (-> accessibility-session? void?)]
   [detach-accessibility! (-> accessibility-session? void?)]
   [accessibility-action! (->* (accessibility-session? id/c symbol?) (any/c) boolean?)]
@@ -42,18 +48,34 @@
 
 (struct accessibility-update (nodes removed focus root announcements live) #:transparent)
 ;; tree: the window's kept tree, #f until the session starts. stop!: ends its watch
-(struct accessibility-session (root adapter [hook #:mutable] [tree #:mutable] [stop! #:mutable]))
+(struct accessibility-session (root adapter [hook #:mutable] [tree #:mutable] [stop! #:mutable] [owes? #:mutable]))
 (define (accessibility-session-started? s) (and (accessibility-session-tree s) #t))
 
-(define (attach-accessibility! r adapter #:start? [start? #t])
-  (define s (accessibility-session r adapter #f #f void))
+(define (attach-accessibility! r adapter #:start? [start? #t] #:later? [later? (lambda () #f)])
+  (define s (accessibility-session r adapter #f #f void #f))
   ;; the tree tells every session that has started, whichever hook has it read; before a start there is none, and it tells it all.
   ;; Each session has a procedure of its own, as the root takes a hook away by eq?
-  (define (hook r) (read-changes! r))
+  (define at #f)   ; the focus and the overlays as they were last told
+  (define (hook r)
+    (define now (cons (root-focused r) (root-overlays r)))
+    (define stayed? (equal? now at))
+    (set! at now)
+    (cond
+      [(accessibility-session-owes? s) (accessibility-session-tell! s)]
+      [(and (accessibility-session-started? s) (root-accessibility-dirty? r) stayed? (later?))
+       (set-root-accessibility-dirty?! r #f)      ; or it would ask for a frame
+       (set-accessibility-session-owes?! s #t)]
+      [else (read-changes! r)]))
   (set-accessibility-session-hook! s hook)
   (root-add-frame-hook! r hook)
   (when start? (accessibility-session-start! s))
   s)
+(define (accessibility-session-tell! s)
+  (when (accessibility-session-owes? s)
+    (define r (accessibility-session-root s))
+    (set-accessibility-session-owes?! s #f)
+    (set-root-accessibility-dirty?! r #t)
+    (read-changes! r)))
 (define (accessibility-session-start! s)
   (unless (accessibility-session-started? s)
     (define r (accessibility-session-root s))
@@ -90,6 +112,9 @@
 
 (define (detach-accessibility! s)
   (define r (accessibility-session-root s))
+  (when (accessibility-session-owes? s)        ; another session of the window still waits for it
+    (set-accessibility-session-owes?! s #f)
+    (set-root-accessibility-dirty?! r #t))
   (root-remove-frame-hook! r (accessibility-session-hook s))
   ((accessibility-session-stop! s))
   (forget-window-tree! r))

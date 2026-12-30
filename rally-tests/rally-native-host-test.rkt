@@ -10,7 +10,8 @@
          (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally/private/tree/paste-check.rkt" set-paste-check!) (only-in "../rally-text/state.rkt" editor-state-string)
          "../rally/private/theme/default.rkt" "../rally/private/drawing/system-look.rkt" (only-in "../rally/private/drawing/theme.rkt" theme-metric theme-axis)
          "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/host/native/test-backend.rkt" (only-in "../rally/private/host/native/driver/work.rkt" wake-for-posted!) (only-in "../rally/private/host/native/watchdog.rkt" current-watchdog-limit)
-         (submod "../rally/private/host/native/watchdog.rkt" clock) "threads.rkt")
+         (submod "../rally/private/host/native/watchdog.rkt" clock) "threads.rkt"
+         (only-in "../rally/private/mechanisms/accessibility.rkt" accessibility-node-id accessibility-node-value))
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
   (define-values (b ctl) (make-test-backend #:scale scale))
@@ -121,6 +122,42 @@
   (ctl 'post! (host-accessibility-action h (element-id ok) 'press #f))
   (drain! b)
   (check-equal? (pressed) 1))
+
+(test-case "what somebody typed is on the screen before assistive technology is told of it, and it is told in the next turn (#735)"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (define h (car (ctl 'windows)))
+  (define (told) (length (ctl 'accessibility h)))
+  (define (shown) (length (ctl 'presents h)))
+  (define (one-turn!) (native-host-step! b #:timeout 0))
+  (define (value-told) (for*/last ([u (in-list (reverse (ctl 'accessibility h)))] [n (in-list (accessibility-update-nodes u))]
+                                   #:when (eqv? (accessibility-node-id n) (element-id field)))
+                         (accessibility-node-value n)))
+  (root-focus! (native-window-root nw) field)
+  (for ([_ 6]) (one-turn!))
+  (define before (told)) (define frames (shown))
+  (define (turns-until! done?) (let loop ([n 0]) (unless (or (done?) (= n 6)) (one-turn!) (loop (add1 n)))))
+  (ctl 'post! (host-text h 'commit "a" 0 0))
+  (turns-until! (lambda () (> (shown) frames)))
+  (check-equal? (shown) (add1 frames))
+  (check-equal? (told) before "the letter shows and nothing has been told")
+  (one-turn!)
+  (check-equal? (told) (add1 before))
+  (check-equal? (value-told) "a")
+  ;; one that changes again before that is told once, of both, in the frame that shows the second
+  (ctl 'post! (host-text h 'commit "b" 0 0))
+  (turns-until! (lambda () (> (shown) (add1 frames))))
+  (ctl 'post! (host-text h 'commit "c" 0 0))
+  (for ([_ 6]) (one-turn!))
+  (check-equal? (value-told) "abc")
+  (define at-rest (told))
+  (for ([_ 3]) (one-turn!))
+  (check-equal? (told) at-rest "and nothing is told twice")
+  ;; where the focus is does not wait
+  (define seen (shown))
+  (root-focus! (native-window-root nw) ok)
+  (turns-until! (lambda () (> (shown) seen)))
+  (check-equal? (told) (add1 at-rest))
+  (check-equal? (accessibility-update-focus (car (ctl 'accessibility h))) (element-id ok)))
 
 (test-case "the theme follows the desktop's appearance"
   (define-values (b ctl nw ok field pressed) (fixture #:follow? #t))

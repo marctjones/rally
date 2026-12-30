@@ -931,3 +931,40 @@ fn pages_have_the_same_fills_and_masks() {
     for y in 0..H { for x in 0..W { let (b, g, r) = ours.at(x, y); out.extend([r, g, b]) } }
     std::fs::write(dir.join("fills.ppm"), out).unwrap();
 }
+
+/// A label (text.rs) beside the same text in more width than it needs, which takes a paragraph.
+#[test]
+fn a_label_is_what_a_paragraph_makes_of_it() {
+    shape(&[plain("a")], -1.0, 0);
+    let one = |t: &str, families: &str, size: f64, weight: f64, flags: f64, width: f64| {
+        let run = [t.len() as f64, size, weight, families.len() as f64, flags, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0];
+        let mut out = vec![0.0; 9];
+        let id = unsafe { rs_shape(t.as_ptr(), t.len(), run.as_ptr(), 1, families.as_ptr(), families.len(), width, 0.0, -1, 0, out.as_mut_ptr(), 9) };
+        assert!(id > 0, "{}", why());
+        (id, out)
+    };
+    let mut seed = 7u32;
+    let mut next = |n: u32| { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); (seed >> 8) % n };
+    let known = ["1,234.50", "AVA To. office fi ffl", "12:30 x 4 -> 3x4 != 5", "(1/2) 10% a--b www. Tj", " two  spaces  within", "%$#@!^&*()_+[]{}|;':\",./<>?`~"];
+    let texts: Vec<String> = known.iter().map(|t| t.to_string()).chain((0..150).map(|_| {
+        let n = 1 + next(24);
+        (0..n).map(|_| char::from(b' ' + next(95) as u8)).collect::<String>().trim_end().to_string()
+    })).filter(|t| !t.is_empty()).collect();
+    for (families, size, weight, flags) in [("Inter", 13.0, 400.0, 0.0), ("Inter\0tnum=1,liga=0", 13.5, 400.0, 0.0), ("Inter", 20.0, 700.0, 2.0), ("serif,Inter", 15.0, 400.0, 0.0), ("monospace", 12.0, 700.0, 0.0), ("no such font,sans-serif", 17.25, 300.0, 2.0),
+        (".AppleSystemUIFont,Segoe UI,system-ui", 13.0, 400.0, 0.0), (".AppleSystemUIFont,Segoe UI,system-ui", 28.0, 600.0, 0.0)] {
+        for t in &texts {
+            let (label, long) = (one(t, families, size, weight, flags, -1.0), one(t, families, size, weight, flags, 100000.0));
+            let what = format!("{t:?} in {families:?} {size} {weight} {flags}");
+            // asked under one lock: a font that another test adds has every text hold a paragraph
+            let run = [t.len() as f64, size, weight, families.len() as f64, flags, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0];
+            for (width, paragraph) in [(-1.0, false), (100000.0, true)] {
+                assert!(with(false, |s| Ok(text::Shaped::new(&s.fonts, t.as_bytes(), &run, families.as_bytes(), width, 0.0, -1, false)?.holds_paragraph() == paragraph)), "{what} {width}");
+            }
+            assert!(label.1.iter().zip(&long.1).all(|(a, b)| (a - b).abs() < 0.001), "{what}: {:?} {:?}", label.1, long.1);
+            assert_eq!(Shot::of(&text_op(label.0, BLACK)).apart(&Shot::of(&text_op(long.0, BLACK))), 0, "{what}");
+            assert_eq!(clusters(label.0), clusters(long.0), "{what}");
+            rs_forget(label.0);
+            rs_forget(long.0);
+        }
+    }
+}

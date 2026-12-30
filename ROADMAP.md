@@ -17,14 +17,13 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.74
+## After 0.75
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
 Marc chose what comes next on 2026-12-30:
 
-1. **Every ordinary letter within one refresh of the screen**, 17 ms, also in a long styled text on pages (#735).
-2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
+1. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
@@ -509,3 +508,9 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **A letter in a long formatted text** shows sooner: only what changed is laid out again (#735, its first part).
 - **A step that changes thousands of things** is joined and taken back at once (#744), and three larger samples after old ideas join the demos (#738).
 - **What belongs in Rally**, and what is finished, is written down in [docs/DESIGN.md](docs/DESIGN.md).
+
+## 0.75: jumps through a table, and changes made later (released)
+
+- **A jump through a large table** takes half the time of a frame or less, with new native libraries (#748).
+- **With assistive technology switched on**, a letter is drawn first and told right after (#735, its second part, and #729).
+- **Changes made later** by a timer, a thread or a window's events reach everybody who listens (#750), and count as the person's (#751).

@@ -755,7 +755,7 @@ keys are pure functions over that data, so they are right in any script and agre
   tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
-- A layout cost about 15 µs for a short label with Pango (#173); Skia's was not measured. A
+- A layout cost about 15 µs for a short label with Pango (#173); Skia's takes 17 µs as a paragraph and 5 as one line of plain ASCII, which the library shapes without one (#748). A
   line has its width from the backend, and its clusters are read when a caret, a click or a cut first asks for them, which a
   label seldom does. Those asked for lately are held, some 20,000 letters, since each key asks for the rows in sight again; others only while something uses them. The library lets go of Skia's paragraph once its glyphs are cut (#651): a store
   that counts layouts cannot see that one holds 20 KB. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout
@@ -917,6 +917,11 @@ all that is under it when it moved, was hidden, or its context (enabled, live, d
 read each time. So a small change in a window of thousands costs little, but scrolling a scroll area of thousands reads all of them. Sessions and the door read the one tree of
 the window, and it goes with its last reader. A type whose semantics follow something that is neither its own, below it nor a relation invalidates its element with
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
+
+**When it is told** (#735). A window of the driver tells assistive technology of a frame in the turn after that frame, not within it: reading a long text's changes and handing them over takes some 5 ms, and the letter would wait
+for it. After the turn's pump, since GTK draws there what it was given, and before the turn's events, so what is read is as laid out. When another frame has been asked for by then, that frame tells both. A frame that moves the focus or
+opens or closes a menu tells at once: VoiceOver looks at a new window by itself, and said the chosen row twice when it had not been told. A root without the driver, as a headless test's,
+tells within the frame (`#:later?` of `attach-accessibility!`). Whoever reads the kept tree itself, as the door does, always gets it as it is now.
 
 **What a screen reader says** (#13) is tried with real ones: `rally-tests/screen-readers` has two windows, the keys to press in them, and a script each for Orca, VoiceOver and NVDA that keeps what is said. The workflow "screen readers" runs them
 on GitHub's machines, by hand only. It shows what no test of the tree can: VoiceOver takes an attribute that an element answers at all for one that it has, so an element refuses those that aren't its own (`isAccessibilitySelectorAllowed:`); it
@@ -2621,6 +2626,7 @@ Change first what is expensive to change later.
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
 | 0.73 | A new bitmap is blanked by Skia, and the window's ground is laid only where it can be seen; less work for each cell of a table and each color (#746, #747) | Nothing |
 | 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737); an edit lays out only the lines that changed (#735) | Yes: a program that opens a door, shows a web page or searches changes a line |
+| 0.75 | A line of plain ASCII in one font is shaped without Skia's paragraph (#748, native set 21); a window draws first and tells assistive technology in the next turn (#735, #729); a change made later reaches every observer and is the person's (#750, #751) | Only for a program that asks for `(current-place)` or `(current-author)` in what runs later |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

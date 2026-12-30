@@ -132,7 +132,7 @@
   (root-pointer! r 'pointer-leave nowhere nowhere))
 
 ;; The accessibility bridge, when the backend has one: once the backend says that somebody listens, the session diffs
-;; the tree after each frame and hands the changes to the backend's adapter.
+;; the tree after each frame and hands the changes to the backend's adapter: one turn later, when the frame can be seen (tell-tree!, loop.rkt).
 (define (attach-bridge! nw)
   (define r (native-window-root nw))
   (define early? #f)   ; whether the backend asked before there was a session
@@ -142,7 +142,7 @@
         (in-settings (native-window-settings nw) (lambda () (accessibility-session-start! s)))
         (set! early? #t)))
   (define adapter ((backend-window-attach-accessibility! (native-window-backend nw)) (native-window-handle nw) start!))
-  (when adapter (set-native-window-session! nw (attach-accessibility! r adapter #:start? early?))))
+  (when adapter (set-native-window-session! nw (attach-accessibility! r adapter #:start? early? #:later? (lambda () (not (native-window-by-hand? nw)))))))
 
 (define (native-window-set-title! nw s)
   (unless (native-window-closed? nw)
