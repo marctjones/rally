@@ -227,7 +227,7 @@
        '())
    (list (bar-menu (word 'edit-menu)
                    (append (if state (list (work-undo-action state) (work-redo-action state) menu-separator) '())
-                           (list (edit-menu #:commands '(cut copy paste select-all))))))
+                           (edit-menu #:commands '(cut copy paste select-all)))))
    (cond [(app*-menus a) => (lambda (menus) (menus o))]
          [(null? commands) '()]
          [else (list (bar-menu (word 'commands-menu) commands))])))
