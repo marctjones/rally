@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
+
 ## 0.69, beta (30 December 2026)
 
 **Undo for a program's own data, with who did what.** It is the first half of the application framework in the roadmap, and useful alone. No program has to change anything.
