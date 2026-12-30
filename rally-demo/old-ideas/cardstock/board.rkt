@@ -9,7 +9,7 @@
          (contract-out
           [struct shape ([id any/c] [what string?] [type string?] [label string?] [value string?] [box box/c] [ink (listof real?)] [ghost? boolean?])]
           [drawing-view (-> string? (listof real?) element?)]
-          [ghost-view (-> string? string? element?)]))
+          [ghost-view (-> string? string? any/c element?)]))
 
 (define box/c (list/c real? real? real? real?))
 (define margin 24)
@@ -103,7 +103,7 @@
   #:properties (properties [label "" paint accessibility] [who "" accessibility])
   #:paint (lambda (el g w h) (when (> w 16) (draw-ghost! g (element-theme el) (property el 'label) w h)))
   #:semantics (lambda (el) (semantics #:role 'label #:name (format "Proposed by ~a: ~a" (property el 'who) (property el 'label)))))
-(define (ghost-view label who) (ghost #:label label #:who who))
+(define (ghost-view label who thing) (ghost #:label label #:who who #:presents thing))
 
 ;; ---- while it is built ------------------------------------------------------------------------------
 
@@ -118,6 +118,7 @@
                            [tool #f paint]                                    ; what a press draws, or #f to choose
                            [preview #f paint]                                 ; (cons id box), or (cons 'new box), while a press is held
                            [stroke '() paint]                                 ; the pencil's way so far, in the board's coordinates
+                           [thing-of (lambda (_) #f)]                         ; the program's thing for a shape's id, for menus and commands
                            [least-height 400 measure #:contract real?]
                            [on-select void] [on-place void] [on-draw void] [on-remove void] [on-open void])
   #:focusable? #t
@@ -134,7 +135,7 @@
   #:rows (lambda (el)
            (for/list ([s (in-list (property el 'shapes))])
              (match-define (list x y w h) (shape-box s))
-             (vnode (shape-id s) 'list-item (shape-words s) #:bounds (rect (+ (left-of el) x) y w h) #:states (if (equal? (shape-id s) (property el 'selected)) '(selected) '())
+             (vnode (shape-id s) 'list-item (shape-words s) #:bounds (rect (+ (left-of el) x) y w h) #:presents ((property el 'thing-of) (shape-id s)) #:states (if (equal? (shape-id s) (property el 'selected)) '(selected) '())
                     #:actions (hasheq 'press (lambda (_) (run-callback! el 'on-select (shape-id s)))))))
   #:active-row (lambda (el) (define s (chosen el)) (and s (shape-id s))))
 
