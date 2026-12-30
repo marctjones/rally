@@ -19,7 +19,7 @@ try {
 } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $r = "REFUSED: " + $e.Message }
 if ($out) { Set-Content $out ((whoami) + ' ' + $r) } else { $r }
 '@ | Set-Content "$pub\client.ps1"
-$pass = 'Tr1al-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$pass = 'Tr1-' + [guid]::NewGuid().ToString('N').Substring(0, 9)   # over 14 characters net user asks a question
 net user lsother $pass /add | Out-Null
 $cred = [pscredential]::new("$env:COMPUTERNAME\lsother", (ConvertTo-SecureString $pass -AsPlainText -Force))
 $pwsh = (Get-Command pwsh).Source
@@ -51,4 +51,7 @@ Say 'curl features' ((& "$env:SystemRoot\System32\curl.exe" -V)[-1])
 Say 'python' ((& python -c "import socket,sys; print(sys.version.split()[0], hasattr(socket,'AF_UNIX'))" 2>&1) -join ' ')
 Say 'node to the socket' ((& node -e "const s=require('net').connect('C:\\\\ls-mine\\\\c');s.on('error',e=>console.log(process.version,'error',e.code));s.on('connect',()=>{console.log(process.version,'connected');process.exit()})" 2>&1) -join ' ')
 Stop-Process $p -Force
+$job = Start-Job { $s = [IO.Pipes.NamedPipeServerStream]::new('ls-trial', 'InOut', 1, 'Byte', 'Asynchronous'); $s.WaitForConnection(); $r = [IO.StreamReader]::new($s); $l = $r.ReadLine(); $b = [Text.Encoding]::ASCII.GetBytes("got $l`n"); $s.Write($b, 0, $b.Length); $s.Flush(); Start-Sleep 5; $l }
+Start-Sleep 3
+Say 'Racket file ports on a named pipe, a read under way while it writes' ((& racket "$trial\pipe.rkt" 2>&1) -join ' ')
 net user lsother /delete | Out-Null

@@ -77,9 +77,10 @@ jobs:
         with: { version: '9.4', architecture: x64, variant: CS, distribution: full }
       - if: steps.racket.outputs.cache-hit == 'true'
         run: echo 'C:\Program Files\Racket' >> "$GITHUB_PATH"
-      - name: Racket's side
-        timeout-minutes: 4
-        run: racket -l- raco make trial/*.rkt && racket trial/local-socket-trial.rkt
+      - name: A killed program's socket
+        timeout-minutes: 2
+        env: { TRIAL_HERE: '${{ github.workspace }}/trial' }
+        run: racket -l- raco make trial/*.rkt && racket trial/stale.rkt
       - name: Who may connect
         if: always()
         timeout-minutes: 4
