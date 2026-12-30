@@ -1672,7 +1672,9 @@ first and patterns second, the mark is quiet, and refusing one is in its menu.
 - **A screen reader** hears "X, linked", politely, when the caret comes onto one. There are no nodes for the marks, as for those of `#:objects`.
 - **Owners** (section 5): recognizers count only for texts of the same owner, and the way outwards ends at the edge of an owned view. An extension's text isn't searched for the program's clients, nor the program's text by an extension.
 - **It loads when the first view has recognizers**, so other programs pay nothing at the start.
-- Left out: fields of one line and cells of a grid, which know what they hold.
+- **Pasted text gets no trust by it.** It can only name what the program has already, and nothing runs by itself.
+- **Cost of a key**, headless in the cloud, 30 December 2026, 20,000 lines with 96 names in sight, of 20,000 known: 5 ms, as for the same marks made by a program's own decorations, and 2.5 ms with no marks at all. In one paragraph of 110,000 characters: 8 ms, 8 and 4.
+- Left out: fields of one line and cells of a grid, which know what they hold; and picking a thing by typing @, which is the way to be sure which of two is meant (#708).
 
 ### Diagrams (#642)
 

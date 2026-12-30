@@ -273,7 +273,7 @@
 
 (test-case "in the language the recognizers follow the state"
   (define w (letter:open-main-window))
-  (define (labels) (map shown-object-name (shown-objects w)))
+  (define (labels) (map shown-object-name (shown-objects w symbol?)))   ; the menus of the bar are there too, once another test gave the program one
   (wait-until w (lambda () (equal? (labels) '("Ada"))) #:timeout 30)
   (click! (find w #:role 'button #:name "Add Ben"))
   (wait-until w (lambda () (equal? (labels) '("Ada" "Ben"))) #:timeout 30)

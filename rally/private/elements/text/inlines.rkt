@@ -3,8 +3,8 @@
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt" "document.rkt" "sheets.rkt" "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
          "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt" "floats.rkt" "margin.rkt")
-(require racket/runtime-path (for-syntax racket/base) "../../base/late.rkt" (only-in "../../runtime/element-services.rkt" element-after-layout!)
-         (for-label (only-in "recognition.rkt")))
+(require racket/runtime-path (for-syntax racket/base) "../../base/late.rkt" (only-in "../../runtime/element-services.rkt" element-after-layout!))
+(module compiled-too racket/base (require (for-label (only-in "recognition.rkt"))))
 (provide natural-size lay-out as-high-as-text?)
 
 (define inlines-kept 500)

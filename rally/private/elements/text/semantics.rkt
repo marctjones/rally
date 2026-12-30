@@ -102,10 +102,11 @@
      (define on (caret-link el))
      (for*/list ([d (in-list (decorations-in (recognition-shown k) (flow-row-start (first lines)) (add1 (flow-row-end (last lines)))))]
                  [b (in-list (text-view-range-rects el (decoration-from d) (decoration-to d)))])
-       (vnode (list 'link (decoration-from d) (rect-y b)) 'label (recognized-name d) #:bounds b #:presents (recognized-value d)
-              #:text-range (cons (decoration-from d) (decoration-to d))
-              #:states (if (and on (= (decoration-from d) (decoration-from on))) '(selected) '())
-              #:written? (not (property el 'read-only?))))]))
+       (define node
+         (vnode (list 'link (decoration-from d) (rect-y b)) 'label (recognized-name d) #:bounds b #:presents (recognized-value d)
+                #:text-range (cons (decoration-from d) (decoration-to d))
+                #:states (if (and on (= (decoration-from d) (decoration-from on))) '(selected) '())))
+       (if (property el 'read-only?) node (vnode-in-writing node)))]))
 
 ;; Where the run of a line ends: after its line break, if it has one. Runs follow one another, so in a table the last line of a
 ;; cell has the breaks up to the next line too, which end a row and are covered cells'.

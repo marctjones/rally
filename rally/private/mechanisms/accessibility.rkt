@@ -57,6 +57,7 @@
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 (provide
+ vnode-in-writing
  (contract-out
   [struct accessibility-node
     ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)] [value any/c] [states (listof symbol?)]
@@ -104,17 +105,20 @@
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
-               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f] #:written? [written? #f])
+               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f])
   (define merged (let ([rows (or row-span 1)] [columns (or column-span 1)]) (and (or (> rows 1) (> columns 1)) (word 'merged-cell rows columns))))
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text #:live live
-                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (written . ,written?)
+                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)
                                                   (text-range . ,text-range) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
                 bounds children element))
+
+;; A node for a name in a text that can be edited: runtime/root/objects.rkt leaves what the text itself hears to the text (rally #698)
+(define (vnode-in-writing v) (struct-copy virtual-node v [semantics (let ([s (virtual-node-semantics v)]) (semantics-with-extras s (cons '(written . #t) (semantics-extras s))))]))
 
 ;; ---- the one reading ------------------------------------------------------------------------------
 

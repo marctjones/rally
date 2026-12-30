@@ -24,6 +24,7 @@
     "rally-manual-test.rkt" "rally-surface-test.rkt"   ; no list of theirs is compared here, and the manual takes 4 minutes
     "rally-door-mcp-test.rkt"       ; the programs that draw are processes of their own
     "rally-app-progress-again-test.rkt"   ; draws nothing, and puts a service of its own in the place of the host's, for the whole process
+    "rally-component-budget-test.rkt"   ; measures what each control costs, where the saved figures are of this kind of machine: over 10 minutes with this check
     "rally-prompt-test.rkt"         ; has the host's loop on a thread of its own, for the whole process
     "rally-skip-test.rkt"))         ; runs raco test itself
 

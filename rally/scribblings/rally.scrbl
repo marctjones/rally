@@ -4444,46 +4444,6 @@ of its own would be handed everything in sight. It gets what the person chose an
 (point-at! ben)
 shared]
 
-@subsection[#:tag "recognized-text"]{Text that recognizes things}
-
-@racket[#:recognizers], on any element, is a list of @racket[recognizer]s for all the texts in it. The nearest one counts, so one on the window's content serves all of it, and @racket['()] on a part keeps them out of that part.
-
-@examples[#:eval objects-ev #:label "The names that the program knows:"
-(define clients (signal (list ada ben)))
-(define (client-named people)
-  (recognizer (map person-name people)
-              (lambda (letters) (findf (lambda (p) (string=? (person-name p) letters)) people))))
-(define letter
-  (column #:recognizers (signal-map (lambda (people) (list (client-named people))) clients)
-          #:commands (list (command 'call "Call" #:takes (list (need person? "Call whom?")) #:run void))
-          (text-area "Ada is out, ask Ben." #:name "Letter")))
-(define paper (make-headless letter #:theme test-theme))
-(define (names-found)
-  (headless-frame! paper)
-  (map shown-object-name (shown-objects letter)))
-(names-found)
-(code:comment "nothing yet: they are looked for once the person pauses")
-(let wait () (when (null? (names-found)) (sleep 0.05) (wait)))
-(names-found)]
-
-Start with the names that the program already has, as here: the person writes as they always do, and what is found is always right. A pattern suits numbers with a form of their own, such as @racket[(recognizer #rx"#[0-9]+" matter-of)], where
-@racketidfont{matter-of} gives @racket[#f] for a number that no matter has. Patterns that guess at what a person means are often wrong, and each wrong one is something to put right.
-
-@bold{When.} Typing never waits for it. A moment after the last key, what is in sight is looked at, in a thread of its own, and what is scrolled into sight after that. Another list of recognizers, as from the signal above, has all of it looked at again. A name whose letters change is a
-thing no more.
-
-@bold{What a person sees.} A line of quiet dots under the name, the style @racket['recognized] of the theme, which a theme may make a plain one to show nothing. The thing's commands are in the menu of a right click, or of the keyboard's key for a menu, and on their shortcuts while the caret is on the name.
-The text stays a text: in one that can be edited, a click, a double click or a key without Command, Control or Option never runs a command. In one that is only read they do, as for everything else that is shown. The menu also has "Don't Link", for a name that means somebody
-else, which holds for as long as the view is there, and "Link" to take that back. A program's own menu has the same from the text commands @racket['dont-link] and @racket['link-again]. A screen reader says the name and "linked" when the caret comes onto one.
-
-@bold{What is kept.} Nothing. What is found is no part of the document: it isn't saved, copied, undone or reported as a change. So nobody who gets the file learns what the program knew. To keep a link, set a text property of your own.
-
-@bold{Two of one name.} When two clients are called Smith, @racket[_thing] can give a value of the program's own that stands for both. Let @racket[#:object-menu] give an entry for each of them.
-
-@bold{Extensions.} The recognizers of the program look into no text that an @tech{owner}'s code made, and those of an owner into none but its own.
-
-@subsection{Reference}
-
 In what follows, @racket[place] is a window, a root or an element, which stands for the window it is in, and @racket[accepts?] takes everything unless it is given.
 
 @defstruct*[object-mark ([value (not/c #f)] [name string?] [bounds rect?])]{A thing that an element shows, for @racket[#:objects]: the thing, what a person calls it, and its place in the element's coordinates.
@@ -4537,6 +4497,49 @@ them without a person, such as a request at a door (@secref["door-own"]). Raises
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
+
+@subsection[#:tag "recognized-text"]{Text that recognizes things}
+
+@racket[#:recognizers], on any element, is a list of @racket[recognizer]s for all the texts in it. The nearest one counts, so one on the window's content serves all of it, and @racket['()] on a part keeps them out of that part.
+
+@examples[#:eval objects-ev #:label "The names that the program knows:"
+(define clients (signal (list ada ben)))
+(define (client-named people)
+  (recognizer (map person-name people)
+              (lambda (letters) (findf (lambda (p) (string=? (person-name p) letters)) people))))
+(define letter
+  (column #:recognizers (signal-map (lambda (people) (list (client-named people))) clients)
+          #:commands (list (command 'call "Call" #:takes (list (need person? "Call whom?")) #:run void))
+          (text-area "Ada is out, ask Ben." #:name "Letter")))
+(define paper (make-headless letter #:theme test-theme))
+(define (names-found)
+  (headless-frame! paper)
+  (map shown-object-name (shown-objects letter)))
+(names-found)
+(code:comment "nothing yet: they are looked for once the person pauses")
+(let wait () (when (null? (names-found)) (sleep 0.05) (wait)))
+(names-found)]
+
+Start with the names that the program already has, as here: the person writes as they always do, and what is found is always right. A pattern suits numbers with a form of their own, such as @racket[(recognizer #rx"#[0-9]+" matter-of)], where
+@racketidfont{matter-of} gives @racket[#f] for a number that no matter has. Patterns that guess at what a person means are often wrong, and each wrong one is something to put right.
+
+@bold{When.} Typing never waits for it. A moment after the last key, what is in sight is looked at, in a thread of its own, and what is scrolled into sight after that. Another list of recognizers, as from the signal above, has all of it looked at again. A name whose letters change is a
+thing no more.
+
+@bold{What a person sees.} A line of quiet dots under the name, the style @racket['recognized] of the theme, which a theme may make a plain one to show nothing. The thing's commands are in the menu of a right click, or of the keyboard's key for a menu, and on their shortcuts while the caret is on the name.
+The text stays a text: in one that can be edited, a click, a double click or a key without Command, Control or Option never runs a command. In one that is only read they do, as for everything else that is shown. The menu also has "Don't Link", for a name that means somebody
+else, which holds for as long as the view is there, and "Link" to take that back. A program's own menu has the same from the text commands @racket['dont-link] and @racket['link-again]. A screen reader says the name and "linked" when the caret comes onto one.
+
+@bold{What is kept.} Nothing. What is found is no part of the document: it isn't saved, copied, undone or reported as a change. So nobody who gets the file learns what the program knew. To keep a link, set a text property of your own.
+
+@bold{Text from others.} A pasted text may have been written by anyone. All that it can do is name a thing that the program has, and nothing happens until the person chooses a command. Let @racket[_thing] look in what the program holds and send the letters nowhere,
+since they may be private.
+
+@bold{To be sure.} Where the person should say which one is meant, let them pick it: @racket[#:completions] (@secref["text-completion"]) offers names as they are typed, and a text property keeps the choice with the text, which @racket[#:objects] then shows.
+
+@bold{Two of one name.} When two clients are called Smith, @racket[_thing] can give a value of the program's own that stands for both. Let @racket[#:object-menu] give an entry for each of them.
+
+@bold{Extensions.} The recognizers of the program look into no text that an @tech{owner}'s code made, and those of an owner into none but its own.
 
 @section[#:tag "module-rally-diagram"]{Diagrams: @racketidfont{rally/diagram}}
 @defmodule[rally/diagram]
