@@ -505,6 +505,28 @@
   (check-equal? (text-field-value field) "late")
   (check-equal? heard (list "late" 'window (current-thread))))
 
+(test-case "what is asked for in a transaction, and a window opened in one, tells its changes when it runs (#750)"
+  (define-values (b ctl) (make-test-backend))
+  (define set (signal 0))
+  (define told '())
+  (signal-observe! (signal-map add1 set) (lambda (v) (set! told (cons v told))))
+  (define (told!) (begin0 (reverse told) (set! told '())))
+  (define field (text-field "" #:on-change (lambda (s) (signal-set! set (string-length s)))))
+  (define nw #f)
+  (with-transaction
+    (signal-set! set 1)
+    (native-host-queue! b (lambda () (signal-set! set 2)))
+    (native-host-after! b 0 (lambda () (signal-set! set 3)))
+    (set! nw (open-native-window b (column field) #:width 200 #:height 100 #:theme light-theme)))
+  (check-equal? (told!) '(2))
+  (sleep 0.002)
+  (drain! b)
+  (check-equal? (told!) '(3 4))
+  (root-focus! (native-window-root nw) field)
+  (ctl 'post! (host-text (native-window-handle nw) 'commit "a" 0 0))
+  (drain! b)
+  (check-equal? (told!) '(2)))
+
 (test-case "while one thread turns the loop, another is refused, and what the first was at goes on"
   (define-values (b ctl nw ok field pressed) (fixture))
   (define refused #f)

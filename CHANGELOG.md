@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- Corrected: a change that a timer, a thread or `call-soon` made reached no observer if it had been asked for inside `with-transaction`, and what was computed from it stayed as it was until something read it. The same went for everything in a window that
+  was opened in a transaction, and for a transaction that was left by a jump. An observer that jumps out, or raises past the program's own `current-invoker`, no longer keeps others from hearing of the change (#750).
+- Corrected: what a derived value's code starts for later, such as a timer, may set state (#750).
+
 ## 0.72, beta (30 December 2026)
 
 **No freeze while typing soon after a very long document was opened.** A small correction, alone. No program has to change anything.
