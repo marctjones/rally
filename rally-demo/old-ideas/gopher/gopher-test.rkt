@@ -1,5 +1,6 @@
 #lang racket/base
-(require rackunit racket/list racket/port racket/string racket/tcp "protocol.rkt" "cards.rkt" "../base/store.rkt" "../card-file/sample.rkt" "../card-file/model.rkt")
+(require rackunit racket/list racket/port racket/string racket/tcp "protocol.rkt" "cards.rkt" "../base/store.rkt" "../card-file/sample.rkt" "../card-file/model.rkt" "records.rkt"
+         (prefix-in r: "../records/sample.rkt") (only-in "../records/what-follows.rkt" propose-samples))
 (define s (sample-store "2026-12-30" #:time 1798600000))
 (define (id-of name) (thing-id (find-card s name)))
 (define (labels r) (map item-label r))
@@ -56,7 +57,7 @@
     (thread (lambda () (define-values (in out) (tcp-accept l)) (read-line in) (when bytes (write-bytes bytes out) (close-output-port out)) (unless bytes (sleep 5))))
     (address "127.0.0.1" port 'menu "" ""))
   (check-equal? (fetch (answering #"1ok\e[31m\t/a\t127.0.0.1\t70\r\n1bad\t/a\thost name\t70\r\n1bad\t/a\th\t99999\r\nnonsense\r\n1last\t/b\th\t70\r\n.\r\n1after\t/\th\t70\r\n"))
-                (list (item 'menu "ok [31m" "/a" "127.0.0.1" 70) (item 'menu "last" "/b" "h" 70)))
+                (list (item 'menu "ok [31m" "/a" "127.0.0.1" 70 #f) (item 'menu "last" "/b" "h" 70 #f)))
   (check-exn #rx"too long" (lambda () (fetch (answering (make-bytes 1000100 65)))))
   (check-exn #rx"takes too long" (lambda () (fetch (answering #f) #:seconds 0.3))))
 
@@ -67,3 +68,20 @@
   (for ([a (list (address "127.0.0.1" 7070 'menu "" "") (address "localhost" 70 'search "/search" "two words"))]) (check-equal? (string->address (address->string a)) a))
   (check-equal? (string->address "127.0.0.1:7070") (address "127.0.0.1" 7070 'menu "" ""))
   (check-false (string->address "http://example.org/")))
+
+(test-case "a record is served as its form, with links to follow, and with what follows from it"
+  (define store (propose-samples (r:sample-store)))
+  (define server (serve (records-answer store)))
+  (define (get selector [type 'menu]) (fetch (address "127.0.0.1" (server-port server) type selector "")))
+  (define quarry (get (string-append "/record/" (r:record-named store "Quarry"))))
+  (check-equal? (item-label (car quarry)) "Name: Quarry")
+  (check-equal? (item-box (car quarry)) '(0 0 8 1))
+  (define license (findf (lambda (i) (equal? "License: GPL-2.0-only" (item-label i))) quarry))
+  (check-not-false (member "Quarry" (labels (get (item-selector license)))))                ; the license names it back
+  (define ask (findf (lambda (i) (regexp-match? #rx"whole product come under" (item-label i))) quarry))
+  (check-regexp-match #rx"because: When a strong copyleft component.*GPL-2.0-only.*\\(typed in the records\\)" (get (item-selector ask) 'text))
+  ;; Harbor is only said by the assistant to be changed
+  (define harbor (labels (get (string-append "/record/" (r:record-named store "Harbor")))))
+  (check-not-false (member "We changed it: No" harbor))
+  (check-equal? (map item-type (get "/why/nothing")) '(error))
+  (server-close! server))

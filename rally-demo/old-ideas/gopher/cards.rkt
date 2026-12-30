@@ -5,7 +5,7 @@
 ;; not in a search, not in what follows by rules. Lines about it are left out as well.
 ;;   /kind/person   /card/ID   /note/ID   /days   /day/2027-01-05   /search   /follows   /why/RELATION/ID/ID
 (require racket/contract/base racket/list racket/match racket/string
-         "protocol.rkt" "../base/store.rkt" "../card-file/filing.rkt" "../card-file/model.rkt" "../card-file/days.rkt" "../rules/derive.rkt")
+         "protocol.rkt" "../base/store.rkt" "../card-file/filing.rkt" "../card-file/model.rkt" "../card-file/days.rkt" "../rules/derive.rkt" "reasons.rkt")
 (provide (contract-out [cards-answer (-> store? (-> string? string? (or/c #f string? (listof item?))))]
                        [card-rules (listof rule?)]
                        [cards-port port/c]))
@@ -87,16 +87,10 @@
      (define facts (filter found? (derived-facts (follows))))
      (append (list (info "Nobody wrote these down. They follow from confirmed links. Open one for the reasons."))
              (append* (for/list ([r (in-list relations)] [title '("Who is in what" "Which license counts" "Who should know what")])
-                        (section title (for/list ([f (in-list facts)] #:when (eq? r (car f))) (why-item f))))))]
+                        (section title (sort (for/list ([f (in-list facts)] #:when (eq? r (car f))) (why-item f)) string<? #:key item-label)))))]
     [(list "why" r a b)
      (define f (list (string->symbol r) a b))
      (define d (follows))
      (and (found? f) (derived-fact? d f)
-          (string-join
-           (let loop ([f f] [deep 0])
-             (define w (why d f))
-             (define room (make-string (* 3 deep) #\space))
-             (cons (format "~a~a~a" room (say f) (if w "" "   (in the cards)"))
-                   (if w (cons (format "~a   because: ~a" room (rule-words (reason-rule w))) (append-map (lambda (g) (loop g (add1 deep))) (reason-from w))) '())))
-           "\n"))]
+          (reasons-text d f say "in the cards"))]
     [_ #f]))

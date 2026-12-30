@@ -92,6 +92,24 @@
   (press-button! "Take Back This Step")
   (check-regexp-match #rx"^Undo: Suggest" (step-label (car (store-steps (state))))))
 
+(test-case "shared, the cards are read by another program as they are now, without the private ones"
+  (define (share!) (click! (find w #:name "Share on This Computer")))
+  (define (people a) (map item-label (fetch (struct-copy address a [selector "/kind/person"]))))
+  (go! "Owen Marsh")
+  (check-true (has? "Owen Marsh"))
+  (run-host-step!)
+  (go! "Lena Vogt")                                            ; shown anew, so from its top
+  (check-false (signal-peek (card-file-server c)))
+  (share!)
+  (define a (address "127.0.0.1" (server-port (signal-peek (card-file-server c))) 'menu "" ""))
+  (check-not-false (member "Lena Vogt" (people a)))
+  (click! (find w #:role 'checkbox #:name "Private"))
+  (check-false (member "Lena Vogt" (people a)))
+  (press! w '(meta #\z))
+  (check-not-false (member "Lena Vogt" (people a)))
+  (share!)
+  (check-exn #rx"Nobody answers" (lambda () (fetch a))))
+
 (test-case "a card is deleted from its name's menu and undo brings it back; and a file holds all"
   (define n (length (store-things (state) '(person matter license note))))
   (go! "Lena Vogt")
@@ -108,19 +126,3 @@
   (window-close! (card-file-window c2)))
 
 (delete-directory/files folder)
-
-(test-case "shared, the cards are read by another program as they are now, without the private ones"
-  (define (share!) (click! (find w #:name "Share on This Computer")))
-  (define (people a) (map item-label (fetch (struct-copy address a [selector "/kind/person"]))))
-  (go! "Owen Marsh")
-  (go! "Lena Vogt")                                            ; shown anew, so from its top
-  (check-false (signal-peek (card-file-server c)))
-  (share!)
-  (define a (address "127.0.0.1" (server-port (signal-peek (card-file-server c))) 'menu "" ""))
-  (check-not-false (member "Lena Vogt" (people a)))
-  (click! (find w #:role 'checkbox #:name "Private"))
-  (check-false (member "Lena Vogt" (people a)))
-  (press! w '(meta #\z))
-  (check-not-false (member "Lena Vogt" (people a)))
-  (share!)
-  (check-exn #rx"Nobody answers" (lambda () (fetch a))))

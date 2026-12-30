@@ -15,7 +15,7 @@
 (require racket/contract/base racket/file racket/list racket/match racket/string racket/runtime-path compiler/find-exe
          (except-in "../../../rally/main.rkt" step-number) (only-in "../../../rally/objects.rkt" command kind need recognizer hint-line) "../../../rally/forms.rkt" "../../../rally/documents.rkt" "../../../rally/door.rkt"
          (only-in "../../../rally/element.rkt" property theme-color) (only-in "../../../rally/draw.rkt" fill-rounded-rect! stroke-rounded-rect!) (only-in "../../../rally/editor.rkt" text-view? text-view-selection) "../../../rally-kit/badge.rkt" "../../../rally-kit/empty-state.rkt"
-         "../base/store.rkt" "../base/file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt" (except-in "../gopher/protocol.rkt" menu document search info address) "../gopher/cards.rkt")
+         "../base/store.rkt" "../base/file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt" "../gopher/share.rkt" "../gopher/cards.rkt")
 (provide (contract-out [struct card-file ([window window?] [state signal?] [here signal?] [go! procedure?] [ask-helper! (-> any)] [helping? signal?] [server signal?])]
                        [open-card-file (->* () ((or/c #f path-string?) #:today (-> day/c) #:store (or/c #f store?)) card-file?)]))
 (define-runtime-path helper-program "helper.rkt")
@@ -273,7 +273,7 @@
     (signal-view here #:grow 1
                  (lambda (place)
                    (set!-values (form note) (values #f #f))
-                   (scroll-area #:grow 1 #:name "Card"
+                   (scroll-area #:grow 1 #:name "Card" #:key place        ; another card starts at its top
                                 (column #:padding 16
                                         (match place
                                           [(list 'card id) (card-face id)]
@@ -359,16 +359,7 @@
 
   ;; ---- sharing: other programs on this computer read the cards as they are at that moment, and change nothing
   (define server (signal #f))
-  (define shared (now))                            ; the store for the server's threads, which may not read a signal
-  (signal-observe! state (lambda (s) (set! shared s)))
-  (define (share!)
-    (define (answer selector query) ((cards-answer shared) selector query))
-    (define old (signal-peek server))
-    (cond [old (server-close! old) (signal-set! server #f) (say! "The cards are no longer shared.")]
-          [else
-           (define new (with-handlers ([exn:fail:network? (lambda (_) (serve answer))]) (serve answer #:port cards-port)))   ; another port where that one is taken
-           (signal-set! server new)
-           (say! "Any program on this computer can read the cards that are not private, at gopher://127.0.0.1:~a/, and change nothing." (server-port new))]))
+  (define share (share-action state cards-answer cards-port #:server server #:say (lambda (words) (signal-set! said words))))
 
   ;; ---- what a person can do in the window
   (define (undo!) (new-step!) (change! store-undo))
@@ -384,7 +375,6 @@
   (define from-selection (action 'from-selection "New Card from &Selection" #:icon 'document-add #:keys '((meta shift #\n)) #:run add-from-selection!))
   (define look-inside (action 'look-inside "Look &Inside" #:icon 'code #:keys '((meta alt #\i)) #:checked? inside? #:run (lambda () (signal-update! inside? not))))
   (define helper (action 'helper "Ask the &Helper" #:icon 'chat #:enabled? (signal-map (lambda (h) (if h (off-because "The helper is reading the cards") #t)) helping?) #:run ask-helper!))
-  (define share (action 'share "&Share on This Computer" #:icon 'globe #:checked? (signal-map (lambda (s) (and s #t)) server) #:run share!))
   (define write-new (action 'write "&Write a Line" #:keys '((meta #\l)) #:run (lambda () (focus! entry))))
   (define file
     (document state #:new empty-store #:read read-store #:write write-store! #:same? store-same? #:file-name "Cards.json"

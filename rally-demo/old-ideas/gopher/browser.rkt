@@ -7,13 +7,13 @@
 ;; already asks for what it leads to, and a line can lead anywhere.
 (module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/list racket/match racket/string
-         "../../../rally/main.rkt" "../../../rally-kit/empty-state.rkt" (except-in "protocol.rkt" menu document search info) "cards.rkt")
+         "../../../rally/main.rkt" "../../../rally-kit/empty-state.rkt" (except-in "protocol.rkt" menu document search info) "cards.rkt" "records.rkt")
 (provide (contract-out [struct browser ([window window?] [here signal?] [chosen signal?] [go! (-> address? any)])]
                        [open-browser (->* () ((or/c #f address?) #:programs (listof item?)) browser?)]
                        [known-programs (listof item?)]))
 (struct browser (window here chosen go!))
 
-(define known-programs (list (item 'menu "Card File" "" "127.0.0.1" cards-port)))
+(define known-programs (list (item 'menu "Card File" "" "127.0.0.1" cards-port #f) (item 'menu "What Follows, the register of records" "" "127.0.0.1" records-port #f)))
 (define (type-icon t) (case t [(menu) 'folder] [(text) 'document] [(search) 'search] [(error) 'warning] [(other) 'question-circle] [else #f]))
 
 ;; A place is #f, for the list of programs, or an address. What is at one is 'coming, a menu, a text, or (failed why).
@@ -38,8 +38,7 @@
 
   ;; ---- going about
   (define (show! place)
-    (with-transaction (signal-set! chosen #f) (signal-set! here place))
-    (when left (focus! left window)))
+    (with-transaction (signal-set! chosen #f) (signal-set! here place)))
   (define (go! place)
     (unless (equal? place (signal-peek here))
       (signal-update! back (lambda (l) (cons (signal-peek here) l)))
@@ -58,8 +57,29 @@
 
   ;; ---- faces
   (define left #f)
-  (define (menu-list items name on-select on-open)
-    (define rows (for/list ([i (in-list items)] [n (in-naturals)]) (cons n i)))
+  ;; the lines of a form, each in its box. A line that leads somewhere is a button
+  (define (form-view items)
+    (define lines (sort (remove-duplicates (map (lambda (i) (first (item-box i))) items)) <))        ; those that something stands on
+    (define-values (tracks cells)
+      (values (for/list ([_ (in-range 12)]) (fr 1))
+              (for/list ([i (in-list items)])
+                (match-define (list line column* width _lines) (item-box i))
+                (match-define (list _ label value) (or (regexp-match #rx"^(.*?): ?(.*)$" (item-label i)) (list #f "" (item-label i))))
+                (column #:gap 2 #:grid-row (index-of lines line) #:grid-column column* #:column-span width
+                        (text label #:style-class 'caption)
+                        (if (leads? i)
+                            (text (list (text-link value (lambda () (enter! i)))) #:wrap? #t)
+                            (text (if (string=? value "") "–" value) #:wrap? #t))))))
+    (column #:padding 16 (grid #:columns tracks #:rows (map (lambda (_) auto) lines) #:column-gap 12 #:row-gap 12 cells)))
+  (define (menu-list all name on-select on-open)
+    (define-values (boxes items) (partition item-box all))
+    (define rows (for/list ([i (in-list (if (null? boxes) items (dropf items blank?)))] [n (in-naturals)]) (cons n i)))
+    (define l (lines-list rows name on-select on-open))
+    (cond [(null? boxes) (values l l)]
+          [(null? items) (define f (form-view boxes)) (values f f)]
+          [else (values (column #:grow 1 (form-view boxes) l) l)]))
+  (define (blank? i) (and (eq? 'info (item-type i)) (string=? "" (item-label i))))
+  (define (lines-list rows name on-select on-open)
     (list-view #:grow 1 #:name name #:empty "Nothing is in here"
                #:source (list-source rows #:key car #:label (lambda (r) (item-label (cdr r))) #:icon (lambda (r) (type-icon (item-type (cdr r)))) #:enabled? (lambda (r) (leads? (cdr r))))
                #:row-height 'content
@@ -81,9 +101,13 @@
                      ['coming (column #:padding 16 (text (format "Asking ~a…" (address-host a)) #:style-class 'secondary))]
                      [(failed why) (empty-state "Nothing to show" #:icon 'warning #:message why)]
                      [(? string?) (scroll-area #:grow 1 #:name "Text" (column #:padding 16 (text c #:wrap? #t)))]
-                     [_ (define l (menu-list c (if left? "Here" "Leads to") (if left? choose! void) enter!))
-                        (when left? (set! left l))
-                        l]))))
+                     [_ (define-values (shown l) (menu-list c (if left? "Here" "Leads to") (if left? choose! void) enter!))
+                        (when left? (take-keys! l))
+                        shown]))))
+  ;; the left list has the keys as soon as it is there
+  (define (take-keys! l)
+    (set! left l)
+    (call-soon (lambda () (when (and window (eq? l left)) (focus! l window)))))
   (define (search-face a)
     (define words (signal (address-query a)))
     (define asked (signal (and (not (string=? "" (address-query a))) a)))
@@ -95,9 +119,9 @@
             (signal-view asked #:grow 1 (lambda (a) (if a (face a #f) (column))))))
   (define (place-face a left?) (if (eq? 'search (address-type a)) (search-face a) (face a left?)))
   (define (home)
-    (define l (menu-list programs "Here" choose! enter!))
-    (set! left l)
-    l)
+    (define-values (shown l) (menu-list programs "Here" choose! enter!))
+    (take-keys! l)
+    shown)
 
   ;; ---- what a person can do
   (define go-back (action 'back "&Back" #:icon 'arrow-left #:keys '((meta #\[)) #:enabled? (signal-map pair? back) #:run (step! back forth)))
@@ -115,7 +139,8 @@
                 #:on-enter (lambda (s) (define a (string->address s)) (if a (begin (signal-set! said "") (go! a)) (signal-set! said "That is no Gopher address. One looks like gopher://127.0.0.1:7070/")))))
   (define middle (signal-map cons here turn))
   (define right (signal-map cons chosen turn))
-  (define window
+  (define window #f)
+  (set! window
     (open-window
      (column
       (toolbar #:name "Go" go-back go-forth go-home reload 'separator copy-text others)
@@ -129,7 +154,6 @@
      #:title "Look Around" #:width 980 #:height 620))
   (set-menu-bar! (menu-bar (bar-menu "&Edit" (edit-menu #:commands '(cut copy paste select-all)) copy-text)
                            (bar-menu "&Go" go-back go-forth go-home menu-separator reload others)))
-  (when left (focus! left window))
   (browser window here chosen go!))
 
 (module+ main
