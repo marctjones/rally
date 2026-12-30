@@ -14,6 +14,7 @@
  (contract-out
   [board-width real?] [board-step exact-positive-integer?] [whats (listof string?)] [types (listof (cons/c string? string?))]
   [new-stack (->* () (string?) store?)]
+  [stack-fault (-> store? (or/c #f string?))]
   ;; ---- asking
   [sorts (-> store? (listof thing?))]
   [name-of (-> thing? string?)]
@@ -70,6 +71,30 @@
 
 (define (new-stack [name "Card"])
   (store-change (empty-store) "New stack" (lambda (s) (define-values (s1 sort) (add-thing s 'sort (hasheq 'name name 'script ""))) (define-values (s2 _) (add-thing s1 'card (hasheq 'sort sort))) s2)))
+
+;; What keeps a store from being a stack, or #f. A file can come from anywhere, so all that the rest of the program takes for granted is looked at.
+(define (stack-fault s)
+  (define (strings? l) (and (list? l) (andmap string? l)))
+  (define (size? v) (and (rational? v) (<= 0 v 100000)))
+  (define (sort? id) (and (id/c id) (let ([t (store-thing s id)]) (and t (eq? 'sort (thing-kind t))))))
+  (define (place? id) (or (sort? id) (and (id/c id) (let ([t (store-thing s id)]) (and t (eq? 'card (thing-kind t)))))))
+  (define (part-checks more)
+    (list* (cons 'left size?) (cons 'top size?) (cons 'width size?) (cons 'height size?) (cons 'type (lambda (v) (or (equal? v "") (assoc v types)))) (cons 'choices strings?)
+           (cons 'ink (lambda (l) (and (list? l) (even? (length l)) (andmap size? l)))) (cons 'label string?) (cons 'formula string?) (cons 'script string?) more))
+  (define checks
+    (hasheq 'sort (list (cons 'name string?) (cons 'script string?))
+            'card (list (cons 'sort sort?))
+            'part (part-checks (list (cons 'what (lambda (v) (member v whats))) (cons 'on place?)))
+            'proposal (part-checks (list (cons 'what (lambda (v) (member v (cons "script" whats)))) (cons 'on (lambda (v) (and (id/c v) (or (not (store-thing s v)) (memq (thing-kind (store-thing s v)) '(sort part))))))
+                                         (cons 'answer string?) (cons 'by string?) (cons 'reason string?) (cons 'old string?)))))
+  (define needed (hasheq 'sort '(name) 'card '(sort) 'part '(what on left top width height) 'proposal '(what on answer by reason)))
+  (cond [(null? (sorts s)) "This file holds no stack of cards."]
+        [else
+         (for*/or ([(kind its) (in-hash checks)] [t (in-list (store-things s kind))] [c (in-list its)])
+           (define v (thing-field t (car c) absent-here))
+           (and (if (eq? v absent-here) (memq (car c) (hash-ref needed kind)) (not ((cdr c) v)))
+                (format "This stack can't be read: ~a of ~a is not right." (car c) (thing-id t))))]))
+(define absent-here (string->uninterned-symbol "absent"))
 
 ;; ---- asking -----------------------------------------------------------------------------------------
 
@@ -145,6 +170,7 @@
               [id 'unknown]
               [(same? name "today") today]
               [(same? name "empty") 'empty]
+              [(same? name "newline") "\n"]
               [(same? name "this card") (if card (item card (card-title s card)) 'unknown)]
               [(find-sort s name) => (lambda (t) (for/list ([c (in-list (cards-of s (thing-id t)))]) (item (thing-id c) (card-title s (thing-id c)))))]
               [else 'unknown]))
@@ -188,7 +214,7 @@
 
 ;; ---- what doesn't fit ----
 
-(define plain-names '("today" "empty" "this card"))
+(define plain-names '("today" "empty" "this card" "newline"))
 ;; What is wrong with a script on this part or sort, or with other words for it
 (define (script-trouble s t [text (thing-field t 'script)])
   (define r (read-script text (if (eq? 'sort (thing-kind t)) 'card 'button)))
@@ -316,7 +342,7 @@
     (cond [kind? (define many? (same? n (string-append old "s")))
                  (and (or (same? n old) many?) (or (eq? 'kind (use-role u)) (not (find-field s owner n))) (not (member n made same?)) (if many? (string-append new "s") new))]
           [else (and (same? n old) (not (eq? 'kind (use-role u))) (or (memq (use-role u) '(made let)) (not (member n (remove* (list old) made same?) same?))) (means? owner (use-of u)) new)]))
-  (store-change s (format "Call ~a ~a" (called t) new)
+  (store-change s (format "Rename ~a to ~a" (called t) new)
     (lambda (s0)
       (for/fold ([s1 (set-field s0 id (if kind? 'name 'label) new)]) ([x (in-list (if (or kind? field?) (append (sorts s) (store-things s 'part)) '()))])
         (define owner (owner-of s x))

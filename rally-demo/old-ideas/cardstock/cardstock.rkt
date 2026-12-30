@@ -1,0 +1,649 @@
+#lang racket/base
+;; Cardstock: a HyperCard for now. You start with an empty card, draw on it, and use it, in one window.
+;;
+;;   racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]       --sample opens a cut list for a small workshop
+;;
+;; - Build is a switch. The card in front of you is the same one, and so is what is typed on it.
+;; - A button or a card has a script, a few lines that can be read (script.rkt). Whatever it does is one step, which Undo takes back.
+;; - The cards are records: the same ones show as a card, a table or a calendar.
+;; - A script reaches no file and no address before the person has said yes to that one.
+;; - An assistant proposes single parts and lines, which show on the card and count only once they are accepted.
+;; - A card fits a narrow window and large letters, and is read in the order in which its parts stand.
+;; - A stack is one JSON file with every step and its author, so two copies of it can be brought together.
+;;
+;; The model is in model.rkt, script.rkt and run.rkt, and knows nothing of this window. It is one immutable value in one signal.
+(module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
+(require racket/contract/base racket/file racket/list racket/match racket/runtime-path racket/string compiler/find-exe
+         (except-in "../../../rally/main.rkt" step-number) "../../../rally/documents.rkt" "../../../rally/door.rkt" (only-in "../../../rally/door-client.rkt" door-directory) "../../../rally/grid.rkt" (only-in "../../../rally/element.rkt" root-focused)
+         (only-in "../../../rally/editor.rkt" text-view?) "../../../rally-kit/badge.rkt" "../../../rally-kit/segmented.rkt" (only-in "../../../rally-kit/private/parts.rkt" ground)
+         "../base/store.rkt" "../base/file.rkt" "../base/merge.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "run.rkt" "board.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
+         (only-in "../card-file/days.rkt" [today today-now] day-text))
+(provide (contract-out [struct cardstock ([window window?] [state signal?] [here signal?] [build? signal?] [band signal?] [helping? signal?] [file document?] [go! procedure?] [door signal?])]
+                       [open-cardstock (->* () ((or/c #f path-string?) #:store store? #:today (-> string?)) cardstock?)]))
+(define-runtime-path helper-program "helper.rkt")
+(define-runtime-path assistant-program "assistant.rkt")
+
+(struct cardstock (window state here build? band helping? file go! door))
+
+;; What stands under the toolbar until it is dealt with
+(struct says (words))
+(struct fails (words part))                         ; part: the id of what the script belongs to, or #f
+(struct waits (job answers want))                   ; a script that asks (asks) or wants something outside (wants)
+(struct fetches (job))
+;; A script to run: on a card, for a part or a sort. again?: whether going to a card runs that card's script
+(struct job (card acts label part again?))
+
+(define (who) (define a (current-author)) (define n (if (author? a) (author-name a) "you")) (substring n 0 (min 40 (string-length n))))
+(define (author-badge name) (badge name #:kind (if (equal? name "you") 'neutral 'accent)))
+(define (ago seconds)
+  (define minutes (quotient (max 0 (- (current-seconds) seconds)) 60))
+  (cond [(= minutes 0) "now"] [(< minutes 60) (format "~a min" minutes)] [(< minutes 1440) (format "~a h" (quotient minutes 60))] [else (format "~a d" (quotient minutes 1440))]))
+(define what-names (hash "field" "Field" "button" "Button" "words" "Words" "line" "Line" "box" "Frame" "oval" "Oval" "ink" "Drawing" "script" "Script"))
+(define tools '((#f "Choose") ("field" "Field") ("button" "Button") ("words" "Words") ("line" "Line") ("box" "Frame") ("oval" "Oval") ("ink" "Pencil")))
+(define (secondary words) (text words #:style-class 'secondary #:wrap? #t))
+(define (labelled name control) (column #:gap 4 #:align 'stretch (text name #:style-class 'secondary) control))
+
+(define (open-cardstock [path #f] #:store [first-store (new-stack)] #:today [today today-now])
+  (define state (signal first-store #:equal? eq?))
+  (define (now) (signal-peek state))
+  (define (first-card s) (for*/first ([t (in-list (sorts s))] [c (in-list (cards-of s (thing-id t)))]) (thing-id c)))
+  (define here (signal (first-card first-store)))
+  (define back (signal '()))
+  (define build? (signal #f))
+  (define tool (signal #f))
+  (define chosen (signal #f))                       ; the part or proposal that is chosen while building
+  (define seen-as (signal 'card))
+  (define side (signal 'settings))
+  (define band (signal #f))
+  (define said (signal ""))
+  (define typed (signal ""))
+  (define request (signal ""))
+  (define helping? (signal #f))
+  (define standing-door (signal #f))
+  (define epoch 0)                                  ; typing in one field is one step, until one goes elsewhere or saves
+  (define (new-step!) (set! epoch (add1 epoch)))
+  (define (say! f . args) (signal-set! said (apply format f args)))
+  (define allowed (make-hash))                      ; what scripts may do while this stack is open: (cons 'write "a.txt") or (cons 'fetch host)
+  (define changed '())                              ; fields that were typed in and not yet left: (cons card field's id)
+
+  ;; ---- changing and going about
+  ;; A text of several lines that has the focus raises when it is taken out of the window (rally #715)
+  (define (leave-text!) (when (text-view? (root-focused (window-root window))) (focus! entry window)))
+  (define (change! f)
+    (define s (f (now)))
+    (define gone? (not (and (signal-peek here) (store-thing s (signal-peek here)))))
+    (when gone? (leave-text!))
+    (with-transaction
+      (signal-set! state s)
+      (when gone? (signal-set! here (or (findf (lambda (id) (store-thing s id)) (signal-peek back)) (first-card s))))
+      (unless (and (signal-peek chosen) (store-thing s (signal-peek chosen))) (signal-set! chosen #f))))
+  (define (try! f)                                  ; f gives a store, or why not
+    (define r (f (now)))
+    (if (string? r) (say! "~a" r) (change! (lambda (_) r))))
+  (define (go! id #:run? [run? #t] #:keep? [keep? #t])
+    (unless (equal? id (signal-peek here))
+      (settle!)
+      (new-step!)
+      (leave-text!)
+      (with-transaction
+        (when keep? (signal-update! back (lambda (b) (cons (signal-peek here) (take b (min 50 (length b)))))))
+        (when (says? (signal-peek band)) (signal-set! band #f))
+        (signal-set! chosen #f)
+        (signal-set! here id))
+      (when run? (opened! id))))
+  (define (cards-here) (define t (and (signal-peek here) (card-sort (now) (signal-peek here)))) (if t (map thing-id (cards-of (now) (thing-id t))) '()))
+  (define (go-to! where #:run? [run? #t])
+    (define ids (cards-here))
+    (define at (index-of ids (signal-peek here)))
+    (define (to i) (when (pair? ids) (go! (list-ref ids (modulo i (length ids))) #:run? run?)))
+    (case where
+      [(next) (to (add1 (or at -1)))] [(previous) (to (sub1 (or at 1)))] [(first) (to 0)] [(last) (to -1)]
+      [(back) (define places (filter (lambda (id) (store-thing (now) id)) (signal-peek back)))
+              (when (pair? places) (signal-set! back (cdr places)) (go! (car places) #:run? run? #:keep? #f))]
+      [else (when (store-thing (now) where) (go! where #:run? run?))]))
+  (define (new-card!)
+    (define t (or (and (signal-peek here) (card-sort (now) (signal-peek here))) (first (sorts (now)))))
+    (define-values (s id) (add-card (now) (thing-id t)))
+    (settle!)
+    (change! (lambda (_) s))
+    (go! id))
+
+  ;; ---- scripts
+  (define (run! j [answers '()])
+    (if (and (signal-peek band) (or (waits? (signal-peek band)) (fetches? (signal-peek band))) (null? answers))
+        (say! "Another script is waiting for you. Answer it first.")
+        (match (run-script (now) (job-card j) (job-acts j) (today) #:label (job-label j) #:answers answers)
+          [(stopped line words) (signal-set! band (fails (format "~a, line ~a: ~a Nothing was changed." (job-label j) line words) (job-part j)))]
+          [(? asks? q) (signal-set! band (waits j answers q))]
+          [(? wants? w)
+           (cond [(and (not (signal-peek (document-path file))) (memq (wants-kind w) '(read write))) (signal-set! band (fails "Save the stack first. Its files go beside it." #f))]
+                 [(hash-ref allowed (grant w) #f) (obtain! j answers w)]
+                 [else (signal-set! band (waits j answers w))])]
+          [(done s words go saves)
+           (define wrong (for/or ([p (in-list saves)]) (define r (write-text! (folder) (car p) (cdr p))) (and (failure? r) (failure-words r))))
+           (new-step!)
+           (change! (lambda (_) s))
+           (when go (go-to! go #:run? (job-again? j)))
+           (cond [wrong (signal-set! band (fails wrong #f))]
+                 [(pair? words) (signal-set! band (says (string-join words "\n")))]
+                 [else (when (signal-peek band) (signal-set! band #f))])
+           (when (pair? saves) (say! "Written: ~a." (string-join (map car saves) ", ")))])))
+  (define (grant w) (cons (wants-kind w) (if (eq? 'fetch (wants-kind w)) (address-host (wants-target w)) (wants-target w))))
+  (define (folder) (define-values (base _name _dir?) (split-path (path->complete-path (signal-peek (document-path file))))) base)
+  (define (answer! j answers q a) (signal-set! band #f) (run! j (append answers (list (cons q a)))))
+  (define arrived (signal #f #:equal? eq?))
+  (define (obtain! j answers w)
+    (case (wants-kind w)
+      [(write) (answer! j answers w #t)]
+      [(read) (got! j answers w (read-text (folder) (wants-target w)))]
+      [else
+       (define b (fetches j))
+       (signal-set! band b)
+       (thread (lambda () (define r (fetch-text (wants-target w))) (signal-post! arrived (lambda () (when (eq? b (signal-peek band)) (signal-set! band #f) (got! j answers w r))))))
+       (void)]))
+  (define (got! j answers w r) (if (failure? r) (signal-set! band (fails (format "~a: ~a Nothing was changed." (job-label j) (failure-words r)) (job-part j))) (answer! j answers w r)))
+
+  (define (press! p)
+    (settle!)
+    (define r (read-script (thing-field p 'script) 'button))
+    (cond [(trouble? r) (signal-set! band (fails (format "~a, line ~a: ~a" (name-of p) (trouble-line r) (trouble-words r)) (thing-id p)))]
+          [else (run! (job (signal-peek here) (block-acts (first (script-blocks r))) (format "Button ~a" (name-of p)) (thing-id p) #t))]))
+  ;; The blocks of a card's script for one event
+  (define (happened! card event field again?)
+    (define t (card-sort (now) card))
+    (define r (if t (read-script (thing-field t 'script) 'card) #f))
+    (when (script? r)
+      (define acts (append* (for/list ([b (in-list (script-blocks r))] #:when (and (eq? event (block-event b)) (or (not field) (string-ci=? field (block-field b))))) (block-acts b))))
+      (when (pair? acts) (run! (job card acts (if field (format "When ~a changes" field) (format "When ~a opens" (card-title (now) card))) (thing-id t) again?)))))
+  (define (opened! id) (happened! id 'opened #f #f))
+  ;; A field was changed for good: it was left, or something was chosen
+  (define (settle!)
+    (define all changed)
+    (set! changed '())
+    (for ([p (in-list all)]) (define f (store-thing (now) (cdr p))) (when (and f (store-thing (now) (car p))) (happened! (car p) 'changed (name-of f) #t))))
+  (define (put! card f v #:whole? [whole? #f])
+    (change! (lambda (s) (if (store-thing s card) (set-value s card f v #:group (and (not whole?) (list epoch card (thing-id f)))) s)))
+    (unless (member (cons card (thing-id f)) changed) (set! changed (cons (cons card (thing-id f)) changed)))
+    (when whole? (settle!)))
+
+  ;; ---- the card in use ----
+  (define (shown-parts s id) (reading-order (parts-of s id)))
+  ;; made anew when a part comes, goes or is of another sort; all else is followed by what is there
+  (define face
+    (signal-map (lambda (s id b?) (and id (store-thing s id) (list id b? (if b? '() (map (lambda (p) (list (thing-id p) (part-what p) (part-type p))) (shown-parts s id))) (if b? '() (map thing-id (ghosts-on s id))))))
+                state here build?))
+  (define (ghosts-on s id) (define t (card-sort s id)) (if t (filter (lambda (p) (and (equal? (thing-id t) (thing-field p 'on)) (not (equal? "script" (part-what p))))) (proposals s)) '()))
+  (define (use-view id parts ghosts)
+    (define ids (append (map first parts) ghosts))
+    (define last-boxes (map part-box (map (lambda (i) (store-thing (now) i)) ids)))
+    (card-board #:boxes (signal-map (lambda (s) (for/list ([i (in-list ids)] [old (in-list last-boxes)]) (define t (store-thing s i)) (if t (part-box t) old))) state)
+                #:flows (append (map (lambda (p) (case (second p) [("line" "box" "oval") 'no] [("ink") 'scaled] [else 'yes])) parts) (map (lambda (_) 'yes) ghosts))
+                (append (for/list ([p (in-list parts)]) (control-of id (store-thing (now) (first p))))
+                        (for/list ([g (in-list ghosts)]) (define p (store-thing (now) g)) (ghost-view (name-of p) (thing-field p 'by))))))
+  (define (control-of card p0)
+    (define id (thing-id p0))
+    (define p (signal-map (lambda (s) (or (store-thing s id) p0)) state))
+    (define name (signal-map name-of p))
+    (define card0 (store-thing (now) card))
+    (define value (signal-map (lambda (s) (stored (or (store-thing s card) card0) p0)) state))
+    (define words (signal-map (lambda (v) (if (string? v) v (format "~a" v))) value))
+    (define (under control) (column #:gap 2 #:align 'stretch (text name #:style-class 'secondary #:height 18) control))
+    (define (set v) (put! card (signal-peek p) v))
+    (match* ((part-what p0) (part-type p0))
+      [("words" _) (text name #:wrap? #t)]
+      [("button" _) (button name #:align-self 'stretch #:action (lambda () (press! (signal-peek p))))]
+      [("field" "yes-no") (checkbox name #:checked? (signal-map (lambda (v) (eq? v #t)) value) #:on-change (lambda (v) (put! card (signal-peek p) v #:whole? #t)))]
+      [("field" "choice")
+       (define options (signal-map (lambda (p v) (remove-duplicates (append '("") (thing-field p 'choices '()) (if (string? v) (list v) '())))) p value))
+       (under (signal-view options (lambda (os) (choice os #:name name #:selected value #:label (lambda (v) (if (equal? v "") "None" v)) #:on-change (lambda (v) (put! card (signal-peek p) v #:whole? #t))))))]
+      [("field" "long") (under (text-area words #:name name #:grow 1 #:on-change set #:on-undo (lambda (which) (if (eq? which 'undo) (undo!) (redo!)))))]
+      [("field" "formula")
+       (define out (signal-map (lambda (s) (define q (store-thing s id)) (if (and q (store-thing s card)) (let-values ([(t wrong?) (shown-text s card q (today))]) (cons t wrong?)) (cons "" #f))) state))
+       (under (text (signal-map (lambda (o) (if (string=? "" (car o)) "–" (car o))) out) #:name (signal-map (lambda (n o) (format "~a: ~a" n (car o))) name out)
+                    #:foreground (signal-map (lambda (o) (if (cdr o) 'error 'text)) out)))]
+      [("field" type)
+       (under (text-field words #:name name #:placeholder (if (equal? type "date") "2027-03-15" "") #:validate (lambda (t) (text-trouble (signal-peek p) t))
+                          #:on-change (lambda (t) (unless (text-trouble (signal-peek p) t) (set (text->value (signal-peek p) t)))) #:on-leave settle!))]
+      [(what _) (drawing-view what (thing-field p0 'ink '()))]))
+
+  ;; ---- the card while it is built ----
+  (define (build-view id)
+    (design-board #:name "The card, to build on"
+                  #:shapes (signal-map (lambda (s)
+                                         (if (store-thing s id)
+                                             (append (for/list ([p (in-list (shown-parts s id))])
+                                                       (shape (thing-id p) (part-what p) (part-type p) (name-of p) (if (equal? "field" (part-what p)) (let-values ([(t _) (shown-text s id p (today))]) t) "") (part-box p) (thing-field p 'ink '()) #f))
+                                                     (for/list ([p (in-list (ghosts-on s id))]) (shape (thing-id p) (part-what p) (part-type p) (name-of p) "" (part-box p) '() #t)))
+                                             '())) state)
+                  #:selected chosen #:tool tool
+                  #:on-select (lambda (p) (choose! p))
+                  #:on-place (lambda (p box) (define sized? (not (equal? (cddr box) (cddr (part-box (store-thing (now) p)))))) (change! (lambda (s) (place-part s p (first box) (second box) (third box) (fourth box) #:label (if sized? "Size" "Move") #:group (list epoch p sized?)))))
+                  #:on-draw (lambda (what box ink)
+                              (match-define (list x y w h) box)
+                              (define-values (uw uh) (usual-size what "text"))
+                              (define small? (or (not w) (and (member what '("field" "button" "words")) (or (< w 40) (< h 24)))))
+                              (define new #f)
+                              (new-step!)
+                              (change! (lambda (s)
+                                         (define-values (s* p) (add-part s (thing-id (card-sort s id)) what (if small? (min x (- board-width uw)) x) y (if small? uw w) (if small? (if (equal? what "line") 8 uh) h) #:ink ink))
+                                         (set! new p) s*))
+                              (unless (equal? what "ink") (signal-set! tool #f))
+                              (choose! new)
+                              (when (member what '("field" "button" "words")) (name-it! new)))
+                  #:on-remove (lambda (p) (change! (lambda (s) (remove-part s p))))
+                  #:on-open name-it!))
+  (define (choose! p)
+    (unless (equal? p (signal-peek chosen)) (new-step!))
+    (with-transaction (signal-set! chosen p) (signal-set! side (if (and p (eq? 'proposal (thing-kind (store-thing (now) p)))) 'suggestions 'settings))))
+  ;; The side is made anew at the next frame, so a name that is to be typed over waits until its field is there.
+  (define label-field #f)
+  (define label-of #f)
+  (define to-name #f)
+  (define (type-over! f) (focus! f window) (text-field-select-all! f))
+  (define (label-made! f id) (set! label-field f) (set! label-of id) (when (and f (equal? id to-name)) (set! to-name #f) (type-over! f)))
+  (define (name-it! id) (if (and label-field (equal? id label-of)) (type-over! label-field) (set! to-name id)))
+
+  ;; ---- what is chosen, at the side ----
+  (define (name-field t0 label)
+    (define id (thing-id t0))
+    (define t (signal-map (lambda (s) (or (store-thing s id) t0)) state))
+    (define draft (signal #f))                               ; the name is taken when the field is left: every script that uses it is changed then
+    (define (take!)
+      (define new (signal-peek draft))
+      (signal-set! draft #f)
+      (when (and new (store-thing (now) id) (not (string=? (string-trim new) (name-of (signal-peek t)))) (not (name-trouble (now) (signal-peek t) new)))
+        (change! (lambda (s) (give-name s id new)))))
+    (text-field (signal-map (lambda (d t) (or d (name-of t))) draft t) #:name label #:validate (lambda (n) (name-trouble (now) (signal-peek t) n)) #:on-change (lambda (n) (signal-set! draft n)) #:on-enter (lambda (_) (take!)) #:on-leave take!))
+  (define (part-settings p0)
+    (define id (thing-id p0))
+    (define p (signal-map (lambda (s) (or (store-thing s id) p0)) state))
+    (define (get k [none ""]) (signal-map (lambda (p) (thing-field p k none)) p))
+    (define ((set k) v) (change! (lambda (s) (if (store-thing s id) (set-part s id k v #:group (list epoch id k)) s))))
+    (define what (part-what p0))
+    (define named? (member what '("field" "button" "words")))
+    (define name (and named? (name-field p0 "Name")))
+    (label-made! name id)
+    (column #:gap 12 #:align 'stretch
+            (text (hash-ref what-names what) #:style-class 'subtitle)
+            (and named? (labelled (if (equal? what "words") "Words" "Name") name))
+            (and (equal? what "field")
+                 (labelled "What it holds" (choice (map car types) #:name "What it holds" #:label (lambda (t) (cdr (assoc t types))) #:selected (get 'type "text") #:on-change (set 'type))))
+            (and (equal? what "field") (equal? "choice" (part-type p0))
+                 (labelled "The list, a line for each" (text-area (signal-map (lambda (l) (string-join l "\n")) (get 'choices '())) #:name "The list" #:height 96 #:on-change (lambda (t) ((set 'choices) (string-split t "\n" #:trim? #f))))))
+            (and (equal? what "field") (equal? "formula" (part-type p0))
+                 (labelled "Worked out from" (formula-field id (get 'formula) (set 'formula))))
+            (and (equal? what "button") (script-area p0 (get 'script) (set 'script)))
+            (labelled "Where it is"
+                      (signal-view (signal-map (lambda (s h) (define t (and h (card-sort s h))) (and t (list (thing-id t) h (name-of t)))) state here)
+                                   (lambda (l) (if l
+                                                   (choice (take l 2) #:name "Where it is" #:label (lambda (o) (if (equal? o (first l)) (format "On every ~a" (third l)) "On this card only")) #:selected (get 'on) #:on-change (set 'on))
+                                                   (text "")))))
+            (button "Delete" #:align-self 'start #:action (lambda () (leave-text!) (change! (lambda (s) (remove-part s id)))))))
+  (define (formula-field id value set)
+    (define wrong (signal-map (lambda (s f) (define p (store-thing s id)) (or (and p (not (string=? "" f)) (formula-trouble s p f)) "")) state value))
+    (column #:gap 4 #:align 'stretch
+            (text-field value #:name "Worked out from" #:placeholder "Length * Width" #:on-change set)
+            (text wrong #:style-class 'error #:wrap? #t #:visible? (signal-map (lambda (w) (not (string=? "" w))) wrong))))
+  (define (script-area t0 value set)
+    (define id (thing-id t0))
+    (define wrong (signal-map (lambda (s) (define t (store-thing s id)) (define w (and t (script-trouble s t))) (if w (format "Line ~a: ~a" (trouble-line w) (trouble-words w)) "")) state))
+    (column #:gap 4 #:align 'stretch
+            (text (if (eq? 'sort (thing-kind t0)) "Script of these cards" "Script, when it is pressed") #:style-class 'secondary)
+            (text-area value #:name "Script" #:lines 'all #:min-height 110 #:on-change set)
+            (text wrong #:style-class 'error #:wrap? #t #:live 'polite #:visible? (signal-map (lambda (w) (not (string=? "" w))) wrong))))
+  (define (stack-settings sort0)
+    (define id (thing-id sort0))
+    (define name (name-field sort0 "Name of this kind of card"))
+    (label-made! name id)
+    (define wrongs (signal-map (lambda (s) (for/list ([w (in-list (troubles s))]) (list (thing-id (car w)) (name-of (car w)) (cdr w)))) state))
+    (define reaches (signal-map (lambda (s) (for/list ([r (in-list (stack-reaches s))]) (format "~a: ~a ~a" (name-of (first r)) (case (second r) [(write) "write the file"] [(read) "read the file"] [else "fetch"]) (third r)))) state))
+    (column #:gap 12 #:align 'stretch
+            (text "This kind of card" #:style-class 'subtitle)
+            (labelled "Name" name)
+            (script-area sort0 (signal-map (lambda (s) (thing-field (or (store-thing s id) sort0) 'script)) state) (lambda (v) (change! (lambda (s) (if (store-thing s id) (set-part s id 'script v #:group (list epoch id 'script)) s)))))
+            (row #:gap 8
+                 (button "New Kind of Card" #:action (lambda () (define-values (s card) (add-sort (now))) (change! (lambda (_) s)) (go! card) (name-it! (thing-id (card-sort (now) card)))))
+                 (button "Delete This Kind" #:enabled? (signal-map (lambda (s) (if (null? (cdr (sorts s))) (off-because "A stack keeps one kind of card") #t)) state) #:action (lambda () (leave-text!) (try! (lambda (s) (remove-sort s id))))))
+            (column #:gap 6 #:align 'stretch #:visible? (signal-map pair? wrongs)
+                    (text "To put right" #:style-class 'subtitle)
+                    (keyed-view wrongs #:key values #:gap 6 (lambda (w) (text (list (text-link (second w) (lambda () (show-part! (first w)))) (format ". ~a" (third w))) #:wrap? #t))))
+            (column #:gap 6 #:align 'stretch #:visible? (signal-map pair? reaches)
+                    (text "What scripts here may ask you for" #:style-class 'subtitle)
+                    (keyed-view reaches #:key values #:gap 4 secondary)
+                    (secondary "They get nothing before you say yes."))
+            (secondary "Choose a tool and draw on the card. Click a part to change it.")))
+  (define (show-part! id)
+    (define t (store-thing (now) id))
+    (when t
+      (leave-text!)
+      (signal-set! seen-as 'card)
+      (signal-set! build? #t)
+      (define on (if (eq? 'sort (thing-kind t)) id (thing-field t 'on)))
+      (define card (if (card-sort (now) on) on (let ([cs (cards-of (now) on)]) (and (pair? cs) (thing-id (first cs))))))
+      (unless (or (not card) (equal? on (signal-peek here)) (equal? on (let ([k (and (signal-peek here) (card-sort (now) (signal-peek here)))]) (and k (thing-id k))))) (go! card #:run? #f))
+      (choose! (if (eq? 'sort (thing-kind t)) #f id))))
+  (define (settings)
+    (signal-view (signal-map (lambda (s c h b?) (define t (and c (store-thing s c))) (define k (and h (card-sort s h))) (cond [(not b?) #f] [(and t (eq? 'part (thing-kind t))) (list 'part c (part-type t))] [k (list 'sort (thing-id k))] [else #f])) state chosen here build?)
+                 (lambda (v) (match v [(list 'part id _) (part-settings (store-thing (now) id))] [(list 'sort id) (stack-settings (store-thing (now) id))]
+                               [_ (text "")]))))
+
+  ;; ---- what is proposed ----
+  (define (suggestion id)
+    (define p0 (store-thing (now) id))
+    (define p (signal-map (lambda (s) (or (store-thing s id) p0)) state))
+    (define (get k) (signal-map (lambda (p) (thing-field p k "")) p))
+    (define ((set k) v) (change! (lambda (s) (if (store-thing s id) (set-proposal s id k v (list epoch id k)) s))))
+    (define trouble (signal-map (lambda (s) (define q (store-thing s id)) (or (and q (proposal-trouble s q)) "")) state))
+    (define what (part-what p0))
+    (define target (and (equal? what "script") (store-thing (now) (thing-field p0 'on))))
+    (define (answer f) (lambda () (leave-text!) (new-step!) (try! (lambda (s) (f s id)))))
+    (column #:gap 8 #:padding 10 #:align 'stretch #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 6)
+            (row #:gap 8 #:align 'center (text (cond [target (format "Script for ~a" (name-of target))] [(equal? what "field") (format "New field: ~a" (string-downcase (cdr (assoc (part-type p0) types))))] [else (format "New ~a" (string-downcase (hash-ref what-names what)))]) #:font 'body-strong #:grow 1 #:wrap? #t) (author-badge (thing-field p0 'by)))
+            (and (not target) (text-field (get 'label) #:name "Proposed name" #:on-change (set 'label)))
+            (and (not (string=? "" (thing-field p0 'old ""))) (column #:gap 2 #:align 'stretch (secondary "In place of") (text (thing-field p0 'old) #:wrap? #t #:style-class 'secondary)))
+            (and (or target (equal? what "button")) (text-area (get 'script) #:name "Proposed script" #:lines 'all #:on-change (set 'script)))
+            (and (equal? "formula" (part-type p0)) (text-field (get 'formula) #:name "Proposed formula" #:on-change (set 'formula)))
+            (and (equal? "choice" (part-type p0)) (secondary (string-join (thing-field p0 'choices '()) ", ")))
+            (secondary (thing-field p0 'reason))
+            (text trouble #:style-class 'error #:wrap? #t #:visible? (signal-map (lambda (t) (not (string=? "" t))) trouble))
+            (row #:gap 8
+                 (button "Accept" #:style-class 'accent #:enabled? (signal-map (lambda (t) (if (string=? "" t) #t (off-because t))) trouble) #:action (answer accept))
+                 (button "Refuse" #:action (answer refuse)))))
+  (define waiting (signal-map (lambda (s) (map thing-id (proposals s))) state))
+  (define (suggestions)
+    (column #:gap 10 #:align 'stretch
+            (secondary "Say below what you need, such as “add a due date and warn me a week before”. What is proposed waits here. Change it, accept it or refuse it.")
+            (keyed-view waiting #:key values #:gap 10 suggestion)
+            (text "Nothing is waiting." #:style-class 'secondary #:visible? (signal-map null? waiting))))
+
+  ;; ---- what was done ----
+  (define chosen-step (signal #f))
+  (define back-to (signal-map (lambda (s id) (if id (store-take-back s id) "Choose a step first.")) state chosen-step))
+  (define (history)
+    (column #:grow 1 #:gap 8
+            (list-view #:grow 1 #:name "Steps" #:empty "Nothing happened yet" #:row-height 44 #:selected chosen-step #:on-select (lambda (x) (signal-set! chosen-step (step-id x)))
+                       #:source (signal-map (lambda (s) (list-source (store-steps s) #:key step-id #:label step-label #:dimmed? (lambda (x) (not (step-standing? s x))))) state)
+                       #:row (lambda (x _selected?) (column #:gap 2 #:padding 4 (text (step-label x)) (row #:gap 6 #:align 'center (author-badge (step-author x)) (text (ago (step-time x)) #:style-class 'caption)))))
+            (button "Take Back This Step" #:enabled? (signal-map (lambda (b) (if (string? b) (off-because b) #t)) back-to)
+                    #:action (lambda () (define s (signal-peek back-to)) (when (store? s) (leave-text!) (new-step!) (change! (lambda (_) s)))))))
+
+  ;; ---- the same cards as a table and as a calendar ----
+  (define sort-here (signal-map (lambda (s h) (define t (or (and h (card-sort s h)) (let ([ts (sorts s)]) (and (pair? ts) (first ts))))) (and t (thing-id t))) state here))
+  (define (table-view sort)
+    (define fields (signal-map (lambda (s) (if (store-thing s sort) (reading-order (fields-of s sort)) '())) state))
+    (define rows (signal-map (lambda (s) (list->vector (cards-of s sort))) state))
+    (define (card-at r) (thing-id (vector-ref (signal-peek rows) r)))
+    (define (field-at c) (list-ref (signal-peek fields) c))
+    (define (edit! range t)
+      (for* ([r (in-inclusive-range (grid-range-top range) (min (grid-range-bottom range) (sub1 (vector-length (signal-peek rows)))))] [c (in-inclusive-range (grid-range-left range) (min (grid-range-right range) (sub1 (length (signal-peek fields)))))])
+        (define f (field-at c))
+        (unless (equal? "formula" (part-type f)) (put! (card-at r) f (text->value f t))))
+      (settle!) (new-step!))
+    (column #:grow 1 #:padding 16 #:gap 8
+            (grid-view #:name "Table" #:grow 1
+                       #:column-widths (for/hash ([f (in-list (signal-peek fields))] [i (in-naturals)]) (values i (case (part-type f) [("long") 300] [("yes-no") 100] [else 140])))
+                       #:source (grid-source #:rows (lambda () (vector-length (signal-ref rows))) #:columns (lambda () (length (signal-ref fields)))
+                                             #:cell (lambda (r c) (let-values ([(t _) (shown-text (now) (card-at r) (field-at c) (today))]) t))
+                                             #:column-label (lambda (c) (name-of (field-at c))) #:align (lambda (_r c) (if (member (part-type (field-at c)) '("number" "formula")) 'end 'start))
+                                             #:revision (signal-map list rows fields state))
+                       #:choices (lambda (_r c) (case (part-type (field-at c)) [("yes-no") '("Yes" "No")] [("choice") (thing-field (field-at c) 'choices '())] [else #f]))
+                       #:check-edit (lambda (_r c t) (if (equal? "formula" (part-type (field-at c))) "This is worked out" (text-trouble (field-at c) t)))
+                       #:on-edit (lambda (e) (edit! (cell-edit-range e) (cell-edit-text e)))
+                       #:on-clear (lambda (selection) (edit! (grid-selection-range selection) ""))
+                       #:on-select (lambda (selection) (define r (grid-selection-row selection)) (when (< r (vector-length (signal-peek rows))) (define id (card-at r)) (unless (equal? id (signal-peek here)) (settle!) (signal-set! here id)))))
+            (secondary "Each row is a card. What you type here is on the card, and the other way round.")))
+  (define month (signal (substring (today) 0 7)))
+  (define (move-month! by) (signal-update! month (lambda (m) (define n (+ (* 12 (string->number (substring m 0 4))) (sub1 (string->number (substring m 5 7))) by)) (format "~a-~a" (quotient n 12) (two (add1 (remainder n 12)))))))
+  (define (two n) (if (< n 10) (format "0~a" n) (format "~a" n)))
+  (define (calendar-view sort)
+    (define days (signal-map (lambda (s m)
+                               (define dates (filter (lambda (f) (equal? "date" (part-type f))) (if (store-thing s sort) (fields-of s sort) '())))
+                               (list m (and (pair? dates) #t)
+                                     (for*/fold ([h (hash)]) ([c (in-list (reverse (cards-of s sort)))] [f (in-list dates)] #:when (string-prefix? (format "~a" (stored c f)) m))
+                                       (hash-update h (stored c f) (lambda (l) (cons (list (thing-id c) (card-title s (thing-id c)) (name-of f)) l)) '()))))
+                             state month))
+    (column #:grow 1 #:padding 16 #:gap 10
+            (row #:gap 8 #:align 'center
+                 (icon-button 'chevron-left #:name "Previous month" #:action (lambda () (move-month! -1)))
+                 (text (signal-map (lambda (m) (match (string-split (day-text (string-append m "-01")) " ") [(list _ _ name year) (format "~a ~a" name year)])) month) #:style-class 'subtitle #:width 160 #:align 'center #:live 'polite)
+                 (icon-button 'chevron-right #:name "Next month" #:action (lambda () (move-month! 1))))
+            (signal-view days #:grow 1
+                         (lambda (v)
+                           (match-define (list m any? by-day) v)
+                           (define first-day (date->days (string-append m "-01")))
+                           (define blanks (modulo (+ 3 first-day) 7))          ; 0 is Sunday
+                           (define n (for/last ([i (in-range 28 32)] #:when (string-prefix? (days->date (+ first-day i -1)) m)) i))
+                           (define weeks (ceiling (/ (+ blanks n) 7)))
+                           (cond
+                             [(not any?) (secondary "These cards have no field that holds a date. Draw one, or ask for it below.")]
+                             [else
+                              (grid #:columns (for/list ([_ 7]) (fr 1)) #:rows (cons auto (for/list ([_ weeks]) (fr 1))) #:row-gap 4 #:column-gap 4 #:grow 1
+                                    (for/list ([w '("Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")] [i (in-naturals)]) (text w #:style-class 'secondary #:grid-row 0 #:grid-column i))
+                                    (for/list ([i (in-range n)])
+                                      (define day (days->date (+ first-day i)))
+                                      (column #:grid-row (add1 (quotient (+ blanks i) 7)) #:grid-column (remainder (+ blanks i) 7) #:gap 2 #:padding 6 #:align 'stretch #:clip-children? #t
+                                              #:backdrop (ground #:fill 'surface #:line (if (equal? day (today)) 'accent 'stroke) #:radius 4)
+                                              (text (number->string (add1 i)) #:font (if (equal? day (today)) 'body-strong 'caption))
+                                              (for/list ([c (in-list (hash-ref by-day day '()))])
+                                                (button (second c) #:name (format "~a, ~a ~a" (second c) (third c) (day-text day)) #:style-class 'subtle #:font 'caption #:padding-x 4 #:min-width 0 #:action (lambda () (signal-set! seen-as 'card) (go! (first c))))))))])))))
+
+  ;; ---- the parts of the window
+  (define middle
+    (signal-view seen-as #:grow 1
+                 (lambda (v)
+                   (case v
+                     [(table) (signal-view (signal-map (lambda (s id) (and id (cons id (map (lambda (f) (cons (thing-id f) (part-type f))) (if (store-thing s id) (fields-of s id) '()))))) state sort-here) #:grow 1 (lambda (v) (if v (table-view (car v)) (text ""))))]
+                     [(calendar) (signal-view sort-here #:grow 1 (lambda (id) (if id (calendar-view id) (text ""))))]
+                     [else
+                      (signal-view face #:grow 1
+                                   (lambda (f)
+                                     (match f
+                                       [(list id b? parts ghosts)
+                                        (scroll-area #:grow 1 #:name "Card" #:key (list id b?)
+                                                     (column #:padding 16 #:gap 12 #:align 'stretch
+                                                             (if b? (build-view id) (use-view id parts ghosts))
+                                                             (and (not b?) (null? parts) (null? ghosts)
+                                                                  (secondary "This card is empty. Turn on Build and draw on it, or say below what you need."))))]
+                                       [_ (column #:padding 24 #:gap 12 (text "No card is left.") (row (button "New Card" #:action new-card!)))])))]))))
+  (define palette
+    (reveal #:open? (signal-map (lambda (b? v) (and b? (eq? v 'card))) build? seen-as)
+            (row #:padding 8 #:gap 8 #:align 'center
+                 (text "Draw" #:style-class 'secondary)
+                 (segmented (map first tools) #:name "Tool" #:label (lambda (t) (second (assoc t tools))) #:selected tool #:on-change (lambda (t) (signal-set! tool t)))
+                 (text (signal-map (lambda (t) (cond [(not t) "Drag a part to move it, or its corners to size it."] [(equal? t "ink") "Draw with the pencil. Each stroke is a part."] [else "Press on the card where it goes, or drag its size."])) tool) #:style-class 'secondary #:grow 1))))
+  ;; While a card is used, the side shows what is proposed or what was done when one asks for it, and else leaves its room to the card.
+  (define side-open? (signal-map (lambda (b? v) (or b? (not (eq? v 'settings)))) build? side))
+  (define side-panel
+    (column #:width 330 #:padding 12 #:gap 10 #:visible? side-open?
+            (row #:gap 8 #:align 'center
+             (signal-view (signal-map (lambda (w b?) (cons (length w) b?)) waiting build?) #:grow 1
+                         (lambda (v) (define n (car v)) (segmented (if (cdr v) '(settings suggestions steps) '(suggestions steps)) #:name "Side" #:selected side #:on-change (lambda (v) (leave-text!) (signal-set! side v)) #:label (lambda (v) (case v [(settings) "Settings"] [(suggestions) (if (= n 0) "Proposed" (format "Proposed (~a)" n))] [else "Steps"])))))
+             (icon-button 'dismiss #:name "Close the side" #:visible? (signal-map not build?) #:action (lambda () (leave-text!) (signal-set! side 'settings))))
+            (signal-view side #:grow 1 (lambda (v) (case v [(steps) (history)] [(suggestions) (scroll-area #:grow 1 #:name "Proposed" (column #:align 'stretch #:padding 2 (suggestions)))] [else (scroll-area #:grow 1 #:name "Settings" (column #:align 'stretch #:padding 2 (settings)))])))))
+
+  ;; ---- what a script says and asks, under the toolbar
+  (define (bar kind . parts) (row #:gap 10 #:padding 10 #:align 'center #:live 'polite #:backdrop (ground #:fill 'surface #:line kind #:radius 6) (icon (case kind [(error) 'error-circle] [(caution) 'warning] [else 'info]) #:foreground kind) parts))
+  (define (band-view b)
+    (define (dismiss) (icon-button 'dismiss #:name "Close this" #:action (lambda () (signal-set! band #f))))
+    (define (never-mind words) (button words #:action (lambda () (signal-set! band #f) (say! "Nothing was changed."))))
+    (match b
+      [(says words) (bar 'accent (text words #:wrap? #t #:grow 1) (dismiss))]
+      [(fails words part) (bar 'error (text words #:wrap? #t #:grow 1) (and part (button "Show the Script" #:action (lambda () (signal-set! band #f) (show-part! part)))) (dismiss))]
+      [(waits j answers (? asks? q))
+       (define answer (signal ""))
+       (define (ok) (answer! j answers q (signal-peek answer)))
+       (define question-field (text-field answer #:name (asks-question q) #:width 220 #:on-change (lambda (t) (signal-set! answer t)) #:on-enter (lambda (_) (ok))))
+       (focus! question-field window)
+       (bar 'accent (text (asks-question q) #:wrap? #t #:grow 1) question-field (button "OK" #:style-class 'accent #:action ok) (never-mind "Cancel"))]
+      [(waits j answers (? wants? w))
+       (define target (wants-target w))
+       (define fetch? (eq? 'fetch (wants-kind w)))
+       (define words
+         (case (wants-kind w)
+           [(write) (format "~a wants to write the file ~a.~a" (job-label j) (path->string (build-path (folder) target)) (if (file-exists? (build-path (folder) target)) " It takes the place of the one that is there." ""))]
+           [(read) (format "~a wants to read the file ~a." (job-label j) (path->string (build-path (folder) target)))]
+           [else (format "~a wants to fetch ~a. Whoever runs ~a sees that address, with all that is in it." (job-label j) target (address-host target))]))
+       (define (allow! always?) (lambda () (when always? (hash-set! allowed (grant w) #t)) (signal-set! band #f) (obtain! j answers w)))
+       (bar 'caution (text words #:wrap? #t #:grow 1) (button "Allow Once" #:action (allow! #f)) (button (if fetch? (format "Allow ~a until I Close" (address-host target)) "Allow This File until I Close") #:action (allow! #t)) (never-mind "No"))]
+      [(fetches j) (bar 'accent (text (format "~a is fetching…" (job-label j)) #:grow 1) (never-mind "Stop"))]
+      [_ (text "" #:height 0)]))
+  (define band-place (signal-view band #:visible? (signal-map (lambda (b) (and b #t)) band) band-view))
+
+  ;; ---- one line for both: a line of script runs at once, and anything else is asked of the helper
+  (define meant
+    (signal-map (lambda (s h t)
+                  (define words (string-trim t))
+                  (define r (read-script words 'button))
+                  (cond [(string=? "" words) '(none "Type a line of script, such as: show today. Or say what you need.")]
+                        [(script? r)
+                         (define w (and h (card-sort s h) (script-trouble s (thing "line" 'part (hasheq 'what "button" 'on h 'script words)))))
+                         (if w (list 'wrong (trouble-words w)) '(run "Return runs this on the card."))]
+                        [(regexp-match? #px"^(?i:set|let|if|for each|new|go|show|save|read file|fetch|delete this|stop)\\b" words) (list 'wrong (trouble-words r))]
+                        [else '(ask "Return asks for this. You will see what is proposed, and nothing changes before you accept it.")]))
+                state here typed))
+  (define (enter!)
+    (define words (string-trim (signal-peek typed)))
+    (case (first (signal-peek meant))
+      [(run) (define r (read-script words 'button))
+             (settle!)
+             (signal-set! typed "")
+             (if (signal-peek here) (run! (job (signal-peek here) (block-acts (first (script-blocks r))) (format "“~a”" words) #f #t)) (say! "There is no card to run this on."))]
+      [(ask) (signal-set! request words) (ask-helper!)]
+      [else (void)]))
+  (define entry (text-field typed #:name "Say or do" #:grow 1 #:placeholder "Add a due date and warn me a week before" #:on-change (lambda (t) (signal-set! typed t)) #:on-enter (lambda (_) (enter!))))
+  (define foot
+    (column #:gap 6 #:padding 12 #:backdrop (ground #:fill 'surface #:radius 0)
+            (row #:gap 8 #:align 'center entry
+                 (button (signal-map (lambda (m) (if (eq? 'ask (first m)) "Ask" "Run")) meant) #:style-class 'accent
+                         #:enabled? (signal-map (lambda (m h?) (cond [h? (off-because "The helper is at work")] [(memq (first m) '(run ask)) #t] [else (off-because (second m))])) meant helping?)
+                         #:action enter!))
+            (text (signal-map second meant) #:foreground (signal-map (lambda (m) (if (eq? 'wrong (first m)) 'error 'text-2)) meant) #:wrap? #t)))
+
+  ;; ---- assistants: programs of their own, which come in by a door and can only read and propose
+  (define (read-stack _input _caller) (stack->jsexpr (now) (signal-peek request)))
+  (define most-waiting 40)
+  (define ((take-proposal f) input _caller)
+    (define before (map thing-id (proposals (now))))
+    (define r (if (>= (length (proposals (now))) most-waiting) "Too much is waiting already. The person has to answer first." (f (now) (lambda (k [none ""]) (hash-ref input k none)) (who))))
+    (cond [(string? r) r] [else (change! (lambda (_) r)) (unless (signal-peek build?) (signal-set! side 'suggestions))
+                (define new (findf (lambda (p) (not (member (thing-id p) before))) (proposals (now))))
+                (define wrong (and new (proposal-trouble (now) new)))
+                (if wrong (format "proposed, but it can't be accepted as things are: ~a" wrong) "proposed")]))
+  (define operations
+    (list (door-operation read-tool read-stack)
+          (door-operation part-tool (take-proposal (lambda (s get by) (propose-part s (get 'on) (get 'what) (get 'name) (get 'why) #:author by #:type (get 'type "text") #:choices (get 'choices '()) #:formula (get 'formula) #:script (get 'script)))))
+          (door-operation script-tool (take-proposal (lambda (s get by) (propose-script s (get 'on) (get 'old) (get 'new) (get 'why) #:author by))))))
+  (define (open-to-assistants directory) (open-door (list window) #:name door-name #:directory directory #:without left-out #:operations operations))
+  (define (ask-helper!)
+    (cond
+      [(signal-peek helping?) (void)]
+      [(signal-peek standing-door) (signal-set! typed "") (say! "Your assistant can read this now. Tell it to look at Cardstock.")]
+      [else
+       (define before (length (proposals (now))))
+       (define folder (make-temporary-directory "cardstock-~a"))
+       (define door (open-to-assistants folder))
+       (define finished (signal #f))
+       (signal-observe! finished
+         (lambda (code)
+           (door-close! door)
+           (delete-directory/files folder #:must-exist? #f)
+           (signal-set! helping? #f)
+           (define n (- (length (proposals (now))) before))
+           (cond [(not (eqv? 0 code)) (say! "The helper stopped with an error.")]
+                 [(> n 0) (signal-set! typed "") (signal-set! side 'suggestions) (say! "~a for you at the right." (if (= n 1) "One proposal waits" (format "~a proposals wait" n)))]
+                 [else (say! "The built-in helper knows only a few sentences, and not this one. A real assistant can come in with Let an Assistant In.")])))
+       (signal-set! helping? #t)
+       (say! "The helper is reading the stack…")
+       (thread (lambda ()
+                 (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) helper-program (path->string folder)))
+                 (close-output-port in)
+                 (subprocess-wait p)
+                 (close-input-port out)
+                 (signal-post! finished (subprocess-status p))))
+       (void)]))
+  (define let-in
+    (action 'let-in "&Let an Assistant In" #:icon 'chat #:checked? (signal-map (lambda (d) (and d #t)) standing-door)
+            #:run (lambda ()
+                    (define d (signal-peek standing-door))
+                    (cond [d (door-close! d) (signal-set! standing-door #f) (say! "No assistant can read this now.")]
+                          [else (signal-set! standing-door (open-to-assistants (door-directory)))
+                                (signal-set! band (says (format "An assistant on this computer can now read this stack, all of it, and propose. It can change nothing. For Claude Code, once: claude mcp add cardstock -- racket ~a" (path->string assistant-program))))]))))
+
+  ;; ---- what a person can do in the window
+  (define (undo!) (leave-text!) (set! changed '()) (new-step!) (change! store-undo))
+  (define (redo!) (leave-text!) (set! changed '()) (new-step!) (change! store-redo))
+  (define (flip!) (settle!) (leave-text!) (with-transaction (signal-set! chosen #f) (signal-set! tool #f) (when (null? (signal-peek waiting)) (signal-set! side 'settings)) (signal-set! seen-as 'card) (signal-update! build? not)))
+  (define undo (action 'undo "&Undo" #:icon 'arrow-undo #:edit 'undo #:keys '((meta #\z)) #:run undo! #:enabled? (signal-map (lambda (s) (if (store-next-undo s) #t (off-because "Nothing was changed yet"))) state)))
+  (define redo (action 'redo "&Redo" #:icon 'arrow-redo #:edit 'redo #:keys '((meta shift #\z)) #:run redo! #:enabled? (signal-map (lambda (s) (if (store-next-redo s) #t (off-because "Nothing was taken back just now"))) state)))
+  (define build (action 'build "&Build" #:icon 'edit #:keys '((meta #\b)) #:checked? build? #:run flip!))
+  (define show-steps (action 'steps "&Steps" #:icon 'clock #:checked? (signal-map (lambda (v) (eq? v 'steps)) side) #:run (lambda () (leave-text!) (signal-update! side (lambda (v) (if (eq? v 'steps) 'settings 'steps))))))
+  (define previous (action 'previous "&Previous Card" #:icon 'chevron-left #:keys '((meta alt left)) #:run (lambda () (go-to! 'previous))))
+  (define next (action 'next "&Next Card" #:icon 'chevron-right #:keys '((meta alt right)) #:run (lambda () (go-to! 'next))))
+  (define go-back (action 'back "&Back" #:keys '((meta #\[)) #:enabled? (signal-map pair? back) #:run (lambda () (go-to! 'back))))
+  (define new-one (action 'new-card "New &Card" #:icon 'add #:keys '((meta shift #\n)) #:run new-card!))
+  (define delete-one (action 'delete-card "&Delete Card" #:enabled? (signal-map (lambda (h) (and h #t)) here) #:run (lambda () (leave-text!) (define id (signal-peek here)) (when id (change! (lambda (s) (remove-card s id)))))))
+  (define say-or-do (action 'say "&Say or Do" #:keys '((meta #\l)) #:run (lambda () (focus! entry window))))
+  (define conflicts (signal '()))
+  (define bring-in
+    (action 'bring-in "Bring In Another &Copy…"
+            #:run (lambda ()
+                    (choose-file window 'open #:filters '(("Stacks" ("json")))
+                                 (lambda (paths) (when paths (bring-in! (first paths))))))))
+  (define (bring-in! path)
+    (define other (with-handlers ([exn:fail? (lambda (e) (exn-message e))]) (read-stack-file path)))
+    (cond [(string? other) (signal-set! band (fails other #f))]
+          [else (settle!) (new-step!)
+                (define n (new-steps (now) other))
+                (define s (merge-stores (now) other))
+                ;; what came in was not here when something was allowed
+                (hash-clear! allowed)
+                (change! (lambda (_) s))
+                (define both (length (store-conflicts s)))
+                (signal-set! band (says (format "~a step~a brought in.~a" n (if (= n 1) " was" "s were") (if (= 0 both) "" (format " ~a thing~a changed on both sides in different ways. One of the two shows, and the other is among the steps." both (if (= both 1) " was" "s were"))))))]))
+  (define file
+    (document state #:new (lambda () (new-stack)) #:read read-stack-file #:write write-store! #:same? store-same? #:file-name "Stack.json" #:filters '(("Stacks" ("json")))
+              #:show! (lambda (s)
+                        (new-step!) (leave-text!) (hash-clear! allowed) (set! changed '())
+                        (with-transaction (signal-set! state s) (signal-set! back '()) (signal-set! chosen #f) (signal-set! band #f) (signal-set! build? #f) (signal-set! seen-as 'card) (signal-set! here (first-card s)))
+                        (when (signal-peek here) (opened! (signal-peek here))))
+              #:on-saved (lambda (_) (new-step!))))
+  (define titles (signal-map (lambda (s h) (cond [(and h (card-sort s h)) => (lambda (t) (define ids (map thing-id (cards-of s (thing-id t)))) (format "~a ~a of ~a" (name-of t) (add1 (or (index-of ids h) 0)) (length ids)))] [else ""])) state here))
+  (define kinds (signal-map (lambda (s) (map (lambda (t) (cons (thing-id t) (name-of t))) (sorts s))) state))
+  (define window
+    (open-document-window file
+      (column
+       (toolbar #:name "Stack" previous next new-one 'separator undo redo 'separator show-steps let-in)
+       (row #:padding 8 #:gap 12 #:align 'center
+            (segmented '(#f #t) #:name "Use or build" #:label (lambda (b?) (if b? "Build" "Use")) #:selected build? #:on-change (lambda (b?) (unless (eq? b? (signal-peek build?)) (flip!))))
+            (segmented '(card table calendar) #:name "Show as" #:label (lambda (v) (string-titlecase (symbol->string v))) #:selected seen-as
+                       #:on-change (lambda (v) (settle!) (leave-text!) (unless (eq? v 'card) (signal-set! build? #f)) (when (says? (signal-peek band)) (signal-set! band #f)) (signal-set! seen-as v)))
+            (signal-view kinds (lambda (ks) (if (> (length ks) 1)
+                                                (choice (map car ks) #:name "Kind of card" #:label (lambda (id) (cdr (assoc id ks))) #:selected sort-here
+                                                        #:on-change (lambda (id) (define cs (cards-of (now) id)) (if (pair? cs) (go! (thing-id (first cs))) (let-values ([(s c) (add-card (now) id)]) (change! (lambda (_) s)) (go! c)))))
+                                                (text ""))))
+            (text titles #:style-class 'secondary #:grow 1))
+       palette
+       (row #:grow 1
+            (column #:grow 1 (column #:padding 8 #:align 'stretch #:visible? (signal-map (lambda (b) (and b #t)) band) band-place) middle foot)
+            side-panel)
+       (row #:padding 6 (text said #:live 'polite #:grow 1 #:style-class 'secondary)))
+      #:width 1180 #:height 820
+      #:on-close (lambda () (define d (signal-peek standing-door)) (when d (door-close! d)))))
+  (signal-observe! arrived (lambda (thunk) (when thunk (thunk))))
+  (set-menu-bar!
+   (menu-bar (bar-menu "&File" (document-menu file) menu-separator bring-in)
+             (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)))
+             (bar-menu "&Card" new-one delete-one menu-separator previous next go-back menu-separator build show-steps)
+             (bar-menu "&Help" say-or-do let-in)))
+  (if path (document-open! file path) (when (signal-peek here) (opened! (signal-peek here))))
+  (cardstock window state here build? band helping? file go! standing-door))
+;; A store of another program, such as the card file, is no stack
+(define (read-stack-file path) (define s (read-store path)) (define wrong (stack-fault s)) (when wrong (raise-user-error wrong)) s)
+
+(module+ main
+  (require racket/cmdline)
+  (define sample? #f)
+  (define path (command-line #:program "cardstock" #:once-each [("--sample") "Open a cut list for a small workshop" (set! sample? #t)] #:args ([file #f]) file))
+  (set-app-name! "Cardstock")
+  (void (call-now (lambda () (if sample? (open-cardstock path #:store (sample-stack (today-now))) (open-cardstock path)))))
+  (wait-for-windows))

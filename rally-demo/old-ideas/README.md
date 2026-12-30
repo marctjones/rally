@@ -4,6 +4,8 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
 
 - **`card-file/`**: cards as in HyperCard, lines that file themselves as in Lotus Agenda, and links that both ends know.
   `racket rally-demo/old-ideas/card-file/card-file.rkt [file]`. Without a file it opens a sample; all names in it are invented.
+- **`cardstock/`**: a HyperCard for now. You start with an empty card, draw on it and use it, in one window.
+  `racket rally-demo/old-ideas/cardstock/cardstock.rkt [file]`, or `--sample` for the cut list of a small workshop. More about it below.
 - **`records/`**: records seen as a form, a list or a table, after FileMaker, in two demos.
   `racket rally-demo/old-ideas/records/two-copies.rkt`: two people's copies, changed apart and brought together, as in Lotus Notes.
   `racket rally-demo/old-ideas/records/what-follows.rkt`: what follows from the records by rules, and why. A sample, not legal advice.
@@ -18,3 +20,25 @@ Sample programs that try ideas of older systems on Rally. They are no part of th
 From a checkout, compile first, or the first start takes a minute: `raco make rally-demo/old-ideas/*/*.rkt`.
 
 Tests: `RALLY_HOST=headless raco test rally-demo/old-ideas/*/*-test.rkt`. They need no screen.
+
+## Cardstock
+
+What HyperCard did best was that using and building were one thing. That is kept, and what has changed since is added.
+
+- **Use and Build are a switch.** Build, then draw fields, buttons, words, lines, frames, ovals and pencil strokes on the card, move them and size them, with
+  the mouse or with Tab, the arrows and Shift with the arrows. Then use the same card. A part is on every card of its kind, or on one card only.
+- **One script language**, a line for each thing: `set Due to today + 14`, `for each Cut where Sawn is no`, `show left & " pieces"`. A button has a script, and so has a kind of
+  card (`when the card opens`, `when Status changes`). A script that can't run says which line and why, while you type it. What a script does is one step, which Undo takes back,
+  and one that stops half way has done nothing. All statements are in `cardstock/tools.rkt`, at the end. The line at the foot of the window runs a script line at once.
+- **An assistant proposes and you decide.** Write "add a due date and warn me a week before" at the foot. A field and a short script come back, each to be
+  changed, accepted or refused by itself. The built-in helper is no AI: it knows a few sentences and calls no service. A real assistant comes in through
+  *Let an Assistant In*: for Claude Code, `claude mcp add cardstock -- racket /full/path/to/cardstock/assistant.rkt`. It reads the whole stack while that is on, so
+  what is in the stack goes to whoever runs the assistant. It can propose, and it has no tool to accept, press or change anything.
+- **Cards are records.** The same ones show as a card, a table or a calendar. A field can be worked out from others, as `sum of Pieces of Cuts`.
+- **A script reaches nothing outside the stack without a yes.** It asks for each file (`.txt`, `.csv` or `.md`, beside the stack) and each `https` address, once or until
+  the window closes. The settings of a kind of card list what its scripts may ask for. A yes is never saved in the file. A script has limits on its work and on the size of what it makes.
+- **A stack is one JSON file**: the format's name and the list of steps, each with its author, its time and what it changed (`base/file.rkt`). It keeps what was deleted, so
+  look at Steps before you give it to somebody. *Bring In Another Copy* puts two copies together. A file is checked when it is opened.
+- **A card fits its window.** In a narrow one, or with large letters, the parts stand one under the other in the order in which they are read.
+
+Not there yet: pictures, sound, links in a text, a script that draws, and stacks that use each other. `cardstock/pictures.rkt FOLDER` makes pictures of it.
