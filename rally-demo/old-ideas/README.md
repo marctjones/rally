@@ -49,7 +49,7 @@ No sample calls a service. The assistants that come with them are stand-ins that
 - **Proposals show what they would do** before you say yes: those of the assistant, and what another copy of the file has changed differently.
 - **Other programs can read and change the file.** [FORMAT.md](fieldbook/FORMAT.md) says how. What they change is a step with their name.
 
-- **Scripts use the same commands as the menus** (*Scripts*, at the right; off until you turn it on). `(help)` lists them. This one raises the rate of all open repairs:
+- **Scripts use the same commands as the menus** (*Scripts, Written*, at the right; off until you turn it on). `(help)` lists them. This one raises the rate of all open repairs:
 
   ```racket
   (for ([r (records "Repairs" "Status is not Done")])
@@ -58,6 +58,8 @@ No sample calls a service. The assistants that come with them are stand-ins that
 
   A script can do what the commands do and nothing else: no files, no other programs, no network. Each command in it is a step of its own. Run it in a what-if, and
   keeping that is one step.
+- **A script can also be made of what you did** (*Scripts, From what was done*): pick the steps, say what is to be asked each time, and give it a name. Typing in a record counts. The script is
+  kept in the file and is in the menu of what it asks for, as of each repair. What an assistant proposed and you accepted is there too.
 - **An assistant of your own can come in** (*Assistant, Let an Assistant In*): for Claude Code, `claude mcp add fieldbook -- racket /full/path/to/fieldbook/let-in.rkt`. It gets the names of tables and
   fields, and the records only if you turn that on. It can ask you what a word means, and propose a field, a rule or a change. A rule that can't be read goes back to it with the reason. Even
   without the records it is told for how many of them a rule is so. What it reads goes to whoever runs it.

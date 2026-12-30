@@ -2,7 +2,7 @@
 ;; The page of a record. There is no mode for changing the form: a press on a field's name shows what the field is, a drag of the name
 ;; moves it, and a line below makes a new one. A page of the past shows the same, and nothing on it can be changed.
 (require (only-in rally/element element-bounds) rally/transfer (only-in rally/draw rect-w rect-y rect-h) (only-in rally/objects recognizer) rally-kit/card
-         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "book.rkt")          ; part: here a piece of the window
+         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "book.rkt" "commands.rkt")          ; part: here a piece of the window
 (provide record-page find-page line-for wrong-line clock-text)
 
 (define gap 14)
@@ -169,7 +169,7 @@
   (derived words (value-text s f value))
   (derived name (field-label f))
   (derived any? (and r #t))
-  (define (put! v #:whole? [whole? #f]) (when r (edit! b (thing-id r) f v #:whole? whole?)))
+  (define (put! v #:whole? [whole? #f]) (when r (as-typed b r f (value-text s f v) (lambda () (edit! b (thing-id r) f v #:whole? whole?)))))
   (define (put-whole! v) (put! v #:whole? #t))
   (case (field-type f)
     [("yes-no") (checkbox (if (eq? value #t) "Yes" "No") #:name name #:enabled? any? #:checked? (eq? value #t) #:on-change put-whole!)]
@@ -194,7 +194,9 @@
   (derived new? (and name (not (string=? "" name)) (not (findf (lambda (n) (string-ci=? n name)) titles))))
   (define (finish!)
     (define t typed)
-    (when t (set! typed #f) (lead-to! b (car t) f (cdr t))))
+    (define of (and t (store-thing (now b) (car t))))
+    (when t (set! typed #f))
+    (when of (as-typed b of f (cdr t) (lambda () (lead-to! b (car t) f (cdr t))))))
   (column #:gap 3
     (row #:gap 4 #:align 'center
       (combo-box (if (and typed r (equal? (car typed) (thing-id r))) (cdr typed) words) titles

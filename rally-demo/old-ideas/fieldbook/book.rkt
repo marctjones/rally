@@ -15,7 +15,7 @@
   [ask! (-> book? string? any/c any)]
   [reply! (-> book? question? string? any)]
   [struct goal ([record string?] [field string?] [words string?])]
-  [struct proposal ([title string?] [why string?] [author any/c] [change (-> things? (or/c things? string?))])]
+  [struct proposal ([title string?] [why string?] [author any/c] [change (-> things? (or/c things? string?))] [run (or/c #f (-> book? string? any))])]
   [make-book (->* (work? #:author string?) (#:by (or/c #f string?) #:live? boolean? #:beside (or/c #f book?)) book?)]
   [now (-> book? things?)]
   [show-work! (-> book? work? any)]
@@ -71,8 +71,9 @@
 ;; what an assistant wants to know, and what the person said to it
 (struct question (words author answer) #:transparent)
 (struct goal (record field words) #:transparent)
-;; change: what it would do, as a function of the file's value, or why it can't be done any more
-(struct proposal (title why author change))
+;; change: what it would do, as a function of the file's value, or why it can't be done any more. run: how it is done in the book, as a step of that
+;; label, where commands do it; else the value that change gives is taken
+(struct proposal (title why author change run))
 
 ;; It opens at the record that was changed last. beside: another book of nearly the same file. The two look at the same thing: the table, the
 ;; record and the field that are chosen in one are so in the other.
@@ -373,9 +374,9 @@
   (define title (or (called ours) (called theirs) "Something"))
   (cond
     [field (proposal (format "~a, ~a: take ~a" title (if f (field-label f) field) (said theirs other)) (format "Both copies changed it. Here it is ~a, and ~a has ~a." (said ours mine) name (said theirs other)) who
-                     (lambda (v) (if (store-thing v id) (if (eq? other 'absent) (hash-update v id (lambda (e) (hash-remove e field))) (set-field v id field other)) "It was deleted since.")))]
-    [(eq? other 'absent) (proposal (format "Delete ~a" title) (format "It was deleted in ~a, and changed here." name) who (lambda (v) (remove-thing v id)))]
-    [else (proposal (format "Bring back ~a" title) (format "It was deleted here, and changed in ~a." name) who (lambda (v) (hash-set v id other)))]))
+                     (lambda (v) (if (store-thing v id) (if (eq? other 'absent) (hash-update v id (lambda (e) (hash-remove e field))) (set-field v id field other)) "It was deleted since.")) #f)]
+    [(eq? other 'absent) (proposal (format "Delete ~a" title) (format "It was deleted in ~a, and changed here." name) who (lambda (v) (remove-thing v id)) #f)]
+    [else (proposal (format "Bring back ~a" title) (format "It was deleted here, and changed in ~a." name) who (lambda (v) (hash-set v id other)) #f)]))
 
 (define (ask! b words who)
   (with-transaction
@@ -395,9 +396,13 @@
   (define after (and yes? ((proposal-change x) (now b))))
   (cond [(string? after) (off-because after)]
         [else
+         (define label (format "~a (~a said yes)" (proposal-title x) (book-author b)))
          (with-transaction
-           (signal-update! (book-proposed b) (lambda (xs) (remq x xs)))
-           (when after
-             (back-to-now! b)
-             (change! b (format "~a (~a said yes)" (proposal-title x) (book-author b)) (lambda (_) after) #:author (proposal-author x))
-             (keep-place! b)))]))
+           (when after (back-to-now! b))
+           (define said
+             (cond [(not after) #f]
+                   [(proposal-run x) => (lambda (run) (run b label))]
+                   [else (change! b label (lambda (_) after) #:author (proposal-author x))]))
+           (unless (off-because? said) (signal-update! (book-proposed b) (lambda (xs) (remq x xs))))
+           (when after (keep-place! b))
+           said)]))

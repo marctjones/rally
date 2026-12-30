@@ -2,7 +2,7 @@
 ;; At the right of a fieldbook's window: what the chosen field is and how its result came about, what was done and by whom, and what is
 ;; proposed. While rows are taken in, what would come of them.
 (require rally/work rally-kit/card rally-kit/segmented rally-kit/badge
-         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" "reasons.rkt" "scripts.rkt" (only-in rally-kit/scripting scripting-panel) (only-in "worlds.rkt" totals)
+         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" (except-in "model.rkt" part) "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" "reasons.rkt" "scripts.rkt" (only-in rally-kit/scripting scripting-panel) (only-in rally-kit/script-maker script-maker) (only-in "worlds.rkt" totals)
          (only-in "page.rkt" clock-text line-for wrong-line))
 (provide side-panel differences-panel reasons-view import-view)
 
@@ -24,7 +24,7 @@
       (segmented '(field history proposed scripts) #:name "Beside the record" #:label (lambda (p) (case p [(field) "Field"] [(history) "History"] [(proposed) "Proposals"] [else "Scripts"])) #:selected panel)
       (row #:grow 1)
       (badge (length proposed) #:visible? (pair? proposed)))
-    (when (eq? panel 'scripts) (grid #:grow 1 #:columns (list (fr 1)) #:rows (list (fr 1)) (scripting-panel (book-scripting b windows))))      ; the panel takes no #:grow
+    (when (eq? panel 'scripts) (scripts-page b windows))
     (scroll-area #:grow 1 #:key panel #:visible? (not (eq? panel 'scripts))
       (column #:padding 16 #:gap 22
         (case panel
@@ -32,6 +32,26 @@
           [(history) (steps-page b)]
           [(proposed) (proposals-page b ask-assistant)]
           [else (column)])))))
+
+;; ---- scripts ----------------------------------------------------------------------------------------
+
+;; Those in the file, and below them where one is made: of the steps that were done, or written at the prompt
+(part (scripts-page b windows)
+  (state scripts #:from (saved-scripts b))
+  (state how 'steps)
+  (column #:grow 1
+    (column #:padding 16 #:gap 10 #:visible? (pair? scripts)
+      (heading "Scripts in this file")
+      (each ([p scripts]) #:key (thing-id (car p)) #:gap 6
+        (row #:gap 8 #:align 'center #:presents (car p)
+          (text (thing-field (car p) 'name) #:grow 1 #:wrap? #t)
+          (if (cdr p) (button "Run" #:name (format "Run ~a" (thing-field (car p) 'name)) #:action (cdr p)) (quiet "It can't be read")))))
+    (row #:padding 10 (segmented '(steps prompt) #:name "Make a script" #:label (lambda (h) (if (eq? h 'steps) "From what was done" "Written")) #:selected how #:on-change (lambda (h) (set! how h))))
+    (if (eq? how 'steps)
+        ;; the control turns the list round, and what was done last is to be at the top
+        (grid #:grow 1 #:key 'steps #:padding 16 #:columns (list (fr 1)) #:rows (list (fr 1))
+          (snapshot (script-maker (signal-map reverse (steps-to-pick b)) (commands-of b) #:on-make (lambda (s) (keep-script! b s)))))
+        (grid #:grow 1 #:key 'prompt #:columns (list (fr 1)) #:rows (list (fr 1)) (scripting-panel (book-scripting b windows))))))      ; neither takes #:grow
 
 ;; ---- the field --------------------------------------------------------------------------------------
 

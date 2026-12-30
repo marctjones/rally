@@ -1,9 +1,9 @@
 #lang racket/base
 ;; Scripts in Fieldbook: its commands from the prompt, in the file and in a what-if.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/list (except-in "../rally/main.rkt" step-number) (except-in "../rally/test.rkt" state/c) "../rally/work.rkt" "../rally-kit/scripting.rkt" "../rally-kit/console.rkt"
+(require "temp.rkt" rackunit racket/file racket/list (except-in "../rally/main.rkt" step-number) (except-in "../rally/test.rkt" state/c) "../rally/work.rkt" "../rally/objects.rkt" "../rally/scripts.rkt" "../rally-kit/scripting.rkt" "../rally-kit/console.rkt"
          "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt"
-         "../rally-demo/old-ideas/fieldbook/worlds.rkt" "../rally-demo/old-ideas/fieldbook/scripts.rkt" "../rally-demo/old-ideas/fieldbook/fieldbook.rkt")
+         "../rally-demo/old-ideas/fieldbook/worlds.rkt" "../rally-demo/old-ideas/fieldbook/scripts.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt" "../rally-demo/old-ideas/fieldbook/fieldbook.rkt")
 
 (define-values (ws w) (open-fieldbook (sample-fieldbook)))
 (define b (worlds-file ws))
@@ -23,6 +23,7 @@
 
 (test-case "no script runs before the person turned it on and said yes"
   (signal-set! (book-panel b) 'scripts)
+  (click! (find w #:name "Written"))
   (define (the-switch) (find w #:name "Scripting in Fieldbook"))
   (check-false (scripting-run! s "(tables)"))
   (click! (the-switch))
@@ -65,3 +66,79 @@
   (keep-world! ws (first (signal-peek (worlds-others ws))))
   (check-equal? (value b "Loose neck" "Hourly rate") "70")
   (check-equal? (- (steps b) n) 1))
+
+;; ---- of what was done -------------------------------------------------------------------------------
+
+(define (typed! box words)
+  (click! (find w #:role 'text-input #:name box))
+  (press! w '(meta #\a))
+  (type! w words))
+;; back: how many are after it
+(define (pick! back)
+  (root-focus! (window-root w) (handle-element (find w #:role 'list #:name "What was done")))
+  (press! w 'home)
+  (for ([_ back]) (press! w 'down))
+  (press! w #\space)
+  (window-run-frame! w))
+(define (make! name)
+  (click! (find w #:role 'text-input #:name "Name of the script"))
+  (type! w name)
+  (click! (find w #:role 'button #:name "Make Script"))
+  (window-run-frame! w))
+(define (names) (map (lambda (p) (thing-field (car p) 'name)) (signal-peek (saved-scripts b))))
+
+(test-case "what a person typed into a record becomes a script that does the same to another"
+  (show-world! ws #f)
+  (go-to! b (record-called (now b) (table-called (now b) "Repairs") "New frets"))
+  (signal-set! (book-panel b) 'scripts)
+  (click! (find w #:name "From what was done"))
+  (typed! "Hours" "7")
+  (typed! "Hourly rate" "81")
+  (window-run-frame! w)
+  (check-equal? (value b "New frets" "Hours") "7")
+  (define done (signal-peek (steps-to-pick b)))
+  (check-equal? (map done-step-shown (take done 2)) '(("New frets" "Hourly rate" "81") ("New frets" "Hours" "7")) "letters come to the last")
+  (pick! 0)
+  (pick! 1)
+  (window-run-frame! w)
+  (define asks (find-all w #:name "Of which record?"))
+  (check-equal? (length asks) 2 "one record for both steps: its words and its choice")
+  (keep-script! b (script-ask (steps->script "Big job" (take done 2)) 'record #t))
+  (check-equal? (names) '("Big job"))
+  (define c (findf (lambda (c) (eq? 'big-job (command-id c))) (signal-peek (commands-in b))))
+  (define n (steps b))
+  (define crack (record-called (now b) (table-called (now b) "Repairs") "Crack in the top"))
+  (command-run-on c w (list (store-thing (now b) crack)))
+  (check-equal? (map (lambda (l) (value b "Crack in the top" l)) '("Hours" "Hourly rate")) '("7" "81"))
+  (check-equal? (- (steps b) n) 1)
+  (keep-script! b (steps->script "Big job" (take done 1)))
+  (check-equal? (names) '("Big job") "a name that is taken is refused"))
+
+(test-case "a script of a proposal that was accepted, by pressing"
+  (define repairs (table-called (now b) "Repairs"))
+  (define x (runs->proposal "Start on it" "" "Helper" (list (hasheq 'command "set-value" 'with (hasheq 'record '("Repairs" "New frets") 'field '("Repairs" "Notes") 'value "Begun")))))
+  (check-false (propose! b x))
+  (define before (now b))
+  (check-equal? (length (signal-peek (book-proposed b))) 1)
+  (answer! b x #t)
+  (check-equal? (value b "New frets" "Notes") "Begun")
+  (check-equal? (signal-peek (book-proposed b)) '())
+  (signal-set! (book-panel b) 'scripts)
+  (window-run-frame! w)
+  (pick! 0)
+  (make! "Start")
+  (check-equal? (names) '("Big job" "Start"))
+  (check-not-false (find w #:role 'button #:name "Run Start")))
+
+(test-case "scripts are in the file, and not in a copy without its history"
+  (define file (make-temporary-file "~a.json"))
+  (define all (signal-peek (book-state b)))
+  (write-fieldbook! all file)
+  (define again (make-book (read-fieldbook file) #:author "Ines Hollis"))
+  (check-equal? (map (lambda (p) (and (cdr p) (command-id (cdr p)))) (signal-peek (saved-scripts again))) '(big-job start))
+  (check-equal? (done-step-shown (first (signal-peek (steps-to-pick again)))) '() "making a script is no command")
+  (check-not-false (findf (lambda (d) (equal? '("New frets" "Hours" "7") (done-step-shown d))) (signal-peek (steps-to-pick again))))
+  (check-equal? (scripts-of (work-value (without-history all))) '())
+  (define c (command-called (book-commands b) 'remove-script))
+  (command-run-on c w (list (first (scripts-of (now b)))))
+  (check-equal? (names) '("Start")))

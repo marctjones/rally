@@ -35,7 +35,8 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
   thing under its identity, or `null` for one that it lacks. `from` says the same of the file as it was when the what-if last took over its changes.
 - **`changed-by`** is optional: the name of the program that changed the file.
 
-**The steps keep what was deleted.** Whoever gets the file can read it there. File, Save a Copy Without History writes the tables and forms without the steps and the what-ifs.
+**The steps keep what was deleted.** Whoever gets the file can read it there. The scripts that were made of what somebody did have the names and values
+that were used then. File, Save a Copy Without History writes the tables and forms without the steps, the what-ifs and the scripts.
 
 ## Changing it from outside
 

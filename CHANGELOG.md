@@ -11,7 +11,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **An assistant's proposal is the same thing** (#741): a list of commands as JSON, looked at with `data->script`, tried with `script-result` and done with `script-run`, under the assistant's name. `commands->data` tells the assistant what there is, and a kind can say what its keys look like, with `#:key-help`.
 - `command` takes `#:recorded? #f`, for one that takes a password. `call-as-command` says which command a change of the program's own is, such as typing in a field. The function of a `change-command` with `#:gives` gives what it made as a second value.
 
-- **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. Nothing in the toolkit has changed for it.
+- **Fieldbook, one of the samples, can be scripted** (#738): its commands are at a prompt beside the record, for the file or for a what-if. A script can also be made of what was done, typing in a record included, and is kept in the file (#741).
 
 ## 0.76, beta (30 December 2026)
 

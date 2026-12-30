@@ -44,8 +44,10 @@
             'records (for/list ([r (in-list (table-records s (thing-id t)))]) (make-hasheq* (record-pairs s r names))))))
 (define (make-hasheq* pairs) (for/hasheq ([p (in-list pairs)]) (values (car p) (cdr p))))
 
-;; For somebody else: nothing in it of what was there before, nor of who did what
-(define (without-history w) (work-forget-steps (work-restart w (without-strays (work-value w)))))
+;; For somebody else: nothing in it of what was there before, nor of who did what. A script goes too, as it has what was typed when it was made
+(define (without-history w)
+  (define v (without-strays (work-value w)))
+  (work-forget-steps (work-restart w (for/fold ([v v]) ([t (in-list (store-things v 'script))]) (remove-thing v (thing-id t))))))
 
 (define (write-fieldbook! w path [drafts '()])
   (define s (work-value w))
