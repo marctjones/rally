@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What Racket runs before it reads the rest of a program in the language: for rally-language-forms-test.rkt and rally-language-rhombus-test.rkt.
 ;; In a process of its own, as it changes the collector of the one that it runs in
-(require racket/port racket/system compiler/compilation-manager compiler/find-exe)
+(require racket/port racket/system compiler/cm compiler/find-exe)
 (provide starts-with-startup?)
 ;; Whether the submodule configure-runtime of the program in file has Racket's collector work as rally/startup says, and has read nothing of rally's main module
 (define (starts-with-startup? file)
