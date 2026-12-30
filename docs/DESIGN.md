@@ -1654,6 +1654,26 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
   `command-run-on` runs a command with nobody choosing, and checks what the menu would have. An owner's code may not open such a dialog: it would look like a question of the program's.
 - **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
 
+### Text that recognizes things (#698)
+
+A name that is typed or pasted into a text becomes the thing it stands for. `#:recognizers`, on any element, serves all texts in it; a `recognizer` says where names are and what one stands for, and both are the program's.
+
+What others did: Acme and Plan 9's plumber decide what a text means only when it is clicked, so nothing is marked and nobody knows what would work. Apple's Data Detectors (1997) waited for a selection, and their menus grew long. Office's smart tags underlined whatever
+looked like a name, which people switched off; Office 2010 kept only the menu. Potluck (Ink & Switch, 2022) found that writing patterns for free text is laborious. CLIM links only what the program printed. So here the names that a program already knows come
+first and patterns second, the mark is quiet, and refusing one is in its menu.
+
+- **It is a view's, not a document's.** What is found is a decoration set of the view's own (`recognition` in `elements/text/state.rkt`). It is in no property, transaction, history or copy, so a document can't tell others what somebody's program knew. What a person
+  refuses is kept in the same place, and so ends with the view; a property would have marked the document as changed, and stayed in the file as a trace.
+- **A key costs only moving the marks** through the edit. Three tenths of a second after the last one, `elements/text/recognition.rkt` looks at the paragraphs in sight, a paragraph over 8,000 characters in pieces. The program's procedures run on a thread, one search at a time, and an
+  edit ends it. What was found is remembered by the text of its piece, so scrolling back shows it at once. `mechanisms/recognizing.rkt` is the matching itself, a function of a string: names are looked up by their first word, so 20,000 cost no more than ten.
+- **A mark whose letters change goes at once**, since it would say something that isn't so. One that something is typed beside stays until it was looked at, so that nothing blinks.
+- **New data means a new list** of recognizers, as from `signal-map`. Rally can't see that what a procedure answers has changed.
+- **Clicks and keys alone stay the text's** where it can be edited (`written-object` in `runtime/root/objects.rkt`), or a double click on a name would open a client in place of selecting a word. The menu, shortcuts and a click with a modifier reach the thing.
+- **A screen reader** hears "X, linked", politely, when the caret comes onto one. There are no nodes for the marks, as for those of `#:objects`.
+- **Owners** (section 5): recognizers count only for texts of the same owner, and the way outwards ends at the edge of an owned view. An extension's text isn't searched for the program's clients, nor the program's text by an extension.
+- **It loads when the first view has recognizers**, so other programs pay nothing at the start.
+- Left out: fields of one line and cells of a grid, which know what they hold.
+
 ### Diagrams (#642)
 
 A diagram shows a program's things as parts, and lines between those that are joined. What it stands for, such as an org chart, the parts of a contract or

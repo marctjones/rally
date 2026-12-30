@@ -2,7 +2,9 @@
 ;; Text that recognizes things (rally #698; docs/DESIGN.md section 11), through the public modules: a name typed or put into a text becomes
 ;; the program's thing, once the person pauses; it goes with its letters; a person can refuse one; clicks and keys alone stay the text's;
 ;; what a screen reader hears; and that no recognizer looks into a text of somebody else's code.
-(require rackunit racket/list racket/string rally rally/objects
+(void (putenv "RALLY_HOST" "headless"))
+(require "temp.rkt" rackunit racket/list racket/string rally rally/objects (prefix-in letter: "recognizing-letter.rkt")
+         (only-in rally/transfer request-clipboard)
          (only-in rally/owners call-as-owner make-owner owned-view)
          (only-in rally/draw rect-x rect-y rect-w rect-h)
          (except-in rally/element text-run) (except-in rally/test text-run)
@@ -224,3 +226,55 @@
   (define v (text-view (text-document "Ben")))
   (define hl (show v))
   (check-false (text-state-recognition (state v))))
+
+(test-case "what is copied is the text alone"
+  (define-values (hl v) (desk "Ask Ben"))
+  (define (copied) (for/list ([form '(text html rtf)]) (define got #f) (request-clipboard (list form) (lambda (f x) (set! got x))) got))
+  (text-view-select! v 0 7)
+  (text-view-run! v 'copy)
+  (define before (copied))
+  (check-equal? (car before) "Ask Ben")
+  (check-names hl '("Ben"))
+  (text-view-run! v 'copy)
+  (check-equal? (copied) before))
+
+(test-case "what an input method composes is left alone, and is looked at when it is done"
+  (define-values (hl v) (desk "Ask "))
+  (text-view-select! v 4 4)
+  (define (send! type s) (root-text-input! (headless-root hl) type s #:start (if (eq? type 'compose) (string-length s) 0) #:length 0) (headless-frame! hl))
+  (send! 'compose "Ben")
+  (settle! hl)
+  (check-equal? (names hl) '())
+  (send! 'commit "Ben")
+  (check-names hl '("Ben")))
+
+(test-case "two views of one document each have their own, and one taken away is let go"
+  (define d (text-document "Ben"))
+  (define-values (a b) (values (text-view d #:height 40) (text-view d #:height 40 #:recognizers '())))
+  (define both (column a b))
+  (define hl (show (column #:recognizers all both)))
+  (check-names hl '("Ben"))
+  (text-view-select! a 3 3) (root-focus! (headless-root hl) a) (type! hl " x")
+  (set-children! both (list b))      ; while it waits to look
+  (settle! hl)
+  (check-equal? (names hl) '())
+  (set-children! both (list b a))
+  (check-names hl '("Ben")))
+
+(test-case "the hint line says what the shortcut does, and leaves out what the text keeps"
+  (define line (hint-line))
+  (define-values (hl v) (desk "Ben is here" #:more (list line)))
+  (check-names hl '("Ben"))
+  (define-values (x y) (at hl "Ben"))
+  (headless-move! hl x y) (headless-frame! hl) (headless-frame! hl)
+  (define said (property (car (element-children line)) 'text))
+  (check-regexp-match #rx": Remove .*: Write a letter .*: Menu$" said)
+  (check-false (regexp-match? #rx"Double-click|Del" said)))
+
+(test-case "in the language the recognizers follow the state"
+  (define w (letter:open-main-window))
+  (define (labels) (map shown-object-name (shown-objects w)))
+  (wait-until w (lambda () (equal? (labels) '("Ada"))) #:timeout 30)
+  (click! (find w #:role 'button #:name "Add Ben"))
+  (wait-until w (lambda () (equal? (labels) '("Ada" "Ben"))) #:timeout 30)
+  (window-close! w))
