@@ -21,9 +21,9 @@
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
 
 (test-case "a frame that nobody waited for is whole when it is read: a large window that is light and dark in turn (#432)"
-  (define-values (wide high) (values 1000 700))
-  (define w (open-window (column (text "light and dark")) #:title "Rally light and dark" #:width wide #:height high #:theme light-theme))
-  (define places (for*/list ([x '(500 990)] [y '(350 690)]) (list (exact-round (* scale x)) (exact-round (* scale y)))))
+  (define w (open-window (column (text "light and dark")) #:title "Rally light and dark" #:width 1000 #:height 700 #:theme light-theme))
+  (define-values (wide high) (values (window-width w) (window-height w)))      ; less than was asked for, on a small screen
+  (define places (for*/list ([x (list (/ wide 2) (- wide 10))] [y (list (/ high 2) (- high 10))]) (list (exact-round (* scale x)) (exact-round (* scale y)))))
   (define (seen) (for/list ([p (in-list places)]) (presented-argb (native-window-handle w) (car p) (cadr p))))
   (define (show! t) (root-set-theme! (window-root w) t) (window-run-frame! w))
   ;; what is there with each once there was time enough
