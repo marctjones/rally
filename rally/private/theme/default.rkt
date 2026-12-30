@@ -3,7 +3,7 @@
 ;; element style per element type. It requires no host. It requires the modules of the controls for the names they
 ;; declare that a style may use (style.rkt), and names their types by symbol.
 ;;
-;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
+;;   (rally-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
 ;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1 #:family rally-family)
 ;;       scheme: light, dark, high-contrast or high-contrast-light; accent: a colour, or #f for the family's
 ;;       own; density: compact (24 px controls, 28 on macOS), normal (32) or touch (40); font-face: #f for
@@ -21,7 +21,7 @@
 (require (only-in racket/string string-split) "../drawing/theme.rkt" "../drawing/font.rkt" "../drawing/paint.rkt"
          "../drawing/fonts.rkt" "../drawing/system-look.rkt" (only-in "../base/host-os.rkt" current-host-os)
          "colors.rkt" "controls.rkt" "families.rkt")
-(provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
+(provide rally-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
 
 ;; ---- effects --------------------------------------------------------------------------------------------
@@ -79,13 +79,13 @@
 ;; How wide the keyboard focus ring is and how far from its box: AppKit's touches the control. High contrast keeps the gap.
 (define (ring-metrics os scheme) (if (and (eq? os 'macos) (memq scheme '(light dark))) (hasheq 'focus-width 3 'focus-gap 0) (hasheq)))
 
-(define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
+(define (rally-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
                       #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1] #:family [family rally-family])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
-    (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
+    (raise-argument-error 'rally-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
-    (raise-argument-error 'fluent-theme "(or/c 'compact 'normal 'touch)" density))
-  (unless (memq desktop '(gnome kde)) (raise-argument-error 'fluent-theme "(or/c 'gnome 'kde)" desktop))
+    (raise-argument-error 'rally-theme "(or/c 'compact 'normal 'touch)" density))
+  (unless (memq desktop '(gnome kde)) (raise-argument-error 'rally-theme "(or/c 'gnome 'kde)" desktop))
   ;; high contrast is one look, in every family
   (define own (and (memq scheme '(light dark)) family))
   (define seeds (and own (theme-family-colors own scheme)))
@@ -120,11 +120,11 @@
   ;; the program's, or else the family's own, or else the person's
   (define seeds (theme-family-colors family scheme))
   (define accent (and (not contrast?) (or chosen (and (not (hash-ref seeds 'accent #f)) (system-look-accent look)))))
-  (fluent-theme #:scheme (cond [(not contrast?) scheme] [(eq? scheme 'light) 'high-contrast-light] [else 'high-contrast])
+  (rally-theme #:scheme (cond [(not contrast?) scheme] [(eq? scheme 'light) 'high-contrast-light] [else 'high-contrast])
                 #:family family #:accent (and accent (legible-accent scheme accent seeds))
                 #:density density #:reduced-motion? (system-look-reduced-motion? look)
                 #:reduced-transparency? (system-look-reduced-transparency? look)
                 #:font-face (system-look-font-face look) #:text-scale (system-look-text-scale look)))
-(define light-theme (fluent-theme #:scheme 'light))
-(define dark-theme (fluent-theme #:scheme 'dark))
-(define high-contrast-theme (fluent-theme #:scheme 'high-contrast))
+(define light-theme (rally-theme #:scheme 'light))
+(define dark-theme (rally-theme #:scheme 'dark))
+(define high-contrast-theme (rally-theme #:scheme 'high-contrast))

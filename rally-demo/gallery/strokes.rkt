@@ -3,7 +3,7 @@
 ;; lowered and struck text (#492), and a line under text in a colour of its own (#519).
 (require racket/contract/base racket/list (only-in racket/math exact-floor)
          "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt" "../../rally/draw.rkt"
-         (only-in "../../rally/test.rkt" element-theme headless-picture))
+         (only-in "../../rally/test.rkt" element-theme window-picture))
 (provide (contract-out [stroke-pages (listof page?)]))
 
 ;; A row of samples of one kind, each drawn with its name under it. A sample is (cons title draw), draw being called as (draw g ink).
@@ -64,7 +64,7 @@
 ;; the colours of an element's pixels, as the window shows them
 (define (colours hl el)
   (define b (element-absolute-bounds el))
-  (define p (headless-picture hl))
+  (define p (window-picture hl))
   (define k (picture-scale p))
   (define-values (wide high pixels) (picture-pixels p))
   (for*/list ([y (in-range (exact-floor (* k (rect-y b))) (min high (exact-floor (* k (rect-bottom b)))))]

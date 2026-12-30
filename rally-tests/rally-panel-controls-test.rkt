@@ -11,7 +11,7 @@
   (values (+ (rect-x b) (quotient (rect-w b) 2)) (+ (rect-y b) (quotient (rect-h b) 2))))
 (define (click-on! hl el) (define-values (x y) (center el)) (headless-click! hl x y))
 (define (ink-at hl x y)
-  (define bm (headless-picture hl))
+  (define bm (window-picture hl))
   (define px (make-bytes 4))
   (send-pixel bm x y px)
   (for/sum ([i (in-range 1 4)]) (bytes-ref px i)))

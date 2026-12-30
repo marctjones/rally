@@ -47,11 +47,11 @@
 (define (details current choose!)
   (define first-weight (font-weight (signal-peek current)))
   (define offered (sort (remove-duplicates (cons first-weight (map car weights))) <))   ; one that is none of the usual ones stays to be chosen again
-  (define (index-of-weight f) (or (index-of offered (font-weight f)) (index-of offered (argmin (lambda (w) (abs (- w (font-weight f)))) offered))))
+  (define (nearest-weight f) (argmin (lambda (w) (abs (- w (font-weight f)))) offered))
   (wrap-row #:gap 8 #:line-gap 8
             (number-field (signal-map font-size current) #:name (kit-word 'font-size) #:min 1 #:max 999 #:decimals 1 #:width 84
                           #:on-change (lambda (n) (choose! (font-with (signal-peek current) #:size n))))
-            (choice (map weight-word offered) #:name (kit-word 'font-weight) #:width 116 #:selection (signal-map index-of-weight current)
-                    #:on-change (lambda (i) (choose! (font-with (signal-peek current) #:weight (list-ref offered i)))))
+            (choice offered #:label weight-word #:name (kit-word 'font-weight) #:width 116 #:selected (signal-map nearest-weight current)
+                    #:on-change (lambda (w) (choose! (font-with (signal-peek current) #:weight w))))
             (checkbox (kit-word 'italic) #:checked? (signal-map (lambda (f) (not (eq? (font-slant f) 'normal))) current)
                       #:on-change (lambda (on?) (choose! (font-with (signal-peek current) #:slant (if on? 'italic 'normal)))))))

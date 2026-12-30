@@ -11,8 +11,8 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (module configure-runtime racket/base (require "../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme find-theme-family fluent-theme high-contrast-theme light-theme list-source list-view root-focused root? rally-family row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-theme tab tabs text theme-families theme-family-id theme-family-name theme? with-transaction) "../rally/system.rkt" (only-in "../rally/dev.rkt" reloadable) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?)
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/tiles.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-programs.rkt" "gallery/kit-looking.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/strokes.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/show.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/lists.rkt" "gallery/notes.rkt" "gallery/rich-text.rkt" "gallery/text-tables.rkt" "gallery/long-text.rkt" "gallery/pages.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/linked.rkt" "gallery/diagrams.rkt" "gallery/described.rkt" "gallery/language.rkt" "gallery/add-ons.rkt" "gallery/sandbox.rkt" "gallery/extensions.rkt" "gallery/signing-in.rkt" "gallery/web-page.rkt" "gallery/window-text.rkt")
+         (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme find-theme-family rally-theme high-contrast-theme light-theme list-source list-view root-focused root? rally-family row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-theme tab tabs text theme-families theme-family-id theme-family-name theme? with-transaction) "../rally/system.rkt" (only-in "../rally/dev.rkt" reloadable) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?)
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/tiles.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-programs.rkt" "gallery/kit-looking.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/strokes.rkt" "gallery/menus.rkt" "gallery/why-off.rkt" "gallery/motion.rkt" "gallery/show.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/lists.rkt" "gallery/notes.rkt" "gallery/rich-text.rkt" "gallery/text-tables.rkt" "gallery/long-text.rkt" "gallery/pages.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/linked.rkt" "gallery/diagrams.rkt" "gallery/described.rkt" "gallery/language.rkt" "gallery/add-ons.rkt" "gallery/sandbox.rkt" "gallery/extensions.rkt" "gallery/signing-in.rkt" "gallery/web-page.rkt" "gallery/window-text.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -32,7 +32,7 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-program-pages kit-looking-pages kit-history-pages menu-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages list-pages note-pages rich-text-pages text-table-pages long-text-pages paper-pages cell-pages tile-pages undo-pages drag-pages linked-pages diagram-pages look-pages stroke-pages motion-pages show-pages described-pages add-on-pages sandbox-pages extension-pages signing-in-pages web-page-pages window-text-pages language-pages live-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-program-pages kit-looking-pages kit-history-pages menu-pages why-off-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages list-pages note-pages rich-text-pages text-table-pages long-text-pages paper-pages cell-pages tile-pages undo-pages drag-pages linked-pages diagram-pages look-pages stroke-pages motion-pages show-pages described-pages add-on-pages sandbox-pages extension-pages signing-in-pages web-page-pages window-text-pages language-pages live-pages))
 
 ;; What the pages list as missing, each issue once. rally-tools/gallery-gaps.rkt compares it with the issues.
 (define (all-gaps pages) (remove-duplicates (append-map page-gaps pages) #:key gap-issue))
@@ -71,7 +71,7 @@
   (define scheme (signal-peek (gallery-look g)))
   (cond [(eq? scheme 'system) (system-theme look #:family family)]
         [(eq? scheme 'high-contrast) high-contrast-theme]
-        [(not (eq? family rally-family)) (fluent-theme #:scheme scheme #:family family)]
+        [(not (eq? family rally-family)) (rally-theme #:scheme scheme #:family family)]
         [(eq? scheme 'light) light-theme]
         [else dark-theme]))
 (define (look! g look) (signal-set! (gallery-look g) look) (retheme! g))
@@ -171,12 +171,12 @@
        (column #:grow 1 #:padding 12 #:gap 8
                (row #:gap 6 #:align 'center
                     (text (about page-title "Overview") #:key 'title #:style-class 'title #:grow 1)
-                    (choice (map theme-family-name theme-families) #:key 'family #:name "Theme"
-                            #:selection (signal-map (lambda (id) (index-of (map theme-family-id theme-families) id)) (gallery-family g))
-                            #:on-change (lambda (i) (family! g (theme-family-id (list-ref theme-families i)))))
-                    (choice (map cdr looks) #:key 'look #:name "Light or dark"
-                            #:selection (signal-map (lambda (k) (index-where looks (lambda (l) (eq? (car l) k)))) (gallery-look g))
-                            #:on-change (lambda (i) (look! g (car (list-ref looks i)))))
+                    (choice theme-families #:label theme-family-name #:key 'family #:name "Theme"
+                            #:selected (signal-map find-theme-family (gallery-family g))
+                            #:on-change (lambda (f) (family! g (theme-family-id f))))
+                    (choice (map car looks) #:label (lambda (k) (cdr (assq k looks))) #:key 'look #:name "Light or dark"
+                            #:selected (gallery-look g)
+                            #:on-change (lambda (k) (look! g k)))
                     (checkbox "Right to left" #:key 'rtl #:checked? (signal-map (lambda (d) (eq? d 'rtl)) (gallery-direction g))
                               #:on-change (lambda (v) (signal-set! (gallery-direction g) (if v 'rtl 'ltr)))))
                (text (about page-about "What works, how fast it is and what is missing. Return or a double click opens a page.") #:style-class 'secondary)

@@ -9,7 +9,7 @@
          (only-in "../rally/private/paint-kit/base.rkt" ring-overflow)
          (only-in "../rally/private/elements/list-view.rkt" list-view-row-rect))
 
-(define plain (fluent-theme #:os 'linux))
+(define plain (rally-theme #:os 'linux))
 (define (with-metrics . kvs)
   (make-theme #:colors (theme-colors plain) #:font (theme-font plain)
               #:metrics (let loop ([m (theme-metrics plain)] [xs kvs])
@@ -39,11 +39,11 @@
     (headless-key! hl 'tab)
     (ring-overflow b))
   (check-equal? (reach plain) 3)
-  (check-equal? (reach (fluent-theme #:os 'macos)) 3 "the Mac's ring is wider and has no gap")
+  (check-equal? (reach (rally-theme #:os 'macos)) 3 "the Mac's ring is wider and has no gap")
   (check-equal? (reach (with-metrics 'focus-width 4 'focus-gap 2)) 6))
 
 (test-case "the Mac's compact controls are 28, and the other densities match the other systems"
-  (define (height os density) (theme-metric (fluent-theme #:os os #:density density) 'control-height))
+  (define (height os density) (theme-metric (rally-theme #:os os #:density density) 'control-height))
   (check-equal? (height 'macos 'compact) 28)
   (check-equal? (height 'linux 'compact) 24)
   (check-equal? (height 'linux 'normal) (height 'windows 'normal))
@@ -55,7 +55,7 @@
   (for ([system (in-list '(macos windows linux))])
     (parameterize ([current-host-os system]
                    [current-key-os (host-os->key-os system)])
-      (check-equal? (theme-axis (fluent-theme) 'os) system)
+      (check-equal? (theme-axis (rally-theme) 'os) system)
       (check-equal? (current-key-os) (host-os->key-os system))))
   (parameterize ([current-key-os 'macosx]) (check-equal? (current-key-os) 'macosx))
   (check-exn exn:fail:contract? (lambda () (current-host-os 'macosx))))

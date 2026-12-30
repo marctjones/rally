@@ -4,7 +4,6 @@
 
 @title[#:tag "text-overlay"]{Where a position is on screen, and drawing over a text}
 @declare-exporting[rally/editor]
-@margin-note{Everything here may still change before the first stable release.}
 
 A program can ask a @racket[text-view] where a position of its text is drawn, and draw over the text there: a note beside
 a word, a mark at a place, an arrow from a name to where it is used.

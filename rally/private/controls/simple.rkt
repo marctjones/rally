@@ -5,13 +5,13 @@
 ;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
 ;;   (checkbox "Wrap lines" #:checked? wrap #:on-change (lambda (on?) (signal-set! wrap on?)))
 ;;   (switch "Dark" #:checked? dark? #:on-change (lambda (on?) (signal-set! dark? on?)))    a setting, on or off at once
-;;   (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection size #:on-change (lambda (i) (signal-set! size i)))
+;;   (radio-group '("Small" "Medium" "Large") #:name "Size" #:selected size #:on-change (lambda (s) (signal-set! size s)))
 ;;
 ;; A radio group takes a choice's keywords (controls/choice.rkt) and shows every choice: one stop in the Tab order, at
 ;; the chosen one, where the arrows choose (root.rkt, for the role 'radio-group). It is a stack, and takes its keywords.
 ;; Each of the others accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
 ;; #:tooltip, #:style-class, #:grow ...). The element styles 'checkbox, 'switch and 'radio-button style them.
-(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../tree/element.rkt" "../elements/text.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../tree/element.rkt" "choices.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "../runtime/moving.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
 (provide text text-type text? draw-text!
          button button? checkbox switch radio-group draw-focus-ring! draw-box!
@@ -20,7 +20,7 @@
           [checkbox? (-> any/c boolean?)]
           [switch? (-> any/c boolean?)]
           [radio-group? (-> any/c boolean?)]
-          [radio-group-selection (-> radio-group? (or/c #f exact-nonnegative-integer?))]
+          [radio-group-selected (-> radio-group? any/c)]
           [draw-switch-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c) (#:mark (and/c hash? immutable?)) any)]
           [draw-radio-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:checked? any/c) (#:mark (and/c hash? immutable?)) any)]
           [draw-check-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:checked? any/c) (#:mark (and/c hash? immutable?)) any)]))
@@ -97,26 +97,28 @@
      (keyword-apply ctor #:checked? checked? #:on-change on-change ks vs xs))))
 
 (define-control radio-group stack-type
-  (properties [selection 0 #:contract (or/c #f exact-nonnegative-integer?)]
-              [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
+  (properties [selected the-first #:contract any/c]
+              [label default-label #:contract (takes/c (-> any/c string?))]
+              [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))])
   (lambda (opts pass choices)
-    (define given (hash-ref opts '#:selection 0))
+    (define given (first-if-none (hash-ref opts '#:selected the-first) choices))
+    (define label-of (hash-ref opts '#:label default-label))
     (define current (if (signal? given) given (signal given)))
     (define on-change (hash-ref opts '#:on-change #f))
     ;; pressing the chosen one changes nothing, so its own report that it is now off is not passed on
-    (define (choose! i on?)
+    (define (choose! c on?)
       (when on?
-        (unless (signal? given) (signal-set! current i))
-        (when on-change (on-change i))))
+        (unless (signal? given) (signal-set! current c))
+        (when on-change (on-change c))))
     (define el
       (apply pass stack #:role 'radio-group #:roving 'vertical #:align 'start
-             (for/list ([c (in-list choices)] [i (in-naturals)])
-               (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
-                                    #:on-change (lambda (on?) (choose! i on?)))
+             (for/list ([c (in-list choices)])
+               (toggle (passing-with #:checked? (signal-map (lambda (s) (equal? s c)) current)
+                                    #:on-change (lambda (on?) (choose! c on?)))
                        'radio-button
-                       (lambda (g w h look mark el shown) (draw-radio-mark! g w h look #:mark mark #:checked? (property el 'checked?))) c))))
-    (hash-set! (element-data el) 'radio-selection current)
-    (unless (signal? given) (own-signal! el 'selection current))
+                       (lambda (g w h look mark el shown) (draw-radio-mark! g w h look #:mark mark #:checked? (property el 'checked?))) (label-of c)))))
+    (hash-set! (element-data el) 'radio-selected current)
+    (unless (signal? given) (own-signal! el 'selected current))
     el))
 (define (radio-group? v) (control? v 'radio-group))
-(define (radio-group-selection g) (signal-ref (hash-ref (element-data g) 'radio-selection)))
+(define (radio-group-selected g) (signal-ref (hash-ref (element-data g) 'radio-selected)))

@@ -11,14 +11,12 @@ What a program shows and hears while the person is in another one, also when it 
 @section[#:tag "host-offers"]{What the desktop has}
 @declare-exporting[rally/system]
 @defmodule[rally/system #:no-declare]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys],
 @racket['notifications], @racket['tray], @racket['app-progress] or @racket['keep-awake]. It starts the window system.}
 
 @section[#:tag "notifications"]{Notifications}
 @declare-exporting[rally/system]
-@margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
 (notify! (notification "Export finished" #:body "report.pdf"
@@ -54,7 +52,6 @@ finds the program's name and icon by the @racket[#:id] of @racket[run-applicatio
 
 @subsection[#:style 'unnumbered]{Notifications, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-notifications) (listof notification?)]{Those that show, oldest first.}
 @defproc[(headless-click-notification! [notification notification?] [button (or/c #f action?) #f]) boolean?]{The person clicks
@@ -62,7 +59,6 @@ finds the program's name and icon by the @racket[#:id] of @racket[run-applicatio
 
 @section[#:tag "tray"]{A tray icon}
 @declare-exporting[rally/system]
-@margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
 (set-tray! (tray #:icon 'add #:title "Notes"
@@ -84,7 +80,6 @@ another way, so ask before it closes its last window.}
 
 @subsection[#:style 'unnumbered]{The tray icon, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-tray-menu) (or/c #f list?)]{The entries the icon's menu shows now, or @racket[#f] while there is no icon.}
 @defproc[(headless-click-tray! [entry (or/c #f action?) #f]) boolean?]{The person clicks the icon, or chooses @racket[entry] in
@@ -92,7 +87,6 @@ its menu. The result is @racket[#f] when there is no icon, or no such entry that
 
 @section[#:tag "app-progress"]{Progress on the program's icon}
 @declare-exporting[rally/system]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(set-app-progress! [value (or/c #f 'busy (real-in 0 1))]) boolean?]{Shows on the program's Dock or taskbar icon how far its
 work is: a part of the whole, @racket['busy] when there is no telling, or @racket[#f] when nothing goes on. It may be called
@@ -103,13 +97,11 @@ On Windows the buttons of the windows that are open show it. On Linux KDE and Ub
 
 @subsection[#:style 'unnumbered]{Progress, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-app-progress) (or/c #f 'busy (real-in 0 1))]{What the icon shows, in whole hundredths.}
 
 @section[#:tag "keep-awake"]{Staying awake}
 @declare-exporting[rally/system]
-@margin-note{Everything here may still change before the first stable release.}
 
 A display goes dark, and the computer to sleep, when nobody has touched anything for a while. A program that shows a film or slides, or
 works for long, says that it goes on:
@@ -131,14 +123,12 @@ chooses Sleep is still obeyed.}
 
 @subsection[#:style 'unnumbered]{Staying awake, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-kept-awake) (listof (list/c string? (or/c 'display 'computer)))]{What is kept awake now, each with its reason,
 the oldest first.}
 
 @section[#:tag "global-keys"]{Shortcuts from other programs}
 @declare-exporting[rally/system]
-@margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
 (set-global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
@@ -155,7 +145,6 @@ that of an installed @filepath{.desktop} file.}
 @defproc[(remove-global-key! [key any/c]) void?]{Gives the key back.}
 @subsection[#:style 'unnumbered]{Global shortcuts, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(headless-global-key! [key any/c]) boolean?]{The person presses @racket[key] in another program. The result is whether this program
 has it.}

@@ -104,7 +104,7 @@
   (check-true (accessibility-action! s (element-id name) 'set-value "Grace"))
   (check-equal? (property name 'value) "Grace")
   (check-true (accessibility-action! s (element-id mode) 'set-value "Dark"))
-  (check-equal? (choice-selection mode) 2)
+  (check-equal? (choice-selected mode) "Dark")
   (check-true (accessibility-action! s (element-id ok) 'focus))
   (check-eq? (root-focused r) ok)
   (check-false (accessibility-action! s (element-id ok) 'toggle) "an action the node lacks")

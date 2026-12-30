@@ -78,7 +78,6 @@ The extension can read the compiled modules of these libraries, of Rally, and of
 
 @section{The application's side}
 @defmodule[rally/extensions]
-@margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(start-extension [file path-string?] [#:name name extension-title?]
                           [#:operations operations (listof door-operation?) '()]
@@ -119,7 +118,6 @@ The files are read again when the extension starts: whoever can write in the fol
 
 @section{The extension's side}
 @defmodule[rally/extension-program]
-@margin-note{Everything here may still change before the first stable release.}
 
 This module takes the program's input and output for itself. While @racket[run-extension] runs, what the extension prints goes to the application's log, the first twenty pieces of it.
 

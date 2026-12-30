@@ -99,12 +99,15 @@ command that scripts call by @racket[name], which is no word of the language, su
 @racket[arguments] and @racket[help] are what @tt{(help)} shows.}
 @defproc[(script-command? [v any/c]) boolean?]{Whether @racket[v] is one.}
 
-@defproc[(make-scripting [name string?] [commands (listof script-command?)] [windows (-> (listof window?))]
+@defproc[(make-scripting [name string?] [commands (listof (or/c script-command? action?))] [windows (-> (listof window?))]
                          [#:on? on? boolean? #f] [#:on-change on-change (-> boolean? any) void]
                          [#:history history (listof string?) '()]
                          [#:memory memory exact-positive-integer? (* 256 1024 1024)]) scripting?]{A scripting prompt for the
 application @racket[name], whose alerts stand over one of @racket[windows]. @racket[on?] is whether the person turned it on before, and @racket[on-change] is called when they turn it on or off, so that the application can keep that.
 @racket[history] is what was entered before, as for @racket[make-transcript].
+
+An @racket[action] among the @racket[commands] is called by its id, without arguments, and @tt{(help)} shows its title. One that is off ends the script with the reason that it gives (@racket[off-because]), and names the step that would allow it when
+that is an action of the list too.
 
 A script runs on a thread of its own, so the windows stay in use. It ends when the person stops it, when it takes more than @racket[memory] bytes, and when it prints more than 200,000 characters. Text of
 more than one line that was pasted runs only after an alert asked about it.}

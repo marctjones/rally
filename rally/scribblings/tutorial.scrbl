@@ -159,7 +159,7 @@ finds what is in one by its role and its name, as a screen reader does, and clic
 @program["tasks-test.rkt"]
 
 @racket[current-choice-answer] and @racket[current-file-choice] answer the dialogs. When @racket[find] finds nothing,
-its error shows what there is. To see what a window looks like in a test, save a picture of it: @racket[(call-with-output-file "window.png" (lambda (o) (write-bytes (write-picture (headless-picture window)) o)))].
+its error shows what there is. To see what a window looks like in a test, save a picture of it: @racket[(call-with-output-file "window.png" (lambda (o) (write-bytes (write-picture (window-picture window)) o)))].
 
 @subsection{A program to give away}
 
@@ -203,7 +203,7 @@ one pure function. @filepath{files.rkt}, which the first two share, is this sect
           (headless-frame! host)
           (use host)
           (headless-frame! host)
-          (headless-picture host)))
+          (window-picture host)))
 @; The same for the window opened last.
 @(cook '(define (picture-of window width height)
           (define handle (last ((headless-control) 'windows)))
@@ -436,7 +436,7 @@ theme as a function of what the desktop says of looks:
 @examples[#:eval cook #:label #f #:no-prompt
 (define themes
   (for/hash ([mode '(light dark)])
-    (values mode (fluent-theme #:scheme mode #:accent "#8E4585"))))
+    (values mode (rally-theme #:scheme mode #:accent "#8E4585"))))
 
 (define (open-plum-window el)
   (open-window el #:title "Plum"
@@ -460,7 +460,7 @@ window follows it, as it follows the desktop:
 (define (theme-for look)
   (case (signal-ref wanted)
     [(system) (system-theme look)]
-    [else (fluent-theme #:scheme (signal-ref wanted))]))
+    [else (rally-theme #:scheme (signal-ref wanted))]))
 
 (define (open-with-switch el)
   (open-window (column #:padding 12 #:gap 8

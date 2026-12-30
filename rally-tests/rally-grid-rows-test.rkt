@@ -29,7 +29,7 @@
   (define h2 (make-headless other #:width 500 #:height 300 #:theme light-theme))
   (headless-frame! h2)
   (grid-view-scroll-to! other row 0) (headless-frame! h2)
-  (check-equal? (headless-picture h) (headless-picture h2) what))
+  (check-equal? (window-picture h) (window-picture h2) what))
 (headless-frame! h)
 (for ([_ 2]) (changed!))                       ; from the second painting on, rows are kept
 

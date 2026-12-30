@@ -5,7 +5,7 @@
 ;;     llms.txt     the index: what Rally is, and each page with what it is for
 ;;     NAME.md      a page for each section of the manual; a public module's (rally.md, rally-editor.md ...) begins with its
 ;;                  names. A module with many sections has a page for each of them too (rally-actions.md)
-;;     names.txt    every public name, its module, and whether it is settled, a line each
+;;     names.txt    every public name, its module, and whether it is stable or may change, a line each
 ;;
 ;; Everything comes from rally/scribblings/rally.scrbl, the manuals of the packages that come with Rally (package-manuals), and
 ;; rally-tools/surface.rktd; nothing here is written by hand. Loading the
@@ -122,11 +122,11 @@
 
 (define (module-names module publics)
   (define mine (filter (lambda (p) (eq? (public-facade p) module)) publics))
-  (define-values (settled may-change) (partition (lambda (p) (eq? (public-status p) 'settled)) mine))
+  (define-values (stable may-change) (partition (lambda (p) (eq? (public-status p) 'stable)) mine))
   (define (names what l)
     (if (null? l) "" (format "~a: ~a\n\n" what (string-join (for/list ([p (in-list l)]) (format "`~a`" (public-name p))) " "))))
   (string-append (format "`(require ~a)`, for ~a.\n\n" module (what-for module))
-                 (names "Settled names" settled) (names "Names that may still change" may-change)))
+                 (names "Stable names" stable) (names "Names that may still change" may-change)))
 
 (define (link p) (format "[~a](~a)" (page-title p) (page-file p)))
 (define (contents p)
@@ -148,7 +148,7 @@
    "\n## Reference, by public module\n\n" (string-append* (map (lambda (p) (line p)) modules))
    "\n## Packages that come with Rally\n\n"
    (string-append* (for/list ([p (in-list packages)] [m (in-list package-manuals)]) (line p (cadr m))))
-   "\n## Names\n\n- [names.txt](names.txt): every public name, its module, and whether it is settled\n"))
+   "\n## Names\n\n- [names.txt](names.txt): every public name, its module, and whether it is stable or may change\n"))
 
 (module+ main
   (require racket/cmdline)

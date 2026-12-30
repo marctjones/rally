@@ -110,7 +110,7 @@
   ;; a cell
   (define g (grid-view #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) "wrod") #:cell-style (lambda (r c) (cell-style #:text style)))))
   (define shown (make-headless g #:width 200 #:height 80 #:theme light-theme))
-  (check-true (> (count red? (pixels-in (headless-picture shown))) 5)))
+  (check-true (> (count red? (pixels-in (window-picture shown))) 5)))
 
 (test-case "a word that is a link and an error is a link with a wave"
   (define label (text (list (text-link "wrod" void 'error))))

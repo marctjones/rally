@@ -34,8 +34,10 @@
 ;; Tooltips: when the pointer rests tooltip-delay ms on an element (or a descendant of one) whose
 ;; 'tooltip property is a string, the root shows it below the pointer as an overlay of the kind 'tooltip; a
 ;; press, a key, leaving or moving to another element hides it.
-(require "../base/contract.rkt" "../base/geom.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) "../mechanisms/input.rkt"
-         (only-in "../tree/keys.rkt" key-spec/c) "menu-service.rkt" "root/state.rkt" "root/scene.rkt" "root/route.rkt" "root/overlays.rkt" "root/commands.rkt")
+;; What is off and says why (tree/action.rkt's off-because): root-explain! shows the reason and the step it offers beside an element,
+;; root-explain-element! for one that is off itself, and root-explain-here! where the person is (root/off.rkt).
+(require "../base/contract.rkt" "../base/geom.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c off-because?) "../mechanisms/input.rkt"
+         (only-in "../tree/keys.rkt" key-spec/c) "menu-service.rkt" "root/state.rkt" "root/scene.rkt" "root/route.rkt" "root/overlays.rkt" "root/commands.rkt" "root/off.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
@@ -47,6 +49,11 @@
   [rename root-menus* root-menus (-> root? menu-service?)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-focus! (-> root? (or/c #f element?) any)]
+  [root-explain! (->* (root? element? off-because?)
+                      (#:anchor (or/c rect? (-> rect?)) #:placement (or/c 'below 'right 'pointer) #:focus? any/c #:before-offer (-> any)) void?)]
+  [root-note-off! (-> root? element? (or/c #f off-because?) rect? void?)]
+  [root-explain-here! (-> root? off-because? void?)]
+  [root-explain-element! (-> root? element? boolean?)]
   [element-root-of (-> element? (or/c #f root?))]
   [root-focused (-> root? (or/c #f element?))]
   [root-hit (-> root? real? real? (or/c #f element?))]

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Time: what is due, and when the host is to say that it is.
-(require "../../base/geom.rkt" "../../tree/element.rkt" (only-in "../../tree/invoker.rkt" invoke-callback) "../../mechanisms/tooltip.rkt" "state.rkt" "overlays.rkt" "drag.rkt"
+(require "../../tree/element.rkt" (only-in "../../tree/invoker.rkt" invoke-callback) "state.rkt" "overlays.rkt" "drag.rkt"
          "fingers.rkt")
 (provide root-next-deadline root-tick! root-tooltip)
 
@@ -9,7 +9,7 @@
   (define p (root-tip-pending r))
   (define drag (let ([ds (filter values (list (let ([d (root-dragging r)]) (and d (dragging-scroll-at d))) (press-due r) (pan-due r)))])
                  (and (pair? ds) (apply min ds))))
-  (for/fold ([d (if (and p drag) (min (vector-ref p 3) drag) (or drag (and p (vector-ref p 3))))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
+  (for/fold ([d (if (and p drag) (min (tip-wait-due p) drag) (or drag (and p (tip-wait-due p))))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
 (define (root-tick! r now)
   (for ([(el w) (in-hash (root-wakes r))] #:when (>= now (car w)))
     (set-root-wakes! r (hash-remove (root-wakes r) el))
@@ -18,14 +18,8 @@
   (long-presses! r now)
   (run-pan! r now)
   (define p (root-tip-pending r))
-  (when (and p (>= now (vector-ref p 3)))
+  (when (and p (>= now (tip-wait-due p)))
     (set-root-tip-pending! r #f)
-    (define owner (vector-ref p 0))
-    (when (element-root-of? r owner)
-      (define tip (make-tooltip (vector-ref p 4) (element-theme owner)))
-      (set-root-tip! r (cons owner tip))
-      ;; below the pointer, clear of the cursor
-      (root-open-overlay! r tip #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)
-                          #:placement 'pointer #:kind 'tooltip #:from owner
-                          #:on-dismiss (lambda () (set-root-tip! r #f))))))
+    (define owner (tip-wait-owner p))
+    (when (still-in r owner) (show-tip! r owner (tip-wait-text p) (tip-wait-anchor p) (tip-wait-placement p)))))
 (define (root-tooltip r) (let ([t (root-tip r)]) (and t (cdr t))))

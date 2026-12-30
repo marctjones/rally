@@ -7,11 +7,10 @@
 
 (define segments
   (example
-   (define shown (signal 0))
-   (define spans '("Day" "Week" "Month"))
+   (define shown (signal "Day"))
    (column #:gap 10 #:align 'start
-           (segmented spans #:key 'spans #:name "Show" #:selection shown #:on-change (lambda (i) (signal-set! shown i)))
-           (text (signal-map (lambda (i) (string-append "One " (list-ref spans i))) shown) #:key 'span))))
+           (segmented '("Day" "Week" "Month") #:key 'spans #:name "Show" #:selected shown #:on-change (lambda (s) (signal-set! shown s)))
+           (text (signal-map (lambda (s) (string-append "One " s)) shown) #:key 'span))))
 
 (define stars
   (example

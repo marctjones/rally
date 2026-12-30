@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of motion: the same controls twice, on the same signals, as designed and with reduced motion.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" rally-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
 (provide (contract-out [motion-pages (listof page?)]))
 
 ;; Rally's buttons change at once. An application whose buttons fade says so in a rule.
@@ -38,8 +38,8 @@
 (define (motion-view)
   (define s (state (signal #f) (signal #f) (signal 40)))
   (define scheme (scheme-now))
-  (define usual (with-fading (fluent-theme #:scheme scheme)))
-  (define calm (with-fading (fluent-theme #:scheme scheme #:reduced-motion? #t)))
+  (define usual (with-fading (rally-theme #:scheme scheme)))
+  (define calm (with-fading (rally-theme #:scheme scheme #:reduced-motion? #t)))
   (scroll-area #:grow 1
     (row #:gap 12 #:align 'stretch (panel 'usual "As designed" usual s) (panel 'calm "Reduced motion" calm s))))
 
