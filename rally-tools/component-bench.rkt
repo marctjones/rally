@@ -30,7 +30,8 @@
          "../rally/main.rkt" "../rally/owners.rkt" "../rally/grid.rkt" "../rally/forms.rkt" "../rally/dock.rkt" "../rally/element.rkt" "../rally/editor.rkt" "../rally/draw.rkt" (only-in "../rally/description.rkt" column/data description-view text/data)
          "../rally/private/host/headless.rkt" (only-in "../rally/private/runtime/view.rkt" keyed-children!) (only-in "../rally/private/elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar!))
 (provide control-names left-out measure-control control-elements saved-figures saved-machine this-machine counted
-         page-names measure-page)
+         page-names measure-page
+         copies runs)
 (define-runtime-path page.rkt "../rally-demo/gallery/page.rkt")
 (define-runtime-path gallery.rkt "../rally-demo/gallery.rkt")
 (define-runtime-path editor.rkt "../rally-demo/editor.rkt")

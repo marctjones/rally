@@ -15,8 +15,8 @@
 ;; An asked-need is no thing on the screen: (ask root title answer!) gets its value from the person, as from a dialog, and right? knows one.
 ;;
 ;; A need's accepts? says which things will do. A conversion leads from another thing to one: (to thing) gives it, or #f.
-(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on))
-(provide press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
+(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "signal.rkt" signal? signal-ref) (only-in "keys.rkt" current-key-os key-mods-on) (only-in "key-profile.rkt" keys-now))
+(provide command-keys-now press/c press-is? (struct-out need) (struct-out asked-need) (struct-out conversion) (struct-out command) command-run-on command-on-things? command-ready? command-off-because command-enabled command-fits? command-on)
 
 (struct need (accepts? prompt conversions more))
 (struct asked-need need (ask right?))
@@ -34,6 +34,8 @@
   (define (on-this-system ms) (key-mods-on ms (current-key-os)))
   (and (eq? (last all) kind) (equal? (on-this-system (drop-right all 1)) (on-this-system mods))))
 
+;; The keys that run c under the key profile in use, as action-keys-now has an action's
+(define (command-keys-now c) (keys-now (and (not (command-owner c)) (command-id c)) #f (command-keys c)))
 ;; Whether c can run now, on a thing where there is one, and why it can't, where the program says
 (define (command-ready? c [thing #f]) (enabled-value? (command-now c thing)))
 (define (command-off-because c [thing #f]) (let ([v (command-now c thing)]) (and (off-because? v) v)))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The keyboard: where a key goes, and how Tab and the arrows move the focus.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" current-unshifted-key default-text-keymap keymap-lookup) (only-in "../../tree/paste-check.rkt" call-as-input call-as-paste) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt" "off.rkt")
+         (only-in "../../tree/keys.rkt" current-unshifted-key keymap-lookup call-awaiting-keys) (only-in "../../tree/key-profile.rkt" default-text-keymap key-as) (only-in "../../tree/paste-check.rkt" call-as-input call-as-paste) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt" "off.rkt")
 (provide focus-order root-key! root-text-input! root-caret-rect)
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first; in a group with the
@@ -77,15 +77,42 @@
 ;; unshifted: what the key types without Shift, which a shortcut written with Shift and a sign is heard by (keys.rkt)
 (define (root-key! r type key #:mods [mods '()] #:unshifted [unshifted #f])
   (parameterize ([current-unshifted-key unshifted])
-    (define paste? (and (eq? type 'key-down) (paste-key? key mods)))
-    (call-as-input (and paste? 'paste-key) (lambda () (dispatch-key! r type key mods paste?)))))
-;; Whether the key is the system's for Paste, whatever a keymap of the program's or of an element's has for it.
+    (define held (keys-awaited r))
+    (cond
+      ;; what is let go was pressed before, and Alt by itself is on the way to the next key
+      [(and held (or (not (eq? type 'key-down)) (eq? key 'alt))) (call-as-input #f (lambda () (dispatch-key! r type key mods #f #f)))]
+      [(and held (let-values ([(as _mods) (key-as key mods)]) (eq? as 'escape))) (hide-tooltip! r) (end-keys! r) #t]
+      [else
+       (when (eq? type 'key-down) (end-keys! r))
+       (define from (if held (keys-held-from held) (and (eq? type 'key-down) (keeper-of (key-target r) key mods))))
+       (define-values (taken more?)
+         (call-awaiting-keys (if held (keys-held-pressed held) '())
+                             (lambda ()
+                               (define paste? (and (eq? type 'key-down) (paste-key? key mods)))
+                               (call-as-input (and paste? 'paste-key)
+                                              (lambda () (if held (dispatch-later-key! r key mods paste? from) (dispatch-key! r type key mods paste? from)))))))
+       (cond [(and more? taken) (hold-keys! r held key mods from) #t]
+             [(and held (not taken)) (tell-of-keys! r held key mods) #t]     ; it is not typed either
+             [else taken])])))
+;; Whether the key is the one for Paste under the key profile in use, whatever a keymap of the program's or of an element's has for it.
 (define (paste-key? key mods)
   (define-values (command _extend?) (keymap-lookup (default-text-keymap) key mods))
-  (and (memq command '(paste paste-plain)) #t))
-(define (dispatch-key! r type key mods paste?)
+  (and (memq command '(paste paste-plain paste-earlier)) #t))
+;; What a key goes to: the element with the focus, or what there is without one.
+(define (focused-now r) (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
+(define (key-target r) (let ([f (focused-now r)]) (if (and f (element-enabled? f)) f (around-focused r))))
+(define (by-hooks? r type key mods) (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t)))
+;; A key of a sequence after the first: only for what knows the sequence.
+(define (dispatch-later-key! r key mods paste? from)
+  (note-input! r #t)
+  (define e (make-key-event 'key-sequence key #:mods mods))
+  (or (by-hooks? r 'key-sequence key mods)
+      (let ([go! (lambda () (route! r (or (still-in r from) (key-target r)) e))]) (if paste? (call-as-paste go!) (go!)))))
+;; pressed, held-mods: the key as it came, which shortcuts are heard by; key, mods: what it stands for under the key profile
+(define (dispatch-key! r type pressed held-mods paste? keeper)
+  (define-values (key mods) (if (and (eq? type 'key-down) (not keeper)) (key-as pressed held-mods) (values pressed held-mods)))
   (define e (make-key-event type key #:mods mods))
-  (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
+  (define f (focused-now r))
   (when (eq? type 'key-down)
     (hide-tooltip! r)
     (let ([said (root-explained r)]) (when (and said ((of-kind? 'suggestions) (root-element-overlay r (cdr said)))) (close-explained! r)))
@@ -95,10 +122,9 @@
   ;; what is off hears no key: Space and Return ask why, and the others go to what it is in
   (define off (and f (not (element-enabled? f)) f))
   (define target (if (and f (not off)) f (around-focused r)))
-  (define keeper (keeper-of target key mods))
   (define asks? (and off (eq? type 'key-down) (null? (remq 'shift mods)) (memv key '(#\space space enter)) #t))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
-                    (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
+                    (and (by-hooks? r type pressed held-mods)
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void #:owner #f (window-watcher-on-event w) e #f) #t)) #t))
                     (and asks? (root-explain-element! r off))
@@ -123,13 +149,18 @@
         (define i (or (index-of order f eq?) (if (memq 'shift mods) 0 -1)))
         (root-focus! r (list-ref order (modulo (+ i (if (memq 'shift mods) -1 1)) (length order))))
         #t])]
-    [else (explain-key! r (or keeper target) e)]))
+    [else (explain-key! r (or keeper target) e pressed held-mods)]))
 
 ;; An input method's text: to the focused element, as a key is. #t when something took it.
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
-  (define f (let ([f (root-focused r)]) (and f (element-focusable? f) (element-enabled? f) f)))
-  (and (route! r (or f (unfocused-target r)) (make-text-event type text #:start start #:length len)) #t))
+  (cond
+    [(and (keys-awaited r) (equal? text "")) #f]      ; a composition that was never begun ends
+    ;; the next key of a sequence, which an input method made into the character it types
+    [(and (keys-awaited r) (eq? type 'commit) (= 1 (string-length text))) (root-key! r 'key-down (string-ref text 0))]
+    [else
+     (end-keys! r)
+     (and (route! r (or (let ([f (focused-now r)]) (and f (element-enabled? f) f)) (unfocused-target r)) (make-text-event type text #:start start #:length len)) #t)]))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))

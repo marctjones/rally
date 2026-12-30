@@ -3,7 +3,7 @@
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
 ;;
-;;   (text-view-state top offset part scroll-x selection affinity goal-x others preedit switched corners)
+;;   (text-view-state top offset part scroll-x selection affinity goal-x others preedit switched corners doing)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
 ;;                     On pages of paper it may be below 0: the view then starts in the margin above that row
 ;;       part          #f, or on pages of paper, where a table's row goes over several and top and offset leave open which of them the view is at: how many
@@ -20,6 +20,8 @@
 ;;                     next has them if the text it follows has not, and the other way round, until the caret moves
 ;;       corners       where the selection is whole cells of a table (rally #363), a range for each: (cons anchor head), the places
 ;;                     it goes from and to, which Shift and a drag go on from; else #f. view-settle makes such a selection
+;;       doing         what the last command leaves for the next one (rally #691): 'marking, from 'set-mark on, while every move of the caret
+;;                     selects; 'cutting, after a cut that the next one goes on; one of text-editing.rkt's own after a paste; or #f
 ;;   (text-view-state-anchor s) (text-view-state-caret s)   the main range's ends
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
@@ -52,18 +54,18 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require "../base/contract.rkt" racket/list racket/string (only-in "../tree/keys.rkt" key/c key-spec/c) "../base/text-lib.rkt" "../base/text-words.rkt" "text-flow.rkt" "../drawing/text-layout.rkt" "../base/rich-text.rkt"
+(require "../base/contract.rkt" racket/list racket/string (only-in "../tree/keys.rkt" key/c shortcut/c) "../base/text-lib.rkt" "../base/text-words.rkt" "text-flow.rkt" "../drawing/text-layout.rkt" "../base/rich-text.rkt"
          "text-editing.rkt" (only-in "../tree/clipboard.rkt" clip?))
 (define position/c exact-nonnegative-integer?)
 (define text/c (or/c string? styled-text?))
 (define command/c (procedure-arity-includes/c 1))
 (define others/c (hash/c position/c (cons/c affinity/c (or/c #f real?)) #:immutable #t #:flat? #t))
-(define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
+(define keymap/c (hash/c shortcut/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [struct text-view-state ([top position/c] [offset real?] [part (or/c #f position/c)] [scroll-x (>=/c 0)] [selection selection?]
                            [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)]
-                           [corners (or/c #f (cons/c position/c position/c))])]
+                           [corners (or/c #f (cons/c position/c position/c))] [doing any/c])]
   [text-view-state-anchor (-> text-view-state? position/c)]
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]

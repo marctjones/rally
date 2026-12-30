@@ -7,11 +7,13 @@
 ;;
 ;; A text wider than tooltip-max-width goes on more lines, and a line break in it starts another.
 ;;
-;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk)
-(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../drawing/theme.rkt" "../drawing/text-layout.rkt" racket/string)
+;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk). #:live 'polite: a screen reader says it by itself
+;;   (tooltip-height theme)      how high one of one line is
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../drawing/theme.rkt" (only-in "../drawing/look.rkt" text-size) "../drawing/text-layout.rkt" racket/string)
 (provide tooltip-type
          (contract-out
-          [make-tooltip (-> string? (or/c #f theme? (-> theme?)) tooltip?)]
+          [make-tooltip (->* (string? (or/c #f theme? (-> theme?))) (#:live (or/c #f 'polite)) tooltip?)]
+          [tooltip-height (-> theme? real?)]
           [tooltip? (-> any/c boolean?)]
           [tooltip-max-width (and/c real? positive?)]))
 
@@ -37,7 +39,7 @@
      all]))
 
 (define-element tooltip
-  #:properties (properties [text "" measure paint accessibility #:contract string?])
+  #:properties (properties [text "" measure paint accessibility #:contract string?] [live #f accessibility #:contract (or/c #f 'polite)])
   #:content 'text
   #:intrinsic (lambda (el)
                 (define all (laid-out el))
@@ -56,6 +58,9 @@
             (void))
   #:hit (lambda (el x y) #f)
   #:role 'tooltip
-  #:semantics (lambda (el) (semantics #:role 'tooltip #:name (property el 'text) #:text (property el 'text))))
+  #:semantics (lambda (el) (semantics #:role 'tooltip #:name (property el 'text) #:text (property el 'text) #:live (property el 'live))))
 
-(define (make-tooltip text theme) (tooltip text #:theme theme))
+(define (make-tooltip text theme #:live [live #f]) (tooltip text #:theme theme #:live live))
+(define (tooltip-height theme)
+  (define-values (_w h) (text-size "X" (theme-type theme 'caption)))
+  (+ (exact-ceiling h) (* 2 pad-y)))

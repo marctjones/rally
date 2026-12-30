@@ -62,7 +62,7 @@
 
 (define (as-item e)
   (cond [(action? e)
-         (define keys (action-keys e))
+         (define keys (action-keys-now e))
          (menu-item (action-title e) e #:enabled? (or (action-offered? e) (action-off-because e) #f) #:shortcut (and (pair? keys) (shortcut->string (car keys)))
                     #:check (action-check-now e) #:icon (action-icon e))]
         [(menu-command*? e)

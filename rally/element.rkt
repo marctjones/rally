@@ -58,7 +58,7 @@
  (only-in (submod "private/tree/element-author.rkt" checked) add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? element-absolute-bounds element-binding element-bounds element-children element-control element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-off-because element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs-with-key inputs? insert-child! invalidate! property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! update-element! while-attached!)
  (only-in (submod "private/tree/failures.rkt" checked) call-retryable failure-fault failure-invocation failure-log-failures failure-log-invoker failure-log? failure-raised failure-retry! failure-retryable? failure-skip! failure? make-failure-log)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker fault-owner guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
- (only-in (submod "private/tree/keys.rkt" checked) key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
+ (only-in (submod "private/tree/keys.rkt" checked) await-more-keys! key-chord key-lookup key-mods-on key/c keymap-lookup more-keys? named-keys pressed-chord shortcut-keys shortcut-pressed sign? system-text-keymap)
  (only-in (submod "private/tree/owned-value.rkt" checked) value-for-owner value-from-owner)
  (only-in "private/tree/owner.rkt" current-owner)
  (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
@@ -103,6 +103,7 @@
  add-state!
  append-child!
  apply-style!
+ await-more-keys!
  button-type
  call-as-owner
  call-retryable
@@ -342,6 +343,7 @@
  min-content-width
  mixable?
  mod?
+ more-keys?
  motion-phase
  motion-value
  moving-look
@@ -507,8 +509,10 @@
  set-state!
  set-theme-source!
  set-uncontrolled!
+ shortcut-keys
  shortcut-matches?
  shortcut-mod
+ shortcut-pressed
  shortcut?
  sign?
  signal-view-type
@@ -554,6 +558,7 @@
  style-rule-values
  style-rule?
  swipe-direction/c
+ system-text-keymap
  takes/c
  text-content
  text-content-anchor

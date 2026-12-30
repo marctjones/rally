@@ -15,11 +15,15 @@
 ;;       A command that is on or off is checkable, and is one whether or not it is checked now, so that
 ;;       assistive technology reads an unchecked toggle as a toggle (rally #85); a checked one is checkable.
 ;;       i: #f or an icon's name, shown before the label.
+;;       A shortcut may be keys in sequence, '(sequence (control #\x) (control #\s)) (keys.rkt). Which of a command's keys count is the
+;;       key profile's to say (key-profile.rkt), when menu-bar-commands reads them
 ;;   (menu-command-shortcut c)                 the one a menu shows, or #f
+;;   (menu-command-single-key c)               the one that the system's own menu bar shows and hears, which knows no sequences, or #f
 ;;   (menu-bar-command-for mb key mods #:os os #:hidden? #f)
 ;;                                             the enabled command that a key-down of key with mods runs, or #f. A key
 ;;       that one command shows is not another's, whatever keys that one has besides. hidden?: only by a key that no
-;;       menu shows, for a host whose own menu bar hears the others. A character without a modifier is text, never a shortcut
+;;       menu shows, for a host whose own menu bar hears the others. A character without a modifier is text, never a shortcut.
+;;       more-keys (keys.rkt) where the key, after those before it, begins a sequence of an enabled command's
 ;;   (menu-bar-off-because-for mb key mods)    why the command that such a key would run is off, or #f
 ;;   (menu-entry-off-because e)                why a command or a submenu is off, an off-because (tree/action.rkt), or #f. #:enabled? of either takes one
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
@@ -57,13 +61,14 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require "../base/contract.rkt" racket/list racket/string
-         (only-in "../tree/action.rkt" action action? action-title action-keys action-offered? action-ready? action-off-because enabled/c enabled-value? off-because? action-edit edits/c action-check-now action-icon)
+         (only-in "../tree/action.rkt" action action? action-title action-keys-now action-offered? action-ready? action-off-because enabled/c enabled-value? off-because? action-edit edits/c action-check-now action-icon)
          (only-in "../tree/signal.rkt" signal? signal-ref)
          (only-in "../drawing/icon.rkt" icon-name?) (only-in "../base/words.rkt" word) (only-in "../tree/command.rkt" press/c)
-         (only-in "../tree/keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chords key-mods-on))
+         (only-in "../tree/keys.rkt" os/c current-key-os key/c key-spec/c shortcut-keys shortcut-pressed more-keys? current-keys-before key-mods-on) (only-in "../tree/key-profile.rkt" keys-now current-key-profile system-key-profile)
+         (rename-in (only-in "../tree/keys.rkt" shortcut/c) [shortcut/c one-shortcut/c]))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
-(define shortcut/c (or/c #f (and/c pair? key-spec/c)))
-(define shortcuts/c (or/c shortcut/c (listof (and/c pair? key-spec/c))))
+(define shortcut/c (or/c #f (and/c pair? one-shortcut/c)))
+(define shortcuts/c (or/c shortcut/c (listof (and/c pair? one-shortcut/c))))
 (provide
  menu-separator
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out submenu*)
@@ -88,7 +93,8 @@
                      (#:shortcut shortcuts/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
                      menu-command*?)]
   [menu-command-shortcut (-> menu-command*? shortcut/c)]
-  [menu-bar-command-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c #:hidden? any/c) (or/c #f menu-command*?))]
+  [menu-command-single-key (-> menu-command*? shortcut/c)]
+  [menu-bar-command-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c #:hidden? any/c) (or/c #f menu-command*? more-keys?))]
   [menu-command-check (-> menu-command*? (or/c #f 'off 'on))]
   [menu-separator? (-> any/c boolean?)]
   [shortcut-key (-> pair? key/c)]
@@ -97,7 +103,7 @@
   [menu-label-mnemonic (-> string? (or/c #f char?))]
   [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
   [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
-  [shortcut->string (->* ((or/c #f key-spec/c)) (#:os os/c) string?)]
+  [shortcut->string (->* ((or/c #f one-shortcut/c)) (#:os os/c) string?)]
   [press->string (->* (press/c) (#:os os/c) string?)]
   [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
@@ -130,12 +136,13 @@
 (define (menu-command-shortcut c)
   (define all (menu-command*-shortcuts c))
   (and (pair? all) (car all)))
+(define (menu-command-single-key c) (findf (lambda (s) (null? (cdr (shortcut-keys s)))) (menu-command*-shortcuts c)))
 (define (menu-command-check c)
   (cond [(menu-command*-checked? c) 'on] [(menu-command*-checkable? c) 'off] [else #f]))
 
 (define (action->command a)
   (define check (action-check-now a))
-  (menu-command (action-title a) a #:shortcut (action-keys a) #:enabled? (or (action-offered? a) (action-off-because a) #f)
+  (menu-command (action-title a) a #:shortcut (action-keys-now a) #:enabled? (or (action-offered? a) (action-off-because a) #f)
                 #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
 (define (menu-command-ready? c edits)
   (define a (menu-command*-action c))
@@ -156,13 +163,20 @@
 (define (menu-bar-commands mb)
   (define (has-action? items)
     (for/or ([i (in-list items)]) (or (action? i) (signal? i) (and (submenu*? i) (has-action? (submenu*-items i))))))
+  ;; a command that is no action has no id, so a profile only takes from it the keys that it uses itself
+  (define system? (eq? (current-key-profile) system-key-profile))
+  (define (now c)
+    (define a (menu-command*-action c))
+    (define keys (if (action? a) (action-keys-now a) (keys-now #f #f (menu-command*-shortcuts c))))
+    (if (equal? keys (menu-command*-shortcuts c)) c (struct-copy menu-command* c [shortcuts keys])))
   (define (as-commands items)
     (append* (for/list ([i (in-list items)])
                (cond [(action? i) (list (action->command i))]
+                     [(and (menu-command*? i) (not system?)) (list (now i))]
                      [(signal? i) (as-commands (signal-ref i))]
                      [(submenu*? i) (list (struct-copy submenu* i [items (as-commands (submenu*-items i))]))]
                      [else (list i)]))))
-  (if (for/or ([m (in-list (menu-bar*-menus mb))]) (has-action? (bar-menu*-items m)))
+  (if (or (not system?) (for/or ([m (in-list (menu-bar*-menus mb))]) (has-action? (bar-menu*-items m))))
       (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
                    (bar-menu* (bar-menu*-label m) (as-commands (bar-menu*-items m)))))
       mb))
@@ -198,18 +212,23 @@
                    [(action? i) (list (action->command i))]
                    [(submenu*? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
                    [else '()]))))
-(define (menu-bar-command-for mb key mods #:os [os (this-os)] #:hidden? [hidden? #f])
-  (define c (command-of-key mb key mods os hidden?))
-  (and c (menu-command*-enabled? c) c))
+(define (all-commands mb) (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
 (define (menu-bar-off-because-for mb key mods #:os [os (this-os)])
-  (define c (command-of-key mb key mods os #f))
+  (define c (and (not (and (null? mods) (char? key))) (command-of-key (all-commands mb) key mods os #f)))
   (and c (menu-entry-off-because c)))
-(define (command-of-key mb key mods os hidden?)
-  (define commands (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
-  (define (hit? s) (shortcut-matches? s key mods #:os os))
-  (define shown (findf (lambda (c) (hit? (menu-command-shortcut c))) commands))
-  (define c (if shown (and (not hidden?) shown) (findf (lambda (c) (ormap hit? (menu-command*-shortcuts c))) commands)))
-  (and (not (and (null? mods) (char? key))) c))
+(define (menu-bar-command-for mb key mods #:os [os (this-os)] #:hidden? [hidden? #f])
+  (define commands (all-commands mb))
+  (cond
+    [(and (null? (current-keys-before)) (null? mods) (char? key)) #f]
+    ;; a sequence goes before what its first key does alone
+    [(for*/or ([c (in-list commands)] #:when (menu-command*-enabled? c) [s (in-list (menu-command*-shortcuts c))]) (let ([p (shortcut-pressed s key mods #:os os)]) (and (more-keys? p) p)))]
+    [else (define c (command-of-key commands key mods os hidden?)) (and c (menu-command*-enabled? c) c)]))
+;; The command whose key it is, or that ends with it the sequence of one, whether it is on or off
+(define (command-of-key commands key mods os hidden?)
+  (define (hit? s) (and s (eq? #t (shortcut-pressed s key mods #:os os))))
+  (define shown-by (if hidden? menu-command-single-key menu-command-shortcut))
+  (define shown (findf (lambda (c) (hit? (shown-by c))) commands))
+  (if shown (and (not hidden?) shown) (findf (lambda (c) (ormap hit? (menu-command*-shortcuts c))) commands)))
 (define (bar-items-flat items)
   (define flat
     (append* (for/list ([i (in-list items)])
@@ -287,8 +306,11 @@
   (cond
     [(not s) ""]
     [else
-     (define keys (if (pair? s) s (list s)))   ; F5 by itself
-     (with-mods (shortcut-mods keys) (key-text (shortcut-key keys) os) os)]))
+     (string-join
+      (for/list ([k (in-list (shortcut-keys s))])
+        (define keys (if (pair? k) k (list k)))   ; F5 by itself
+        (with-mods (shortcut-mods keys) (key-text (shortcut-key keys) os) os))
+      " ")]))
 ;; A click with the keys held, as a command's #:press has it
 (define (press->string p #:os [os (this-os)])
   (define all (if (pair? p) p (list p)))
@@ -303,7 +325,7 @@
 
 ;; A letter's case comes from Shift, so it is compared without case; the modifiers as a set.
 (define (shortcut-matches? s key mods #:os [os (this-os)])
-  (and s (member (key-chord s #:os os) (pressed-chords key mods #:os os)) #t))
+  (and s (eq? #t (shortcut-pressed s key mods #:os os))))
 
 (module+ test
   (require rackunit (only-in "../tree/signal.rkt" signal signal-set!))
@@ -392,6 +414,22 @@
     (define two (menu-bar (bar-menu "View" zoom same)))
     (check-equal? (run-by two #\= '(control)) "Same" "the later one shows it")
     (check-false (run-by two #\= '(control) #:hidden? #t)))
+  (test-case "keys in sequence (#573)"
+    (define save (menu-command "Save" void #:shortcut '((sequence (control #\x) (control #\s)) (meta #\s))))
+    (define close (menu-command "Close" void #:shortcut '(sequence (control #\x) #\k)))
+    (define bar (menu-bar (bar-menu "File" save close (menu-command "Cut" void #:shortcut '(control #\x)))))
+    (define (run-by key mods before #:hidden? [hidden? #f])
+      (define c (parameterize ([current-keys-before before]) (menu-bar-command-for bar key mods #:os 'macosx #:hidden? hidden?)))
+      (if (menu-command*? c) (menu-command*-label c) c))
+    (define x '(((control #\x))))
+    (check-true (more-keys? (run-by #\x '(control) '())))
+    (check-equal? (run-by #\k '() x) "Close")
+    (check-false (run-by #\q '() x))
+    (check-false (run-by #\k '() '()))
+    (check-equal? (run-by #\s '(control) x #:hidden? #t) "Save" "the system's own bar hears no sequence")
+    (check-false (run-by #\s '(meta) '() #:hidden? #t) "but it hears this")
+    (check-equal? (list (menu-command-single-key save) (menu-command-single-key close)) '((meta #\s) #f))
+    (check-equal? (shortcut->string (menu-command-shortcut close) #:os 'unix) "Ctrl+X K"))
   (test-case "shortcuts in Mod terms"
     (check-equal? (shortcut->string '(meta #\o) #:os 'unix) "Ctrl+O")
     (check-equal? (shortcut->string '(meta shift #\z) #:os 'windows) "Ctrl+Shift+Z")

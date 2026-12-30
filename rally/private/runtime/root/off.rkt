@@ -74,20 +74,20 @@
     (if (and caret (not (rect-empty? caret))) caret (rect (+ (rect-x b) 4) (rect-y b) 0 (rect-h b))))
   (root-explain! r el why #:anchor where #:focus? #f))
 
-;; A key that nothing took: when it is that of a command which is off, says why. -> whether it was
-(define (explain-key! r target e)
-  (define why (and (eq? (key-event-type e) 'key-down) (why-key-is-off r target e)))
+;; A key that nothing took, which came as pressed with held and stands for e under the key profile (menu bars hear what came): when it is that of a command which is off, says why. -> whether it was
+(define (explain-key! r target e pressed held)
+  (define why (and (eq? (key-event-type e) 'key-down) (why-key-is-off r target e pressed held)))
   (when why (root-explain-here! r why))
   (and why #t))
 ;; The nearest from target up: its #:keys, its #:commands, and for a menu bar's shortcuts what is under 'off-key in its data, a procedure of a
 ;; key and its modifiers.
-(define (why-key-is-off r target e)
+(define (why-key-is-off r target e pressed held)
   (define-values (key mods) (values (key-event-key e) (key-event-mods e)))
   (let up ([a target])
     (and a
          (or (let ([f (key-lookup (property a 'keys) key mods)]) (and (action? f) (action-off-because f)))
              (key-off-because r a e)
-             (let ([bar (element-datum a 'off-key #f)]) (and bar (bar key mods)))
+             (let ([bar (element-datum a 'off-key #f)]) (and bar (bar pressed held)))
              (up (element-parent a))))))
 
 ;; A press on what is off: it is said on the release, over the same place, as a click is.

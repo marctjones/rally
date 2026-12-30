@@ -15,7 +15,7 @@
 ;; The pointer: a press on a title opens its menu (and a press on the open one closes it); while a
 ;; menu is open, moving onto another title opens that one instead. The keyboard: Alt pressed and
 ;; released alone, or F10, puts the focus on the first title with the mnemonics underlined, and
-;; does so again to leave; Alt+letter opens the menu whose mnemonic it is. On the bar Left and
+;; does so again to leave; Alt+letter opens the menu whose mnemonic it is, unless the key profile uses the key. On the bar Left and
 ;; Right move, Down, Up, Return and Space open, a letter opens by mnemonic, Escape leaves (the
 ;; focus goes back where it was). In a menu Left and Right open the next menu, Escape closes the
 ;; menu back to its title. Commands' shortcuts run them from anywhere in the window, before the
@@ -32,7 +32,7 @@
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!)
          (only-in "../drawing/theme.rkt" current-theme theme-metric) "../paint-kit/base.rkt"
          "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
-         "popup.rkt" (only-in "../tree/keys.rkt" current-key-os))
+         "popup.rkt" (only-in "../tree/keys.rkt" current-key-os more-keys? await-more-keys!) (only-in "../tree/key-profile.rkt" profile-uses?))
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-strip-style-names menu-bar-frame-type
          (contract-out
@@ -238,19 +238,25 @@
                 [else (unless (or (data el 'active) (data el 'open)) (underline! el #f) (changed! el))
                       #f])]
          [else #f])]
+      ;; a later key of a sequence
+      [(eq? type 'key-sequence) (data! el 'alt-tap? #f) (run-shortcut! el key mods)]
       [(not (eq? type 'key-down)) #f]
       [else
        (data! el 'alt-tap? #f)
        (cond
          [(and (eq? key 'f10) (null? mods)) (toggle! el) #t]
-         [(and (char? key) (equal? mods '(alt)) (mnemonic-index el key))
+         [(and (char? key) (equal? mods '(alt)) (not (profile-uses? key mods)) (mnemonic-index el key))
           => (lambda (i) (enter! el i) (open-menu! el i #:keyboard? #t) #t)]
-         [(shortcut-command el key mods)
-          => (lambda (c)
-               (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               (call-as-pressed el (lambda () (root-perform! (element-root-of el) (menu-command*-action c))))
-               #t)]
-         [else #f])])))
+         [else (run-shortcut! el key mods)])])))
+(define (run-shortcut! el key mods)
+  (define c (shortcut-command el key mods))
+  (cond
+    [(not c) #f]
+    [(more-keys? c) (await-more-keys!) #t]
+    [else
+     (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
+     (call-as-pressed el (lambda () (root-perform! (element-root-of el) (menu-command*-action c))))
+     #t]))
 
 ;; ---- the strip's own events --------------------------------------------------------------------------
 

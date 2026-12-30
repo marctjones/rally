@@ -13,6 +13,32 @@ Everything else may still change. Nothing is called "settled" any more. Three th
 - `fluent-theme` is now `rally-theme`, since it makes Rally's own look, and `headless-picture` is now `window-picture`, since it also takes an open window (#699).
 - A `choice` with nothing chosen goes to its first item on Down and to its last on Up. Down went to the second (#699).
 
+## 0.59, beta (29 December 2026)
+
+**A program can switch to the shortcuts of Emacs, and a shortcut can be keys pressed one after the other.** The usual shortcuts of each system stay the default, and little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+
+- One switch changes the shortcuts of a whole program (#691): `(set-key-profile! emacs-key-profile)`. The system's own stay the default. The Emacs profile covers moving, the mark, cutting and pasting with the earlier cuts, undo, and Ctrl-X Ctrl-S and the like for the program's commands; menus show the keys in use. A program adds a profile of its own with `key-profile`.
+- A shortcut may be keys pressed one after the other, `'(sequence (control #\x) (control #\s))`, wherever keys go: an action, an element's `#:keys`, a text's keymap. The window shows what it waits for, and Escape ends it (#691).
+- `rally-kit/key-profile-picker` lets a person choose. The gallery has it on the page "Kit: pickers" (#691).
+- macOS: a frame no longer waits for the graphics card to finish (#432). The program gets that time back in every frame, about 2 ms on GitHub's Macs. There, letters came to the screen no sooner. On a real graphics card it wasn't measured.
+
+What the Emacs profile doesn't have: commands typed by name (Alt-X) and Emacs's own language. On a Mac, Option with a later key of a sequence is typed as a character. A menu's shortcut runs without ending the edit of a grid's cell, as before.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.59"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.59"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. Its first run found that Rally did not compile with those checks on, and that a check on Windows gave up when Windows ended the sizing of a window by itself.
+  Both are corrected, and the whole round passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.58.
+- **The keys of the Emacs profile** in text views, fields, cells and menus, with key events made by the tests, on all three systems.
+- **Speed and memory** beside 0.58 on one Linux machine: a program starts and typing goes as fast, and 0.8 MB more is in use at rest, for the profiles.
+
+Not tried: a person who is used to Emacs working with the profile for a while, keyboards other than the US one with it, and #432 on a Mac with a graphics card of its own. Then all that 0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.58, beta (29 December 2026)
 
 **One change in a long list costs a fraction of what it did.** Nothing breaks; [docs/MIGRATION.md](docs/MIGRATION.md) has two things that a program may notice.

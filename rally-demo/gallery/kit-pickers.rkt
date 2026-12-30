@@ -1,7 +1,7 @@
 #lang racket/base
-;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), a theme, an accent and a page of settings (rally #362).
+;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), a theme, a key profile (rally #691), an accent and a page of settings (rally #362).
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/system.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/accent-picker.rkt" (only-in "../../rally/editor.rkt" text-style)
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/system.rkt" "../../rally/objects.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/accent-picker.rkt" (only-in "../../rally/editor.rkt" editor-state-string text-document text-style text-view text-view-document text-view-run!)
          (only-in "../../rally/test.rkt" element-theme headless-click! headless-frame! headless-key! headless-root root-overlays shortcut-mod)
          (only-in "../../rally/draw.rkt" font font-families font-names font-size font-slant font-weight))
 (provide (contract-out [kit-picker-pages (listof page?)]))
@@ -57,6 +57,25 @@
            (theme-preview theme #:key 'preview #:width 260)
            (text (signal-map (lambda (id) (theme-family-name (find-theme-family id))) chosen) #:key 'theme))))
 
+;; The whole program has the keys that are chosen here, the gallery's own menus with it.
+(define shortcuts
+  (example
+   (define mine   ; a program's own: Emacs's, and one more way to save
+     (key-profile 'mine "Emacs, and Ctrl-C S saves" #:from emacs-key-profile
+                  #:commands (hasheq 'save '((sequence (control #\c) #\s) (sequence (control #\x) (control #\s))))))
+   (define profiles (append key-profiles (list mine)))
+   (define chosen (signal (key-profile-id (current-key-profile))))   ; (setting 'keys 'system) keeps it from one run to the next
+   (define saved (signal 0))
+   (define save (command 'save "Save" #:keys '((meta #\s)) #:run (lambda () (signal-update! saved add1))))
+   (column #:gap 10 #:align 'start #:commands (list save)
+           (key-profile-picker #:key 'profiles #:value chosen #:profiles profiles
+                               #:on-change (lambda (id)
+                                             (signal-set! chosen id)
+                                             (set-key-profile! (findf (lambda (p) (eq? (key-profile-id p) id)) profiles))))
+           (text-view (text-document "Cut a line here, paste it, and save.\nWith Emacs keys Ctrl-Space sets the mark.") #:key 'note #:name "Note" #:width 420 #:height 90)
+           (hint-line #:width 420)
+           (text (signal-map (lambda (n) (format "Saved ~a times" n)) saved) #:key 'saved))))
+
 (define kept
   (example
    ;; an application calls (keep-settings! "Its name") once, and these are found again
@@ -100,11 +119,12 @@
         (list 'fonts "Font picker" "The families this program can draw, found by typing, with the size, the weight and the slant." fonts)
         (list 'files "Picker" "A file among 100,000, found by typing while they arrive, and then how to open it. Backspace in the empty field goes back." files)
         (list 'themes "Theme picker" "The themes that come with Rally, each light and dark, with a preview in the one chosen." kinds)
+        (list 'shortcuts "Key profile picker" "The computer's own shortcuts, those of Emacs, and a profile that the program adds. The choice holds for the whole gallery." shortcuts)
         (list 'accents "Accent picker" "An example to copy: rally-demo/controls/accent-picker.rkt. The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
 
 (define pickers-page
-  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a time picker, a font picker, a picker of files, a theme picker, an accent picker and a page of settings, from rally-kit, with their code."
+  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a time picker, a font picker, a picker of files, a theme picker, a key profile picker, an accent picker and a page of settings, from rally-kit, with their code."
         #:view (lambda () (example-tabs entries))
         #:exercise example-exercise
         #:checks
@@ -148,6 +168,22 @@
                   (headless-frame! hl)
                   (expect "chosen" (said x 'theme) "Harbor") (expect "in the preview" (family-now) 'harbor)
                   (headless-key! hl 'right) (headless-frame! hl) (expect "by a key" (family-now) 'graphite)))
+         (check "with the keys of Emacs, a line is cut and pasted, and Ctrl-X Ctrl-S saves"
+                (lambda (hl el)
+                  (define before (current-key-profile))
+                  (define x (show-example! hl el entries 'shortcuts))
+                  (define (keys! . ks) (for ([k (in-list ks)]) (headless-key! hl k #:mods '(control)) (headless-frame! hl)))
+                  (define (note) (editor-state-string (text-view-document (part x 'note))))
+                  (define whole (note))
+                  (dynamic-wind
+                   void
+                   (lambda ()
+                     (click! hl (findf (lambda (e) (and (button? e) (equal? (button-text e) "Emacs"))) (element-descendants (part x 'profiles)))) (headless-frame! hl)
+                     (focus-on! hl (part x 'note)) (text-view-run! (part x 'note) 'text-start) (headless-frame! hl)
+                     (keys! #\k) (expect "cut" (note) (substring whole (string-length "Cut a line here, paste it, and save.")))
+                     (keys! #\y) (expect "pasted" (note) whole)
+                     (keys! #\x #\s) (expect "saved" (said x 'saved) "Saved 1 times"))
+                   (lambda () (set-key-profile! before)))))
          (check "a day is chosen by the pointer and by keys"
                 (lambda (hl el)
                   (define x (show-example! hl el entries 'dates))

@@ -451,8 +451,11 @@
 (define (soon? ok?) (for/or ([_ 3000]) (or (ok?) (begin (sleep 0.01) #f))))
 
 ;; How often a thread that sleeps 5 ms got to run while Windows looped in the system command cmd, which posted keys end once that
-;; is over 25 times; #f when Windows did not loop
+;; is over 25 times; #f when Windows did not loop. Windows can end its loop by itself before that, when something else on the desktop
+;; takes the mouse or comes to the front; then it is asked again, three times in all (#523)
 (define (turns-during cmd lp . keys)
+  (for/or ([_ 3]) (turns-during-once cmd lp keys)))
+(define (turns-during-once cmd lp keys)
   (define n 0)
   (define ticker (thread (lambda () (let loop () (sleep 0.005) (set! n (add1 n)) (loop)))))
   (define during #f)
@@ -460,8 +463,9 @@
                            (when (soon? in-system-loop?)
                              (define before n)
                              (soon? (lambda () (> n (+ before 25))))
-                             (when (in-system-loop?) (set! during (- n before))))
-                           (for ([k (in-list keys)]) (PostMessageW hwnd WM_KEYDOWN k 1) (sleep 0.05)))))
+                             (when (in-system-loop?)
+                               (set! during (- n before))
+                               (for ([k (in-list keys)]) (PostMessageW hwnd WM_KEYDOWN k 1) (sleep 0.05)))))))
   (PostMessageW hwnd WM_SYSCOMMAND cmd lp)
   (settle 40)
   (thread-wait person)

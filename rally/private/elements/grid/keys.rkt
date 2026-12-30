@@ -10,7 +10,8 @@
        (not (mod? e 'control)) (not (mod? e 'meta))))
 
 (define (on-edit-key el e)
-  (define k (key-event-key e))
+  ;; a later key of a sequence is no Escape, Return or Tab: only the editor's own keymap knows it
+  (define k (and (eq? (event-type e) 'key-down) (key-event-key e)))
   (define shift? (mod? e 'shift))
   (cond
     [(eq? k 'escape) (grid-view-cancel-edit! el) #t]
@@ -27,7 +28,7 @@
            [(eq? r #t) #t]
            [r (update-draft! el r side) #t]
            ;; a shortcut the editor does not use: commit, then let the application have it
-           [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
+           [else (when (or (not k) (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
 
 ;; An editing command from a menu: all of it for the cell being edited; else Copy and Select All, and the rest is the
 ;; application's, whose data it is.
