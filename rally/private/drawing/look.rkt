@@ -47,6 +47,16 @@
 (define keep-limit 4096)
 (define young (make-hash))
 (define old (make-hash))
+;; A font as a number, the same for all that are equal, in place of it in a key: to hash a font takes longer than all the rest of a look-up,
+;; and each cell of a table is asked for half a dozen times a frame.
+(define numbers (make-weak-hasheq))
+(define numbers-of-equal (make-weak-hash))
+(define next-number 0)
+(define (font-number font)
+  (or (hash-ref numbers font #f)
+      (let ([n (hash-ref! numbers-of-equal font (lambda () (set! next-number (add1 next-number)) next-number))])
+        (hash-set! numbers font n)
+        n)))
 (define made 0)
 ;; How many layouts were made since the program began: what a benchmark counts.
 (define (label-layouts-made) made)
@@ -66,7 +76,7 @@
 ;; The same before its colour is known, which is all a measurement asks. One layout serves every colour, so a label
 ;; is laid out once, and not again in a new theme.
 (define (measured s font)
-  (kept (cons s font)
+  (kept (cons s (font-number font))
         (lambda ()
           (set! made (add1 made))
           (lay-out-text (list (styled-run (one-line s) font "black"))))))
@@ -75,7 +85,7 @@
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
-  (kept (cons 'line font)
+  (kept (cons 'line (font-number font))
         (lambda () (car (text-layout-lines (measured "Xg" font))))))
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
@@ -133,7 +143,7 @@
 ;; with the width of the text up to there in the whole layout. That width is a first guess: the
 ;; letters before a cut may be shaped otherwise once the rest is gone.
 (define (cuts s font)
-  (kept (vector 'cuts s font)
+  (kept (vector 'cuts s (font-number font))
         (lambda ()
           (define l (measured s font))
           (for/fold ([so-far 0] [out '()] #:result out)

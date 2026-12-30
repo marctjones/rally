@@ -17,7 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.72
+## After 0.73
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
@@ -494,3 +494,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **A letter typed soon after a very long document was opened** does not wait while what the opening left is collected (#745).
 - **That memory goes back** a second after the program rests, unless somebody has typed since.
+
+## 0.73: resizing and scrolling keep up with the hand (released)
+
+- **Resizing a large window** in about a third of the time or less (#746), and its first frame sooner.
+- **Scrolling a large table** in a half to two thirds of the time (#747). A jump through one, where every cell is new, is left for later (#748).
