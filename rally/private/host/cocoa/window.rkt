@@ -129,14 +129,31 @@
       (set-ivar! (window-ns-view w) owner #f)
       (set-ivar! (window-ns-window w) owner #f)
       (define parent (tell (window-ns-window w) parentWindow))
+      (define had-keyboard? (tell #:type _BOOL (window-ns-window w) isKeyWindow))
       (when parent (tellv parent removeChildWindow: (window-ns-window w)))
       (tellv (window-ns-window w) orderOut: #f)
       (tellv (window-ns-window w) close)
+      (when had-keyboard? (hand-keyboard-on! parent))
       (release-presenter! (window-presenter w))
       ;; the program may hold w and ask it something, so its window goes after it
       (register-finalizer w (lambda (w)
                               (tellv (window-ns-window w) performSelectorOnMainThread: #:type _SEL (selector release)
                                      withObject: #f waitUntilDone: #:type _BOOL #f))))))
+
+;; The keyboard goes from a window that closed to its owner, or else to the program's window used last, which is the foremost: AppKit gives it to
+;; none (rally #723). parent: the owner's NSWindow, or #f
+(define (hand-keyboard-on! parent)
+  (define (there? nswin) (and (tell #:type _BOOL nswin isVisible) (not (tell #:type _BOOL nswin isMiniaturized))))
+  (define ours (map window-ns-window windows))
+  (define in-front (tell app orderedWindows))
+  (define next
+    (if (and parent (there? parent))
+        parent
+        (for*/first ([i (in-range (tell #:type _NSUInteger in-front count))]
+                     [nswin (in-value (tell in-front objectAtIndex: #:type _NSUInteger i))]
+                     #:when (and (for/or ([o (in-list ours)]) (ptr-equal? o nswin)) (there? nswin)))
+          nswin)))
+  (when next (tellv next makeKeyAndOrderFront: #f)))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
