@@ -112,15 +112,19 @@
 ;; the last one took. It is taken sooner when Racket is about to collect everything of its own accord, which would be while somebody types: that is put off
 ;; for a moment after each input, and taken in the next pause of two seconds, or of one when it is due (rally #712). Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
 ;;
+;; What the start leaves is collected twice, the second time in the next pause. Racket takes memory from the system in blocks and gives back only blocks that are
+;; wholly empty. The first time leaves 15 to 20 MB more in blocks that are nearly empty than the second does (rally #702). They are two pauses, and not one of
+;; twice the length, so that somebody who comes back in between waits for one at most.
+;;
 ;; A look is a timer, and there is at most one. The first is made with the first window, the others by an input; while nobody is at the
 ;; program and it rests, there is none. One that finds the program at work, as when it reads a file or an animation runs, looks again later.
 (define last-input 0)
 (define (note-last-input! w)
   (set! last-input (current-inexact-milliseconds))
   (put-off-until! (+ last-input left-alone (/ left-alone 2.0)))      ; past the look that takes it
-  (when (and given-back? (not looking?)) (look-later! w left-alone)))
+  (when (and (zero? of-the-start) (not looking?)) (look-later! w left-alone)))
 (define looking? #f)
-(define given-back? #f)
+(define of-the-start 2)                                                 ; how often what the start left is still to be collected
 (define left-alone 1000)                                                ; ms
 (define (pause)
   (case (full-collection-is)
@@ -130,7 +134,7 @@
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn
-  (when (and w (work-own? w) (not given-back?) (not looking?))
+  (when (and w (work-own? w) (positive? of-the-start) (not looking?))
     (set! last-input (current-inexact-milliseconds))
     (look-later! w left-alone)))
 (define (look-later! w ms)
@@ -141,11 +145,12 @@
     (define rests? (< (- (allocated) allocated-before) at-rest))
     (cond
       [(positive? left) (look-later! w (min left left-alone))]      ; it may be due before that
-      [(or (not given-back?) (not (eq? (full-collection-is) 'far)) (and rests? (worth-giving-back?)))
-       (set! given-back? #t)
+      [(or (positive? of-the-start) (not (eq? (full-collection-is) 'far)) (and rests? (worth-giving-back?)))
+       (set! of-the-start (max 0 (sub1 of-the-start)))
        (set! looking? #f)
        (give-back-memory!)
-       (give-back-c-memory!)]
+       (give-back-c-memory!)
+       (when (positive? of-the-start) (look-later! w (pause)))]
       [rests? (set! looking? #f)]
       [else (look-later! w (pause))]))
   (swap! (work-timers w) (lambda (ts) (cons (mcons (+ (current-inexact-milliseconds) ms) (job #f look)) ts))))

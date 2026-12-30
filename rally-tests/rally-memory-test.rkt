@@ -77,6 +77,17 @@
       (define own `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own))
       (define given-back '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n)))))
       (check-equal? (tried rally own `(void ,open) given-back) (list (car usual) 0.25)))
+    (test-case "what a start leaves is collected in the first two pauses, and then no more (#702)"
+      (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
+      (tried rally `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own)
+             '(define full (make-log-receiver (current-logger) 'debug 'GC))
+             '(define (next! s) (let ([until (+ (current-inexact-milliseconds) (* 1000 s))])
+                                  (let loop () (define v (sync/timeout (max 0 (/ (- until (current-inexact-milliseconds)) 1000)) full))
+                                    (and v (or (regexp-match? #rx"MAJ" (vector-ref v 1)) (loop))))))
+             `(void ,open)
+             '(unless (next! 30) (error "not collected in the first pause"))
+             '(unless (next! 30) (error "not collected in the second"))
+             '(when (next! 4) (error "collected a third time"))))
     (test-case "what is let go of later is given back once the program rests, and not while somebody is at it (#676)"
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
