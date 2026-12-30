@@ -2611,7 +2611,7 @@ Change first what is expensive to change later.
 | 0.70 | A full collection of memory is put off from the first input on, and waits for a longer pause the longer it takes (#733) | Nothing |
 | 0.71 | A whole application joined from its parts: `rally/app`; `open-window`'s `#:menu-bar`; `document`'s `#:recent?` (#734) | Nothing |
 | 0.72 | Typing soon after something large was opened doesn't wait for a collection, and what the opening left goes a second after the program rests (#745) | Nothing |
-| 0.73 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737) | Yes: a program that opens a door, shows a web page or searches changes a line |
+| 0.74 | A door gives the program's own requests, and its windows only where the program says so (#736); the web page window and the search bring their libraries as packages of their own (#737) | Yes: a program that opens a door, shows a web page or searches changes a line |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2749,7 +2749,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   A client can see and do what a person with a screen reader can. There is no second description of a control.
 - **Off unless opened.** Nothing listens until the program calls `open-door`. No environment variable or setting opens one.
 - **Its windows are off unless given** (#736, Marc 2026-12-30). A door has the program's declared requests and no others. Rally's own requests, which read whole windows and run what is in them, are there only when the program says
-  `#:window-access 'read` or `'act`; until 0.73 every door had them. The programs that had a door for an assistant had each switched them off, and a request says what it gives where a window gives all it shows. A door with neither
+  `#:window-access 'read` or `'act`; until 0.74 every door had them. The programs that had a door for an assistant had each switched them off, and a request says what it gives where a window gives all it shows. A door with neither
   is an error at `open-door`, so that a program written for the old rule is told, not silently emptied. `serve-door` and `rally-kit/door-control` follow the same setting, and the kit's questions say what a client would get.
   `rally/live`'s door, for a program being written, has all: who writes a program looks at its windows.
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
