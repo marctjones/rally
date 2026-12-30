@@ -24,7 +24,12 @@ The native libraries are those of 0.56, set 20.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.63"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.63"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-What was run on this version's code. ROUND-PENDING
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. On Windows one test of the web page window failed the first time, where the machine stood still for 0.8 s; the test now bears that, and all of Windows passed after it.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.62.
+- **Names in texts**, typed, pasted, changed, refused and scrolled to, with pointer and key events made by the tests, on all three systems; and pictures of them looked at, light and dark. What a screen reader is told was read from the accessibility tree, and not heard from a real screen reader.
+- **Speed and memory** beside 0.62 on one Linux machine: typing and starting go as fast, and 0.2 MB more is in use at rest. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## 0.62, beta (29 December 2026)
 
