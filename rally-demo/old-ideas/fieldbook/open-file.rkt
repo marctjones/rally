@@ -3,8 +3,9 @@
 ;; them, with names and plain values, a record on each line, and then what this program works from: the things and the steps, as
 ;; ../base/things.rkt writes them. When the tables say something else than the things do, another program or a person with a text editor
 ;; changed them. That becomes a step like any other: it has an author, it is in the list, and it can be taken back.
-(require racket/contract/base racket/file racket/list racket/string json "../../../rally/work.rkt" "../base/things.rkt" "model.rkt" "making.rkt" "importing.rkt")
-(provide (contract-out [write-fieldbook! (-> work? path-string? void?)]
+(require racket/contract/base racket/file racket/list racket/string json "../../../rally/work.rkt" "../base/things.rkt" "model.rkt" "making.rkt" "importing.rkt" "worlds.rkt")
+(provide (contract-out [write-fieldbook! (->* (work? path-string?) ((listof draft?)) void?)]
+                       [read-drafts (-> path-string? (listof draft?))]
                        [read-fieldbook (-> path-string? work?)]
                        [tables->jsexpr (-> things? (listof jsexpr?))]
                        [without-history (-> work? work?)]
@@ -44,7 +45,7 @@
 ;; For somebody else: nothing in it of what was there before, nor of who did what
 (define (without-history w) (work-forget-steps (work-restart w (without-strays (work-value w)))))
 
-(define (write-fieldbook! w path)
+(define (write-fieldbook! w path [drafts '()])
   (define s (work-value w))
   (define inside (work->jsexpr w))
   (call-with-atomic-output-file path
@@ -63,7 +64,34 @@
         (say "   ]}" (if (= i (length (tables s))) "\n" ",\n")))
       (say "],\n\"inside\": {\n\"format\": " (json (hash-ref inside 'format)))
       (for ([part '(things steps)]) (say ",\n\"" (symbol->string part) "\": [\n") (lines (map json (hash-ref inside part)) "  ") (say "]"))
+      (unless (null? drafts) (say ",\n\"what-ifs\": [\n") (lines (for/list ([d (in-list drafts)]) (json (draft->jsexpr d s))) "  ") (say "]"))
       (say "\n}\n}\n"))))
+
+;; A what-if is written as what it has otherwise than the file: a thing whole, or null for one that it doesn't have. from: the same for the
+;; value of the file that it was last brought up to, which is another only where the two didn't go together.
+(define (draft->jsexpr d s)
+  (define (against v)
+    (for/hasheq ([id (in-list (remove-duplicates (append (hash-keys s) (hash-keys v))))] #:unless (equal? (hash-ref s id #f) (hash-ref v id #f)))
+      (define e (hash-ref v id #f))
+      (values (string->symbol id) (if e (hash-set e 'kind (symbol->string (hash-ref e 'kind))) 'null))))
+  (hasheq 'name (draft-name d) 'by (draft-author d) 'from (against (draft-base d)) 'things (against (draft-value d))))
+(define (read-drafts path)
+  (define j (call-with-input-file path read-json))
+  (define inside (and (hash? j) (hash-ref j 'inside #f)))
+  (define told (if (hash? inside) (hash-ref inside 'what-ifs '()) '()))
+  (define (wrong) (bad "a what-if in it is not right"))
+  (unless (list? told) (wrong))
+  (define s (if (null? told) no-things (work-value (jsexpr->work inside #:check problem-in))))
+  (define (with changes)
+    (define v (for/fold ([v s]) ([(k e) (in-hash changes)])
+                (define id (string->immutable-string (symbol->string k)))
+                (cond [(eq? e 'null) (hash-remove v id)]
+                      [(and (hash? e) (string? (hash-ref e 'kind #f)) (exact-nonnegative-integer? (hash-ref e 'order #f))) (hash-set v id (hash-set e 'kind (string->symbol (hash-ref e 'kind))))]
+                      [else (wrong)])))
+    (if (problem-in v) (wrong) v))
+  (for/list ([d (in-list told)])
+    (unless (and (hash? d) (string? (hash-ref d 'name #f)) (string? (hash-ref d 'by #f)) (hash? (hash-ref d 'from #f)) (hash? (hash-ref d 'things #f))) (wrong))
+    (draft (hash-ref d 'name) (hash-ref d 'by) (with (hash-ref d 'from)) (with (hash-ref d 'things)))))
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 

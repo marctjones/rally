@@ -39,6 +39,10 @@
   [formula->text (-> things? list? string?)]
   [text->formula (-> things? string? string? list?)]
   [set-formula (-> things? string? string? things?)]
+  [reckon (-> things? string? string? how?)]                                  ; what a formula that is only typed gives for a record
+  [field-paths (-> things? field? (listof (listof string?)))]                 ; the names in its formula: `A of B` as (B A), the way they are followed
+  [named-from (-> things? string? string? (or/c #f field? thing?))]           ; what a name means in a record's formula: a field, or a table that leads here
+  [leads-to (-> things? string? (or/c field? thing?) (listof string?))]       ; the records that it leads to from there
   [leading-here (-> things? string? (listof (cons/c field? (listof thing?))))]
   ;; ---- finding and sorting
   [find-records (-> things? (listof thing?) (hash/c string? string?) (listof thing?))]
@@ -177,11 +181,25 @@
        [_ ""]))))
 (define (set-formula s id text) (set-field s id 'formula (text->formula s (store-value s id 'table) text)))
 
+(define (reckon s id text)
+  (define read (parse-formula text))
+  (if (wrong? read) (how text (problem (wrong-words read)) '() #f id) (evaluate read (lambda (name from) (look-up s (or from id) name '())))))
+(define (field-paths s f)
+  (define read (parse-formula (formula->text s (field-formula f))))
+  (if (wrong? read) '() (for/list ([p (in-list (formula-paths read))]) (reverse (map name-at-name p)))))
+(define (named-from s id name) (named-here s (record-table-id s id) name))
+(define (leads-to s id there)
+  (define r (store-thing s id))
+  (cond [(field? there) (define v (and (equal? "link" (field-type there)) (thing-field r (field-key there)))) (if (and (string? v) (store-thing s v)) (list v) '())]
+        [else (map thing-id (records-leading s there r))]))
+(define (records-leading s table r)
+  (define ways (ways-here s (thing-id table) (thing-field r 'table)))
+  (filter (lambda (t) (ormap (lambda (w) (equal? (thing-id r) (thing-field t (field-key w)))) ways)) (table-records s (thing-id table))))
 (define (record-how s id f) (work-out s id f '()))
 (define (work-out s id f under)
   (define me (cons id (field-id f)))
   (once s (list 'how me)
-    (let ([read (parse-formula (formula->text s (field-formula f)))])
+    (let ([read (once s (list 'read (field-id f)) (parse-formula (formula->text s (field-formula f))))])
       (define (failed words) (how (field-label f) (problem words) '() #f id))
       (cond [(member me under) (failed (format "~a would need its own result to work it out." (field-label f)))]
             [(wrong? read) (failed (wrong-words read))]
@@ -200,8 +218,7 @@
        [("number") (if (real? v) (exact v) 'empty)]
        [else (if (and (string? v) (not (string=? "" (string-trim v)))) v 'empty)])]
     [there
-     (define ways (ways-here s (thing-id there) (thing-field r 'table)))
-     (for/list ([t (in-list (table-records s (thing-id there)))] #:when (ormap (lambda (w) (equal? id (thing-field t (field-key w)))) ways)) (->item t))]
+     (map ->item (records-leading s there r))]
     [(string-ci=? name "today") (let ([d (seconds->date (current-seconds))]) (days->date (+ (date->days (format "~a-01-01" (date-year d))) (date-year-day d))))]
     [else 'unknown]))
 

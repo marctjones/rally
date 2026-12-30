@@ -31,9 +31,11 @@ A fieldbook is one JSON file in UTF-8. Any program that reads JSON can read it, 
   - Two fields of one name are told apart as `Name` and `Name (2)`.
 - **`inside`** is what Fieldbook works from: every thing with its own identity, the forms' layout too, and each step that stands, with who, when, and the
   values before and after. A step that was taken back is not in it.
+- **`what-ifs`**, in `inside`, is only there when something is being tried out. Each has a `name`, `by` whom, and in `things` what it has otherwise than the file: a
+  thing under its identity, or `null` for one that it lacks. `from` says the same of the file as it was when the what-if last took over its changes.
 - **`changed-by`** is optional: the name of the program that changed the file.
 
-**The steps keep what was deleted.** Whoever gets the file can read it there. File, Save a Copy Without History writes the tables and forms without the steps.
+**The steps keep what was deleted.** Whoever gets the file can read it there. File, Save a Copy Without History writes the tables and forms without the steps and the what-ifs.
 
 ## Changing it from outside
 

@@ -3,11 +3,11 @@
 ;; proposed. While rows are taken in, what would come of them.
 (require racket/contract/base racket/list racket/string
          (except-in "../../../rally/main.rkt" step-number) "../../../rally-kit/card.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/badge.rkt"
-         "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "importing.rkt" "book.rkt" "commands.rkt" (only-in "page.rkt" clock-text))
-(provide (contract-out [side-panel (-> book? action? element?)] [reasons-view (-> how? string? (-> string? any) element?)] [import-view (-> book? element?)]))
+         "../../../rally/work.rkt" "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "importing.rkt" "book.rkt" "backwards.rkt" "commands.rkt" (only-in "worlds.rkt" totals) (only-in "page.rkt" clock-text line-for))
+(provide (contract-out [side-panel (-> book? action? element?)] [differences-panel (-> book? book? element?)] [reasons-view (-> how? string? (-> string? any) element?)] [import-view (-> book? element?)]))
 
 (define (quiet t) (text t #:style-class 'secondary #:wrap? #t))
-(define (part title . more) (column #:gap 8 #:align 'stretch (and title (text title #:font 'body-strong)) more))
+(define (part title . more) (column #:gap 8 #:align 'stretch (and title (text title #:font 'body-strong #:wrap? #t)) more))
 (define (labelled name control) (column #:gap 4 #:align 'stretch (text name #:font 'caption #:style-class 'secondary) control))
 
 (define (side-panel b ask-assistant)
@@ -41,7 +41,10 @@
     (part #f
       (labelled "Name" (text-field (signal-map field-label f) #:name "Name of the field" #:on-change (lambda (t) (set-field-part! b (field) 'label t "Name a Field"))))
       (and formula? (formula-editor b f)))
+    (and formula? (ways-part b))
     (and formula? (how-part b f))
+    (and formula? (always-part b f))
+    (and (not formula?) (all-part b f))
     (part "What it holds"
       (choice (map car types) #:label (lambda (t) (cdr (assoc t types))) #:name "What it holds" #:align-self 'stretch #:selected (signal-map field-type f) #:enabled? (not first?)
               #:on-change (lambda (t) (set-kind! b (field) t (and (equal? t "link") (likely-table (now b) (signal-peek (book-table b)) (field))))))
@@ -74,6 +77,86 @@
                                    #:on-change (lambda (t) (cond [(formula? (parse-formula t)) (write-formula! b (signal-peek f) t) (signal-set! typed (if (string=? t (signal-peek kept)) #f t))] [else (signal-set! typed t)]))))
     (text (signal-map (lambda (w) (or w "")) wrong) #:foreground 'error #:wrap? #t #:visible? (signal-map string? wrong))
     (text "+ - * / & < > = and or not, if … then … else …, sum of Price of Parts, Name of Customer, today" #:font 'caption #:style-class 'secondary #:wrap? #t)))
+
+;; ---- a result that is wanted ------------------------------------------------------------------------
+
+;; What was typed where a result stands: each single change that would lead there. A press does it.
+(define (ways-part b)
+  (define aim (book-goal b))
+  (column #:gap 0 #:align 'stretch #:visible? (signal-map goal? aim)
+    (signal-view (computed (lambda () (cons (signal-ref (book-value b)) (signal-ref aim)))) #:align-self 'stretch
+      (lambda (both)
+        (define-values (s g) (values (car both) (cdr both)))
+        (define f (and g (field-of s (goal-field g))))
+        (define ways (and f (store-thing s (goal-record g)) (ways-to s (goal-record g) f (goal-words g))))
+        (define (name-of w) (string-append (field-label (way-field w)) (if (equal? (way-record w) (goal-record g)) "" (format " of ~a" (record-title s (way-record w))))))
+        (define (one w)
+          (define x (way-field w))
+          (define old (record-text s (store-thing s (way-record w)) x))
+          (define after (go-way s w))
+          (define new (record-text after (store-thing after (way-record w)) x))
+          (define words (if (string=? old "") new (format "~a, and is ~a now" new old)))
+          (row #:gap 10 #:align 'center
+               (column #:grow 1 #:gap 1 #:align 'stretch
+                 (text (name-of w) #:wrap? #t)
+                 (text words #:font 'body-strong #:wrap? #t #:foreground (if (way-refused w) 'text-2 'text))
+                 (cond [(way-refused w) (quiet (way-refused w))]
+                       [(way-exact? w) #f]
+                       [else (text (format "Rounded: that gives ~a" (way-gives w)) #:font 'caption #:style-class 'secondary)]))
+               (and (not (way-refused w)) (button "Change It" #:name (format "~a becomes ~a" (name-of w) new) #:action (lambda () (go! b (goal-record g) f w))))))
+        (cond [(not ways) (row)]
+              [(string? ways) (part "What would have to change" (quiet ways))]
+              [else (part (format "~a would be ~a with one of these" (field-label f) (goal-words g))
+                      (if (null? ways) (quiet "No single change gives that.") (column #:gap 12 #:align 'stretch (map one ways)))
+                      (button "Leave It" #:align-self 'start #:action (lambda () (aim! b (goal-record g) f #f))))])))))
+;; Which field gives way when a result is typed and Return is pressed, from now on
+(define (always-part b f)
+  (define fields (computed (lambda () (define s (signal-ref (book-value b))) (define r (signal-ref (book-current b)))
+                                      (if r (for/list ([g (in-list (remove-duplicates (map cdr (inputs-of s (thing-id r) (signal-ref f)))))] #:when (member (field-type g) '("number" "date"))) (cons (field-id g) (field-label g))) '()))))
+  (labelled "When a result is typed and Return pressed, change"
+    (signal-view fields #:align-self 'stretch
+      (lambda (fs) (choice (cons "" (map car fs)) #:name "What gives way" #:align-self 'stretch #:label (lambda (id) (cond [(assoc id fs) => cdr] [else "Ask me"]))
+                           #:selected (signal-map (lambda (s f) (define k (store-value s (field-id f) 'back)) (if (assoc k fs) k "")) (book-value b) f)
+                           #:on-change (lambda (id) (set-field-part! b (signal-peek f) 'back id "Say What Gives Way")))))))
+;; One field of all the records that are shown
+(define (all-part b f)
+  (part (signal-map (lambda (rs) (format "Change it in all ~a records" (length rs))) (book-found b))
+    (line-for "A formula, such as Hourly rate * 1.1" "Change it in all records" (lambda (t) (change-all! b (map thing-id (signal-peek (book-found b))) (signal-peek f) t)))))
+
+;; ---- two books beside each other --------------------------------------------------------------------
+
+(define most-cells 60)
+;; What the second has otherwise than the first: what each result adds up to, what came and went, and then each value, by record. A press on a
+;; name shows that record in both. While a result is wanted in one of them, the ways there are here.
+(define (differences-panel file other)
+  (define both (computed (lambda () (list (signal-ref (book-value file)) (signal-ref (book-value other))))))
+  (define (pair-row name old new #:strong? [strong? #f])
+    (row #:gap 8 #:align 'start (text name #:grow 1 #:wrap? #t) (text old #:width 78 #:align 'end #:style-class 'secondary) (text new #:width 78 #:align 'end #:font (if strong? 'body-strong 'body))))
+  (define heads (row #:gap 8 (text "" #:grow 1) (text "The file" #:width 78 #:align 'end #:font 'caption #:style-class 'secondary) (text "What if" #:width 78 #:align 'end #:font 'caption #:style-class 'secondary)))
+  (column #:width 340 #:align 'stretch
+    (scroll-area #:grow 1
+      (column #:padding 16 #:gap 22 #:align 'stretch
+        (ways-part file) (ways-part other)
+        (signal-view both #:align-self 'stretch
+          (lambda (both)
+            (define-values (a b) (apply values both))
+            (define sums (totals a b))
+            (define news (came-and-went a b))
+            (define cells (changed-cells a b))
+            (define groups (group-by cell-record (take cells (min most-cells (length cells)))))
+            (if (and (null? news) (null? cells)) (quiet "Nothing differs yet. Change something at the right: a rate, a date, a price, or a field in all records at once.")
+                (column #:gap 22 #:align 'stretch
+                  (and (pair? sums) (part "What it comes to" heads (for/list ([x (in-list sums)]) (pair-row (first x) (second x) (third x) #:strong? #t))))
+                  (and (pair? news) (part "What came and went" (for/list ([n (in-list news)]) (text n #:wrap? #t))))
+                  (and (pair? cells)
+                       (part (format "~a value~a differ~a" (length cells) (if (= 1 (length cells)) "" "s") (if (= 1 (length cells)) "s" ""))
+                         (for/list ([g (in-list groups)])
+                           (define r (store-thing b (cell-record (first g))))
+                           (column #:gap 3 #:align 'stretch
+                             (text (text-link (record-title b (thing-id r)) (lambda () (go-to! other (thing-id r)))) #:wrap? #t #:presents r)
+                             (for/list ([c (in-list g)]) (pair-row (field-label (cell-field c)) (or-dash (cell-old c)) (or-dash (cell-new c))))))
+                         (and (> (length cells) most-cells) (quiet (format "and ~a more" (- (length cells) most-cells))))))))))))))
+(define (or-dash t) (if (string=? t "") "–" t))
 
 ;; ---- how a result came about ------------------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 ;; What the fieldbook does, without a window.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string json "../rally/work.rkt" (only-in "../rally/main.rkt" off-because-why signal-peek) "../rally-demo/old-ideas/base/things.rkt" "../rally-demo/old-ideas/base/past.rkt" "../rally-demo/old-ideas/base/formula.rkt" "../rally-demo/old-ideas/fieldbook/model.rkt"
-         "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/importing.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt")
+         "../rally-demo/old-ideas/fieldbook/backwards.rkt" "../rally-demo/old-ideas/fieldbook/sample.rkt" "../rally-demo/old-ideas/fieldbook/making.rkt" "../rally-demo/old-ideas/fieldbook/book.rkt" "../rally-demo/old-ideas/fieldbook/commands.rkt" "../rally-demo/old-ideas/fieldbook/importing.rkt" "../rally-demo/old-ideas/fieldbook/noticing.rkt" "../rally-demo/old-ideas/fieldbook/open-file.rkt")
 (define w (sample-fieldbook))
 (define s (work-value w))
 (define (table name [s s]) (table-called s name))
@@ -193,3 +193,35 @@
   (answer! b (first asked) #t)
   (check-equal? (now-said "Repairs" "New frets" "Hours") "6")
   (check-equal? (map moment-author (take (work-past (signal-peek (book-state b))) 2)) '("Tom Arkwright" "Tom Arkwright")))
+
+;; label: a field of Repairs, or of Customers. -> (field, value, what it gives) of each way that is offered
+(define (ways t name label wanted [s s])
+  (define found (ways-to s (id-of t name s) (field-called s (table t s) label) wanted))
+  (if (string? found) found
+      (for/list ([w (in-list found)] #:unless (way-refused w)) (list (record-title s (way-record w)) (field-label (way-field w)) (way-value w) (way-gives w)))))
+(define (with-formula label text) (define-values (s1 _) (new-field s (table "Repairs") label "formula" #:formula text)) s1)
+(test-case "a formula the other way round: each single change that gives the result"
+  (check-equal? (ways "Repairs" "New frets" "Total" "400")
+                '(("New frets" "Hours" 7.82 "400.01") ("New frets" "Hourly rate" 71.5 "400.025") ("Fret wire, jumbo" "Price" 141.75 "400") ("Fret glue" "Price" 129.6 "400")))
+  (check-equal? (ways "Repairs" "New pegs" "Total" "201.3") '(("New pegs" "Hours" 4 "201.30")))
+  (check-not-false (member '("Fret wire, jumbo" "Price" 8 "300") (ways "Customers" "Dana Whitlock" "Owes" "300"))))
+(test-case "through a condition, a division, a power and dates"
+  (check-equal? (first (ways "Repairs" "New frets" "Owed" "0")) '("New frets" "Paid" #t "0"))
+  (check-equal? (ways "Repairs" "New frets" "Rush" "600" (with-formula "Rush" "if Hours > 8 then Hours * 60 else Hours * 45")) '(("New frets" "Hours" 10 "600")))
+  (check-equal? (ways "Repairs" "New frets" "Share" "20" (with-formula "Share" "126 / Hours")) '(("New frets" "Hours" 6.3 "20")))
+  (check-equal? (ways "Repairs" "New frets" "Area" "20" (with-formula "Area" "Hours * Hours + Hours")) '(("New frets" "Hours" 4 "20")))
+  (check-equal? (ways "Repairs" "New frets" "Days" "10" (with-formula "Days" "Due - Received"))
+                '(("New frets" "Due" "2027-03-11" "10") ("New frets" "Received" "2027-03-08" "10")))
+  (check-equal? (ways "Repairs" "New frets" "Bill by" "2027-04-10" (with-formula "Bill by" "Due + 14")) '(("New frets" "Due" "2027-03-27" "2027-04-10"))))
+(test-case "what can't be, and what is no result, is said"
+  (check-equal? (ways "Repairs" "New frets" "Total" "10") '())                     ; only with less than no hours
+  (check-regexp-match #rx"no number" (ways "Repairs" "New frets" "Total" "much"))
+  (check-regexp-match #rx"is a number" (ways "Repairs" "New frets" "Total" "2027-03-18"))
+  (check-regexp-match #rx"already" (ways "Repairs" "New frets" "Total" "276.65")))
+(test-case "a result to be reached and a change in all records can be proposed"
+  (define after (try-one "reach-result" (hasheq 'record '("Repairs" "New frets") 'field '("Repairs" "Total") 'value "292.4" 'by "Hourly rate")))
+  (check-equal? (said "Repairs" "New frets" "Hourly rate" after) "51")
+  (check-regexp-match #rx"Several changes give that: Hours, Hourly rate, Price" (try-one "reach-result" (hasheq 'record '("Repairs" "New frets") 'field '("Repairs" "Total") 'value "292.4")))
+  (define raised (try-one "change-all" (hasheq 'field '("Repairs" "Hourly rate") 'formula "Hourly rate * 1.1")))
+  (check-equal? (said "Repairs" "New frets" "Hourly rate" raised) "52.8")
+  (check-regexp-match #rx"Nothing here is called" (try-one "change-all" (hasheq 'field '("Repairs" "Hourly rate") 'formula "Speed * 2"))))

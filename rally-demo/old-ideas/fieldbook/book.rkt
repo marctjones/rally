@@ -5,14 +5,15 @@
 ;; There is a book for the file, one for the file as it was while a person looks at the past, and one for a moment whenever something that
 ;; is proposed is tried. Since the file is a value, each is made of it and of nothing else.
 (require racket/contract/base racket/list racket/match racket/string (except-in "../../../rally/main.rkt" step-number) "../../../rally/work.rkt"
-         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "../base/copies.rkt" "model.rkt" "making.rkt" "importing.rkt")
+         "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "../base/copies.rkt" "model.rkt" "making.rkt" "importing.rkt" "backwards.rkt")
 (provide
  (contract-out
   [struct book ([author string?] [live? boolean?] [state signal?] [value signal?] [table signal?] [record signal?] [shown-as signal?] [mode signal?] [wanted signal?] [by signal?] [part signal?]
                 [fields signal?] [records signal?] [found signal?] [current signal?] [parts signal?]
-                [then signal?] [plan signal?] [proposed signal?] [panel signal?] [news signal?])]
+                [then signal?] [plan signal?] [proposed signal?] [panel signal?] [news signal?] [goal signal?])]
+  [struct goal ([record string?] [field string?] [words string?])]
   [struct proposal ([title string?] [why string?] [author any/c] [change (-> things? (or/c things? string?))])]
-  [make-book (->* (work? #:author string?) (#:by (or/c #f string?) #:live? boolean?) book?)]
+  [make-book (->* (work? #:author string?) (#:by (or/c #f string?) #:live? boolean? #:beside (or/c #f book?)) book?)]
   [now (-> book? things?)]
   [show-work! (-> book? work? any)]
   [change! (->* (book? string? (-> things? things?)) (#:group any/c #:author any/c) any)]
@@ -22,6 +23,10 @@
   [go-to! (-> book? any/c any)]
   [edit! (->* (book? string? field? any/c) (#:whole? any/c) any)]
   [write! (-> book? string? field? string? any)]
+  [aim! (-> book? string? field? (or/c #f string?) any)]   ; what a person types where a result stands
+  [reach! (->* (book? string? field? string?) ((or/c #f field?)) any)]
+  [go! (-> book? string? field? way? any)]
+  [change-all! (-> book? (listof string?) field? string? any)]
   [new-record! (->* (book? string?) (string?) any)]
   [delete-record! (-> book? string? any)]
   [lead-to! (-> book? string? field? string? any)]
@@ -50,35 +55,40 @@
   [finish-import! (-> book? any)]
   [bring-in-copy! (-> book? work? string? any)]
   [propose! (-> book? proposal? (or/c #f string?))]        ; why it isn't shown, or #f
-  [answer! (-> book? proposal? boolean? any)]))
+  [answer! (-> book? proposal? boolean? any)]
+  [clash->proposal (-> clash? things? things? string? proposal?)]))
 
 ;; shown-as: 'form, 'list or 'table. mode: 'browse or 'find. wanted: what is looked for, by a field's id. by: the field whose contents are the
 ;; categories. part: the box that is chosen. then: #f, or (cons moment book), the file as it was. plan: #f, or rows to take in.
-;; panel: 'field, 'history or 'proposed, at the right. news: a line to read, or #f
-(struct book (author live? state value table record shown-as mode wanted by part fields records found current parts then plan proposed panel news))
+;; panel: 'field, 'history or 'proposed, at the right. news: a line to read, or #f. goal: #f, or the result that a person wants and typed, while
+;; it isn't reached
+(struct book (author live? state value table record shown-as mode wanted by part fields records found current parts then plan proposed panel news goal))
+(struct goal (record field words) #:transparent)
 ;; change: what it would do, as a function of the file's value, or why it can't be done any more
 (struct proposal (title why author change))
 
-;; It opens at the record that was changed last
-(define (make-book start #:author author #:by [by #f] #:live? [live? #t])
+;; It opens at the record that was changed last. beside: another book of nearly the same file. The two look at the same thing: the table, the
+;; record and the field that are chosen in one are so in the other.
+(define (make-book start #:author author #:by [by #f] #:live? [live? #t] #:beside [other #f])
+  (define (shared get make) (if other (get other) (make)))
   (define state (signal start))
   (define value (signal-map work-value state))
-  (define table (signal (thing-id (first (tables (work-value start))))))
-  (define wanted (signal (hash)))
+  (define table (shared book-table (lambda () (signal (thing-id (first (tables (work-value start))))))))
+  (define wanted (shared book-wanted (lambda () (signal (hash)))))
   (define fields (computed (lambda () (table-fields (signal-ref value) (signal-ref table)))))
   (define records (computed (lambda () (table-records (signal-ref value) (signal-ref table)))))
   (define found
     (computed (lambda () (define v (signal-ref value)) (define fs (signal-ref fields))
                 (define rs (find-records v (signal-ref records) (signal-ref wanted)))
                 (if (pair? fs) (sort-records v rs (first fs)) rs))))
-  (define record (signal (let ([rs (signal-peek found)]) (and (pair? rs) (thing-id (first rs))))))
-  (define by-field (signal (let ([f (findf (lambda (f) (equal? by (field-label f))) (signal-peek fields))]) (and f (field-id f)))))
+  (define record (shared book-record (lambda () (signal (let ([rs (signal-peek found)]) (and (pair? rs) (thing-id (first rs))))))))
+  (define by-field (shared book-by (lambda () (signal (let ([f (findf (lambda (f) (equal? by (field-label f))) (signal-peek fields))]) (and f (field-id f)))))))
   (define b
-    (book author live? state value table record (signal 'form) (signal 'browse) wanted by-field (signal #f) fields records found
+    (book author live? state value table record (shared book-shown-as (lambda () (signal 'form))) (shared book-mode (lambda () (signal 'browse))) wanted by-field (shared book-part (lambda () (signal #f))) fields records found
           (computed (lambda () (define id (signal-ref record)) (findf (lambda (r) (equal? id (thing-id r))) (signal-ref records))))
-          (computed (lambda () (define v (signal-ref value)) (layout-parts v (table-layout v (signal-ref table)))))
-          (signal #f) (signal #f) (signal '()) (signal 'history) (signal #f)))
-  (go-to! b (ormap moment-about (work-past start)))
+          (computed (lambda () (define v (signal-ref value)) (if (store-thing v (signal-ref table)) (layout-parts v (table-layout v (signal-ref table))) '())))      ; another copy may lack the table
+          (signal #f) (signal #f) (signal '()) (shared book-panel (lambda () (signal 'history))) (signal #f) (signal #f)))
+  (unless other (go-to! b (ormap moment-about (work-past start))))
   b)
 
 (define (now b) (signal-peek (book-value b)))
@@ -96,7 +106,7 @@
   (define by (named field-id (signal-peek (book-by b)) (signal-peek (book-fields b))))
   (define v (work-value w))
   (with-transaction
-    (for ([s (list (book-then b) (book-plan b) (book-news b))]) (signal-set! s #f))
+    (for ([s (list (book-then b) (book-plan b) (book-news b) (book-goal b))]) (signal-set! s #f))
     (signal-set! (book-proposed b) '())
     (signal-set! (book-state b) w)
     (unless (store-thing v (signal-peek (book-table b)))
@@ -129,10 +139,59 @@
 ;; What is given in words, as a person would type it
 (define (write! b id f words)
   (define wrong (text-problem f words))
-  (cond [(equal? "formula" (field-type f)) (off-because (format "~a is worked out, so it can't be set." (field-label f)))]
+  (cond [(equal? "formula" (field-type f)) (off-because (format "~a is worked out, so it can't be set. Say what is to change so that it comes out." (field-label f)))]
         [(not (equal? (store-value (now b) (field-id f) 'table) (record-table-id (now b) id))) (off-because (format "~a has no field ~a." (record-title (now b) id) (field-label f)))]
         [wrong (off-because (format "~a can't be ~s. It needs: ~a." (field-label f) words wrong))]
         [else (change! b (format "Edit ~a" (field-label f)) (lambda (s) (put-text s id f words)))]))
+;; ---- results that are wanted
+
+;; What is typed where a result stands is no change: it says what the result should be, and the ways there are shown beside
+(define (aim! b id f words)
+  (with-transaction
+    (signal-set! (book-goal b) (and words (goal id (field-id f) words)))
+    (when words (signal-set! (book-panel b) 'field))))
+(define (go! b id f w)
+  (define s (now b))
+  (define g (way-field w))
+  (define held (record-text s (store-thing s (way-record w)) g))
+  (define after (go-way s w))
+  (define new (record-text after (store-thing after (way-record w)) g))
+  (define of-other (if (equal? id (way-record w)) "" (format " of ~a" (record-title s (way-record w)))))
+  (with-transaction
+    (signal-set! (book-goal b) #f)
+    (change! b (format "Edit ~a, for ~a of ~a" (field-label g) (field-label f) (way-gives w)) (lambda (s) (if (store-thing s (way-record w)) (go-way s w) s)))
+    (say! b (format "~a~a is ~a now~a, and ~a is ~a." (field-label g) of-other new (if (string=? held "") "" (format " and was ~a" held)) (field-label f) (way-gives w)))))
+;; The wanted result, by the one field that is said, or that the result's field always goes by, or that is the only one that can give it
+(define (reach! b id f words [by #f])
+  (define s (now b))
+  (define ways (ways-to s id f words))
+  (define always (or (and by (field-id by)) (let ([k (store-value s (field-id f) 'back)]) (and (string? k) (store-thing s k) k))))
+  (define fit (if (string? ways) '() (filter (lambda (w) (and (not (way-refused w)) (or (not always) (equal? always (field-id (way-field w)))))) ways)))
+  (define (among) (string-join (remove-duplicates (map (lambda (w) (field-label (way-field w))) fit)) ", "))
+  (cond [(string? ways) (off-because ways)]
+        [(null? fit) (off-because (if always (format "~a alone can't give that." (field-label (field-of s always))) "No single change gives that."))]
+        [(pair? (cdr fit)) (off-because (format "Several changes give that: ~a. Say which." (among)))]
+        [else (go! b id f (car fit))]))
+
+;; What a formula gives goes into a field of each of these records, all as one step: Hourly rate * 1.1
+(define (change-all! b ids f text)
+  (define s (now b))
+  (define read (parse-formula text))
+  (define (one id)
+    (define v (how-value (reckon s id text)))
+    (cond [(problem? v) (cons #f (problem-words v))]
+          [(eq? v 'empty) #f]
+          [(and (equal? "number" (field-type f)) (rational? v)) (cons id (number->words v))]
+          [else (define words (value->words v)) (define wrong (text-problem f words)) (if wrong (cons #f (format "~a would be ~s in ~a. It needs: ~a." (field-label f) words (record-title s id) wrong)) (cons id words))]))
+  (define new (if (wrong? read) '() (filter values (map one ids))))
+  (cond [(equal? "formula" (field-type f)) (off-because (format "~a is worked out already." (field-label f)))]
+        [(wrong? read) (off-because (wrong-words read))]
+        [(findf (lambda (p) (not (car p))) new) => (lambda (p) (off-because (cdr p)))]
+        [(null? new) (off-because "Nothing would come out: all of it is empty.")]
+        [else
+         (change! b (format "Change ~a in ~a records: ~a" (field-label f) (length new) text) (lambda (s) (for/fold ([s s]) ([p (in-list new)]) (put-text s (car p) f (cdr p)))))
+         (say! b (format "~a was changed in ~a record~a. Undo takes all of it back." (field-label f) (length new) (if (= 1 (length new)) "" "s")))]))
+
 (define (new-record! b table [name ""])
   (define new #f)
   (with-transaction

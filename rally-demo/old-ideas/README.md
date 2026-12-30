@@ -33,6 +33,10 @@ No sample calls a service. The assistants that come with them are stand-ins that
 - **There is no mode for changing a form.** Press a field's name to see what it is, drag it to move it, and type `Deposit = Total / 2` to add one.
 - **A result says how it came about**, down to the records that it uses, and says in words why one is missing.
 - **The whole file can be seen as it was** after any step, and one step can be taken back alone.
+- **A formula works both ways.** Type 400 where the total stands, and Fieldbook finds each single change that gives it: the hours, the rate, or the price of one part. Press
+  one, or say once that the hours always give way. It works through conditions, dates and other tables. What had to be rounded is said.
+- **What if.** Split the whole file in two, raise the rates in one (`Hourly rate * 1.1` for all records at once), and see both side by side, with what it comes to for each customer.
+  Keep it as one step, or throw it away. What changes in the file meanwhile shows in the what-if too. What-ifs are saved with the file, but their steps are not.
 - **Proposals show what they would do** before you say yes: those of the assistant, and what another copy of the file has changed differently.
 - **Other programs can read and change the file.** [FORMAT.md](fieldbook/FORMAT.md) says how. What they change is a step with their name.
 

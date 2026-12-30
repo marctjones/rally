@@ -5,13 +5,14 @@
          (except-in "../../../rally/main.rkt" step-number) "../../../rally/element.rkt" "../../../rally/transfer.rkt" "../../../rally-kit/card.rkt" (only-in "../../../rally/draw.rkt" rect-w rect-y rect-h)
          "../../../rally/objects.rkt" "../../../rally/work.rkt"
          "../base/things.rkt" "../base/formula.rkt" "../base/past.rkt" "model.rkt" "making.rkt" "book.rkt")
-(provide (contract-out [record-page (-> book? element?)] [find-page (-> book? element?)] [clock-text (-> real? string?)]))
+(provide (contract-out [record-page (->* (book?) (#:against (or/c #f book?) #:called string?) element?)] [find-page (-> book? element?)] [clock-text (-> real? string?)]))
 
 (define gap 14)
 (define line-height 52)
 (define columns (for/list ([_ (in-range grid-columns)]) (fr 1)))
 
-(define (record-page b)
+;; against: another book of nearly the same file, and what it is called. Where a field says something else there, that is said below it.
+(define (record-page b #:against [other #f] #:called [other-name "There"])
   (define current (book-current b))
   (define there? (signal-map thing? current))
   (define (tell proc) (computed (lambda () (define r (signal-ref current)) (if r (proc (signal-ref (book-value b)) r) ""))))
@@ -26,9 +27,9 @@
       (card #:padding 20 #:gap 16
         (row #:gap 12 #:align 'end
              (signal-view (book-record b) #:grow 1 (lambda (id) (text title #:style-class 'title #:wrap? #t #:presents (and id (store-thing (now b) id)))))
-             (text made #:style-class 'secondary #:font 'caption #:visible? there?))
-        (text "No record yet. Press + for a new one." #:style-class 'secondary #:visible? (signal-map not there?))
-        (fields b)
+             (and (not other) (text made #:style-class 'secondary #:font 'caption #:visible? there?)))
+        (text (signal-map (lambda (id) (if (and other id) "There is no such record here." "No record yet. Press + for a new one.")) (book-record b)) #:style-class 'secondary #:visible? (signal-map not there?))
+        (fields b #:against (and other (cons other-name other)))
         (and (book-live? b) (line-for "Add a field: a name, or a name = a formula, such as Deposit = Total / 2" "New field" (lambda (t) (make-field! b (signal-peek (book-table b)) t)))))
       (related b))))
 
@@ -49,16 +50,16 @@
 (define (steady find)
   (define last #f)
   (computed (lambda () (define v (find)) (when v (set! last v)) last)))
-(define (fields b #:find? [find? #f])
+(define (fields b #:find? [find? #f] #:against [other #f])
   (define shape (signal-map (lambda (ps) (sort (for/list ([p (in-list ps)]) (list (part-id p) (field-type (part-field p)) (field-to (part-field p)))) string<? #:key car)) (book-parts b)))
-  (signal-view shape #:align-self 'stretch (lambda (shape) (board b (map car shape) find?))))
+  (signal-view shape #:align-self 'stretch (lambda (shape) (board b (map car shape) find? other))))
 
-(define (board b ids find?)
+(define (board b ids find? other)
   (define places (map part-id (signal-peek (book-parts b))))
   (define boxes
     (for/hash ([id (in-list ids)])
       (define p (steady (lambda () (findf (lambda (p) (equal? id (part-id p))) (signal-ref (book-parts b))))))
-      (values id (if find? (wanted-box b id p) (box-of b id p)))))
+      (values id (if find? (wanted-box b id p) (box-of b id p other)))))
   ;; the line of the form that a point is on: rows are as high as what is in them, so the boxes tell
   (define (row-at y)
     (define spans (for/list ([p (in-list (signal-peek (book-parts b)))]) (define r (element-bounds (hash-ref boxes (part-id p)))) (cons (part-row p) (+ (rect-y r) (rect-h r) (/ gap 2)))))
@@ -87,7 +88,7 @@
           (text (field-label f) #:font 'caption #:style-class 'secondary #:height 18)
           (text-field (signal-map (lambda (h) (hash-ref h (field-id f) "")) (book-wanted b)) #:name (field-label f) #:placeholder "Anything"
                       #:on-change (lambda (t) (signal-update! (book-wanted b) (lambda (h) (hash-set h (field-id f) t)))) #:on-enter (lambda (_) (leave-mode! b)))))
-(define (box-of b id p)
+(define (box-of b id p other)
   (define f (part-field (signal-peek p)))
   (define its-field (signal-map part-field p))
   (define label (signal-map field-label its-field))
@@ -107,7 +108,18 @@
               (text label #:font 'caption #:style-class 'secondary #:height 18))
           (cond [(equal? "formula" (field-type f)) (result-box b id its-field)]
                 [(book-live? b) (value-box b f its-field p)]
-                [else (past-box b p its-field)])))
+                [else (past-box b p its-field)])
+          (and other (otherwise-line b (cdr other) (car other) its-field))))
+;; What the same field of the same record says in the other book, if that is something else
+(define (otherwise-line b other name its-field)
+  (define said
+    (computed (lambda ()
+                (define-values (f r) (values (signal-ref its-field) (signal-ref (book-current b))))
+                (define v (signal-ref (book-value other)))
+                (define-values (old g) (values (and r (store-thing v (thing-id r))) (field-of v (field-id f))))
+                (define words (if (and old g) (record-text v old g) ""))
+                (and r (not (string=? words (record-text (signal-ref (book-value b)) r f))) (format "~a: ~a" name (if (string=? words "") "empty" words))))))
+  (text (signal-map (lambda (t) (or t "")) said) #:font 'caption #:foreground 'caution #:visible? (signal-map string? said)))
 
 (define (record-id b) (let ([r (signal-peek (book-current b))]) (and r (thing-id r))))
 
@@ -129,8 +141,25 @@
   (define (words h) (cond [(not h) ""] [(problem? (how-value h)) (problem-words (how-value h))] [(eq? 'empty (how-value h)) (or (how-note h) "Nothing yet")] [else (value->words (how-value h))]))
   (define (ink h) (cond [(not h) 'text] [(problem? (how-value h)) 'error] [(eq? 'empty (how-value h)) 'text-2] [else 'text]))
   (define shown (text (signal-map words result) #:foreground (signal-map ink result) #:font (signal-map (lambda (h) (if (and h (not (problem? (how-value h))) (not (eq? 'empty (how-value h)))) 'body-strong 'body)) result) #:wrap? (book-live? b) #:grow 1))
+  ;; a number, a date, or nothing yet: a person may type what it should be
+  (define wanted? (signal-map (lambda (h) (and h (let ([v (how-value h)]) (or (eq? 'empty v) (rational? v) (and (date->days v) #t))))) result))
+  (define (typed-field)
+    (row #:gap 6 #:align 'center (text "=" #:style-class 'secondary) (its-text)))
+  (define (its-text)
+    (define its-goal
+      (computed (lambda () (define g (signal-ref (book-goal b))) (define r (signal-ref (book-current b)))
+                  (and g r (equal? (goal-record g) (thing-id r)) (equal? (goal-field g) (field-id (signal-ref its-field))) (goal-words g)))))
+    (define wrong (signal #f))
+    (text-field #:grow 1 (computed (lambda () (or (signal-ref its-goal) (let ([h (signal-ref result)]) (if (and h (not (eq? 'empty (how-value h)))) (words h) "")))))
+                #:name (signal-map field-label its-field) #:placeholder (signal-map (lambda (h) (if (and h (eq? 'empty (how-value h))) (words h) "")) result) #:problem wrong
+                #:tooltip "Worked out. Type what it should be, and see what would have to change."
+                #:on-change (lambda (t) (signal-set! wrong #f) (choose-field! b id) (aim! b (record-id b) (signal-peek its-field) t))
+                #:on-enter (lambda (t) (when (signal-peek its-goal) (define r (reach! b (record-id b) (signal-peek its-field) t)) (when (off-because? r) (signal-set! wrong (off-because-why r)) (say! b (off-because-why r)))))))
   (if (book-live? b)
-      (button #:center? #f #:align-self 'stretch #:min-width 0 #:name (signal-map (lambda (f h) (format "~a, ~a: how it came about" (field-label f) (words h))) its-field result) #:action (lambda () (choose-field! b id)) shown)
+      (signal-view wanted? #:align-self 'stretch
+        (lambda (wanted?)
+          (if wanted? (typed-field)
+              (button #:center? #f #:align-self 'stretch #:min-width 0 #:name (signal-map (lambda (f h) (format "~a, ~a: how it came about" (field-label f) (words h))) its-field result) #:action (lambda () (choose-field! b id)) shown))))
       shown))
 
 (define (value-box b f its-field p)
