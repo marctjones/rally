@@ -919,7 +919,8 @@ the window, and it goes with its last reader. A type whose semantics follow some
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
 
 **When it is told** (#735). A window of the driver tells assistive technology of a frame in the turn after that frame, not within it: reading a long text's changes and handing them over takes some 5 ms, and the letter would wait
-for it. After the turn's pump, since GTK draws there what it was given, and before the turn's events, so what is read is as laid out. When another frame has been asked for by then, that frame tells both. A root without the driver, as a headless test's,
+for it. After the turn's pump, since GTK draws there what it was given, and before the turn's events, so what is read is as laid out. When another frame has been asked for by then, that frame tells both. A frame that moves the focus or
+opens or closes a menu tells at once: VoiceOver looks at a new window by itself, and said the chosen row twice when it had not been told. A root without the driver, as a headless test's,
 tells within the frame (`#:later?` of `attach-accessibility!`). Whoever reads the kept tree itself, as the door does, always gets it as it is now.
 
 **What a screen reader says** (#13) is tried with real ones: `rally-tests/screen-readers` has two windows, the keys to press in them, and a script each for Orca, VoiceOver and NVDA that keeps what is said. The workflow "screen readers" runs them
