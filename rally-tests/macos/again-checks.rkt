@@ -1,9 +1,13 @@
 #lang racket/base
 ;; TEMPORARY: runs window-checks.rkt again and again, and says where it fails.
 (module once racket/base
-  (require rackunit racket/list)
+  (require rackunit racket/list ffi/unsafe)
   (define v (current-command-line-arguments))
   (define old (current-test-case-around))
+  ;; the system takes the fault instead of Racket, and writes a report
+  (when (equal? (vector-ref v 1) "now")
+    (define signal (get-ffi-obj "signal" #f (_fun _int _intptr -> _intptr)))
+    (void (signal 11 0) (signal 10 0)))
   (define (where e)
     (eprintf "AGAIN raised: ~a\n" (if (exn? e) (exn-message e) e))
     (when (exn? e)
@@ -16,13 +20,14 @@
     (dynamic-require (string->path (vector-ref v 0)) #f))
   (exit 0))
 (module test racket/base
-  (require racket/runtime-path racket/system racket/port racket/string compiler/find-exe)
+  (require (only-in "../../rally/private/drawing/skia/library.rkt" library-file) racket/runtime-path racket/system racket/port racket/string compiler/find-exe)
   (define-runtime-path here "again-checks.rkt")
   (define-runtime-path checks "window-checks.rkt")
   (module config info (define timeout 1600))
   (when (eq? (system-type 'os) 'macosx)
     (putenv "RALLY_HOST" "cocoa") (putenv "RALLY_NO_ACTIVATE" "1")
-    (define end (+ (current-inexact-milliseconds) (* 1320 1000)))
+    (define end (+ (current-inexact-milliseconds) (* 900 1000)))
+    (putenv "RALLY_SKIA_LIB" (path->string library-file))
     (define counts (make-hash))
     (define old-tree "/tmp/rally-0.69")
     (define root (simplify-path (build-path here 'up 'up 'up)))
@@ -42,7 +47,13 @@
              (define bad? (or (not ok?) (string-contains? text "AGAIN raised") (string-contains? text "FAILURE")))
              (when (string-contains? text "AGAIN lock") (hash-update! counts (cons mode 'refused) add1 0) (for ([l (string-split text "\n")] #:when (string-contains? l "AGAIN lock")) (printf "~a\n" l)))
              (hash-update! counts (cons mode bad?) add1 0)
-             (when bad? (printf "==== ~a ok ~a\n~a\n" mode ok? text) (flush-output))
+             (when bad?
+               (define lines (string-split text "\n"))
+               (define last-lines (if (> (length lines) 45) (list-tail lines (- (length lines) 45)) lines))
+               (printf "==== ~a ok ~a\n~a\n" mode ok? (string-join (filter (lambda (l) (or (not (equal? mode "now")) #t)) last-lines) "\n"))
+               (flush-output))
              (loop (add1 i)))))))
     (for-each thread-wait (for/list ([n 3]) (worker n)))
+    (sleep 30)
+    (system* (find-executable-path "python3") "-I" (path->string (build-path root "rally-tests/macos/again.py")))
     (printf "AGAIN counts ~s\n" counts)))

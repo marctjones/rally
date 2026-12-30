@@ -177,6 +177,7 @@
   (set-presenter-scale! p scale))
 
 (define (present-frame! p f damage)
+  (crumb "present ~a" (presenter-front p))
   (define s (frame-scale f))
   (define pw (frame-wide f)) (define ph (frame-high f))
   (define dev
@@ -208,7 +209,9 @@
        [(write-buffer! back f missing)
         (set-buffer-owed! back '())
         (set-presenter-front! p back-i)
+        (crumb "contents")
         (set-contents! p (buffer-surface back) s)
+        (crumb "presented")
         (when (presenter-image p) (CGImageRelease (presenter-image p)) (set-presenter-image! p #f))
         #t]
        [(not (frame-stride f))   ; the driver paints it again, in memory, and presents that
@@ -228,6 +231,7 @@
   (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when b) (free-buffer! b)))
   (set-presenter-bufs! p #f))
 (define (rest-presenter! p)
+  (crumb "rest")
   (define bufs (presenter-bufs p))
   (define back-i (- 1 (presenter-front p)))
   (when (and bufs (vector-ref bufs back-i))
@@ -249,7 +253,6 @@
   (let again ([tries 200])
     (define answer (IOSurfaceLock surface 1 #f)) ; read-only
     (unless (zero? answer)
-      (eprintf "AGAIN lock ~x base ~s tries left ~a\n" (bitwise-and answer #xffffffff) (IOSurfaceGetBaseAddress surface) tries)
       (when (zero? tries) (error 'presented-argb "the surface cannot be locked: ~a" answer))
       (sleep 0.01)
       (again (sub1 tries)))))
@@ -258,11 +261,15 @@
   (cond
     [(not c) #f]
     [(not (presenter-image p))
+     (crumb "read ~x size ~ax~a front ~a" (cast c _pointer _intptr) (IOSurfaceGetBytesPerRow c) (IOSurfaceGetHeight c) (presenter-front p))
      (lock-for-reading! c)
      (define base (IOSurfaceGetBaseAddress c))
+     (crumb "base ~x at ~a ~a" (cast base _pointer _intptr) x y)
      (define off (+ (* y (IOSurfaceGetBytesPerRow c)) (* 4 x)))
      (define bgra (for/list ([i 4]) (ptr-ref base _uint8 (+ off i))))
+     (crumb "have it")
      (IOSurfaceUnlock c 1 #f)
+     (crumb "unlocked")
      (list (list-ref bgra 3) (list-ref bgra 2) (list-ref bgra 1) (list-ref bgra 0))]
     [else (cgimage-argb c (presenter-pw p) (presenter-ph p) x y)]))
 
