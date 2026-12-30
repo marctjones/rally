@@ -11,7 +11,7 @@
 ;;
 ;; The model is in model.rkt and store.rkt, and knows nothing of this window. It is one immutable value in one state, `cards`. The store has its own steps, since an
 ;; undo is a step here too and has an author, so the cards are `state` and not `kept`. The whole program is in the language for interfaces (docs/LANGUAGE.md).
-(require racket/contract/base racket/match racket/runtime-path compiler/find-exe (only-in racket/file make-temporary-directory delete-directory/files)
+(require racket/contract/base racket/match racket/runtime-path "../base/run-apart.rkt" (only-in racket/file make-temporary-directory delete-directory/files)
          (only-in rally/objects need recognizer hint-line) rally/forms rally/documents rally/door
          (only-in rally/element property theme-color) (only-in rally/draw fill-rounded-rect! stroke-rounded-rect!) (only-in rally/editor text-view? text-view-selection) rally-kit/badge rally-kit/empty-state
          "store.rkt" "file.rkt" "days.rkt" "filing.rkt" "script.rkt" "model.rkt" "sample.rkt" "tools.rkt")
@@ -342,14 +342,9 @@
     (unless helping?
       (define before (length waiting))
       (define folder (make-temporary-directory "card-file-~a"))
-      (define door (open-door (list this-window) #:name door-name #:directory folder #:without left-out
+      (define door (open-door (list this-window) #:name door-name #:directory folder
                               #:operations (list (door-operation read-cards-tool read-cards) (door-operation suggest-tool take-suggestion))))
-      (define (run)
-        (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) helper-program (path->string folder)))
-        (close-output-port in)
-        (subprocess-wait p)
-        (close-input-port out)
-        (subprocess-status p))
+      (define (run) (run-apart helper-program (path->string folder)))
       (define (finished code)
         (door-close! door)
         (delete-directory/files folder #:must-exist? #f)

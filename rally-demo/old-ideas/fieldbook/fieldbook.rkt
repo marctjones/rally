@@ -9,7 +9,7 @@
 ;; proposes, with what its proposal would do, while a person says yes or no. A result can be typed too, and what leads to it is found. And the
 ;; whole file can be split in two, to try something in one and hold it against the other.
 (module configure-runtime racket/base (require "../../../rally/startup.rkt"))   ; before the rest is read
-(require racket/contract/base racket/file racket/list racket/string compiler/find-exe racket/runtime-path
+(require racket/contract/base racket/file racket/list racket/string "../base/run-apart.rkt" racket/runtime-path
          (except-in "../../../rally/main.rkt" step-number) "../../../rally/documents.rkt" "../../../rally/door.rkt" "../../../rally-kit/segmented.rkt" "../../../rally-kit/info-bar.rkt"
          "../../../rally/work.rkt" "../../../rally/objects.rkt" "../base/things.rkt" "../base/past.rkt" "model.rkt"
          "sample.rkt" "open-file.rkt" "making.rkt" "book.rkt" "commands.rkt" "worlds.rkt" "planning.rkt" "page.rkt" "lists.rkt" "panel.rkt" "tools.rkt")
@@ -42,7 +42,7 @@
   (define (let-in!)
     (define d (signal-peek standing))
     (cond [d (door-close! d) (signal-set! standing #f) (say! (it) "No assistant can read this now.")]
-          [else (signal-set! standing (open-door (filter values (list (window))) #:name door-name #:without left-out #:operations (operations shown records?)))
+          [else (signal-set! standing (open-door (filter values (list (window))) #:name door-name #:operations (operations shown records?)))
                 (say! (it) (format "An assistant on this computer can now read the names of your tables and fields, ask and propose. It can change nothing. For Claude Code, once: claude mcp add fieldbook -- racket ~a" (path->string let-in-program)))]))
   (define all
     (list
@@ -110,7 +110,7 @@
   (define before (length (signal-peek (book-proposed b))))
   (define folder (make-temporary-directory "fieldbook-~a"))
   (define door
-    (open-door (filter values (list (window))) #:name door-name #:directory folder #:without left-out
+    (open-door (filter values (list (window))) #:name door-name #:directory folder
                #:operations (operations (signal b) (signal #t))))
   (define finished (signal #f))
   (signal-observe! finished
@@ -122,12 +122,7 @@
       (say! b (cond [(not (eqv? 0 code)) "The assistant stopped with an error."] [(> n 0) (format "The assistant proposes ~a thing~a. Nothing is done before you say yes." n (if (= n 1) "" "s"))] [else "The assistant found nothing new."]))))
   (signal-set! asking? #t)
   (signal-set! (book-panel b) 'proposed)
-  (thread (lambda ()
-            (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) assistant-program (path->string folder)))
-            (close-output-port in)
-            (subprocess-wait p)
-            (close-input-port out)
-            (signal-post! finished (subprocess-status p))))
+  (thread (lambda () (signal-post! finished (run-apart assistant-program (path->string folder)))))
   (void))
 
 ;; ---- the window -------------------------------------------------------------------------------------

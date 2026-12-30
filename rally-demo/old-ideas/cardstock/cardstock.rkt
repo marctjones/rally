@@ -16,20 +16,21 @@
 ;; The model is in model.rkt, script.rkt and run.rkt, and knows nothing of this window. It is one immutable value, `stack`, which the window keeps with undo and
 ;; in a file. What can be done to a card, a part or a proposal is a `command`, which is in the menu of that thing wherever it shows.
 ;; The whole program is in the language for interfaces (docs/LANGUAGE.md).
-(require racket/contract/base racket/match racket/runtime-path compiler/find-exe (only-in racket/file make-temporary-directory delete-directory/files)
+(require racket/contract/base racket/match racket/runtime-path "../base/run-apart.rkt" (only-in racket/file make-temporary-directory delete-directory/files)
          rally/work (only-in rally/objects hint-line) rally/documents rally/door (only-in rally/door-client door-directory) rally/grid (only-in rally/element root-focused element-root element-absolute-bounds rect-w rect-h)
          (only-in rally/editor text-view?) rally-kit/badge rally-kit/segmented (only-in rally-kit/private/parts ground)
          "../base/things.rkt" "../base/copies.rkt" (only-in "../base/formula.rkt" date->days days->date) "script.rkt" "model.rkt" "piles.rkt" "facts.rkt" "run.rkt" "board.rkt" "desk.rkt" "asking.rkt" "ask-view.rkt" "outside.rkt" "tools.rkt" "sample.rkt"
          (only-in "../card-file/days.rkt" [today today-now] day-text))
 (provide (contract-out [struct cardstock ([window window?] [state signal?] [here signal?] [build? signal?] [band signal?] [helping? signal?] [file document?] [go! procedure?] [door signal?] [seen-as signal?])]
-                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk 'ask) #:today (-> string?)) cardstock?)]))
+                       [open-cardstock (->* () ((or/c #f path-string?) #:stack things? #:show (or/c 'card 'desk 'ask) #:today (-> string?) #:doors path-string?) cardstock?)]))
 (define-runtime-path helper-program "helper.rkt")
 (define-runtime-path assistant-program "assistant.rkt")
 
 (struct cardstock (window state here build? band helping? file go! door seen-as))
-(define (open-cardstock [path #f] #:stack [given #f] #:show [first-seen 'card] #:today [today today-now])
+(define (open-cardstock [path #f] #:stack [given #f] #:show [first-seen 'card] #:today [today today-now]
+                        #:doors [doors (door-directory)])          ; the folder where an assistant finds the door
   (define opened #f)
-  (stack-window path (lambda () (begin0 (or given (new-stack)) (set! given #f))) first-seen today #:tell (lambda parts (set! opened (apply cardstock parts))))
+  (stack-window path (lambda () (begin0 (or given (new-stack)) (set! given #f))) first-seen today doors #:tell (lambda parts (set! opened (apply cardstock parts))))
   opened)
 
 ;; What stands under the toolbar until it is dealt with
@@ -71,7 +72,7 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 ;; A step can't be taken back when a card or a part would be left without what it belongs to (stack-fault), and a file with such a one is refused
-(window (stack-window path first-stack first-seen today #:tell tell!) "Cardstock" #:width 1180 #:height 820
+(window (stack-window path first-stack first-seen today doors #:tell tell!) "Cardstock" #:width 1180 #:height 820
         #:files '(("Stacks" ("json"))) #:file-name "Stack.json" #:read read-stack #:write write-stack #:keep-steps? #t #:check stack-fault
         #:on-load another-stack!
         #:on-close (lambda () (when standing-door (door-close! standing-door)))
@@ -817,7 +818,7 @@
     (list (door-operation read-tool read-stack) (door-operation fact-tool take-fact)
           (door-operation part-tool (take-proposal "Propose a part" (lambda (s get by) (propose-part s (get 'on) (get 'what) (get 'name) (get 'why) #:author by #:type (get 'type "text") #:choices (get 'choices '()) #:formula (get 'formula) #:script (get 'script)))))
           (door-operation script-tool (take-proposal "Propose a script" (lambda (s get by) (propose-script s (get 'on) (get 'old) (get 'new) (get 'why) #:author by))))))
-  (define (open-to-assistants directory) (open-door (list this-window) #:name door-name #:directory directory #:without left-out #:operations operations))
+  (define (open-to-assistants directory) (open-door (list this-window) #:name door-name #:directory directory #:operations operations))
   (define (ask-helper!)
     (cond
       [helping? (void)]
@@ -826,12 +827,7 @@
        (define before how-many)
        (define folder (make-temporary-directory "cardstock-~a"))
        (define door (open-to-assistants folder))
-       (define (run)
-         (define-values (p out in _err) (subprocess #f #f (current-error-port) (find-exe) helper-program (path->string folder)))
-         (close-output-port in)
-         (subprocess-wait p)
-         (close-input-port out)
-         (subprocess-status p))
+       (define (run) (run-apart helper-program (path->string folder)))
        (define (finished code)
          (door-close! door)
          (delete-directory/files folder #:must-exist? #f)
@@ -848,7 +844,7 @@
     (action 'let-in "&Let an Assistant In" #:icon 'chat #:checked? (and standing-door #t)
             #:run (lambda ()
                     (cond [standing-door (door-close! standing-door) (set! standing-door #f) (say! "No assistant can read this now.")]
-                          [else (set! standing-door (open-to-assistants (door-directory)))
+                          [else (set! standing-door (open-to-assistants doors))
                                 (set! band (says (format "An assistant on this computer can now read this stack, all of it, and propose. It can change nothing. For Claude Code, once: claude mcp add cardstock -- racket ~a" (path->string assistant-program))))]))))
 
   ;; ---- what a person can do in the window

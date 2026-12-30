@@ -11,7 +11,7 @@
   (define presses 0)
   (define window (open-window (column (button "Go" #:action (lambda () (set! presses (add1 presses))))) #:title "Used"))
   (define asked '())
-  (define door (open-door (list window) #:name "Used" #:directory dir #:ask (lambda (name answer) (set! asked (cons name asked)) (answer 'act))))
+  (define door (open-door (list window) #:name "Used" #:window-access 'act #:directory dir #:ask (lambda (name answer) (set! asked (cons name asked)) (answer 'act))))
   (define env (make-environment-variables #"PATH" #"" #"HOME" (path->bytes dir)))
   (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE")])
     (define v (environment-variables-ref (current-environment-variables) name)) (when v (environment-variables-set! env name v)))

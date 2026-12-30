@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
-(require racket/list (only-in "../../../base/put-off.rkt" put-off-until! full-collection-is) (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated full-collection-takes) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
+(require racket/list (only-in "../../../base/put-off.rkt" put-off-until! full-collection-is much-came?) (only-in "../../../base/memory.rkt" give-back-memory! worth-giving-back? allocated full-collection-takes) (only-in "../../../base/c-memory.rkt" give-back-c-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
 (provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! wake-for-posted! box-change! work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
@@ -113,6 +113,8 @@
 ;; program has to have been left alone for longer, the longer it is going to take: a second for 50 ms, 2 for 100, 8 for 200, and 30 at most. Who has been away for
 ;; long seldom comes back in the very next moment, and until then the memory that typing leaves stays within bounds without it (put-off.rkt). Twenty times as long as it takes was tried,
 ;; 7 s for 350 ms, and met as many letters as a pause of 2 s, since people pause for some seconds all the time (rally #733). Only a loop of the driver's own does any of this: a program that turns the loop says itself what it has time for.
+;; A program that has just started, or opened something large, is different: whoever waited for that looks at it first, and what the opening left is as much again as the document. So then a second
+;; is enough, once the program rests, unless somebody has typed since.
 ;;
 ;; What the start leaves is collected twice, the second time in the next pause. Racket takes memory from the system in blocks and gives back only blocks that are
 ;; wholly empty. The first time leaves 15 to 20 MB more in blocks that are nearly empty than the second does (rally #702). They are two pauses, and not one of
@@ -121,17 +123,19 @@
 ;; A look is a timer, and there is at most one. The first is made with the first window, the others by an input; while nobody is at the
 ;; program and it rests, there is none. One that finds the program at work, as when it reads a file or an animation runs, looks again later.
 (define last-input 0)
-(define (note-last-input! w)
+(define typed-ever? #f)
+(define (note-last-input! w [typed? #f])
+  (when typed? (set! typed-ever? #t))
   (set! last-input (current-inexact-milliseconds))
-  (when (work-own? w) (put-off-until! (+ last-input (* 1.5 (pause)))))   ; past the look that takes it
+  (when (work-own? w) (put-off-until! (+ last-input (* 1.5 (pause typed?))) typed?))   ; past the look that takes it
   (when (and (zero? of-the-start) (not looking?)) (look-later! w left-alone)))
 (define looking? #f)
 (define of-the-start 2)                                                 ; how often what the start left is still to be collected
 (define left-alone 1000)                                                ; ms
 (define longest-pause 30000)                                            ; ms
-(define (pause)
+(define (pause [typed? #f])         ; typed?: text is being typed at this moment, so that what came before it doesn't count
   (define takes (full-collection-takes))
-  (min longest-pause (max left-alone (* 20 takes) (/ (* takes takes) 5))))
+  (if (or (and (positive? of-the-start) (not typed-ever?)) (and (not typed?) (much-came?))) left-alone (min longest-pause (max left-alone (* 20 takes) (/ (* takes takes) 5)))))
 (define at-rest (* 8 1024 1024))                                        ; a program at rest allocates less than this from one look to the next
 (define (give-back-when-left-alone! b)
   (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn

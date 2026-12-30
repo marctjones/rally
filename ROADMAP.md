@@ -17,7 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.71
+## After 0.73
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
@@ -27,6 +27,8 @@ Marc chose what comes next on 2026-12-30:
 2. **A recorder**: a task done once becomes a short script that can be read, changed and run again.
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+
+A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
 Beside the releases, without a number yet:
 
@@ -489,3 +491,14 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **`rally/app`**: one function that joins a program's data with undo, its files, its commands and its view, and hands every part back (#734). No class to start from, and no layout.
 - **A menu bar for each window**, so that Save and Undo are those of the window they are chosen in.
+
+## 0.72: no freeze after opening something large (released)
+
+- **A letter typed soon after a very long document was opened** does not wait while what the opening left is collected (#745).
+- **That memory goes back** a second after the program rests, unless somebody has typed since.
+
+## 0.73: a narrower door, and two optional packages (released)
+
+- **A door gives the requests that a program declares** (#736). Its windows can be read, or used, only where the program turns that on.
+- **The web page window and the text search** bring their libraries as packages that a program adds when it wants them (#737).
+- **What belongs in Rally**, and what is finished, is written down in [docs/DESIGN.md](docs/DESIGN.md).

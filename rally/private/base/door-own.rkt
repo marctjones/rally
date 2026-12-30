@@ -12,11 +12,12 @@
 ;;                    word is refused here rather than believed
 ;;       needs        'read, 'ask or 'act: what a client must be let in for to use it, the kind unless given and never less: what only gives something
 ;;                    may be kept for clients that were let in for more (rally #670)
+;;   window-access/c            what a program says its door gives of the windows themselves: #f, 'read or 'act
 ;;   (door-tool-schema t)       the inputs as a JSON schema, for the client
 ;;   (door-tool-input t v)      what the program is given for the input v, or a wrong-input that says what is wrong
 (require racket/contract/base racket/list racket/string "record.rkt" (only-in "invalid.rkt" invalid invalid? invalid-message))
 (provide
- built-in-requests built-in-tools
+ window-access/c
  (contract-out
   [door-tool (->* (door-tool-name/c door-tool-kind/c #:description string?) (#:title (or/c #f string?) #:inputs (or/c door-inputs/c record-declaration?) #:needs door-tool-kind/c) door-tool?)]
   [door-tool? (-> any/c boolean?)]
@@ -36,11 +37,11 @@
 ))
 
 ;; What Rally's own requests and tools are called: a program's own take none of these names
-(define built-in-requests '("windows" "tree" "text" "watch" "act"))
-(define built-in-tools '("windows" "tree" "text" "act" "wait"))
-(define taken (append built-in-requests built-in-tools '("hello" "start" "stop" "log" "picture" "inspect")))
+(define taken (append '("windows" "tree" "text" "watch" "act" "wait") '("hello" "start" "stop" "log" "picture" "inspect")))
 
 (define door-tool-kind/c (or/c 'read 'ask 'act))
+;; What a program's door lets clients do with its windows themselves (rally #736): nothing, read them, or also run the actions of what is in them
+(define window-access/c (or/c #f 'read 'act))
 (define door-tool-name/c
   (flat-named-contract 'a-name-that-Rally-has-not-taken
                        (lambda (v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9_-]{1,64}$" v) (not (member v taken))))))

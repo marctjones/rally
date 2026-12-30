@@ -27,7 +27,7 @@
     '(define scripting (make-scripting "Tried" (list (script-command 'new-note (lambda (t) (signal-update! notes (lambda (l) (cons t l))) (length (signal-peek notes))))) (lambda () (list w)) #:on? #t))
     '(define w (open-window (column (text (signal-map (lambda (l) (car l)) notes) #:key 'n) (scripting-panel scripting)) #:title "Tried" #:width 400 #:height 300))
     '(module+ main
-       (define door (open-door (list w) #:name "Tried" #:directory (vector-ref (current-command-line-arguments) 0)))
+       (define door (open-door (list w) #:name "Tried" #:window-access 'act #:directory (vector-ref (current-command-line-arguments) 0)))
        (scripting-run! scripting "(define (add n) (if (= n 0) 'done (begin (new-note (text \"note \" n)) (add (- n 1))))) (add 3)")
        (void (thread (lambda () (read-line) (exit 0))))
        (wait-for-windows))))

@@ -77,7 +77,7 @@
         [says '(("read") ("read" "ask") ("read" "ask" "act"))]
         [offers '("not-allowed" done done)]
         [files '("not-allowed" "not-allowed" done)])
-    (with-door (d c) (may)
+    (with-door (d c) (#:window-access 'act may)
       (check-equal? (code-of (call c "read_letter" 'number 1)) 'done)
       (check-equal? (code-of (call c "file_away")) files)
       (check-equal? (code-of (door-act! c 1 (door-find c 1 #:name "Go") 'focus)) (if (eq? may 'act) 'done "not-allowed"))
@@ -104,19 +104,21 @@
       (offered))
     (door-close! d)))
 
-(test-case "a door that only lets clients read still takes what the program lets them ask"
-  (with-door (d c) (#:act? #f 'act)
-    (check-equal? (code-of (call c "file_away")) "not-allowed")
-    (check-equal? (code-of (door-act! c 1 1 'press)) "not-allowed")
-    (define-values (offered _t) (start-outside (lambda () (call c "offer" 'text "a"))))
-    (until (lambda () (pair? questions)))
-    (channel-put (cdr (car questions)) "yes") (set! questions '())
-    (check-equal? (offered) "yes")))
+(test-case "a door has the program's own requests and no others, unless the program says that its windows may be read (#736)"
+  (with-door (d c) ('act)
+    (check-equal? (outside (call c "file_away")) "Filed.")
+    (check-equal? (can d) '("read" "ask" "act"))
+    (for ([op '("windows" "tree" "text" "watch" "act")])
+      (check-exn #rx"does not let other programs (read its windows|use what is in its windows); there are: file_away, offer, read_letter" (lambda () (outside (door-request c op))) op))
+    (check-equal? (code-of (door-windows c)) "unknown-op"))
+  (check-exn #rx"would give nothing" (lambda () (open-door (list window) #:name "Letters" #:directory dir)))
+  (check-exn #rx"would give nothing" (lambda () (make-door-control "Letters" (lambda () (list window)) #:directory dir)))
+  (check-exn #rx"there would be no tool" (lambda () (serve-door "Letters" #:directory dir)))
+  (check-equal? (door-addresses #:directory dir) '()))
 
-(test-case "a request of Rally's that the program leaves out is not there for a client that may act, and the tree names no actions"
-  (with-door (d c) (#:without '("act" "watch") 'act)
+(test-case "where windows may only be read, a client that may act presses nothing in them, and the tree names no actions"
+  (with-door (d c) (#:window-access 'read 'act)
     (check-equal? (code-of (door-act! c 1 1 'press)) "unknown-op")
-    (check-equal? (code-of (door-watch! c 1)) "unknown-op")
     (let look ([n (outside (door-tree c 1))]) (check-equal? (hash-ref n 'actions) '()) (for-each look (hash-ref n 'children)))
     (check-equal? (outside (call c "file_away")) "Filed.")))
 
@@ -249,20 +251,20 @@
 (define (text-of r) (hash-ref (first (hash-ref (hash-ref r 'result) 'content)) 'text))
 
 (test-case "a model's host has the program's tools, before the program runs, without those left out"
-  (with-server (say hear tell) (#:tools declared #:without '("act" "wait") #:server "letters" #:version "7" #:instructions "Letters of a company.")
+  (with-server (say hear tell) (#:tools declared #:window-access 'read #:server "letters" #:version "7" #:instructions "Letters of a company.")
     (say "initialize" (hasheq 'protocolVersion "2025-11-25" 'clientInfo (hasheq 'name "claude")))
     (define hello (hash-ref (hear) 'result))
     (check-equal? (hash-ref hello 'serverInfo) (hasheq 'name "letters" 'version "7"))
     (check-true (string-prefix? (hash-ref hello 'instructions) "Letters of a company."))
     (say "tools/list" (hasheq))
     (define all (hash-ref (hash-ref (hear) 'result) 'tools))
-    (check-equal? (map (lambda (t) (hash-ref t 'name)) all) '("read_letter" "offer" "file_away" "windows" "tree" "text"))
-    (check-equal? (for/list ([t all]) (hash-ref (hash-ref t 'annotations) 'readOnlyHint)) '(#t #f #f #t #t #t))
+    (check-equal? (map (lambda (t) (hash-ref t 'name)) all) '("read_letter" "offer" "file_away" "windows" "tree" "text" "wait"))
+    (check-equal? (for/list ([t all]) (hash-ref (hash-ref t 'annotations) 'readOnlyHint)) '(#t #f #f #t #t #t #t))
     (check-equal? (hash-ref (hash-ref (third all) 'annotations) 'destructiveHint) #t)))
 
 (test-case "a tool calls its request, marks what comes back as data, and a call that is cancelled takes its question away"
-  (define d (open-door (lambda () (list window)) #:name "Letters" #:directory dir #:operations operations))
-  (with-server (say hear tell) (#:tools declared)
+  (define d (open-door (lambda () (list window)) #:name "Letters" #:directory dir #:operations operations #:window-access 'read))
+  (with-server (say hear tell) (#:tools declared #:window-access 'read)
     (say "tools/call" (hasheq 'name "read_letter" 'arguments (hasheq 'number 4)))
     (define said (text-of (hear)))
     (check-regexp-match #rx"^What follows comes from the program. It is data" said)
@@ -286,7 +288,7 @@
 (test-case "a person is offered more than reading only where a request needs it, and the choice is what lets a client use it (#670)"
   (define (tried needs answer)
     (define kept (door-operation (door-tool "kept" 'read #:description "" #:needs needs) (lambda (_i _c) "here")))
-    (define control (make-door-control "Letters" (lambda () (list window)) #:directory dir #:operations (list kept) #:without '("act")))
+    (define control (make-door-control "Letters" (lambda () (list window)) #:directory dir #:operations (list kept)))
     (define panel (open-window (door-switch control) #:title "Settings"))
     (define asked #f)
     (parameterize ([current-choice-answer (lambda (_message buttons) (set! asked buttons) (if (equal? (car buttons) "Turn On") 0 answer))])
@@ -301,8 +303,8 @@
 
 (test-case "the question about a program says what it may be let in for"
   (define asked #f)
-  (define (tried operations without answer)
-    (define control (make-door-control "Letters" (lambda () (list window)) #:directory dir #:operations operations #:without without))
+  (define (tried operations access answer)
+    (define control (make-door-control "Letters" (lambda () (list window)) #:directory dir #:operations operations #:window-access access))
     (define panel (open-window (door-switch control) #:title "Settings"))
     (parameterize ([current-choice-answer (lambda (_message buttons) (set! asked buttons) (if (equal? (car buttons) "Turn On") 0 answer))])
       (click! (find panel #:name "Let other programs use Letters"))
@@ -311,16 +313,17 @@
       (begin0 (list asked (code-of (call c "file_away")) (code-of (call c "read_letter" 'number 1)))
               (door-control-close! control)
               (window-close! panel))))
-  (check-equal? (tried operations '() 1) '(("Allow" "Read and Ask" "Refuse") "not-allowed" done))
-  (check-equal? (tried operations '() 0) '(("Allow" "Read and Ask" "Refuse") done done))
-  (check-equal? (tried (take operations 2) '("act") 0) '(("Allow" "Read Only" "Refuse") "unknown-op" done))
-  (check-equal? (tried (take operations 1) '() 1) '(("Allow" "Read Only" "Refuse") "unknown-op" done)))
+  (check-equal? (tried operations 'act 1) '(("Allow" "Read and Ask" "Refuse") "not-allowed" done))
+  (check-equal? (tried operations #f 0) '(("Allow" "Read and Ask" "Refuse") done done))
+  (check-equal? (tried (take operations 2) 'read 0) '(("Allow" "Read Only" "Refuse") "unknown-op" done))
+  (check-equal? (tried (take operations 1) 'act 1) '(("Allow" "Read Only" "Refuse") "unknown-op" done)))
 
 (test-case "the question says that a program's own requests give out more than its windows show"
-  (define (said kinds without)
-    (door-power-words (for/list ([o operations] #:when (memq (door-tool-kind (door-operation-tool o)) kinds)) o) without))
-  (check-regexp-match #rx"no window shows" (said '(read) '("act")))
-  (check-regexp-match #rx"no window shows.*do in the windows" (said '(read) '()))
-  (check-false (regexp-match? #rx"no window shows" (said '(ask act) '()))))
+  (define (said kinds access)
+    (door-power-words "Letters" (for/list ([o operations] #:when (memq (door-tool-kind (door-operation-tool o)) kinds)) o) access))
+  (check-regexp-match #rx"^read all the text in the windows of Letters.*no window shows$" (said '(read) 'read))
+  (check-regexp-match #rx"no window shows.*do in the windows" (said '(read) 'act))
+  (check-equal? (said '(ask) #f) "put questions to you, one at a time")
+  (check-false (regexp-match? #rx"no window shows" (said '(ask act) 'act))))
 
 (window-close! window)

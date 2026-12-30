@@ -5,11 +5,60 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+<<<<<<< HEAD
 - **The language can say a whole application** (#683). In `#lang rally` a window keeps something with `kept` in place of `state`, and it has undo by name; with `#:files` it has New, Open, Save and recovery after a crash as well. `command` says what a person can do, and it is in the menus, on its keys and at the door. The example is `rally-demo/language/matters.rkt`, 32 lines beside the 58 in plain Racket.
 - **A window with places that come and go no longer keeps all it has shown.** In a program of the language, where such places stood beside each other, everything that had been shown before stayed in memory for as long as the program ran. The same could happen while a program was changed as it ran.
 - An `each` whose `#:key` says nothing of the item is an error when the program is compiled. A badge's `#:kind` can follow a signal. What `rally/app`'s `#:view` gives fills the window, as an element given to `open-window` does.
 - The card file of the old ideas is written in the language.
+=======
+## 0.73, beta (30 December 2026)
+
+**An assistant sees a program's windows only when the program says so.** A program that opens a door and wants it as it was has to say it, in these two lines:
+
+```racket
+(open-door shown #:window-access 'act)      ; other programs may read its windows and use what is in them; 'read lets them only look
+(serve-door "Tasks" #:window-access 'act)   ; the same for the tools that an assistant gets, where the program serves them itself
+```
+
+A program with a web page window or full-text search adds a package. [docs/MIGRATION.md](docs/MIGRATION.md) has every case.
+
+- **A door gives the requests that the program declares, and nothing else until it is told to** (#736). Reading the windows and using what is in them used to be on in every door. Now a program turns it on: `#:window-access 'read`, or `'act`
+  for both. The same holds for `serve-door` and for rally-kit's switch and question, which tell the person what a client would get: the program's own requests, all that its windows show, or the use of them. **A program that opens a door today adds
+  that setting**, or its clients get only its own requests. `#:act?` and `#:without` are gone.
+- **The web page window and the text search come with packages of their own** (#737): `rally-web-page` and `rally-search`. The modules stay where they were; only their libraries are no longer installed with Rally. **A program that uses one adds its
+  package**, by an address in Rally's repository as Rally itself. Without it, a page opens in the person's browser and a search says which package is missing. `raco rally-bundle` says so too.
+- **A step that changes thousands of things is joined and taken back at once** (#744). With 4,000 changed entries, joining a second step took 18 seconds and taking back the earlier of two 7; now 24 and 12 thousandths of a second. That goes for `rally/work` and for `keyed-change`. No program has to change anything.
+>>>>>>> origin/claude/project-thread-937u77-rules
 - **Three larger samples after old ideas** (#738), in [rally-demo/old-ideas](rally-demo/old-ideas): a card file after HyperCard and Lotus Agenda; Cardstock, a HyperCard whose loose slips can become a table; and Fieldbook, a FileMaker with what-if copies of a file and formulas that work backwards. They use Rally's undo, commands, recognized names and door together. They are no part of the toolkit, and nothing in it has changed for them.
+- **What belongs in Rally is written down**, in [docs/DESIGN.md](docs/DESIGN.md): the test for a new idea, and the four areas to which nothing is added.
+- Private modules of the door changed, for programs that use them though they are not promised: they are named in docs/MIGRATION.md.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.73"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.73"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
+
+## 0.72, beta (30 December 2026)
+
+**No freeze while typing soon after a very long document was opened.** A small correction, alone. No program has to change anything.
+
+- **A letter typed soon after something large was opened no longer waits up to half a second** (#745). While 0.65 to 0.71 put Racket's full collection of memory off, Rally collected newer things itself, and once in a while the middle-aged ones, among which was the whole document. In Rackmac, with a Word file of 141 pages, one letter took 332 to 487 ms about 5 s after typing began. Now a large part waits for a pause while somebody types, and only small ones are collected. Nor can the first page typed meet the limit at which everything is collected whoever is typing.
+- **What opening something large leaves goes back a second after the program rests**, if nobody has typed since, where 0.70 kept it for up to 30 s. Rackmac with that file open: 525 MB, where 0.71 kept 710.
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.72"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.72"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.71.
+- **Every letter timed** in a small program that opens something of 60 to 340 MB and types at once, on all three systems, and in Rackmac on Linux in a real window. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+Not tried: Rackmac's own packaged program, where the freeze was found: here the document had aged differently, and the longest such collection took 31 ms before and 13 now. Rackmac on macOS and Windows. Then all that 0.71 and the versions before it list as not tried.
 
 ## 0.71, beta (30 December 2026)
 

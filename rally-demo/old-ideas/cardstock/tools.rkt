@@ -2,11 +2,9 @@
 ;; What an assistant may ask of a stack, through the program's door. It loads no window, so a model's host can read it too.
 ;; An assistant reads the stack and proposes one small change at a time. Nothing it proposes counts before the person accepts it.
 (require racket/contract/base racket/list "../../../rally/door-tools.rkt")
-(provide (contract-out [read-tool door-tool?] [part-tool door-tool?] [script-tool door-tool?] [fact-tool door-tool?] [door-name string?] [left-out (listof string?)] [instructions string?]))
+(provide (contract-out [read-tool door-tool?] [part-tool door-tool?] [script-tool door-tool?] [fact-tool door-tool?] [door-name string?] [instructions string?]))
 
 (define door-name "Cardstock")
-;; Of what Rally's door can do itself, nothing: no window is read and no button is pressed from outside.
-(define left-out '("windows" "tree" "text" "watch" "act"))
 
 (define (text-of what #:most [most 300] #:least [least 1]) (hasheq 'type "string" 'minLength least 'maxLength most 'description what))
 (define read-tool
