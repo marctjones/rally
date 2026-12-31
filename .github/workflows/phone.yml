@@ -64,7 +64,7 @@ jobs:
       - name: The app
         run: |
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-          yes | $sdk --install emulator platform-tools 'platforms;android-35' '${{ matrix.image }}' > /dev/null
+          { yes 2> /dev/null || true; } | $sdk --install emulator platform-tools 'platforms;android-35' '${{ matrix.image }}' > /dev/null
           native/rally-phone/trial/build.sh kit librally_skia.so out/rally-trial.apk
       - name: Run it in the emulator
         timeout-minutes: 20
