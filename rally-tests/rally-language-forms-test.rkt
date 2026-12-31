@@ -138,9 +138,34 @@
   (check-says #rx"text-field: it needs a #:name.*in: [(]text-field n[)]" (state n "1") (window "W" (text-field n)))
   (check-says #rx"#:action wants a procedure.*[(]lambda [(][)] [(]set! n 2[)][)]" (state n 1) (window "W" (button "B" #:action (set! n 2))))
   (check-says #rx"no element; to show it write [(]text \"Hello\"[)]" (window "W" (column "Hello"))))
+(test-case "a definition of several names is looked at as one of a single name is"
+  (check-says #rx"reads n once.*derived for each name" (state n 1) (define-values (a b) (values n 2)))
+  (check-says #rx"reads n once.*derived for each name" (state n 1) (window "W" (define-values (a b) (values n 2)) (text (format "~a" a))))
+  (check-says #rx"reads n once" (require racket/match) (state n '(1 2)) (match-define (list a b) n))
+  (check-says #rx"match-define: this definition read state once.*state read: n" (require racket/match) (state n '(1 2)) (define (f) n) (match-define (list a b) (f)))
+  (check-equal? (compiling '(state n 1) '(define-values (a b) (snapshot (values n 2))) '(define-values (f g) (values (lambda () n) 1))
+                           '(unless (equal? (list a b g) '(1 2 1)) (error "wrong"))) ""))
 (test-case "a definition that reads state through a function is told of when it runs"
   (check-says #rx"this definition read state once.*state read: n" (state n 1) (define (f) (* 2 n)) (define m (f)))
   (check-equal? (compiling '(state n 1) '(define (f) (* 2 n)) '(define m (snapshot (f))) '(define k (+ 1 2))) ""))
+
+;; What is raised in something shown says where that is, though it was Rally that called it
+(define-runtime-path faults "language-faults.rkt")
+(test-case "an error in what is shown or derived says in which expression, at first and after a change"
+  (define fault! (dynamic-require faults 'set-fault!))
+  (define open (dynamic-require faults 'open-main-window))
+  (define (opened how) (fault! how) (with-handlers ([exn:fail? exn-message]) (window-close! (open)) ""))
+  (check-equal? (opened #f) "")
+  (check-regexp-match #rx"^string-append: contract.*in the expression at: [^\n]*language-faults.rkt:18:11$" (opened 'text))
+  (check-regexp-match #rx"in the expression at: [^\n]*language-faults.rkt:14:15$" (opened 'derived))
+  (check-regexp-match #rx"in the expression at: [^\n]*language-faults.rkt:19:10$" (opened 'branch))
+  (check-regexp-match #rx"in the expression at: [^\n]*language-faults.rkt:20:25$" (opened 'option))
+  (check-regexp-match #rx"set by something that is being shown.*in the expression at: [^\n]*language-faults.rkt:21:27$" (opened 'set))
+  (fault! #f)
+  (in-a-window (w (open))
+    (define heard (make-log-receiver (current-logger) 'error 'rally))
+    (fault! 'text)
+    (check-regexp-match #rx"callback failed: string-append.*in the expression at: [^\n]*language-faults.rkt:18:11" (vector-ref (sync/timeout 0 heard) 1))))
 
 ;; What stands in a branch has no right value once the branch is over, and doesn't hear of the change that ends it
 (module branches "../rally/language.rkt"

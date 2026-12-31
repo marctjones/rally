@@ -17,11 +17,16 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.77
+## After 0.78
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-What Marc chose on 2026-12-30 is released. What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+Marc chose what comes next on 2026-12-31, after a review of how Rally uses Skia, a release each:
+
+1. **Drawing into the window's own memory.** On Linux, handing the finished pixels to the window takes longer than drawing them, and on Windows the window is held twice. How much can be gained is not proven, so it is measured first.
+2. **Accessible PDFs**: headings, the reading order, descriptions of pictures, links and the language, which screen readers and archives need.
+
+After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
@@ -522,3 +527,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **A script of what was done** (#741): steps that a person picks afterwards become a command that does them again, as one step. What an assistant proposes is the same thing.
 - **Fieldbook has both** (#741). What was left over is in #755.
+
+## 0.78: clear small pictures, and several cores (released)
+
+- **A large picture shown small is clear, and a very large window is repainted on several cores** (#759).
+- **The language says where a mistake is**, and refuses state that is read once by a definition of several names (#756).

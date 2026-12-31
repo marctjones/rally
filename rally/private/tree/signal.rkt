@@ -38,7 +38,7 @@
 ;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
 ;; other (base/interface-thread.rkt). Another thread uses signal-post!; the
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "change-hooks.rkt" "../base/interface-thread.rkt")
+(require (only-in "../base/site.rkt" with-place) "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "change-hooks.rkt" "../base/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
@@ -184,7 +184,7 @@
      (lambda ()
        (begin0
          ;; in a call that can be ended (invoker.rkt) a break ends the thunk alone, and is what a reader gets
-         (with-handlers ([(lambda (e) (or (not (exn:break? e)) (innermost-call))) (lambda (e) (values (void) (box e)))])
+         (with-handlers ([(lambda (e) (or (not (exn:break? e)) (innermost-call))) (lambda (e) (values (void) (box (with-place e))))])
            (values (parameterize ([reading t]) (interruptible (lambda () (run-as (derived-owner s) (derived-thunk s))))) #f))
          (set! done? #t)))
      ;; a break or a jump out leaves it to be computed again

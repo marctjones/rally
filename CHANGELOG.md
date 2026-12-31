@@ -5,8 +5,23 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-- **Pictures shown at less than half their size are sharp and even** (#759): a scanned page as a thumbnail has all its lines and letters that can be read. Such a picture takes a third more memory from then on.
-- A large repaint, of 4 million pixels or more, is drawn on up to four cores on Linux and Windows, and opaque boxes are filled in a plainer way (#759). A frame no longer sends a leftover message to the log.
+## 0.78, beta (31 December 2026)
+
+**Large pictures shown small are clear, and a very large window is repainted on several cores.** A program in `#lang rally` that reads state once with `define-values` or `match-define` gets an error now; [docs/MIGRATION.md](docs/MIGRATION.md) says what to write. No other program has to change.
+
+- **Pictures shown at less than half their size are sharp and even** (#759): a scanned page shown as a thumbnail can be read, where letters were broken and thin lines were missing. Such a picture takes a third more memory from then on. PDFs are as they were.
+- **A repaint of 4 million pixels or more is drawn on up to four cores**, on Linux and Windows (#759). That is a large window on a dense screen: at 2880 x 1800 on four cores, a frame while scrolling takes up to 35 % less time, for half as much processor time again to twice as much. In smaller windows it would gain nothing, so nothing changes there. The Mac draws on its graphics card.
+- Tables scroll a little faster in windows of every size, about 10 % on Linux, since opaque boxes are filled in a plainer way (#759). A frame no longer sends a leftover message to the log.
+- **In `#lang rally`, an error in what is shown or derived says where that is** (#756): its message ends with "in the expression at", and the file, line and column. Before, only lines of Rally's own were there. Setting state while something is shown says it too.
+- Corrected: in `#lang rally`, `define-values`, `match-define` and Rhombus's `def (a, b)` could read state once, and what was shown of it never changed. Now that is an error, as it is with `define` (#756). [docs/MIGRATION.md](docs/MIGRATION.md) says what to write.
+- The manual says when to write a `part`, and when a procedure.
+
+The native libraries are new, set 22, in the release `rally-native-0.78`. Their interface is the same, so a program that builds them from the submodule works with its old ones, and gets the new drawing once it builds them again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.78"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.78"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
 
 ## 0.77, beta (30 December 2026)
 

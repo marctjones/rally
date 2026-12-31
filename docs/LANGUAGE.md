@@ -121,10 +121,13 @@ under such names as `rally/rhombus/grid`.
 | an option that a control, a part or a window hasn't, with the one that was meant | a value that an option doesn't take |
 | setting a derived value; a field that shows one and has no `#:on-change` | setting a part's parameter that was given no state |
 | a control that a screen reader could not name | setting state while something is being shown |
-| a definition that reads state once, in sight | the same through a function |
-| an event given what is done at once, `#:action (set! n 2)` | |
+| a definition that reads state once, in sight, also of several names (`define-values`, `match-define`) | the same through a function |
+| an event given what is done at once, `#:action (set! n 2)` | an error in an expression that is shown or derived, whichever function raised it |
 | a text or a number where an element belongs | |
 | an `each` without a key, or with one that says nothing of the item; two windows that open by themselves; a window without an element | |
+
+Each expression that follows state is evaluated under a mark of its place (`rally/private/base/site.rkt`), and a computed signal puts that place at the end of the message of what was raised under it. This costs nothing that can be
+measured: a row takes 13 µs to make with and without it. An exception of a program's own opaque type can't be made again with another message, so for that one only the log has the place.
 
 An option's value is not checked earlier, though a contract is there for each: that would load Rally into the compiler. In Rhombus's notation misspelt options are said in its own spelling, and
 the other messages still show Racket's.
@@ -250,6 +253,9 @@ file; a name that only the file has stays in the file, so an older program doesn
 **Choices.** `kept` is a word beside `state` and not an option of it, since it is the first thing a reader wants to know of a value. The application stays a `window` and gets no form of its own, so a program grows into one without being rewritten.
 A command's body sets state and is no function from an old value to a new: that is how the rest of the language reads. What it costs is asking beforehand what a command would do (`change-command-result`); a program that needs this, as one with proposals does, keeps the change
 in a function of its own and calls that in the command.
+
+**Part or procedure.** A parameter of a `part` follows, one of a procedure is a plain value. So a piece whose arguments never change while it is shown is a procedure, or nearly each definition in it
+would have to be `derived` (Rackmac's trial, 2026-12-31). The manual says when to write which.
 
 **A piece of the window that chooses its view is a `part`.** A place for an element that is any other expression than `if`, `cond`, `case`, `when`, `unless` or an element is computed: it is run again, and its elements made again, when something it reads changes. So a
 function that reads state with `case` or `match` and gives a view loses the caret and what is typed at each change; as a `part` it has its choices followed. Where a view shall be made again for each key, `(let ([k key]) ...)` says so.

@@ -1252,3 +1252,18 @@ a list of texts in a scroll area with a bar, another text for one of them or for
 A scroll area with a bar laid out all it holds twice at any change, once in its whole width to see whether it needs the bar and once beside it, and painted all
 of it again. It asks for the height now, and lays out and paints the row that changed. What is left for one row grows with the list, since the list is compared
 item by item with the one before.
+
+## A frame while scrolling, 0.77 and 0.78, Linux, 2026-12-31
+
+Four cores of a cloud machine, Racket 9.3, headless, a window of 1440 x 900 units. Milliseconds for a turn of the wheel with its frame, and in brackets the processor time of all threads; medians, the lower of two runs in turn.
+
+| | 0.77, twice as dense | 0.78 | 0.77, one pixel to a unit | 0.78 |
+|---|---|---|---|---|
+| a form | 7.1 (7.3) | 5.5 (11.3) | 4.2 (4.4) | 4.1 (4.3) |
+| a table | 5.7 (5.8) | 3.7 (8.6) | 3.1 (3.3) | 2.8 (2.9) |
+| rich text | 2.9 (3.1) | 2.1 (5.1) | 1.5 (1.6) | 1.5 (1.6) |
+| plain text | 2.0 (2.2) | 1.5 (3.4) | 1.1 (1.2) | 1.1 (1.1) |
+| a list | 1.4 (1.5) | 1.3 (3.4) | 0.7 (0.7) | 0.7 (0.7) |
+
+The first two columns are frames of 5.2 million pixels, which 0.78 draws on four cores (#759). At 2.6 and 3.7 million pixels several cores took 0 to 25 % less time for some 40 % more processor time, and at 0.7 and 1.3 million mostly more time, so frames below 4 million pixels
+stay on one. The most memory that this used was 373 MB with 0.77 and 343 with 0.78 in the dense window, 290 and 292 in the other.

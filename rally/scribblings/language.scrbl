@@ -91,7 +91,7 @@ The options are those of @racket[open-window], which may follow state, and four 
 @item{@racket[#:on-open], a procedure called when the window is open}]}
 
 @defform[(part (name parameter ...) definition ... element)]{Defines a component. A parameter is written as a procedure's: @racket[x], @racket[[x default]] or @racket[#:x x]. It follows what the part is
-given. A piece of a window that chooses between views should be a part: a procedure that does so has its elements made again at each change, and a field in them loses what is typed. A part that is given a state can set it: @racket[(part (stars value) (button "More" #:action (lambda () (set! value (add1 value)))))].}
+given. For when to write one, and when a procedure, see @secref["language-part-or-procedure"]. A part that is given a state can set it: @racket[(part (stars value) (button "More" #:action (lambda () (set! value (add1 value)))))].}
 
 @defform[(each ([x items]) #:key key option ... definition ... element)]{An element for each item of a list. @racket[key] is an expression over @racket[x], and must be different for each. The options are those of a
 @racket[column] in which the elements stand.}
@@ -151,6 +151,31 @@ A file is a line for each name with its value as Racket writes it, and is read a
 
 A list of thousands that is edited in place is better as @racket[state] of its own: each change to something kept is a new value.
 
+@section[#:tag "language-part-or-procedure"]{A part or a procedure}
+
+Both make a piece of a window, and both can have @racket[state] of their own. They differ in what a parameter is. In a @racket[part] it follows what the part is given, so nearly each definition that uses it is a
+@racket[derived]. In a procedure it is a plain value, and @racket[define] is right.
+
+@itemlist[
+@item{@bold{Write a part} when what it is given can change while it is shown, as the title of a task that can be renamed, or when it is to set a state that it is given.}
+@item{@bold{Write a part} when the piece chooses between views by itself, with @racket[if], @racket[cond] or @racket[case] as its element. A procedure that does so has its elements made again at each change, and a field in them loses what is typed.}
+@item{@bold{Write a procedure} when what it is given stays the same for as long as it is shown: an open file, a window's settings, a procedure to call, or an item whose key is all that tells it from the others.}]
+
+A procedure for a book that stays the same, in a program with a state @racketidfont{size}:
+
+@racketblock[
+(define (book-view b)
+  (define heading (string-upcase (book-title b)))
+  (state open? #f)
+  (column (text heading #:width (* 20 size))
+          (button "Open" #:action (lambda () (set! open? #t)))
+          (when open? (text (format "~a pages" (book-pages b))))))]
+
+As a part it would need @racket[(derived heading (string-upcase (book-title b)))], though the heading never changes. The arguments of its controls follow state as everywhere: @racketidfont{size} here.
+Only a @emph{definition} in a procedure should read no state. Nothing gets stale by it, but the whole piece is made again when that state changes, and its own state begins anew. Write @racket[derived] there too.
+
+If you are unsure, write a part: it is never wrong, only longer.
+
 @section[#:tag "language-mixing"]{Together with plain Racket}
 
 A module of the language provides its state, parts and windows as any names. In a module of plain Racket the name of a state is its value at that moment, and a part is a procedure that returns an element.
@@ -178,7 +203,9 @@ Each is shown at its place in the file:
 @item{a text or a number where an element belongs}
 @item{an @racket[each] without a key, a window without an element, and two windows that would open by themselves}]
 
-A value that an option doesn't take is found when the program runs, and the error names the line.
+What shows only when the program runs names a line too. For a value that an option doesn't take it is that of the control. For an error in what is shown or derived, also one that a procedure
+called there raises, and for state that is set there, the message ends with @italic{in the expression at}, and the file, line and column. Where an exception is of a structure type of the
+program's own that isn't transparent, its message stays as it is, and only Rally's log says so.
 
 @section[#:tag "language-rhombus"]{In Rhombus's notation: @tt{#lang rally/rhombus}}
 

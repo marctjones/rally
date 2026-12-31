@@ -142,7 +142,12 @@
     #:datum-literals (group def op = block)
     [(group def x:id (op =) v ...+) #`(checked-define x #,(read-of #'(v ...)) (define x #,(block-expression (syntax->list #'(v ...)))))]
     [(group def x:id (block . v)) #`(checked-define x #,(read-of #'v) (rhombus-top #,g))]
+    [(group def left ... (op =) v ...+) #:when (several-names? #'(left ...)) #`(checked-define values #,(read-of #'(v ...)) (rhombus-top #,g))]
+    [(group def left ... (block . v)) #:when (several-names? #'(left ...)) #`(checked-define values #,(read-of #'v) (rhombus-top #,g))]
     [_ #`(rhombus-top #,g)]))
+;; values(a, b) or (a, b) before the value, and not f(a, b), which is a pattern of the program's own
+(define (several-names? left)
+  (syntax-parse left #:datum-literals (parens values) [((~optional values) (parens _ _ ...)) #t] [_ #f]))
 ;; def at the top of a module
 (define (value-definition original tail)
   (define (checked x v) (s-exp->defn-group #`(checked-in-module #,x #,(read-of v) (rhombus-top #,(extract-group original)))))
@@ -150,6 +155,8 @@
     #:datum-literals (op = block)
     [(x:id (op =) v ...+) (checked #'x #'(v ...))]
     [(x:id (block . v)) (checked #'x #'v)]
+    [(left ... (op =) v ...+) #:when (several-names? #'(left ...)) (checked #'values #'(v ...))]
+    [(left ... (block . v)) #:when (several-names? #'(left ...)) (checked #'values #'v)]
     [_ original]))
 ;; What v reads when it is evaluated, for the check of a definition: without its procedures, and without the calls that follow what they are given
 ;; or that say snapshot. A name counts as Rally's here also where a program has one like it; the check when the program runs sees that
