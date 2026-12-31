@@ -1307,3 +1307,31 @@ A text of 1,500 paragraphs, 300 pages of A4, on a cloud machine, headless; the l
 | memory in use after it | 183 MB | 181 MB |
 
 A photograph of 512 x 512 in a JPEG of 77 KB makes a PDF of 79 KB, for 752 KB as pixels (#763).
+
+## Drawing on the graphics card, Linux and Windows, the trial, 2026-12-31
+
+What the trial costs, off and on (`RALLY_GPU`), on machines without a graphics card. **How fast a real card is has not been measured.** With `any` a software driver plays the card (llvmpipe, and Microsoft's
+Basic Render Driver), which shows only that it works. The library is 14.3 MB on Linux, where it was 12.3, and 14.7 MB on Windows, compiled with Skia's ready-made files.
+
+A window at rest, and from launch to the first frame. Linux: private memory of a window of 1200 x 900, the median; Windows: GitHub's machine, a window of 1000 x 700, the medians of two rounds of five starts.
+
+| | before | off | on, no card | any |
+|---|---|---|---|---|
+| Linux, memory | 196 MB | 197 | 222 | 260 |
+| Linux, start | 797 ms | 800 | about 40 more | about 100 more |
+| Windows, memory | | 220 MB | 220 to 222 | 256 to 258 |
+| Windows, start | | 1,213 and 1,031 ms | 981 and 962 | 1,087 and 997 |
+
+With `off` Windows loads none of Direct3D's DLLs. A frame at the median, by `rally-tools/host-bench.rkt`, in ms:
+
+| | Linux, processor | Linux, `any` | Windows, processor | Windows, `any` |
+|---|---|---|---|---|
+| typing | 0.79 | 1.47 | 0.76 | 1.02 |
+| scroll | 0.87 | 2.69 | 0.81 | 4.14 |
+| full | 5.48 | 9.27 | 5.06 | 9.89 |
+
+With two buffers in the swap chain and not three, typing took 15.8 ms on Windows: each frame waited for the display's refresh.
+
+On a computer with a card, about a minute and a half, windows open meanwhile:
+
+    racket rally-tools/card-trial.rkt
