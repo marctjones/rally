@@ -26,12 +26,15 @@
                            (list (list 'row (text-table-cell-row cell)) 'TR)
                            (list (list 'cell (text-table-cell-from cell)) (if head? 'TH 'TD) (and head? 'column) (text-table-cell-column-span cell) (text-table-cell-row-span cell))))
                    '())))
-     (define path (append around (paragraph-path (marking-notes m) f start around)))
+     (define own (paragraph-path (marking-notes m) f start around))
+     ;; an empty line is no paragraph to be read, but an empty cell or item is there
+     (define path (append around (if (and (= start (flow-row-start line) (flow-row-end line)) (null? (cdr own))) '() own)))
      (lambda (what thunk)
        (let in ([path path])
-         (define last? (null? (cdr path)))
+         (define last? (or (null? path) (null? (cdr path))))
          (define (draw) (if last? (thunk) (in (cdr path))))
-         (match (car path)
+         (match (and (pair? path) (car path))
+           [#f (thunk)]
            [(list key kind scope columns rows) (draw-marked! g key kind draw #:scope scope #:columns columns #:rows rows)]
            [(list _ 'LBody) #:when (and last? (eq? what 'marker)) (draw-marked! g 'marker 'Lbl thunk)]
            [(list key kind) (draw-marked! g key kind draw)])))]))

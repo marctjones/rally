@@ -15,6 +15,7 @@
     (append-map (match-lambda
                   [(vector 'text shaped _ ...) (map styled-run-text (shaped-text-runs shaped))]
                   [(vector 'translate _ _ inner) (loop inner)]
+                  [(vector (or 'part 'letters) _ inner) (loop inner)]
                   [(vector 'clip _ _ _ _ inner) (loop inner)]
                   [(vector 'opacity _ _ _ _ _ inner) (loop inner)]
                   [_ '()])
