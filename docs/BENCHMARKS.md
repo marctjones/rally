@@ -1267,3 +1267,16 @@ Four cores of a cloud machine, Racket 9.3, headless, a window of 1440 x 900 unit
 
 The first two columns are frames of 5.2 million pixels, which 0.78 draws on four cores (#759). At 2.6 and 3.7 million pixels several cores took 0 to 25 % less time for some 40 % more processor time, and at 0.7 and 1.3 million mostly more time, so frames below 4 million pixels
 stay on one. The most memory that this used was 373 MB with 0.77 and 343 with 0.78 in the dense window, 290 and 292 in the other.
+
+## A frame in a real window, 0.78 and #765, Linux and Windows, 2026-12-31
+
+A list of 5,000 rows, one pixel to a unit. Milliseconds from a turn of the wheel until the frame is handed to the window system; medians of 80 frames or more, and the range over the runs, which took both versions in turn.
+
+| | 0.78 | with #765 |
+|---|---|---|
+| Linux (Xvfb, a cloud machine), 2400 x 1350 | 6.7 to 6.9 | 2.7 to 3.1 |
+| Linux, 1200 x 800 | 2.2 to 2.4 | 1.4 |
+| Windows (GitHub's machine), 1024 x 689 | 1.4 to 1.7 | 1.2 to 1.4 |
+| Windows, 848 x 605 | 1.5 to 1.8 | 1.2 to 1.4 |
+
+A new size costs what it did. On Linux the process held 286 MB for 305 in the large window. Windows was measured in small windows only, since the machine's screen is no larger.

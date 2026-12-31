@@ -5,7 +5,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-- **Windows on Linux are redrawn in about half the time** (#765): Rally draws on the memory that the window is shown from, where it made a copy for GTK. A frame while scrolling took 2.9 ms where it took 6.9 in a window of 2400 x 1350, and 1.4 where it took 2.2 in one of 1200 x 800. On Windows the copy is gone too.
+- **Windows on Linux are redrawn in about half the time** (#765): Rally draws on the memory that the window is shown from, where it made a copy for GTK. A frame while scrolling took 2.9 ms where it took 6.9 in a window of 2400 x 1350, and 1.4 where it took 2.2 in one of 1200 x 800. On Windows, where a copy is cheaper, a frame takes 10 to 20 % less time: 1.3 ms for 1.6 at 1024 x 689.
   A window is held once, not twice, on both: 20 MB less for the large one on Linux.
 
 ## 0.78, beta (31 December 2026)
