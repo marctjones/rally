@@ -91,6 +91,23 @@
                '(define long (caddr (sort times >)))
                '(unless (< long (* 0.4 full)) (error "a letter waited" long full))
                '(unless (< more 100000000) (error "what is in use grows" more)))))
+    (test-case "garbage does not pile up while somebody types on and the program makes something large now and then, as a copy of unsaved work (#745)"
+      (tried rally `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) a-document (open-it! 1200000)
+             `((dynamic-require (string->path ,(path->string memory)) 'give-back-memory!)) count-full
+             `(define (input!) (,(of-put-off 'put-off-until!) (+ (current-inexact-milliseconds) 1e6) #t))
+             '(define at-first (current-memory-use))
+             '(define most 0)
+             '(define copy #f)
+             '(void (count!))
+             '(for ([i 1600])
+                (input!)
+                (when (= 0 (modulo i 100)) (set! copy (for/list ([j 500000]) (cons j j))))
+                (for ([j 1000]) (make-vector 100 j))
+                (set! most (max most (current-memory-use))))
+             '(let ([n (count!)]) (unless (zero? n) (error "collected while somebody typed" n)))
+             ;; the copy is some 20 MB, and 16 of them and what the letters leave are 1,600; without the correction 270 pile up, with it 130
+             '(unless (< (- most at-first) 200000000) (error "garbage piled up" (- most at-first)))
+             '(void (length document) (length copy))))
     (test-case "what opening something large leaves is collected as soon as the program rests, unless somebody types (#745)"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define (of file name) `(dynamic-require (string->path ,(path->string file)) ',name))

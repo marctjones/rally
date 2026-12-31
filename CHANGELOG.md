@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **No freeze any more when somebody types on from the moment a long document opens** (#745). While somebody types, Rally collects no garbage that would take long, and took any part of memory over 32 MB for that. So garbage
+  piled up there, until all of it was collected at once. Now it goes by how much of a part is probably in use. In Rackmac with a Word file of 141 pages, on Linux, three runs of 400 letters each: the longest letter took 485 to 548 ms
+  before, and 33 to 44 now. The program held up to 965 MB before, and 656 now.
+
 ## 0.81, beta (31 December 2026)
 
 **A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
