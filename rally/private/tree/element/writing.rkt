@@ -9,17 +9,17 @@
 ;; change and what shows after it.
 ;; Until the reads go by the numbers (rally #799), what an element was given is kept twice: in `locals` by name, and by number (slots.rkt).
 (define (set-local! el name v)
-  (change-locals! el name (hash-set (element-locals el) name v))
-  (define i (slot-index el name))
-  (when i (slot-set! el i v)))
+  (change-locals! el name (hash-set (element-locals el) name v)
+                  (lambda (i) (slot-set! el i v))))
 (define (clear-local! el name)
-  (change-locals! el name (hash-remove (element-locals el) name))
-  (define i (slot-index el name))
-  (when i (slot-clear! el i)))
-(define (change-locals! el name locals)
+  (change-locals! el name (hash-remove (element-locals el) name)
+                  (lambda (i) (slot-clear! el i))))
+;; by-number!: the same change, made to the slots, given the property's number
+(define (change-locals! el name locals by-number!)
   (define host (and (eq? name 'clip-children?) (element-host (element-root el))))
   (when host ((tree-host-subtree host) el '(paint)))
   (set-element-locals! el locals)
+  (let ([i (slot-index el name)]) (when i (by-number! i)))
   (when host ((tree-host-subtree host) el '(paint))))
 
 ;; A property that follows a signal: its local value is the signal's, now and after

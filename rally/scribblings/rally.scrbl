@@ -7,7 +7,7 @@
                      rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners
                      rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/diagram rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
-                     (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
+                     (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described property-spec-index property-spec-at event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
                      (only-in rally/private/drawing/look label-layout label-layouts-made text-width box-pad-x text-pad-y)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
@@ -7034,12 +7034,14 @@ examined, as data.
 @defstruct*[property-spec ([name symbol?] [default any/c] [inherits? boolean?]
                            [affects (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]
                            [contract flat-contract?] [comparable? boolean?] [required? boolean?]
-                           [default-source any/c] [described (or/c 'data 'no event-form?)]) #:transparent]{A property: its value when nothing
+                           [default-source any/c] [described (or/c 'data 'no event-form?)]
+                           [index (or/c #f exact-nonnegative-integer?)]) #:transparent]{A property: its value when nothing
 gives it one, whether the elements below take theirs from it, what a change to it calls for, and which values it accepts.
 One that is not @racket[comparable?], such as a painter, counts as changed whenever it is set. A constructor must be given one that is @racket[required?]; write
 @racket[#:required] in @racket[properties] for it. The @racket[default-source] is the expression @racket[properties] was given
 for the default, as a datum, which this manual shows. @racket[described] is what it is in a view described as data: @racket['data], @racket['no], or an
-event.}
+event. The @racket[index] is the property's number in the element type that has it, from 0, and @racket[#f] for one that is in no
+type yet: the properties that every element has come first, with the same numbers in every type, and a type's own follow.}
 @defstruct*[event-form ([value (or/c #t procedure?)] [of (or/c #f symbol?)]) #:transparent]{What @racket[#:event] in @racket[properties] makes:
 the procedure that gives what an event carries, from the element and the callback's arguments, and the property that the person changed
 with it. With @racket[#t] the kind of view makes the value itself.}
@@ -7049,6 +7051,8 @@ with it. With @racket[#t] the kind of view makes the value itself.}
                              [#:required? required? boolean? #f] [#:default-source source any/c #f]
                              [#:described described (or/c 'data 'no event-form?) 'data])
          property-spec?]{}
+@defproc[(property-spec-at [p property-spec?] [index exact-nonnegative-integer?]) property-spec?]{The property @racket[p] with that
+number: an element type gives each of its properties one, so a list of properties can serve several types.}
 @deftogether[(@defproc[(property-accepts? [p property-spec?] [v any/c]) boolean?]
               @defproc[(property-same? [p property-spec?] [a any/c] [b any/c]) boolean?]
               @defproc[(property-spec-affects-layout? [p property-spec?]) boolean?])]{Whether @racket[v] meets the

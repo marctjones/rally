@@ -131,4 +131,6 @@
   (define el (one #:alpha 5))
   (slot-set! el (slot-index el 'alpha) 6)
   (check-exn #rx"differs" (lambda () (call-with-slot-checks (lambda () (property el 'alpha)))))
-  (check-eqv? (property el 'alpha) 5 "and costs nothing where it is off"))
+  ;; off, also in a run that has it on for everything (RALLY_CHECK_SLOTS)
+  (check-slots! #f)
+  (check-eqv? (property el 'alpha) 5 "and nothing is compared where it is off"))

@@ -300,6 +300,36 @@ separate mechanism: set on a subtree and read by descendants. Layout hints (`#:g
 `#:grid-row` and the rest) are properties every element has and its parent reads. Applications never set a
 property after construction; they change the signal they passed.
 
+**Properties by number (#797, #798; the reads follow in #799).** A type numbers its properties when it is defined
+(`element/type.rkt`): the properties that every element has come first, in the order of `base-properties`, so each of them
+has the same number in every type; the type's own follow in the order declared. One of its own with the name of one that
+every element has takes that one's number. The type holds its `property-spec`s and their defaults as vectors by number,
+and each spec knows its number (`property-spec-index`).
+
+What an element was given is kept by those numbers (`element/slots.rkt`), and not as one place for each property: a type
+has fifty to ninety properties, an element is given two or three, and a layout reads some fifteen of each child, nearly
+all of them not given. Two fixnums say which properties the element was given, a bit for each number (sixty in each, so
+a type has at most 120 properties and is refused beyond that where it is defined), and one small vector holds those
+values in the order of their numbers. A read of a property not given is a test of one bit; of one given, a count of the
+bits below it (`fxpopcount`) and one vector read. The vector is replaced at each set and never changed, so `eq?` on it
+says that nothing was given or taken since. An element costs sixteen bytes for the two words and eight for each value,
+whatever its type has.
+
+A read by a quoted name needs no search: for a property that every element has, the number is a constant where the read
+is written. Any other name is read where the element's type is often not known (a panel reads a property of any child), so
+the name gets a number of its own for the process, asked once when the module that reads it starts
+(`property-name-number`), and each type keeps a vector from name numbers to its own numbers, or -1
+(`type-slot-index`). That is a variable, a vector read in the type and one in the element. The table of name numbers is
+swapped whole, so any thread may ask.
+
+A resolved style is one value shared by all elements of one type in one state with one style class under one theme
+(`mechanisms/style.rkt`): the values its rules give, as a vector by the type's numbers; the same laid over the type's
+defaults, which is what a read falls to when the element was not given the property; and what the rules say under names
+that are no property of the type (`transition`, a part's look), by name.
+
+Until #799 moves the reads, both structures are kept, and `RALLY_CHECK_SLOTS=1` (or `call-with-slot-checks`) compares
+the read by number with the read by name at every read of a property.
+
 A property given a signal follows it: `bind-property!` observes the signal and sets the local value on each
 change. Later values are checked against the property's contract too: one that fails is reported through the
 invoker and the last good value stays (`check-bound-values?` turns this off). An element in no root follows nothing (section 5, "Lifetimes").
