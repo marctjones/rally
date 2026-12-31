@@ -10,7 +10,7 @@
 ;; longer. Two clips, two translations or two scales that are alike are compared by what is in them. An operation that does not
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
 ;; own clip gets damage no larger than the parts that changed. Once that is all of a clip, the rest in it is not compared.
-(require "../base/contract.rkt" racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
+(require "../base/contract.rkt" racket/flonum racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
 (provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]
                        [same-drawing? (-> list? list? boolean?)]))
 
@@ -30,6 +30,9 @@
       [((vector 'opacity a x y w h in-p) (vector 'opacity a x y w h in-q))
        (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
        (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
+      [((vector 'blend m x y w h in-p) (vector 'blend m x y w h in-q))
+       (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
+       (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
       [((vector 'mask by x y w h m in-p) (vector 'mask by x y w h n in-q)) #:when (same-list? m n)
        (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
        (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
@@ -47,7 +50,7 @@
   (define (places-of op dx dy clip)
     (match op
       [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
-      [(or (vector 'opacity _ x y w h _) (vector 'mask _ x y w h _ _)) (inside (rect x y w h) 1 dx dy clip)]
+      [(or (vector 'opacity _ x y w h _) (vector 'blend _ x y w h _) (vector 'mask _ x y w h _ _)) (inside (rect x y w h) 1 dx dy clip)]
       [(vector 'shadow shadows x y w h _)
        (define-values (l t r b) (shadow-reach shadows))
        (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
@@ -58,6 +61,9 @@
        (inside (rect x y w h) (add1 width) dx dy clip)]
       [(vector 'stroke-line _ width x0 y0 x1 y1 _ ...)
        (inside (rect (min x0 x1) (min y0 y1) (abs (- x1 x0)) (abs (- y1 y0))) (add1 width) dx dy clip)]
+      [(vector 'points _ size _ places) (inside (box-round places) (add1 (/ size 2)) dx dy clip)]
+      [(vector 'triangles places _ _) (inside (box-round places) 1 dx dy clip)]
+      [(vector 'corners _ _ _ _ a b c d _) (inside (box-round (for*/flvector ([p (in-list (list a b c d))] [v (in-list (list (car p) (cdr p)))]) (real->double-flonum v))) 1 dx dy clip)]
       [(vector 'smoothing _) (list clip)]   ; holds for all that is drawn after it in this clip
       [_ (list clip)]))
   (remove-duplicates (compare was now 0 0 area)))
@@ -72,6 +78,18 @@
      (let loop ([as as] [bs bs] [found '()])
        (if (null? as) (reverse found)
            (let ([more (f (car as) (car bs))]) (if (memq clip more) (list clip) (loop (cdr as) (cdr bs) (append (reverse more) found))))))]))
+
+;; The box round places, x and y in turn.
+(define (box-round places)
+  (define n (flvector-length places))
+  (cond [(zero? n) (rect 0 0 0 0)]
+        [else
+         (define-values (x0 y0) (values (flvector-ref places 0) (flvector-ref places 1)))
+         (define-values (l t r b)
+           (for/fold ([l x0] [t y0] [r x0] [b y0]) ([i (in-range 2 n 2)])
+             (define-values (x y) (values (flvector-ref places i) (flvector-ref places (add1 i))))
+             (values (flmin l x) (flmin t y) (flmax r x) (flmax b y))))
+         (rect l t (- r l) (- b t))]))
 
 ;; r grown by margin, for what a fill's or a pen's edge spreads, out to whole points and cut by clip: a list of one or none. The very clip
 ;; where that is all of it.
@@ -97,6 +115,8 @@
     [(_ _) #:when (eq? p q) #t]
     [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
     [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
+    [((vector 'blend m x y w h a) (vector 'blend m x y w h b)) (same-list? a b)]
+    [((vector 'corners x y w h k l m n a) (vector 'corners x y w h k l m n b)) (same-list? a b)]
     [((vector 'mask by x y w h m a) (vector 'mask by x y w h n b)) (and (same-list? m n) (same-list? a b))]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
     [((vector 'transform x y r sx sy a) (vector 'transform x y r sx sy b)) (same-list? a b)]

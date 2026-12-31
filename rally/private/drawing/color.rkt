@@ -5,13 +5,14 @@
 ;;   (rgba r g b [a])         a colour: red, green and blue from 0 to 255, and how much it covers, 0 to 1
 ;;   (parse-color v)          v: "#RRGGBB", "#AARRGGBB" (XAML's order), an rgba or a colour name -> an rgba
 ;;   (color->hex c)           "#RRGGBB", or "#AARRGGBB" when c is translucent
+;;   (color-word c)           #xAARRGGBB, as a flonum
 ;;   (color-over fg bg)             fg composited onto bg (both colours), an opaque rgba
 ;;   (color-shade c dl)             c with its HSL lightness moved by dl (-1..1), as Avalonia and WinUI
 ;;                            derive an accent's light and dark shades
 ;;   (color-with-alpha c a)   c, covering as much as a says
 ;;   (relative-luminance c)   WCAG 2.x relative luminance, 0..1
 ;;   (contrast-ratio a b)     WCAG 2.x contrast ratio, 1..21, of two opaque colours
-(require racket/math racket/string "../base/contract.rkt")
+(require (only-in racket/flonum ->fl) racket/math racket/string "../base/contract.rkt")
 (provide
  (contract-out
   [rgba (->* (byte? byte? byte?) ((real-in 0 1)) rgba?)]
@@ -23,6 +24,7 @@
   [color/c flat-contract?]
   [color-string? (-> any/c boolean?)]
   [parse-color (-> color/c rgba?)]
+  [color-word (-> color/c flonum?)]
   [color->hex (-> color/c string?)]
   [color-over (-> color/c color/c rgba?)]
   [color-shade (-> color/c real? rgba?)]
@@ -96,6 +98,12 @@
         "steelblue" #x4682B4 "tan" #xD2B48C "teal" #x008080 "thistle" #xD8BFD8 "tomato" #xFF6347
         "turquoise" #x40E0D0 "violet" #xEE82EE "violetred" #xD02090 "wheat" #xF5DEB3 "white" #xFFFFFF
         "whitesmoke" #xF5F5F5 "yellow" #xFFFF00 "yellowgreen" #x9ACD32))
+
+;; A colour as a display list has it where there are many: 0xAARRGGBB, as a flonum
+(define (color-word color)
+  (define c (parse-color color))
+  (define alpha (rgba-alpha c))
+  (->fl (+ (* 16777216 (if (eqv? alpha 1.0) 255 (exact-round (* 255 alpha)))) (* 65536 (rgba-red c)) (* 256 (rgba-green c)) (rgba-blue c))))
 
 (define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
 (define (color->hex c0)

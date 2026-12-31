@@ -5,22 +5,15 @@
 ;;   engine                                 the name in the shaped text it can draw
 ;;   (shape runs width direction indent justify?)   the backend's shape (drawing/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
-;;   (color-word c)                         a colour as the library takes it
 (require "../../base/contract.rkt" racket/list racket/string (only-in racket/math exact-round) (only-in racket/flonum ->fl) ffi/vector
          "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
          (only-in "../../base/text-lib.rkt" grapheme-floor))
 (provide engine
          (contract-out
           [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
-          [handle-id (-> any/c exact-positive-integer?)]
-          [color-word (-> color/c flonum?)]))
+          [handle-id (-> any/c exact-positive-integer?)]))
 (define engine 'skia)
 (define handle-id kept-id)
-
-(define (color-word color)
-  (define c (parse-color color))
-  (define alpha (rgba-alpha c))
-  (->fl (+ (* 16777216 (if (eqv? alpha 1.0) 255 (exact-round (* 255 alpha)))) (* 65536 (rgba-red c)) (* 256 (rgba-green c)) (rgba-blue c))))
 
 ;; ---- fonts ----------------------------------------------------------------------------------------
 
