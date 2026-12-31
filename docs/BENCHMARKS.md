@@ -1311,7 +1311,8 @@ A photograph of 512 x 512 in a JPEG of 77 KB makes a PDF of 79 KB, for 752 KB as
 ## Drawing on the graphics card, Linux and Windows, the trial, 2026-12-31
 
 What the trial costs, off and on (`RALLY_GPU`), on machines without a graphics card. **How fast a real card is has not been measured.** With `any` a software driver plays the card (llvmpipe, and Microsoft's
-Basic Render Driver), which shows only that it works. The library is 14.3 MB on Linux, where it was 12.3, and 14.7 MB on Windows, compiled with Skia's ready-made files.
+Basic Render Driver), which shows only that it works. The library is 14.3 MB on Linux, where it was 12.3, and 14.7 MB on Windows, where 0.81's published one is 12.0. That one was compiled in
+another way, so a part of the difference may be from there.
 
 A window at rest, and from launch to the first frame. Linux: private memory of a window of 1200 x 900, the median; Windows: GitHub's machine, a window of 1000 x 700, the medians of two rounds of five starts.
 
