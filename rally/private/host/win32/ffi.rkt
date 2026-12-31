@@ -186,6 +186,7 @@
 (define-user32 IsZoomed (_wfun _HWND -> _BOOL))
 (define-user32 IsIconic (_wfun _HWND -> _BOOL))
 (define-user32 EnableWindow (_wfun _HWND _BOOL -> _BOOL))
+(define-user32 IsWindowEnabled (_wfun _HWND -> _BOOL))
 (define-user32 SetForegroundWindow (_wfun _HWND -> _BOOL))
 (define-user32 CreateIconIndirect (_wfun _ICONINFO-pointer -> _pointer))
 (define-user32 DestroyIcon (_wfun _pointer -> _BOOL))

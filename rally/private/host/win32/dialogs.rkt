@@ -14,7 +14,7 @@
 ;;   (dialog-answer! d)          after closed!, on Racket's OS thread, once: the answer; frees d's memory
 ;;   (dismiss-dialog! d)         on Racket's OS thread, after open-dialog!: takes d away, or keeps it from staying when it does not show
 ;;       yet. closed! comes as ever, and the answer is #f
-;;   (make-dialog show! read owned)   another dialog: show! runs on its OS thread and makes foreign calls only; read makes
+;;   (make-dialog show! read owned #:over hwnd)   another dialog; hwnd is needed for one that may be taken away: show! runs on its OS thread and makes foreign calls only; read makes
 ;;       the answer of what it returned; owned is raw memory, freed after
 ;;   (task-dialog-available?) -> boolean
 ;;
@@ -33,7 +33,7 @@
 (define-runtime-path manifest "comctl6.manifest")
 (provide (contract-out
           [dialog? (c:-> any/c boolean?)]
-          [make-dialog (c:-> procedure? (c:-> any/c any/c) (listof any/c) dialog?)]   ; print.rkt's; show! is flat, as below
+          [make-dialog (->* (procedure? (c:-> any/c any/c) (listof any/c)) (#:over any/c) dialog?)]   ; print.rkt's; show! is flat, as below
           [file-dialog (c:-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                              (listof (list/c string? (listof string?))) boolean? boolean? dialog?)]
           [alert-dialog (c:-> any/c string? (or/c #f string?) (and/c (listof string?) pair?)
@@ -46,13 +46,15 @@
 ;; show!: on the dialog's OS thread, foreign calls only, gives a raw result; read: of that result, the
 ;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set
 ;; thread: a box: 'new, then Windows' number for that OS thread, once it can be sent messages, then 'over; or 'quit, when it was to go
-;; before it had begun. dismissed?: as Racket's OS thread knows it
-(struct dialog (show! read owned closed [result #:mutable] thread [dismissed? #:mutable]) #:authentic)
-(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f (box 'new) #f))
+;; before it had begun. dismissed? and disabled, the window that the dialog keeps from input, or #f: Racket's OS thread's own
+(struct dialog (show! read owned over closed [result #:mutable] thread [dismissed? #:mutable] [disabled #:mutable]) #:authentic)
+(define (make-dialog show! read owned #:over [over #f]) (dialog show! read owned over (make-os-semaphore) #f (box 'new) #f #f))
 ;; Two OS threads change the box. box-cas! may fail with nobody else at it
 (define (change! bx from to) (or (box-cas! bx from to) (and (eqv? (unbox bx) from) (change! bx from to))))
 
 (define (open-dialog! d closed!)
+  (define over (dialog-over d))
+  (set-dialog-disabled! d (and over (not (zero? (IsWindowEnabled over))) over))
   (call-in-os-thread
    (lambda ()
      (define number (GetCurrentThreadId))
@@ -71,6 +73,8 @@
 
 (define (dialog-answer! d)
   (os-semaphore-wait (dialog-closed d))   ; posted already: what makes the other thread's writes seen here
+  ;; one that ended by WM_QUIT leaves its window without input
+  (when (and (dialog-dismissed? d) (dialog-disabled d)) (EnableWindow (dialog-disabled d) 1))
   (begin0 (and (not (dialog-dismissed? d)) ((dialog-read d) (dialog-result d)))
           (for-each free (dialog-owned d))))
 
@@ -78,7 +82,12 @@
   (set-dialog-dismissed?! d #t)
   (unless (change! (dialog-thread d) 'new 'quit)
     (define number (unbox (dialog-thread d)))
-    (when (number? number) (PostThreadMessageW number WM_QUIT 0 0)))
+    (when (number? number)
+      ;; by its close box where it shows, so that its window has the input again before it goes. Where it doesn't, the second ends it,
+      ;; which one that has closed doesn't read
+      (define window (shown-dialog number))
+      (when window (PostMessageW window WM_CLOSE 0 0))
+      (PostThreadMessageW number WM_QUIT 0 0)))
   (void))
 
 ;; As Microsoft's documentation writes one
@@ -300,7 +309,8 @@
        [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~a" (hresult-text hr)) #f]
        [(<= first-id button (+ first-id (length buttons) -1)) (- button first-id)]
        [else #f]))   ; IDCANCEL: Escape or the close box
-   (list* pressed bs strings)))
+   (list* pressed bs strings)
+   #:over hwnd))
 
 ;; MessageBoxW: OK, OK/Cancel or Yes/No/Cancel, by how many buttons; the labels are Windows'
 (define (message-box hwnd message detail buttons title)
@@ -316,4 +326,5 @@
        [(1) (and (= r 1) 0)]
        [(2) (case r [(1) 0] [(2) 1] [else #f])]
        [else (case r [(6) 0] [(7) 1] [else #f])]))
-   (list words caption)))
+   (list words caption)
+   #:over hwnd))

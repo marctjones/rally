@@ -558,11 +558,12 @@
     (signal-set! over? #t)
     (check-false got)
     (for ([_ (if wait? 250 25)] #:break (and wait? (not (popup-of over)))) (run-host-step! #:timeout 0.02))
-    (check-false (popup-of over)))
+    (check-false (popup-of over))
+    (for ([_ 250] #:break (not (zero? (IsWindowEnabled over)))) (run-host-step! #:timeout 0.02))
+    (check-not-equal? 0 (IsWindowEnabled over) "the window takes input again"))
   (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg TDM_CLICK_BUTTON 100 0))))
   (check-equal? (wait-for-answer (lambda (done) (ask-choice w "Next?" '("Yes" "No") done))) 0)
-  (thread-wait person)
-  (check-not-equal? 0 (IsWindowEnabled over) "the window takes input again"))
+  (thread-wait person))
 
 ;; Windows says nothing when a clipboard is let go of, so it is tried again and again, and the interface thread does something else (#986)
 (check-case "a clipboard that another program holds stops no turn, and is set and read once it is free"
