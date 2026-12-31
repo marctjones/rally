@@ -247,7 +247,14 @@
     (step "typed into while hidden" (lambda () (text-view-run! el (lambda (c) (view-replace c "new " #:from 0 #:to 0)))))
     (step "shown again" (lambda () (set-property! el 'visible? #t)))
     (step "taken out" (lambda () (remove-child! (root-element r) el)))
-    (step "put back" (lambda () (append-child! (root-element r) el)))))
+    (step "put back" (lambda () (append-child! (root-element r) el)))
+    ;; moved, it keeps the list it drew (rally #1015): where it was and where it is are painted, and nothing else is stale
+    (define other (column #:grow 1 (button "Beside it")))
+    (step "a container beside it" (lambda () (insert-child! (root-element r) other 0)))
+    (step "moved into another container" (lambda () (move-child! el other)))
+    (step "typed into there" (lambda () (key! #\m)))
+    (step "moved before what is there" (lambda () (move-child! el other 0)))
+    (step "moved back" (lambda () (move-child! el (root-element r))))))
 
 (test-case "an element shown in a text is repainted with it, and what lies over the text stays"
   (define el (text-view (text-document text) #:grow 1
