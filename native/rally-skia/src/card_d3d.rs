@@ -13,7 +13,10 @@ struct Back { surface: Surface, stale: Stale }
 struct Window { chain: IDXGISwapChain3, backs: Vec<Back>, all: IRect, frame: u32, _target: IDCompositionTarget, _visual: IDCompositionVisual }
 pub struct System { windows: HashMap<isize, Window>, composition: IDCompositionDevice, queue: ID3D12CommandQueue, factory: IDXGIFactory4 }
 pub type Shown = ();
-const BUFFERS: u32 = 2;
+/// One is shown and one waits for the display's next refresh, so with two a frame that comes sooner would have to wait for it
+const BUFFERS: u32 = 3;
+/// Microsoft's vendor and the device of its driver that draws on the processor, which is not always marked as software where there is no other
+const MICROSOFT_BASIC: (u32, u32) = (0x1414, 0x8c);
 
 fn said(what: &str) -> impl Fn(windows::core::Error) -> String + '_ { move |e| format!("{what}: {e}") }
 
@@ -25,7 +28,7 @@ impl System {
         for i in 0.. {
             let Ok(adapter) = nth(&factory, i) else { break };
             let Ok(told) = adapter.GetDesc1() else { continue };
-            if told.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 { continue }
+            if told.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || (told.VendorId, told.DeviceId) == MICROSOFT_BASIC { continue }
             match device(&adapter) { Ok(d) => { found = Some((adapter, d)); break } Err(e) => why = e }
         }
         if found.is_none() && any {

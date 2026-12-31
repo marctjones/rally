@@ -39,6 +39,9 @@
 (eprintf "the window and its first frame: ~a ms\n" (round (- (current-inexact-milliseconds) started)))
 (define r (native-window-root w))
 (define h (native-window-handle w))
+;; the window opens without being activated here (RALLY_NO_ACTIVATE), so another may lie over it
+(define SetWindowPos (get-ffi-obj "SetWindowPos" user32 (_fun _pointer _intptr _int _int _int _int _uint32 -> _int)))
+(void (SetWindowPos (win32-window-hwnd h) -1 0 0 0 0 #x13))   ; HWND_TOPMOST; NOSIZE, NOMOVE, NOACTIVATE
 (define (shown) (native-window-frame w))
 (run 500)
 
@@ -60,7 +63,9 @@
   (define wrong (for/sum ([i (in-range 0 (bytes-length mine) 4)])
                   (if (for/and ([k 3]) (= (bytes-ref mine (+ i k)) (bytes-ref screen (+ i k)))) 0 1)))
   ;; Windows 11 rounds the window's lower corners
-  (check-true (< wrong 200) (format "~a: ~a of ~a pixels differ" what wrong (* wide high))))
+  (define (at b x y) (let ([i (* 4 (+ x (* y wide)))]) (bytes->list (subbytes b i (+ i 3)))))
+  (check-true (< wrong 200) (format "~a: ~a of ~a pixels differ; at three places the frame has ~a and the screen ~a" what wrong (* wide high)
+                                    (for/list ([p '(3 50 200)]) (at mine p p)) (for/list ([p '(3 50 200)]) (at screen p p)))))
 
 (test-case "a window's frame is on the card, and has the pixels that the processor would draw, but for shades at edges"
   (check-true (said? #rx"draws on the graphics card"))

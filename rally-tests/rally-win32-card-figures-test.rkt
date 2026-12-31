@@ -15,6 +15,7 @@
   (for ([_ 2])
     (for ([g '("off" "on" "any")])
       (with g (lambda ()
+        (printf "FIG ~a draws ~a\n" g (let ([e (open-output-string)]) (parameterize ([current-error-port e]) (system* (find-exe) "-W" "info@rally" "-l" "racket/base" "-e" (format "~s" `(let ([from (lambda (n) (dynamic-require (string->path ,(path->string main)) n))]) ((from 'open-window) ((from 'text) "a")) ((from 'call-after) 300 (lambda () (exit 0))) (void ((from 'wait-for-windows))))))) (regexp-match* #rx"draws on[^\n]*" (get-output-string e))))
         (printf "FIG ~a start ~a\n" g (string-join (regexp-match* #px"wall \\. (\\d+)" (told (path->string start) "5") #:match-select cadr) " "))
         (printf "FIG ~a memory ~a\n" g
                 (string-trim (told "-l" "racket/base" "-l" "racket/system" "-l" "racket/os" "-e"

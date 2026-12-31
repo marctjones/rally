@@ -6,7 +6,7 @@
 //! few, and one that comes free is brought up to date by what changed since it was last shown.
 use crate::{frame, info, keep, many, with};
 use skia_safe::{canvas::SrcRectConstraint, gpu::{self, DirectContext}, BlendMode, IRect, Image, Paint, Rect, Surface};
-use std::{cell::RefCell, collections::HashMap, ffi::{c_int, c_void}, slice};
+use std::{mem::ManuallyDrop, cell::RefCell, collections::HashMap, ffi::{c_int, c_void}, slice};
 #[cfg(target_os = "linux")]
 #[path = "card_gl.rs"]
 mod system;
@@ -18,7 +18,9 @@ mod system;
 struct Frames { all: HashMap<u32, Frame>, last: u32 }
 struct Frame { surface: Surface, shown: system::Shown }
 struct Card { ctx: DirectContext, name: String, system: system::System, frames: Frames }
-thread_local! { static CARD: RefCell<Option<Card>> = const { RefCell::new(None) }; }
+// Never dropped by the thread's end: that comes as the process goes, when the driver may have gone before, and Direct3D may not be called at all.
+thread_local! { static CARD: ManuallyDrop<RefCell<Option<Card>>> = const { ManuallyDrop::new(RefCell::new(None)) }; }
+fn set_card(card: Option<Card>) { CARD.with(|c| *c.borrow_mut() = card) }
 
 /// What f does with the card. It is let go of when it turns out to be lost.
 fn on_card<R>(f: impl FnOnce(&mut Card) -> Result<R, String>) -> Result<R, String> {
@@ -64,7 +66,7 @@ unsafe fn boxes(rects: *const i32, n: usize) -> Vec<IRect> { many(rects, n.satur
 pub unsafe extern "C" fn rs_card_open(load: *const c_void, any: c_int) -> c_int {
     with(0, |_| {
         let (system, ctx, name) = system::System::open(load, any != 0)?;
-        CARD.set(Some(Card { ctx, name, system, frames: Frames::default() }));
+        set_card(Some(Card { ctx, name, system, frames: Frames::default() }));
         Ok(1)
     })
 }
@@ -117,7 +119,7 @@ pub extern "C" fn rs_card_forget(id: u32) {
 }
 /// Lets go of the card and all this thread keeps on it. Harmless when it is not open.
 #[no_mangle]
-pub extern "C" fn rs_card_close() { with((), |s| { s.layers.clear(); CARD.set(None); Ok(()) }) }
+pub extern "C" fn rs_card_close() { with((), |s| { s.layers.clear(); set_card(None); Ok(()) }) }
 /// How many bytes of the card's memory Skia keeps for itself: letters, pictures and what it draws with
 #[no_mangle]
 pub extern "C" fn rs_card_kept() -> usize { with(0, |_| on_card(|card| Ok(card.ctx.resource_cache_usage().resource_bytes))) }
