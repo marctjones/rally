@@ -7,6 +7,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 - **A packaged program that runs in a namespace of its own can start extensions and decode pictures apart** (#768). Rally there took it for a program without a Racket. It now finds what `raco rally-bundle` left beside the program, so a program has to be packaged again.
   The private `startable-again!` is gone, and a program that called it drops the call.
+- **A picture that is drawn turned has a smooth edge** (#770), where it had a jagged one. With `gfx-set-smoothing!` at `'unsmoothed` it stays as it was. It needs the native libraries of this version.
 
 ## 0.81, beta (31 December 2026)
 

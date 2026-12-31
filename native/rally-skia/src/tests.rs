@@ -1119,6 +1119,27 @@ fn a_picture_shown_small_has_all_its_pixels_in_it() {
     assert_eq!(s.apart(&again), 0);
 }
 
+#[test]
+fn a_turned_picture_has_a_smooth_edge() {
+    let black = picture(40, 40, |_, _| [0, 0, 0, 255]) as f64;
+    let shown = |edges: f64, degrees: f64| vec![15.0, edges, 20.0, 200.0, 100.0, degrees, 1.0, 1.0, 13.0, black, 140.0, 60.0, 120.0, 80.0, 0.0, 0.0, 40.0, 40.0, 12.0];
+    let between = |s: &Shot| s.count(|p| p != (0, 0, 0) && p != (255, 255, 255));
+    for edges in [0.0, 1.0] { let n = between(&Shot::of(&shown(edges, 25.0))); assert!(n > 150, "turned, {edges}: {n}"); }
+    assert_eq!(between(&Shot::of(&shown(2.0, 25.0))), 0, "not when edges are hard");
+    for degrees in [0.0, 90.0] { assert_eq!(between(&Shot::of(&shown(1.0, degrees))), 0, "upright, {degrees}"); }
+    // side by side between pixels, upright: no seam
+    let s = Shot::of(&[15.0, 1.0, 13.0, black, 10.0, 10.0, 40.5, 40.0, 0.0, 0.0, 40.0, 40.0, 13.0, black, 50.5, 10.0, 40.0, 40.0, 0.0, 0.0, 40.0, 40.0]);
+    assert!((12..88).all(|x| s.at(x, 30) == (0, 0, 0)));
+    // a part drawn again, and drawn in bands
+    let ops = shown(0.0, 25.0);
+    let s = Shot::of(&ops);
+    let mut again = Shot(s.0.clone());
+    assert_eq!(again.draw(1.0, &[&[1.0, 0.0, WHITE, 0.0, 0.0, 400.0, 200.0][..], &ops].concat(), &[150.0, 47.0, 60.0, 33.0]), 0);
+    assert_eq!(s.apart(&again), 0);
+    let ground = vec![255; W * H * 4];
+    for _ in 0..50 { assert!(banded(W, H, 1.0, &ops, 4, &ground).0.iter().zip(&s.0).all(|(a, b)| a.abs_diff(*b) <= 1)); }
+}
+
 /// A file's colours are those its profile means: the same numbers in Display P3, which phones write, are stronger colours than in sRGB.
 #[test]
 fn a_pictures_colour_profile_is_read() {

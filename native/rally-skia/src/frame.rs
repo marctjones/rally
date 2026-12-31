@@ -14,7 +14,7 @@
 //!   9 clip x y w h     10 move the origin dx dy     11 as one picture  alpha x y w h     12 ends the last 9, 10 or 11
 //!  13 picture    id x y w h, and the part of it, x y w h in its own pixels
 //!  14 glass      x y w h radius sigma saturation tint     what is under it, blurred, its colours stronger or weaker, then the tint
-//!  15 edges      0 on whole pixels, 1 smoothed, 2 neither; a page has no pixels, so there it is always 1
+//!  15 edges      0 on whole pixels, 1 smoothed, 2 neither; a page has no pixels, so there it is always 1. A turned picture's are smoothed with 0 too
 //!  16 clear      x y w h                  makes it transparent
 //!  17 layer      id version x y w h, a matrix a b c d e f, how many filters, 2 words each, then how many words its content takes, and
 //!                those: drawn as one picture, all of it in the box, filtered, and moved by the matrix (x goes to ax + cy + e, y to
@@ -697,7 +697,10 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 let to = rect(&o[1..5]);
                 let of = rect(&o[5..9]);
                 let how = if on != On::Paper && small(&c.local_to_device_as_3x3(), &to, &of) { SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear) } else { linear() };
-                within(clip, to, false, &|| { c.draw_image_rect_with_sampling_options(im, Some((&of, SrcRectConstraint::Fast)), to, how, &Paint::default()); });
+                // upright, it ends at whole pixels, so that pictures side by side show no seam. Turned it can't, and its edge is smoothed as a path's is
+                let mut p = Paint::default();
+                p.set_anti_alias(on != On::Paper && edges != Edges::Hard && !c.local_to_device_as_3x3().rect_stays_rect());
+                within(clip, to, p.is_anti_alias(), &|| { c.draw_image_rect_with_sampling_options(im, Some((&of, SrcRectConstraint::Fast)), to, how, &p); });
             }
             14 => {
                 let o = r.take(8)?;
