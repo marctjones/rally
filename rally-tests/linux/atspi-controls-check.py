@@ -16,7 +16,7 @@ def walk(a):
 frame = next(a for a in walk(app) if a.get_name() == 'Rally GTK control checks')
 for a in walk(frame):
     st = a.get_state_set()
-    flags = [n for n in ('checked', 'pressed', 'busy', 'horizontal', 'vertical', 'read_only', 'multiselectable') if st.contains(getattr(Atspi.StateType, n.upper()))]
+    flags = [n for n in ('checked', 'pressed', 'busy', 'horizontal', 'vertical', 'read_only', 'multiselectable', 'indeterminate', 'required') if st.contains(getattr(Atspi.StateType, n.upper()))]
     line = f"node {a.get_role_name()} {a.get_name()!r} {flags}"
     v = a.get_value_iface()
     if v:
@@ -24,6 +24,9 @@ for a in walk(frame):
     t = a.get_text_iface()
     if t:
         line += f" text {Atspi.Text.get_text(t, 0, Atspi.Text.get_character_count(t))!r}"
+    level = (a.get_attributes() or {}).get('level')
+    if level:
+        line += f" level {level}"
     if a.get_description():
         line += f" description {a.get_description()!r}"
     print(line)

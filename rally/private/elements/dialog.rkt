@@ -77,7 +77,7 @@
                            #:width [width #f] #:min-width [min-width 320] #:max-width [max-width 560] #:gap [gap 12])
   (define default-button (and default (button #:action default #:style-class 'accent)))
   (define box
-    (column #:style 'dialog #:role 'dialog #:padding box-padding #:gap gap #:width width #:min-width min-width #:max-width max-width
+    (column #:style 'dialog #:role 'dialog #:states '(modal) #:padding box-padding #:gap gap #:width width #:min-width min-width #:max-width max-width
             #:name title
             (and title (text title #:font 'subtitle #:wrap? #t))
             content

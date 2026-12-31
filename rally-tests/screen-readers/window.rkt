@@ -60,10 +60,11 @@
    #:title "Rally screen reader check" #:width 620 #:height 900
    (column
     #:gap 8 #:padding 10
+    (button "Your order" #:role 'heading #:level 2 #:action void)      ; one that the focus comes to, as it is where a part opens and closes
     (switch "Dark mode" #:checked? on? #:on-change (lambda (v) (signal-set! on? v)))
     (radio-group '("Small" "Medium" "Large") #:name "Size" #:selected size #:on-change (lambda (i) (signal-set! size i)))
     (number-field count #:name "Copies" #:min 1 #:max 9 #:on-change (lambda (v) (signal-set! count v)))
-    (text-field "" #:name "Address" #:validate (lambda (s) (if (regexp-match? #rx"@" s) #f "An address has an @")))
+    (text-field "" #:name "Address" #:required? #t #:validate (lambda (s) (if (regexp-match? #rx"@" s) #f "An address has an @")))
     (combo-box part '("Bell" "Saddle" "Wheel") #:name "Part" #:on-change (lambda (v) (signal-set! part v)))
     (tabs (list (tab "Letters" (text "Two letters")) (tab "Orders" (button "New order"))) #:selected tab-at #:on-change (lambda (i) (signal-set! tab-at i)) #:height 80)
     (list-view (list-source '(("Ada" . "London") ("Grace" . "New York")) #:label car #:cells (lambda (p) (list (cdr p))))

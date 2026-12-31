@@ -48,7 +48,7 @@
     (pass column #:gap (hash-ref opts '#:gap)
           (text (signal-map (lambda (i) (kit-word 'step (number->string (add1 i)) (number->string n) (step-title (list-ref steps i))))
                             current)
-                #:style-class 'heading #:live 'polite #:wrap? #t)
+                #:style-class 'heading #:live 'polite #:wrap? #t #:role 'heading #:states '(current))
           (progress #:name (kit-word 'progress) #:value (signal-map (lambda (i) (/ (add1 i) n)) current))
           view
           (row #:gap 8 #:align 'center

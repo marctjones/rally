@@ -164,6 +164,7 @@
   #:properties (append look-properties
                        (properties [text "" accessibility #:contract string?]
                                    [action void #:contract (takes/c (-> any))]
+                                   [visited? #f accessibility #:contract boolean?]
                                    [rects '() paint #:contract (listof rect?)]))
   #:hit (lambda (el x y) (for/or ([r (in-list (property el 'rects))]) (rect-contains? r x y)))
   #:paint (lambda (el g w h)
@@ -172,12 +173,26 @@
                 (draw-focus-ring! g (rect-x r) (rect-y r) (rect-w r) (rect-h r) (hash-set (element-look el) 'radius 2)))))
   #:overflow ring-overflow
   #:cursor (lambda (el x y) 'pointer)
-  #:on-event (lambda (el e) (press-behavior el e (lambda () (run-callback! el 'action))))
+  #:on-event (lambda (el e) (press-behavior el e (lambda () (follow! el))))
   #:focusable? #t
   #:role 'link
   #:semantics (lambda (el)
-                (semantics #:role 'link #:name (property el 'text) #:text (property el 'text)
+                (semantics #:role 'link #:name (property el 'text) #:text (property el 'text) #:states (if (property el 'visited?) '(visited) '())
                            #:actions (hasheq 'press (lambda (arg) (fire! el (make-pointer-event 'click)))))))
+
+;; A link that was followed says so from then on. The text keeps which: its words, and how many links before it have the same, so that they are
+;; known again when the program makes its list again.
+(define (follow! area)
+  (define el (element-parent area))
+  (when el
+    (hash-set! (element-data el) 'followed (hash-set (followed el) (element-datum area 'place #f) #t))
+    (set-property! area 'visited? #t))
+  (run-callback! area 'action))
+(define (followed el) (element-datum el 'followed (hash)))
+(define (places-of its)
+  (for/fold ([seen (hash)] [out '()] #:result (reverse out)) ([s (in-list its)])
+    (define words (text-span-text s)) (define n (hash-ref seen words 0))
+    (values (hash-set seen words (add1 n)) (cons (cons words n) out))))
 
 (define (links el) (if (plain? el) '() (filter text-span-action (spans el))))
 (define (enabled-of run) (if (action? run) (action-enabled? run) #t))
@@ -192,7 +207,7 @@
   (define its (links el))
   (define old (element-children el))
   (define new
-    (for/list ([s (in-list its)] [i (in-naturals)])
+    (for/list ([s (in-list its)] [place (in-list (places-of its))] [i (in-naturals)])
       (define run (text-span-action s))
       (define before (and (< i (length old)) (list-ref old i)))
       (cond
@@ -201,8 +216,9 @@
          (set-property! before 'action run)
          before]
         [else
-         (define area (link-area #:text (text-span-text s) #:action run #:enabled? (enabled-of run)))
+         (define area (link-area #:text (text-span-text s) #:action run #:enabled? (enabled-of run) #:visited? (hash-ref (followed el) place #f)))
          (hash-set! (element-data area) 'enabled-of (enabled-of run))
+         (hash-set! (element-data area) 'place place)
          (watch-properties! area '(enabled?) (lambda () (invalidate! el '(measure paint))))
          area])))
   (unless (and (= (length old) (length new)) (andmap eq? old new)) (set-children! el new)))
@@ -264,6 +280,7 @@
   #:properties (append look-properties (properties [text "" measure paint accessibility #:contract text-content/c]
                                                    [wrap? #f measure paint #:contract boolean?]
                                                    [align 'start measure paint #:contract align/c]))
+  #:keeps '(followed)
   #:content 'text
   #:intrinsic natural-size
   #:min-content widest-word

@@ -13,7 +13,7 @@
 ;;
 ;; A toggle shows 'checked to its rules. Its checked? follows a signal it is given (one way: the
 ;; change is reported through on-change and shows when the caller stores it) or, given a plain
-;; value, its own state. action runs after the toggle, on every activation. Return presses a
+;; value, its own state. Neither on nor off is 'mixed, which a press turns on. action runs after the toggle, on every activation. Return presses a
 ;; button but not a toggle, so it still reaches a dialog's default action.
 ;; Given an action (action.rkt), a button is enabled while the action is, unless #:enabled? says
 ;; otherwise, and shows the action's title when it is given no content.
@@ -84,7 +84,7 @@
   (when (focused? el) (draw-ring! g el (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
 
 (define (toggle! el)
-  (define on? (not (property el 'checked?)))
+  (define on? (not (eq? (property el 'checked?) #t)))      ; one that is mixed is turned on
   (set-uncontrolled! el 'checked? on?)
   (run-callback! el 'on-change on?))
 
@@ -113,7 +113,7 @@
   #:properties (append look-properties
                   (properties [action #f #:event (lambda (el) #f) #:contract (or/c #f (takes/c (-> any)))]
                          [toggle? #f accessibility #:contract boolean?]
-                         [checked? #f style paint accessibility #:contract boolean?]
+                         [checked? #f style paint accessibility #:contract (or/c boolean? 'mixed)]
                          [on-change #f #:event ((lambda (el on?) on?) checked?) #:contract (or/c #f (takes/c (-> boolean? any)))]
                          [focus-on-press? #t #:contract boolean?]
                          ;; #f: it never takes the focus, for a button whose work the keys do elsewhere
@@ -142,7 +142,7 @@
   #:semantics (lambda (el)
                 (semantics #:role 'button
                            #:value (property el 'value)
-                           #:states (append (if (property el 'has-popup?) '(has-popup) '())
+                           #:states (append (if (property el 'has-popup?) '(has-popup) '()) (if (eq? (property el 'checked?) 'mixed) '(mixed) '())
                                             (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
                            #:actions (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
                                                            (lambda (arg) (fire! el (make-pointer-event 'click))))])

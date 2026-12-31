@@ -71,6 +71,8 @@
    'open-tabs "Open tabs"
    ;; what it says of a line of a text that the caret comes to
    'heading-of "Heading ~a" 'bullet "Bullet" 'item-level "~a, level ~a"
+   ;; and of a link that was followed, and the one of several that the person is at
+   'visited-link "visited link" 'current "~a, current"
    ;; the line of a grid that a new row is typed in
    'new-row "New row"
    ;; what the browser shows once a person has signed in there (windows/sign-in.rkt)

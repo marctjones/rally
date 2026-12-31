@@ -36,6 +36,7 @@
               #:name (said i) #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 3
               #:background "#00FFFFFF" #:border "#00FFFFFF"   ; the dot itself is filled or not
               #:checked? (signal-map (lambda (now) (= i now)) current)
+              #:states (signal-map (lambda (now) (if (= i now) '(current) '())) current)
               #:on-change (lambda (_) (go! i))))
     (define name (or (hash-ref opts '#:name) (kit-word 'pages)))
     (pass column #:role 'group #:name name #:gap 8

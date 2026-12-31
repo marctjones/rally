@@ -31,8 +31,14 @@
 (define states
   '(focused pressed disabled busy invalid
     checked
+    mixed                  ; a check box that is neither on nor off, since what it stands for is partly so
     checkbox-role          ; a row that has a check mark's place and no mark in it: with 'checked, or neither, it is told apart
     selected multiselectable expanded collapsed
+    required               ; a field that has to be filled in
+    visited                ; a link that was followed
+    modal                  ; a dialog that holds the window: nothing outside it can be reached
+    current                ; of several, the one the person is at: the page shown, the step, today
+    hidden                 ; there for what names it or describes it, and not to be read
     has-popup              ; it opens a menu, and with 'expanded that is open now
     read-only multiline
     protected              ; a password's: what it holds is told to nobody

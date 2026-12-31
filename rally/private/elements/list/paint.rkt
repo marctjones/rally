@@ -153,8 +153,8 @@
     [else (draw-marked! g (list 'row key) 'LI (lambda () (draw-marked! g 'body 'LBody draw)))]))
 (define (as-cell g el i draw #:heading? [heading? #f])
   (if (columns el) (draw-marked! g (list 'cell i) (if heading? 'TH 'TD) draw #:scope (and heading? 'column)) (draw)))
-;; The icon that shows before an item's label, a check mark for one that is on; or #f.
-(define (icon-of s it) (or (source-icon s it) (and (eq? (source-checked s it) 'on) 'checkmark)))
+;; The icon that shows before an item's label, a check mark for one that is on and a dash for one that is mixed; or #f.
+(define (icon-of s it) (or (source-icon s it) (case (source-checked s it) [(on) 'checkmark] [(mixed) 'subtract] [else #f])))
 
 ;; A tab: its icon and its label in the middle of it.
 (define (paint-tab el g it rx rw rh font ink)

@@ -59,10 +59,10 @@
           #:roving 'horizontal #:role 'group #:name (kit-word 'days)
           (for/list ([i (in-range 7)])
             (cell i (text (kit-word (list-ref weekday-words (modulo (+ first i) 7))) #:font 'caption #:foreground 'text-2)))
-          (for/list ([n (in-range 1 (add1 (month-length y m)))])
+          (for/list ([n (in-range 1 (add1 (month-length y m)))] #:do [(define now (date->days (today)))])
             (define this (day y m n))
             (cell (+ 6 blanks n)
-                  (button (number->string n) #:key n #:name (format-date this 'full) #:style 'icon-button #:min-width 0
+                  (button (number->string n) #:key n #:name (format-date this 'full) #:style 'icon-button #:min-width 0 #:states (if (= now (date->days this)) '(current) '())
                           #:padding-x 6 #:toggle? #t
                           #:checked? (signal-map (lambda (now) (and now (= (date->days now) (date->days this)))) current)
                           #:on-change (lambda (_) (signal-set! at this) (choose! this)))))))

@@ -9,6 +9,9 @@
          "../rally/private/controls/choice.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt"
          (only-in "../rally/private/elements/image.rkt" canvas) (only-in "../rally/private/elements/progress.rkt" progress) (only-in "../rally/private/elements/scroll-area.rkt" scroll-area scroll-area-scroll-to!)
          (only-in "../rally/private/tree/signal.rkt" signal signal-set!) (only-in "../rally/private/controls/tabs.rkt" tab)
+         "../rally/private/controls/number-field.rkt" "../rally/private/controls/combo-box.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/base/record.rkt" (only-in "../rally/private/elements/dialog.rkt" dialog)
+         "../rally/private/tree/text-span.rkt" "../rally/private/runtime/root-text.rkt" (only-in "../rally/private/tree/semantics.rkt" semantics-states)
+         "../rally-kit/pager.rkt" "../rally-kit/wizard.rkt" "../rally-kit/breadcrumb.rkt"
          "../rally-kit/notice-area.rkt" "../rally-kit/info-bar.rkt" "../rally-kit/failure-bar.rkt" "../rally-kit/console.rkt" "../rally-kit/nav-sidebar.rkt" "../rally-kit/calendar.rkt" "../rally-kit/time-picker.rkt" "../rally-kit/color-picker.rkt"
          "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
@@ -230,3 +233,70 @@
   (define ns (nodes-in (column #:role 'document #:name "Letter" (text "Dear Ada"))))
   (check-equal? (map accessibility-node-role ns) '(window document label))
   (check-equal? (map accessibility-node-role (nodes-in (column (text "plain")))) '(group label) "a container stands for the window"))
+
+;; ---- the states of a page (P3-2) --------------------------------------------------------------------
+
+(define-record server
+  [name "Name" (text-value)]
+  [port "Port" (number-value #:min 1 #:max 65535)]
+  [secure? "Encrypt" (boolean-value)]
+  [host "Host" (text-value #:validate (lambda (s) (and (string=? s "") "A server has a host")))]
+  [kind "Kind" (choice-value '("a" "b"))])
+(define (states-of ns role) (accessibility-node-states (of-role ns role)))
+
+(test-case "a check box that is neither on nor off is mixed, and a press turns it on"
+  (define changes '())
+  (define box (checkbox "All" #:checked? 'mixed #:on-change (lambda (v) (set! changes (cons v changes)))))
+  (define hl (make-headless box #:width 200 #:height 60 #:theme light-theme))
+  (headless-frame! hl)
+  (define s (attach-accessibility! (headless-root hl) void))
+  (check-equal? (semantics-states (element-semantics box)) '(mixed))
+  (accessibility-action! s (element-id box) 'toggle)
+  (check-equal? changes '(#t))
+  (check-equal? (semantics-states (element-semantics box)) '(checked))
+  (define rows (nodes-in (list-view (list-source '(a b c) #:label symbol->string #:checked? (lambda (x) (case x [(a) 'mixed] [(b) 'on] [else 'off])) #:current? (lambda (x) (eq? x 'b))))))
+  (check-equal? (map accessibility-node-states (filter (lambda (n) (eq? (accessibility-node-role n) 'list-item)) rows)) '((mixed) (checked current) (checkbox-role))))
+
+(test-case "a field that has to be filled in says so: by its own word, or by a record's"
+  (for ([f (in-list (list (text-field "" #:name "A" #:required? #t) (choice '("a") #:name "B" #:required? #t)))])
+    (check-not-false (memq 'required (semantics-states (element-semantics f)))))
+  (check-not-false (memq 'required (states-of (nodes-in (number-field 1 #:name "C" #:required? #t)) 'spin-button)))
+  (check-not-false (memq 'required (states-of (nodes-in (combo-box "" '("x") #:name "D" #:required? #t)) 'editable-combo-box)))
+  (define ns (nodes-in (record-form server-record (server "" 80 #f "mine" "a"))))
+  (check-equal? (for/list ([n (in-list ns)] #:when (memq 'required (accessibility-node-states n))) (accessibility-node-name n)) '("Port" "Host" "Kind")))
+
+(test-case "a link that was followed is visited, also when the program makes its list again"
+  (define content (signal (list "See " (text-link "the plan" void) " and " (text-link "the plan" void))))
+  (define el (text content))
+  (define hl (make-headless el #:width 400 #:height 60 #:theme light-theme))
+  (headless-frame! hl)
+  (define s (attach-accessibility! (headless-root hl) void))
+  (define (visited) (map (lambda (l) (semantics-states (element-semantics l))) (element-children el)))
+  (check-equal? (visited) '(() ()))
+  (accessibility-action! s (element-id (second (element-children el))) 'press)
+  (check-equal? (visited) '(() (visited)))
+  (signal-set! content '("nothing")) (headless-frame! hl)
+  (signal-set! content (list (text-link "the plan" void) (text-link "the plan" void))) (headless-frame! hl)
+  (check-equal? (visited) '(() (visited))))
+
+(test-case "a dialog is modal"
+  (check-not-false (memq 'modal (states-of (nodes-in (column (dialog #:title "Sure?" #:open? #t #:on-dismiss void (text "Really")))) 'dialog))))
+
+(test-case "of several, the one that the person is at is current"
+  (define (currents el)
+    (for/list ([n (in-list (nodes-in el))] #:when (memq 'current (accessibility-node-states n))) (accessibility-node-name n)))
+  (check-equal? (currents (pager (list (text "a") (text "b")) #:selection 1)) '("2 of 2"))
+  (check-equal? (currents (wizard (list (wizard-step "Name" (lambda () (text "a")))))) '("Step 1 of 1: Name"))
+  (check-equal? (currents (breadcrumb '("Home" "Letters"))) '("Letters"))
+  (check-equal? (currents (nav-sidebar (list (tab "One" (text "1")) (tab "Two" (text "2"))) #:selection 1)) '("Two"))
+  (check-equal? (length (currents (calendar))) 1 "today"))
+
+(test-case "what is hidden names another and is not read"
+  (define hint (text "At least eight" #:key 'hint #:states '(hidden)))
+  (define el (column hint (text-field "" #:name "Password" #:described-by '(hint))))
+  (define hl (make-headless el #:width 400 #:height 100 #:theme light-theme))
+  (headless-frame! hl)
+  (define ns (accessibility-node-children (window-node (headless-root hl))))
+  (check-equal? (accessibility-node-states (of-role ns 'label)) '(hidden))
+  (check-equal? (extra (of-role ns 'text-input) 'description) "At least eight")
+  (check-false (regexp-match? #rx"eight" (root-text-string (root->text (headless-root hl))))))

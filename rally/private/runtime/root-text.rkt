@@ -94,7 +94,7 @@
 ;; ---- walking: a node on lines of its own ----
 
 (define (read! w n)
-  (unless (or (full? w) (eq? (accessibility-node-role n) 'scroll-bar))      ; how far a view is scrolled is no text
+  (unless (or (full? w) (eq? (accessibility-node-role n) 'scroll-bar) (memq 'hidden (accessibility-node-states n)))      ; how far a view is scrolled is no text
     (new-line! w)
     (define of-rows (hash-ref (writing-with-rows w) (accessibility-node-id n) #f))
     (place! w n #f
@@ -130,8 +130,8 @@
      (and own from)]))
 (define (tick! w n)
   (define states (accessibility-node-states n))
-  (when (or (memq (accessibility-node-role n) ticked-roles) (memq 'checked states) (memq 'checkbox-role states))
-    (write! w (if (memq 'checked states) "[x] " "[ ] "))))
+  (when (or (memq (accessibility-node-role n) ticked-roles) (memq 'checked states) (memq 'mixed states) (memq 'checkbox-role states))
+    (write! w (cond [(memq 'checked states) "[x] "] [(memq 'mixed states) "[-] "] [else "[ ] "]))))
 ;; The headings of a list's columns are side by side, so on one line.
 (define (all-below! w nodes from)
   (define-values (headings others) (splitf-at nodes (lambda (c) (eq? (accessibility-node-role c) 'column-header))))

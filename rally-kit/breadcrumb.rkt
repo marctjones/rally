@@ -63,7 +63,7 @@
                 (if (zero? hidden) '() (list (more (take others hidden))))
                 (if (null? shown) '() (map crumb (drop-right shown 1)))
                 (if (null? shown) '() (let ([here (label (last shown))])
-                                        (list (text here #:style-class 'heading #:name (kit-word 'current here)))))))
+                                        (list (text here #:style-class 'heading #:states '(current)))))))
       ;; the chevrons turn by themselves where the direction is right to left
       (apply row #:role 'group #:name (or (hash-ref opts '#:name) (kit-word 'path)) #:gap 2 #:align 'center
              (add-between* crumbs (lambda () (icon 'chevron-right #:size 12 #:foreground 'text-2)))))

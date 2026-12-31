@@ -74,7 +74,8 @@
                         (rect (- w (rect-x rr) (rect-w rr)) (rect-y rr) (rect-w rr) (rect-h rr))
                         rr)
            #:states (append (if (selected-row? el i (source-row-key r) sel) '(selected) '()) (if on? '() '(disabled))
-                            (case check [(on) '(checked)] [(off) '(checkbox-role)] [else '()])
+                            (case check [(on) '(checked)] [(off) '(checkbox-role)] [(mixed) '(mixed)] [else '()])
+                            (if (source-current? s it) '(current) '())
                             (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()])
                             (case popup [(open) '(has-popup expanded)] [(closed) '(has-popup collapsed)] [else '()]))
            #:actions (cond

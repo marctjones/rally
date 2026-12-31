@@ -16,7 +16,7 @@
 (provide
  define-record unset unset? (struct-out record-part) check-record
  (struct-out value-kind) (struct-out text-kind) (struct-out number-kind) (struct-out boolean-kind) (struct-out choice-kind)
- field-problem field-start
+ field-problem field-start must-fill?
  (contract-out
   [text-value (->* () (#:lines exact-positive-integer? #:placeholder string? #:format (-> any/c string?) #:parse (-> string? any/c)
                        #:validate (-> any/c (or/c #f string?)))
@@ -101,6 +101,10 @@
 (struct record-declaration (name fields make of?))
 
 (define (field-problem f v) (kind-problem (record-part-kind f) v))
+;; Whether a person has to fill it in: left empty, it is wrong
+(define (must-fill? f)
+  (define k (record-part-kind f))
+  (and (not (boolean-kind? k)) (kind-problem k (kind-start k)) #t))
 (define (field-start f)
   (define default (record-part-default f))
   (if default (default) (kind-start (record-part-kind f))))

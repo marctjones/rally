@@ -698,7 +698,7 @@ Space or a click runs it.
 @racket[style], or in the style that the theme has under that name (@racket[theme-text-style]).}
 @defproc[(text-link [text string?] [run (or/c action? (-> any))] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A
 stretch that is pressed. One of an action that cannot run now is shown as plain text and takes no press. For a link that stands
-alone, make a label of nothing else.}
+alone, make a label of nothing else. Assistive technology is told that a link was followed, for as long as the element lives.}
 @deftogether[(@defproc[(text-span? [v any/c]) boolean?]
               @defproc[(text-span-text [s text-span?]) string?]
               @defproc[(text-span-style [s text-span?]) (or/c symbol? text-style?)]
@@ -2043,7 +2043,8 @@ built on: a @racket[text-area] those of a @racket[text-view], such as @racket[#:
 
 @constructor-entry[(rally/private/controls/simple checkbox) ([content (or/c string? signal? element?)])
                    element?]{A toggle button with a check mark;
-see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
+see @racket[button] for @racket[#:checked?] and @racket[#:on-change]. With @racket['mixed] for @racket[#:checked?] it shows a dash: a box over
+several things, of which some are on. A press turns that on.}
 @defproc[(checkbox? [v any/c]) boolean?]{}
 
 @constructor-entry[(rally/private/controls/simple switch) ([content (or/c string? signal? element?)])
@@ -5023,7 +5024,9 @@ Every element accepts these properties:
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
-@item{Meaning: @racket[#:name], @racket[#:role], @racket[#:level] (a heading's, from 1 to 6: 2 when none is given), @racket[#:presents] (the value the element stands
+@item{Meaning: @racket[#:name], @racket[#:role], @racket[#:level] (a heading's, from 1 to 6: 2 when none is given), @racket[#:required?] (a field that has to be
+      filled in), @racket[#:states] (a list of further @racket[state/c]s, such as @racket['(current)] for the link to the page that is shown, or
+      @racket['(hidden)] for a text that only describes a field and is not to be read by itself), @racket[#:presents] (the value the element stands
       for), @racket[#:objects], @racket[#:object-menu], @racket[#:commands] and @racket[#:recognizers] (@secref["module-rally-objects"]), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
       announced).}
@@ -5450,6 +5453,9 @@ A role alone announces nothing: an alert that appears needs @racket[#:live] too.
 @racket['document], is still told as a window, with that in it.
 
 States: @racket['focused], @racket['pressed], @racket['disabled], @racket['busy], @racket['invalid], @racket['checked],
+@racket['mixed] (a check box that is neither on nor off), @racket['required], @racket['visited] (a link that was followed), @racket['modal]
+(a dialog that holds the window), @racket['current] (of several, the one that the person is at: a page, a step, today), @racket['hidden] (there to
+name or describe another, and not read),
 @racket['checkbox-role], @racket['selected], @racket['multiselectable], @racket['expanded], @racket['collapsed],
 @racket['has-popup], @racket['read-only], @racket['multiline], @racket['protected], @racket['horizontal],
 @racket['vertical], @racket['sorted-ascending], @racket['sorted-descending].
@@ -5859,13 +5865,15 @@ keyword of @racket[list-source] gave.}
                       [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
                       [#:cells cells (-> any/c (listof string?)) (const '())]
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
-                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:checked? checked? (-> any/c (or/c #f 'off 'on 'mixed)) (const #f)]
+                      [#:current? current? (-> any/c any/c) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. An @racket[off-because] from @racket[enabled?] says why the row is off (@secref["why-off"]). @racket[checked?] makes an item a check item: a menu draws
-its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
+its mark when @racket['on], and assistive technology hears a checkable menu item. A list's row shows a dash for @racket['mixed].
+@racket[current?] says which item a person is at, as the page that a sidebar shows, for assistive technology alone. @racket[popup] says
 that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
 @racket['has-popup] with @racket['collapsed] or @racket['expanded]. @racket[mnemonic] is the place in the label of the
 letter that runs the item, which a menu underlines while it is used from the keyboard.
@@ -5892,7 +5900,8 @@ once), so a source over a hundred thousand items costs nothing until rows show.
                       [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
                       [#:cells cells (-> any/c (listof string?)) (const '())]
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
-                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:checked? checked? (-> any/c (or/c #f 'off 'on 'mixed)) (const #f)]
+                      [#:current? current? (-> any/c any/c) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]

@@ -25,7 +25,7 @@
 ;;   (ax-node b id) (ax-proxy b id) (ax-root-id b) (ax-focus-id b)   for tests
 ;;   (ax-role-of role) -> the AX role string for a Rally role
 ;;   (text-changed? old new)   whether two text-contents are of different texts, for tests
-(require ffi/unsafe racket/list (only-in racket/string string-join) "ffi.rkt" "ax-text.rkt" "ax-words.rkt" "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
+(require ffi/unsafe racket/list (only-in racket/string string-join) "ffi.rkt" "ax-text.rkt" "ax-words.rkt" "../../base/geom.rkt" (only-in "../../base/words.rkt" word) "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
          ax-role-of text-changed?)
 
@@ -223,8 +223,11 @@
 
 (define (proxies b ids)
   (define arr (tell NSMutableArray array))
-  (for ([id (in-list ids)] #:when (ax-node b id)) (tellv arr addObject: (ax-proxy b id)))
+  (for ([id (in-list ids)] #:when (read? (ax-node b id))) (tellv arr addObject: (ax-proxy b id)))
   arr)
+
+;; One that is hidden is only there to name or describe another
+(define (read? n) (and n (not (has? n 'hidden))))
 
 (define (ax-children b)
   (asked! b)
@@ -257,7 +260,7 @@
          (<= (NSPoint-y o) (NSPoint-y p) (+ (NSPoint-y o) (NSSize-height s)))))
   (define found
     (let loop ([ids (let ([t (and (bridge-root-id b) (ax-node b (bridge-root-id b)))]) (if t (accessibility-node-children t) '()))])
-      (for/or ([id (in-list (reverse ids))] #:when (and (ax-node b id) (inside? id)))
+      (for/or ([id (in-list (reverse ids))] #:when (and (read? (ax-node b id)) (inside? id)))
         (or (loop (accessibility-node-children (ax-node b id))) id))))
   (and found (ax-proxy b found)))
 
@@ -415,7 +418,8 @@
   [-a _NSString (accessibilityLabel)
       (guarded "" (let* ([n (node-of self)] [name (or (and n (accessibility-node-name n)) "")])
                     (define more (row-description n))
-                    (if more (string-append name ", " more) name)))]
+                    (define all (if more (string-append name ", " more) name))
+                    (if (has? n 'current) (word 'current all) all)))]
   [-a _NSString (accessibilityHelp)   ; what is wrong with a field
       (guarded "" (let ([n (node-of self)]) (or (and (not (row-description n)) (extra-of n 'description)) "")))]
   [-a _id (accessibilityValue)
@@ -424,7 +428,7 @@
         (define v (and n (accessibility-node-value n)))
         (cond
           [(and n (memq (accessibility-node-role n) '(checkbox switch toggle-button radio-button tab)))
-           (tell NSNumber numberWithInt: #:type _int (if (or (has? n 'checked) (has? n 'selected)) 1 0))]
+           (tell NSNumber numberWithInt: #:type _int (cond [(has? n 'mixed) 2] [(or (has? n 'checked) (has? n 'selected)) 1] [else 0]))]
           [(string? v) (ns-string v)]
           [(and n (eq? (accessibility-node-role n) 'heading)) (tell NSNumber numberWithInt: #:type _int (or (extra-of n 'level) 2))]
           ;; a scroller's goes from 0 to 1
@@ -435,6 +439,12 @@
           [else #f]))]
   [-a _id (accessibilitySubrole)
       (guarded #f (let* ([n (node-of self)] [s (and n (subrole-of n))]) (and s (ns-string s))))]
+  ;; AppKit has no attribute for a link that was followed: VoiceOver says what kind of thing it is, so that says it
+  [-a _id (accessibilityRoleDescription)
+      (guarded #f (if (has? (node-of self) 'visited) (ns-string (word 'visited-link)) (super-tell accessibilityRoleDescription)))]
+  [-a _BOOL (isAccessibilityRequired) (guarded #f (has? (node-of self) 'required))]
+  [-a _BOOL (isAccessibilityModal) (guarded #f (has? (node-of self) 'modal))]
+  [-a _BOOL (isAccessibilityHidden) (guarded #f (has? (node-of self) 'hidden))]
   ;; a slider's or a progress bar's range, its value in words, and which way it lies
   [-a _id (accessibilityMinValue) (guarded #f (number-extra (node-of self) 'min))]
   [-a _id (accessibilityMaxValue) (guarded #f (number-extra (node-of self) 'max))]
@@ -518,6 +528,8 @@
         (define n (node-of self))
         (cond [(ptr-equal? sel (selector isAccessibilityExpanded)) (or (has? n 'expanded) (has? n 'collapsed) (has? n 'has-popup))]
               [(ptr-equal? sel (selector isAccessibilityDisclosed)) (and (eq? (accessibility-node-role n) 'tree-item) (or (has? n 'expanded) (has? n 'collapsed)))]
+              [(ptr-equal? sel (selector isAccessibilityRequired)) (has? n 'required)]
+              [(ptr-equal? sel (selector isAccessibilityModal)) (has? n 'modal)]
               [(ptr-equal? sel (selector accessibilityDisclosureLevel)) (eq? (accessibility-node-role n) 'tree-item)]
               [else (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)]))]
   [-a _NSRect (accessibilityFrame)

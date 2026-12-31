@@ -26,6 +26,7 @@
           (column #:role 'navigation
                   (list-view #:source (list-source (range (length pages))
                                                    #:label (lambda (i) (tab-label (page-at i)))
+                                                   #:current? (lambda (i) (= i (signal-peek current)))
                                                    #:icon (lambda (i) (tab-icon (page-at i))))
                              #:name name #:grow 1
                              #:selected current #:on-select choose!))

@@ -155,8 +155,7 @@
    (semantics #:role role
              #:name name
              #:value (semantics-value own)
-             #:states (sorted-states (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
-                                             (semantics-states own)))
+             #:states (said-states el (append (property el 'states) (semantics-states own)))
              #:presents (or (property el 'presents) (semantics-presents own))
              #:text (or (semantics-text-source own) (and merge? name))
              #:relations relations
@@ -171,6 +170,12 @@
   (semantics-with-actions said (cond [(not (element-enabled? el)) (offered el)]
                                      [merge? (merged-actions el (semantics-actions own))]
                                      [else (semantics-actions own)])))
+(define (said-states el own)
+  (define shown (filter (lambda (s) (memq s style-states)) (element-style-states el)))
+  ;; what is mixed looks like what is on, and is not
+  (define all (append (if (memq 'mixed own) (remq 'checked shown) shown) own))
+  (sorted-states (if (property el 'required?) (cons 'required all) all)))
+(define (hidden? el) (memq 'hidden (property el 'states)))
 ;; With the level that the program gave the element; a heading always has one.
 (define (levelled el role extras)
   (define level (or (property el 'level) (and (eq? role 'heading) (not (assq 'level extras)) plain-heading)))
@@ -240,7 +245,7 @@
 
 ;; The names under el: a named child's, or those under it when it has none.
 (define (child-names el)
-  (append* (for/list ([k (in-list (element-children el))] #:when (element-in-flow? k))
+  (append* (for/list ([k (in-list (element-children el))] #:when (and (element-in-flow? k) (not (hidden? k))))
              (define n (and (not (element-type-exclude-children? (element-type el))) (own-name k)))
              (if n (list n) '()))))
 

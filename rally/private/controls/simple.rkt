@@ -4,6 +4,7 @@
 ;;
 ;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
 ;;   (checkbox "Wrap lines" #:checked? wrap #:on-change (lambda (on?) (signal-set! wrap on?)))
+;;       with 'mixed, for a box over several things of which some are on, it shows a dash, and a press turns it on
 ;;   (switch "Dark" #:checked? dark? #:on-change (lambda (on?) (signal-set! dark? on?)))    a setting, on or off at once
 ;;   (radio-group '("Small" "Medium" "Large") #:name "Size" #:selected size #:on-change (lambda (s) (signal-set! size s)))
 ;;
@@ -31,12 +32,15 @@
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 
-;; The checkbox's mark: its box, and the check when the checkbox is checked. Drawn in the checkbox's
+;; The checkbox's mark: its box, and the check when the checkbox is checked, or a dash when it is 'mixed. Drawn in the checkbox's
 ;; 'box part, whose rules see the checkbox's states. mark: the look of the part 'mark, which is what is in the box, and is
 ;; the box's look but for the part's own rules.
 (define (draw-check-mark! g w h look #:checked? checked? #:mark [mark (hash-remove look 'draw)])
   (draw-look! g 0 0 w h look)
-  (when checked? (draw-look! g 0 0 w h mark draw-check!)))
+  (when checked? (draw-look! g 0 0 w h mark (if (eq? checked? 'mixed) draw-dash! draw-check!))))
+(define (draw-dash! g x y w h look)
+  (define at (+ y (/ h 2)))
+  (stroke-line! g (look-ref look 'foreground) 2 (+ x (* w 2/7)) at (+ x (* w 5/7)) at))
 (define (draw-check! g x y w h look)
   (define ink (look-ref look 'foreground))
   (define (line! x1 y1 x2 y2)

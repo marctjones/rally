@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/grid.rkt" grid-view-editing? grid-view-select! record-table record-table-current record-table-records) (only-in "../../rally/objects.rkt" command command-action) (only-in "../../rally/test.rkt" accessibility-node-children accessibility-node-name accessibility-nodes headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/grid.rkt" grid-view-editing? grid-view-select! record-table record-table-current record-table-records) (only-in "../../rally/objects.rkt" command command-action) (only-in "../../rally/test.rkt" element-semantics semantics-states accessibility-node-children accessibility-node-name accessibility-nodes headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------
@@ -12,6 +12,7 @@
   (define presses (signal 0))
   (define on? (signal #t))
   (define bold? (signal #f))
+  (define-values (letters? bills?) (values (signal #t) (signal #f)))
   (define picked (signal (car fruit)))
   (define (press!) (signal-update! presses add1))
   (define add (action 'add "Add one" #:icon 'add #:enabled? on? #:run press!))
@@ -30,7 +31,12 @@
       (section "On or off"
                (row #:gap 12 #:align 'center
                     (checkbox "Allow Add one" #:key 'allow #:checked? on? #:on-change (lambda (v) (signal-set! on? v)))
-                    (checkbox "Checked and disabled" #:checked? #t #:enabled? #f)))
+                    (checkbox "Checked and disabled" #:checked? #t #:enabled? #f))
+               (row #:gap 12 #:align 'center
+                    (checkbox "All papers" #:key 'all #:checked? (signal-map (lambda (a b) (if (eq? a b) a 'mixed)) letters? bills?)
+                              #:on-change (lambda (v) (signal-set! letters? v) (signal-set! bills? v)))
+                    (checkbox "Letters" #:checked? letters? #:on-change (lambda (v) (signal-set! letters? v)))
+                    (checkbox "Bills" #:key 'bills #:checked? bills? #:on-change (lambda (v) (signal-set! bills? v)))))
       (section "A choice"
                (row #:gap 12 #:align 'center
                     (choice fruit #:key 'fruit #:name "Fruit" #:selected picked #:on-change (lambda (f) (signal-set! picked f)))
@@ -67,6 +73,14 @@
                   (click! hl add) (click! hl (part el 'allow)) (click! hl add)
                   (expect "greyed" (element-enabled? add) #f)
                   (expect "ran once" (said el 'presses) "Pressed 1 times")))
+         (check "a check box over others is neither on nor off while they differ, and a click turns all on"
+                (lambda (hl el)
+                  (define (all) (semantics-states (element-semantics (part el 'all))))
+                  (expect "a dash" (and (memq 'mixed (all)) #t) #t)
+                  (click! hl (part el 'all))
+                  (expect "on" (and (memq 'checked (all)) #t) #t)
+                  (click! hl (part el 'bills))
+                  (expect "a dash again" (and (memq 'mixed (all)) #t) #t)))
          (check "a choice opens, and the keyboard chooses"
                 (lambda (hl el)
                   (define c (part el 'fruit))

@@ -20,7 +20,7 @@
 ;;
 ;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
-(require "../base/contract.rkt" racket/math racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt"
+(require "../base/contract.rkt" racket/math racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" (only-in "../tree/semantics.rkt" semantics) "../mechanisms/layout.rkt"
          "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
 (provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
@@ -275,4 +275,5 @@
            (append (if (positive? (max-offset el)) '(y) '())
                    (if (and (eq? (property el 'scroll) 'both) (positive? (max-offset-x el))) '(x) '())))
   #:rows bar-nodes
-  #:role 'scroll-area)
+  #:role 'scroll-area
+  #:semantics (lambda (el) (semantics #:role 'scroll-area)))

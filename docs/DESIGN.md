@@ -956,6 +956,13 @@ adapter adds (`native/rally-accesskit/vendor/README.md`). A scroll area's bars a
 its root element where that only holds things, else a node round it (`accessibility-window`), so a window whose content is a document
 is still a window.
 
+**States of a page** (P3-2). `mixed` is a check box over things of which some are on: `#:checked? 'mixed` shows a dash, and a press turns it on.
+It looks like `checked` to the rules of a theme and is told as `mixed` alone. `required` comes from the property `#:required?`, which a record's
+form sets where an empty part is wrong. A text keeps which of its links were followed, by their words and their place among the same words, so
+they stay `visited` when the program makes its list again. A dialog is `modal`; what a menu or a date field opens is not. `current` is the one of
+several that the person is at, and `hidden` keeps a node for what names or describes another and out of what is read. A program says more
+states of any element with `#:states`. AppKit has no attribute for a visited link or a current place, so there the kind of thing and the label say it.
+
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
 what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): that activation names no node.

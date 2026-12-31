@@ -1,4 +1,5 @@
 # the second window
+To the heading	Tab
 To the switch	Tab
 Turned on	space
 To the radio buttons	Tab

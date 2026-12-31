@@ -68,7 +68,7 @@
                 (lambda (hl el)
                   (define x (show! hl el 'sections))
                   (define split (part x 'sidebar))
-                  (define sections (car (element-children split)))
+                  (define sections (car (element-children (car (element-children split)))))
                   (define (shown) (property (signal-view-child (cadr (element-children split))) 'name))
                   (focus-on! hl sections) (headless-key! hl 'down) (headless-frame! hl)
                   (expect "by a key" (list-view-top sections) 0)

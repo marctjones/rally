@@ -127,6 +127,9 @@
          [role #f accessibility #:contract (or/c #f role/c)]
          ;; of a heading, which level it is
          [level #f accessibility #:contract (or/c #f (integer-in 1 6))]
+         ;; required?: a field that has to be filled in. states: more that the program says of the element: 'current of a page's link, 'hidden
+         [required? #f accessibility #:contract boolean?]
+         [states '() accessibility #:contract (listof state/c)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:undescribed #:contract boolean?]
          ;; opacity: of the element and all in it, as one picture. shadow: what the element throws on what is behind

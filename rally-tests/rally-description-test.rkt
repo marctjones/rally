@@ -106,12 +106,12 @@
    (table/data (list (item 'ada "Ada" #:cells '("36"))) #:columns '("Name" ("Age" 60)) #:on-activate 'open
                #:actions (list (action-data 'remove "Remove" #:keys '(delete))))
    (list-view (list-source '(ada) #:label (lambda (_) "Ada") #:cells (lambda (_) '("36")))
-              #:columns '(("Name" #f) ("Age" 60)) #:on-activate void
+              #:role 'table #:columns '(("Name" #f) ("Age" 60)) #:on-activate void
               #:keys (hash '(delete) void) #:context-menu (list (action 'remove "Remove" #:run void))))   ; an action's key is a list
   (check-same-tree
    (table/data (list (item 'ada "Ada")) #:columns '("Name") #:sorted '(0 . descending) #:on-sort 'sort
                #:selection 'many #:selected-keys '(ada) #:on-select-keys 'choose)
-   (list-view (list-source '(ada) #:label (lambda (_) "Ada")) #:columns '(("Name" #f)) #:sorted '(0 . descending) #:on-sort void
+   (list-view (list-source '(ada) #:label (lambda (_) "Ada")) #:role 'table #:columns '(("Name" #f)) #:sorted '(0 . descending) #:on-sort void
               #:selection 'many #:selected-keys (list->set '(ada)) #:on-select-keys void)))
 
 ;; ---- events ------------------------------------------------------------------------------------------

@@ -27,7 +27,7 @@
    ;; an info bar: its kinds, which only a screen reader says, and its button
    'info "Information" 'success "Done" 'caution "Warning" 'error "Error" 'dismiss "Dismiss"
    ;; a breadcrumb: itself, the place shown, and the button for the places left out
-   'path "Path" 'current "~a, current" 'more-places "More places"
+   'path "Path" 'more-places "More places"
    ;; a pager's page
    'of "~a of ~a"
    ;; a navigation sidebar and a pager

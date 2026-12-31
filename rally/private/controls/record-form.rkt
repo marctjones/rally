@@ -45,13 +45,13 @@
 ;; wrong with what is typed, or #f. label: where the form shows it: 'beside the middle of the control, or its first line
 ;; ('top), or not at all, when the control shows it 'itself, as a checkbox does.
 (struct form-entry (make label))
-;; problem: a value -> what is wrong with it, or #f. help: #f, or what to know of the field
-(struct field (label get set entry key problem-of help))
-(define (form-field label get set [entry (text-entry)] #:key [key label]) (field label get set entry key (lambda (v) #f) #f))
+;; problem: a value -> what is wrong with it, or #f. help: #f, or what to know of the field. required?: whether it has to be filled in
+(struct field (label get set entry key problem-of help required?))
+(define (form-field label get set [entry (text-entry)] #:key [key label]) (field label get set entry key (lambda (v) #f) #f #f))
 ;; A declared part as a field of what get reads and set makes
 (define (declared-field f get set)
   (field (record-part-label f) get set (or (record-part-entry f) (kind-entry (record-part-kind f))) (record-part-key f)
-         (lambda (v) (field-problem f v)) (record-part-help f)))
+         (lambda (v) (field-problem f v)) (record-part-help f) (must-fill? f)))
 (define (declaration-fields d)
   (define make (record-declaration-make d))
   (define (parts r) (rest (vector->list (struct->vector r))))
@@ -131,6 +131,7 @@
         (define message
           (signal-map (lambda (p v) (if (and p (equal? (car p) v)) (cdr p) "")) problem value))
         (own-signal! control 'problem problem)
+        (when (field-required? f) (for ([c (in-list (pick-described control))]) (set-property! c 'required? #t)))
         (vector f control message (lambda () (define p ((field-problem-of f) (signal-ref value))) (problem! p) p))))
     (define el
       (apply pass grid #:columns (list 'auto (fr 1)) #:rows (if (null? fields) (list 'auto) (append* (for/list ([_ (in-list fields)]) (list 'auto message-height))))

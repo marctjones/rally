@@ -98,10 +98,11 @@
     (define a (hash-ref accesskit-actions n #f))
     (define i (and a (index-of ak-actions a)))
     (if i (bitwise-ior b (arithmetic-shift 1 i)) b)))
-;; AccessKit's Flag enum: Disabled is bit 9, Busy 4, ReadOnly 8, Multiselectable 1.
+;; AccessKit's Flag enum: Hidden is bit 0, Multiselectable 1, Required 2, Visited 3, Busy 4, Modal 6, ReadOnly 8, Disabled 9.
 (define (flag-bits states)
   (for/fold ([b 0]) ([s (in-list states)])
-    (bitwise-ior b (case s [(disabled) 512] [(busy) 16] [(read-only) 256] [(multiselectable) 2] [else 0]))))
+    (bitwise-ior b (case s [(disabled) 512] [(busy) 16] [(read-only) 256] [(multiselectable) 2]
+                         [(hidden) 1] [(required) 4] [(visited) 8] [(modal) 64] [else 0]))))
 
 (define keyed-views '(list list-box tree table grid menu))   ; their 'select takes a row's key
 
@@ -138,7 +139,7 @@
                           (cons 'numericValue (if (real? v) (exact->inexact v) (number-extra 'number)))
                           (cons 'minNumericValue (number-extra 'min)) (cons 'maxNumericValue (number-extra 'max)) (cons 'numericValueStep (number-extra 'step))
                           (cons 'orientation (cond [(not (real? v)) #f] [(memq 'vertical states) "vertical"] [(memq 'horizontal states) "horizontal"] [else #f]))
-                          (cons 'toggled (cond [(memq 'checked states) "true"]
+                          (cons 'toggled (cond [(memq 'checked states) "true"] [(memq 'mixed states) "mixed"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
                           ;; a row or a tab that can be chosen and is not says so, or no adapter offers to choose it (#299)
                           (cons 'selected (cond [(memq 'selected states) #t]
@@ -147,6 +148,7 @@
                                                  'false]
                                                 [else #f]))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
+                          (cons 'ariaCurrent (and (memq 'current states) "true"))
                           (cons 'invalid (and (memq 'invalid states) "true"))
                           (cons 'description (extra 'description))
                           ;; both are counted from 0, and how many there are is what holds the rows asked (accesskit-sets.rkt)

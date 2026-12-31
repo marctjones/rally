@@ -550,7 +550,7 @@
   rally
   element
   (arguments "#(struct:arity-at-least 0)")
-  (checked? "boolean?" "#f")
+  (checked? "(or/c boolean? (quote mixed))" "#f")
   (on-change "(or/c #f (-> boolean? any))" "#f")
   (name "(or/c #f string?)" "#f")
   (role "(or/c #f role/c)" "#f")
@@ -579,7 +579,7 @@
   rally
   element
   (arguments "#(struct:arity-at-least 0)")
-  (checked? "boolean?" "#f")
+  (checked? "(or/c boolean? (quote mixed))" "#f")
   (on-change "(or/c #f (-> boolean? any))" "#f")
   (name "(or/c #f string?)" "#f")
   (role "(or/c #f role/c)" "#f")
@@ -1046,7 +1046,7 @@
   (required)
   (options label key icon detail cells enabled? separator?)
   (contract
-   "(->* ((or/c (listof any/c) items?)) (#:cells (-> any/c (listof string?)) #:checked? (-> any/c (or/c #f (quote off) (quote on))) #:detail (-> any/c any/c) #:dimmed? (-> any/c any/c) #:enabled? (-> any/c any/c) #:icon (-> any/c any/c) #:key (-> any/c any/c) #:label (-> any/c any/c) #:mnemonic (-> any/c (or/c #f natural?)) #:popup (-> any/c (or/c #f (quote closed) (quote open))) #:presents (-> any/c any/c) #:separator? (or/c #f (-> any/c any/c)) #:text (or/c #f (-> any/c string?))) item-source?)"))
+   "(->* ((or/c (listof any/c) items?)) (#:cells (-> any/c (listof string?)) #:checked? (-> any/c (or/c #f (quote off) (quote on) (quote mixed))) #:current? (-> any/c any/c) #:detail (-> any/c any/c) #:dimmed? (-> any/c any/c) #:enabled? (-> any/c any/c) #:icon (-> any/c any/c) #:key (-> any/c any/c) #:label (-> any/c any/c) #:mnemonic (-> any/c (or/c #f natural?)) #:popup (-> any/c (or/c #f (quote closed) (quote open))) #:presents (-> any/c any/c) #:separator? (or/c #f (-> any/c any/c)) #:text (or/c #f (-> any/c string?))) item-source?)"))
  (list-view
   rally
   element
