@@ -42,8 +42,7 @@
   (paint-pixels f ws 1)      ; in pixels, so that no edge is left out at a scale such as 1.75
   f)
 (define (paint-pixels f ws scale)
-  (define t0 (current-inexact-monotonic-milliseconds))
-  (begin0 (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum scale) (words-data ws) (words-count ws)) (log-message (current-logger) 'info 'paintms "" (cons (- (current-inexact-monotonic-milliseconds) t0) (words-count ws)) #f)))
+  (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum scale) (words-data ws) (words-count ws)))
 
 (define (paint f ops clear)
   (define ws (make-words))
