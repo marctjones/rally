@@ -7454,11 +7454,12 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
                      [services list?]
-                     [capabilities host-capabilities?])]{
+                     [capabilities host-capabilities?]
+                     [popup-frame-kinds (listof symbol?)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
-empty.}
+empty. @racket[popup-frame-kinds] is the same for popups, which is what windows have unless the backend says otherwise.}
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
 system's loop has ready, and returns the queued events, the oldest first.}
 @item{@racket[open-window] is given what the window is to be, a @racket[window-options].}
@@ -7513,6 +7514,7 @@ rules follow. @racket[native-menu-bar?] is whether the system shows the menu bar
 default only on macOS.}
 @defproc[(make-backend [#:name name symbol?]
                        [#:frame-kinds frame-kinds (listof symbol?)]
+                       [#:popup-frame-kinds popup-frame-kinds (listof symbol?) frame-kinds]
                        [#:start! start! (-> any)]
                        [#:event-evt event-evt (-> evt?)]
                        [#:pump! pump! (-> (listof host-event?))]
