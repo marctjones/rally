@@ -113,7 +113,7 @@
   (_fun #:blocking? #t _HANDLE _pointer _pointer _int -> _int))
 
 (define FILE_LIST_DIRECTORY 1)
-(define FILE_SHARE_ALL 7)                 ; read, write, delete
+(define share-all 7)                 ; read, write, delete
 (define OPEN_EXISTING 3)
 (define FILE_FLAG_BACKUP_SEMANTICS #x02000000)
 (define FILE_FLAG_OVERLAPPED #x40000000)
@@ -123,7 +123,7 @@
 (define hEvent-offset 24)
 
 (define (directory-changes-watch root deliver!)
-  (define h (CreateFileW (path->string root) FILE_LIST_DIRECTORY FILE_SHARE_ALL #f OPEN_EXISTING
+  (define h (CreateFileW (path->string root) FILE_LIST_DIRECTORY share-all #f OPEN_EXISTING
                          (bitwise-ior FILE_FLAG_BACKUP_SEMANTICS FILE_FLAG_OVERLAPPED) #f))
   (when (= h INVALID_HANDLE_VALUE) (win-error 'watch-folder (format "CreateFileW on ~a" root) (saved-errno)))
   (define event (CreateEventW #f 1 0 #f))

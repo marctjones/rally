@@ -18,11 +18,11 @@
     (when name (end! name))))
 
 (define inhibit "org.freedesktop.portal.Inhibit")
-(define SUSPEND 4) (define IDLE 8)
+(define suspend 4) (define idle 8)   ; the portal's flags
 (define (portal-hold! reason display?)
   (hold-with (lambda (named)
                (bus-call! portal portal-path inhibit "Inhibit"
-                          (format "('', uint32 ~a, {'reason': <~a>})" (if display? (bitwise-ior SUSPEND IDLE) SUSPEND) (gv-string reason))
+                          (format "('', uint32 ~a, {'reason': <~a>})" (if display? (bitwise-ior suspend idle) suspend) (gv-string reason))
                           (lambda (reply) (named (and reply (first-of reply gv-text))))))
              (lambda (request) (bus-call! portal request "org.freedesktop.portal.Request" "Close" #f void))))
 

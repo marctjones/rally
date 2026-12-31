@@ -150,7 +150,7 @@
 (define FOS_NOCHANGEDIR #x8) (define FOS_PICKFOLDERS #x20) (define FOS_FORCEFILESYSTEM #x40)
 (define FOS_ALLOWMULTISELECT #x200) (define FOS_PATHMUSTEXIST #x800)
 (define SIGDN_FILESYSPATH #x80058000)
-(define ERROR_CANCELLED (- #x800704C7 #x100000000))   ; as an HRESULT
+(define cancelled-hresult (- #x800704C7 #x100000000))   ; as an HRESULT
 
 (define (folder-dialog hwnd title dir multiple?)
   (define out (malloc 8 'raw))   ; where each call leaves its answer
@@ -191,7 +191,7 @@
    (lambda (result)
      (define (failed hr) (log-warning "rally win32: folder dialog failed: ~a" (hresult-text hr)))
      (cond
-       [(eqv? result ERROR_CANCELLED) #f]
+       [(eqv? result cancelled-hresult) #f]
        [(number? result) (failed result) #f]
        [else
         (define paths

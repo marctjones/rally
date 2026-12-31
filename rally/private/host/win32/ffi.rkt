@@ -53,7 +53,7 @@
 (define-cstruct _POINT ([x _LONG] [y _LONG]) #:malloc-mode 'atomic-interior)
 (define-cstruct _RECT ([left _LONG] [top _LONG] [right _LONG] [bottom _LONG]) #:malloc-mode 'atomic-interior)
 (define-cstruct _MSG ([hwnd _HWND] [message _UINT] [wParam _WPARAM] [lParam _LPARAM] [time _DWORD]
-                      [pt _POINT] [lPrivate _DWORD]) #:malloc-mode 'atomic-interior)
+                      [pt _POINT]) #:malloc-mode 'atomic-interior)
 ;; the types of callbacks, each with what one answers when it raises (host/native/callback.rkt)
 (define wndproc-type (callback-type (_wfun #:atomic? #t _HWND _UINT _WPARAM _LPARAM -> _LRESULT) 0))
 (define-cstruct _WNDCLASSEXW ([cbSize _UINT] [style _UINT] [lpfnWndProc _fpointer] [cbClsExtra _int]
@@ -130,7 +130,7 @@
 (define CS_HREDRAW 2) (define CS_VREDRAW 1) (define CS_OWNDC #x20)
 (define SW_SHOWNORMAL 1) (define SW_SHOWMAXIMIZED 3) (define SW_RESTORE 9) (define SW_SHOWNOACTIVATE 4)
 (define SWP_NOZORDER 4) (define SWP_NOACTIVATE #x10) (define SWP_NOMOVE 2) (define SWP_NOSIZE 1) (define SWP_NOOWNERZORDER #x200)
-(define PM_REMOVE 1) (define QS_ALLINPUT #x04FF)
+(define PM_REMOVE 1) (define QS_ALLINPUT #x1CFF)   ; fingers and pens too, since Windows 8
 (define SRCCOPY #x00CC0020) (define BI_RGB 0) (define DIB_RGB_COLORS 0)
 (define TME_LEAVE 2)
 (define MK_SHIFT 4) (define MK_CONTROL 8) (define MK_LBUTTON 1) (define MK_RBUTTON 2) (define MK_MBUTTON #x10)

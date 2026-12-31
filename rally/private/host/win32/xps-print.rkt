@@ -32,7 +32,7 @@
 (define wait! (from "kernel32" "WaitForSingleObject" (_fun #:blocking? #t _pointer _uint32 -> _uint32)))
 (define (xps-prints?) (and start! open-provider! write-ticket! close-provider! make-stream! #t))
 
-(define PRINT-SCHEMA 1) (define WHOLE-JOB 2) (define INFINITE #xFFFFFFFF) (define COMPLETED 1)
+(define PRINT-SCHEMA 1) (define WHOLE-JOB 2) (define INFINITE #xFFFFFFFF) (define XPS_JOB_COMPLETED 1)
 (define write! (com-method 4 _pointer _uint32 _pointer))
 (define close! (com-method 5))                    ; IXpsPrintJobStream's
 (define seek! (com-method 5 _int64 _uint32 _pointer))
@@ -100,7 +100,7 @@
               (define sent? (and whole? (ok? (close! to))))
               (unless sent? (cancel! job))
               (wait! ended INFINITE)
-              (define printed? (and (ok? (status! job out)) (= COMPLETED (ptr-ref out _int32 4)) sent?))
+              (define printed? (and (ok? (status! job out)) (= XPS_JOB_COMPLETED (ptr-ref out _int32 4)) sent?))
               (com-release! to)
               (com-release! job)
               (close-handle! ended)

@@ -30,8 +30,8 @@
 ;; of 260 units that ends at its zero.
 (define DESCRIPTOR 592)
 (define ATTRIBUTES-AT 36) (define SIZE-AT 64) (define NAME-AT 72) (define NAME-UNITS 260)
-(define FD_ATTRIBUTES 2) (define FD_FILESIZE 6)     ; bits
-(define FILE_ATTRIBUTE_DIRECTORY 4)                 ; a bit too
+(define attributes-bit 2) (define size-bit 6)     ; bits
+(define directory-bit 4)                 ; a bit too
 (define (read-descriptors bs)
   (define (u32 at) (integer-bytes->integer bs #f #f at (+ at 4)))
   (define room (max 0 (quotient (- (bytes-length bs) 4) DESCRIPTOR)))
@@ -43,8 +43,8 @@
                                n))]
               #:unless (zero? end))
     (promised (bytes->string/utf-16 (subbytes bs (+ at NAME-AT) (+ at NAME-AT (* 2 end))))
-              (and (bitwise-bit-set? flags FD_ATTRIBUTES) (bitwise-bit-set? (u32 (+ at ATTRIBUTES-AT)) FILE_ATTRIBUTE_DIRECTORY))
-              (and (bitwise-bit-set? flags FD_FILESIZE) (+ (* (u32 (+ at SIZE-AT)) (expt 2 32)) (u32 (+ at SIZE-AT 4)))))))
+              (and (bitwise-bit-set? flags attributes-bit) (bitwise-bit-set? (u32 (+ at ATTRIBUTES-AT)) directory-bit))
+              (and (bitwise-bit-set? flags size-bit) (+ (* (u32 (+ at SIZE-AT)) (expt 2 32)) (u32 (+ at SIZE-AT 4)))))))
 (define (promised-in ref)
   (define bs
     (ref descriptors (lambda (h p size)

@@ -496,7 +496,7 @@
 
 ;; drops the character TranslateMessage queued for the key being handled
 (define (drop-translated-char! hwnd)
-  (define m (make-MSG #f 0 0 0 0 (make-POINT 0 0) 0))
+  (define m (make-MSG #f 0 0 0 0 (make-POINT 0 0)))
   (or (not (zero? (PeekMessageW m hwnd WM_CHAR WM_DEADCHAR PM_REMOVE)))
       (PeekMessageW m hwnd WM_SYSCHAR (+ WM_SYSCHAR 1) PM_REMOVE)))
 

@@ -99,7 +99,7 @@
 
 ;; A scope that ended well is forgotten at once; one that ran out of memory stays, failed, until it is reset. systemd hears of
 ;; the end a little after we do. Before systemd 253 a scope did not keep why it failed.
-(define SIGKILLED 137)
+(define killed-code 137)
 (define (scope-limited unit code)
   (define (state) (define-values (sp out in err) (subprocess #f #f #f (systemctl) "--user" "show" "-p" "ActiveState" "-p" "Result" unit))
     (close-output-port in)
@@ -111,7 +111,7 @@
        (start-program (systemctl) (list "--user" "reset-failed" unit))
        #t]
       [(and (positive? left) (not (member "ActiveState=inactive" said)) (not (member "ActiveState=failed" said))) (sleep 0.1) (loop (sub1 left))]
-      [(eqv? code SIGKILLED) 'unknown]
+      [(eqv? code killed-code) 'unknown]
       [else #f])))
 
 (define (launch-sandboxed exe args read write environment limit out in err)

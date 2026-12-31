@@ -24,7 +24,7 @@
 (define _GObject _pointer)
 
 ;; ---- GLib's main context ------------------------------------------------------------------------
-(define-cstruct _GPollFD ([fd _int] [events _short] [revents _short]))
+(define-cstruct _GPollFD ([fd _int] [events _ushort] [revents _ushort]))
 (define-glib g_main_context_default (_fun -> _pointer))
 (define-glib g_main_context_pending (_fun _pointer -> _gboolean))
 (define-glib g_main_context_iteration (_fun _pointer _gboolean -> _gboolean))
@@ -315,7 +315,7 @@
         (e : (_ptr io _pointer atomic-interior) = #f) -> (reply : _pointer) -> (values reply e)))
 (define-gio g_dbus_connection_signal_subscribe
   (_fun _pointer _string _string _string _string _string _int _fpointer _pointer _pointer -> _uint))
-(define-glib g_variant_new_parsed (_fun _string -> _pointer))
+(define-glib g_variant_new_parsed (_fun #:varargs-after 1 _string -> _pointer))
 (define-glib g_variant_get_child_value (_fun _pointer _size -> _pointer))
 (define-glib g_variant_get_variant (_fun _pointer -> _pointer))
 (define-glib g_variant_is_of_type (_fun _pointer _pointer -> _gboolean))

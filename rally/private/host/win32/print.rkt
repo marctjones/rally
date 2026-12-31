@@ -110,10 +110,10 @@
                 (ClosePrinter (ptr-ref handle _pointer)))))
   (GlobalUnlock names)
   (cond [(or (= chosen SP_APPABORT) (= chosen SP_USERABORT)) #f]
-        [(<= SP_LAST chosen 0) (cons 'output #f)]
+        [(<= last-error chosen 0) (cons 'output #f)]
         [else (cons 'output chosen)]))
 (define FILE-PORT (map char->integer (string->list "FILE:\0")))
-(define SP_APPABORT -2) (define SP_USERABORT -3) (define SP_LAST -5)
+(define SP_APPABORT -2) (define SP_USERABORT -3) (define last-error -5)
 
 (define (wide-at p) (wide->string p (let loop ([n 0]) (if (zero? (ptr-ref p _uint16 n)) n (loop (add1 n))))))
 ;; DEVNAMES: where in it the names of the driver, the printer and the port are, in units
