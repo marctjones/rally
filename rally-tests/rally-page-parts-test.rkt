@@ -45,7 +45,7 @@
     (paginate #:paper '(300 . 500) #:margins 40 #:footer (lambda (n _count) (text (format "page ~a" n)))
       (column #:gap 8 (text "Report" #:style-class 'title) (text "Part" #:style-class 'subtitle) (text "Some words")
               (image red #:name "A red square") (image red) (checkbox "Agreed" #:checked? #t)
-              (list-view #:source (list-source '("one" "two") #:key values) #:row (lambda (i _chosen?) (text i))))))
+              (list-view #:source (list-source '("one" "two") #:key values) #:row (lambda (i _chosen?) (text i)) #:height 80))))
   (define-values (tree aside) (told pages))
   (check-equal? (take tree 4) '((H1 "Report") (H2 "Part") (P "Some words") (Figure (alt "A red square"))))
   (check-match tree (list _ _ _ _ `(P (alt ,(? (lambda (s) (string-contains? s "Agreed")))) "Agreed") `(L (LI (LBody . ,_)) (LI (LBody . ,_)))))
