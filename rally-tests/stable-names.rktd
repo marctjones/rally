@@ -86,7 +86,7 @@
   (arguments "2")
   (required)
   (options)
-  (contract "(-> element? (-> any) element?)"))
+  (contract "(->* (element? (-> any)) (#:each-root? any/c) element?)"))
  (open-window
   rally
   procedure
