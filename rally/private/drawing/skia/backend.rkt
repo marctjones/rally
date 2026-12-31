@@ -1,14 +1,15 @@
 #lang racket/base
 ;; The drawing backend (drawing/drawing-backend.rkt) that is Skia, through the library in native/rally-skia (layer 0). A frame
-;; is on the Mac's GPU when the host shows such frames and there is one to use (gpu.rkt), and otherwise pixels in memory.
+;; is on the Mac's GPU when the host shows such frames and there is one to use (gpu.rkt), on the graphics card that another host offers (card.rkt),
+;; and otherwise pixels in memory.
 ;;
 ;;   (open-skia)   -> the backend, or a string that says why there is none
 (require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc void/reference-sink) ffi/vector
-         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../page-structure.rkt" "library.rkt" "paint.rkt" "text.rkt")
-(lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
+         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../page-structure.rkt" (only-in "../card.rkt" offered-card card-kind) "library.rkt" "paint.rkt" "text.rkt")
+(lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)] ["card.rkt" (make-card-frame paint-card-frame read-card-frame)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
-  (require (for-label (only-in "gpu.rkt"))))
+  (require (for-label (only-in "gpu.rkt") (only-in "card.rkt"))))
 (provide open-skia)
 
 (define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))
@@ -28,9 +29,11 @@
 ;; 0 for memory that the host gave.
 (define (make-frame wide high scale transparent? kinds [old #f] [given #f])
   (or (and (memq 'metal kinds) (make-gpu-frame skia-backend wide high scale transparent?))
-      (if given
-          (blank! (frame skia-backend wide high scale transparent? 'pixels (car given) (cdr given) 0))
-          (make-pixel-frame wide high scale transparent? old))))
+      (and (offered-card) (memq (card-kind (offered-card)) kinds) (make-card-frame skia-backend wide high scale transparent?))
+      (let ([memory (and given (given))])
+        (if memory
+            (blank! (frame skia-backend wide high scale transparent? 'pixels (car memory) (cdr memory) 0))
+            (make-pixel-frame wide high scale transparent? old)))))
 (define (make-pixel-frame wide high scale transparent? old)
   (define stride (* 4 wide)) (define size (* stride high))
   (define there (if (and old (eq? (frame-backend old) skia-backend) (eq? (frame-kind old) 'pixels)) (frame-own old) 0))
@@ -54,14 +57,18 @@
   (put-list! ws ops)
   (define painted?
     (cond
-      [(on-gpu? f) (paint-gpu-frame f ws)]
-      [else
+      [(eq? (frame-kind f) 'metal) (paint-gpu-frame f ws)]
+      [(eq? (frame-kind f) 'pixels)
        (paint-pixels f ws (frame-scale f))
-       #t]))
+       #t]
+      [else (paint-card-frame f ws)]))
   (void/reference-sink ops f)     ; the ids are good, and the pixels there, until now
   painted?)
-(define (read-frame f) (if (on-gpu? f) (read-gpu-frame f) (pixel-frame->picture f)))
-(define (on-gpu? f) (eq? (frame-kind f) 'metal))
+(define (read-frame f)
+  (case (frame-kind f)
+    [(metal) (read-gpu-frame f)]
+    [(pixels) (pixel-frame->picture f)]
+    [else (read-card-frame f)]))
 
 ;; A document written a page at a time. write-page: id, width, height, words and their count -> the bytes that come next
 (define ((page-writer id write-page [numbers #f] #:photos? [photos? #f]) p)

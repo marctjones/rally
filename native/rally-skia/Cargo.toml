@@ -18,6 +18,10 @@ unicode-bidi = "0.3"
 [target.'cfg(target_os = "macos")'.dependencies]
 skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "metal"] }
 
+# Linux's into an OpenGL texture
+[target.'cfg(target_os = "linux")'.dependencies]
+skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "gl"] }
+
 [profile.release]
 opt-level = 3
 lto = true

@@ -15,16 +15,22 @@
 ;;   (show-frame! st frame damage)      shows the part of the frame that damage touches, in points, and all of it when its size is new. A frame on other memory is copied
 ;;   (drop-strips! st)                  lets go of them, and draws no more. -> a procedure that frees the memory, once nobody draws on a frame there. Without
 ;;                                      it, that goes when no frame has it
+;; A frame on the graphics card (gl.rkt) is no strips: it is one texture, and GTK is told what of it is new (GdkGLTextureBuilder). show-frame! then answers #f when
+;; the card was lost.
+;;
 ;;   (strips-wide st) (strips-high st) (strips-scale st)   of the last frame, in pixels; 0, 0 and 1 before the first
 ;;   (strips-draw-times st)             ms that GTK's calls for the drawing took, newest first, the last 240
 ;;   (strip-points scale)               how many points high a strip is
 (require ffi/unsafe ffi/unsafe/alloc ffi/unsafe/atomic racket/list racket/math "ffi.rkt" "../native/callback.rkt" "../../base/geom.rkt"
-         (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
+         (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
+         (only-in "../../drawing/card.rkt" card-texture offered-card card-own texture-name texture-fence texture-done texture-held))
 (provide new-strips strips? strips-area strips-pixels! show-frame! drop-strips! strips-wide strips-high strips-scale strips-draw-times strips-nodes strip-points)
 
 ;; opaque?: whether nothing shows through, which Cairo then need not mix. memory: what frames are drawn on, a pointer, or #f, and room: its bytes. surface: Cairo's name for
 ;; the frame that is on it, or #f before it was shown. nodes: a vector, first the uppermost; each is ours, and GTK's too for as long as it shows it
-(struct strips (area opaque? [memory #:mutable] [room #:mutable] [surface #:mutable] [nodes #:mutable] [wide #:mutable] [high #:mutable] [scale #:mutable] [draw-times #:mutable]) #:authentic)
+(struct strips (area opaque? [memory #:mutable] [room #:mutable] [surface #:mutable] [nodes #:mutable] [wide #:mutable] [high #:mutable] [scale #:mutable] [draw-times #:mutable]
+                [texture #:auto #:mutable])   ; GTK's, of the last frame when that was on the graphics card, or #f. Ours, and GTK's too for as long as it shows it
+  #:auto-value #f #:authentic)
 
 (define (new-strips opaque?)
   (define area (g_object_new (area-type)))
@@ -35,6 +41,7 @@
   (hash-remove! by-area (address (strips-area st)))
   (vector-for-each* gsk_render_node_unref (strips-nodes st))
   (set-strips-nodes! st (vector))
+  (drop-texture! st)
   (drop-surface! st)
   (define memory (strips-memory st))
   (set-strips-memory! st #f)
@@ -73,6 +80,63 @@
   (cons (strips-memory st) stride))
 
 (define (show-frame! st f damage)
+  (cond [(frame-stride f)
+         (drop-texture! st)
+         (show-pixels! st f damage)
+         #t]
+        [else (show-texture! st f damage)]))
+
+(define (drop-texture! st)
+  (when (strips-texture st)
+    (g_object_unref (strips-texture st))
+    (set-strips-texture! st #f)))
+;; The texture goes to GTK with what has changed since the one before, so GTK draws only that part of the window again.
+(define (show-texture! st f damage)
+  (define s (frame-scale f)) (define wide (frame-wide f)) (define high (frame-high f))
+  (define old (and (= wide (strips-wide st)) (= high (strips-high st)) (= s (strips-scale st)) (strips-texture st)))
+  (define rects
+    (if old
+        (for*/list ([d (in-list damage)]
+                    [r (in-value (vector (max 0 (exact-floor (* s (rect-x d)))) (max 0 (exact-floor (* s (rect-y d))))
+                                         (min wide (exact-ceiling (* s (rect-right d)))) (min high (exact-ceiling (* s (rect-bottom d))))))]
+                    #:when (and (< (vector-ref r 0) (vector-ref r 2)) (< (vector-ref r 1) (vector-ref r 3))))
+          r)
+        (list (vector 0 0 wide high))))
+  (call-as-atomic
+   (lambda ()
+     (define t (card-texture f rects))
+     (define new (and t (gtk-texture t wide high old rects)))
+     (when new
+       ;; what was shown from memory is not needed any more
+       (vector-for-each* gsk_render_node_unref (strips-nodes st))
+       (set-strips-nodes! st (vector))
+       (drop-surface! st)
+       (drop-texture! st)
+       (set-strips-texture! st new)
+       (set-strips-wide! st wide) (set-strips-high! st high) (set-strips-scale! st s)
+       (gtk_widget_queue_draw (strips-area st)))
+     (and new #t))))
+(define (gtk-texture t wide high old rects)
+  (define b (gdk_gl_texture_builder_new))
+  (gdk_gl_texture_builder_set_context b (card-own (offered-card)))
+  (gdk_gl_texture_builder_set_id b (texture-name t))
+  (gdk_gl_texture_builder_set_width b wide)
+  (gdk_gl_texture_builder_set_height b high)
+  (gdk_gl_texture_builder_set_sync b (texture-fence t))
+  (when old
+    (define region (cairo_region_create))
+    (define box (malloc 4 _int 'atomic-interior))
+    (for ([r (in-list rects)])
+      (define-values (left top right bottom) (vector->values r))
+      (for ([v (in-list (list left top (- right left) (- bottom top)))] [i (in-naturals)]) (ptr-set! box _int i v))
+      (cairo_region_union_rectangle region box))
+    (gdk_gl_texture_builder_set_update_texture b old)
+    (gdk_gl_texture_builder_set_update_region b region)
+    (cairo_region_destroy region))
+  (begin0 (gdk_gl_texture_builder_build b (texture-done t) (texture-held t))
+          (g_object_unref b)))
+
+(define (show-pixels! st f damage)
   (define s (frame-scale f)) (define wide (frame-wide f)) (define high (frame-high f))
   (define each (strip-pixels s))
   (start-atomic)
@@ -121,6 +185,9 @@
   (when st
     (define t0 (current-inexact-milliseconds))
     (for ([n (in-vector (strips-nodes st))]) (gtk_snapshot_append_node snapshot n))
+    (when (strips-texture st)
+      (define s (strips-scale st))
+      (gtk_snapshot_append_texture snapshot (strips-texture st) (map real->double-flonum (list 0 0 (/ (strips-wide st) s) (/ (strips-high st) s)))))
     (define times (cons (- (current-inexact-milliseconds) t0) (strips-draw-times st)))
     (set-strips-draw-times! st (if (> (length times) 240) (take times 240) times))))
 

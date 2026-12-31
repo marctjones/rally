@@ -4,6 +4,8 @@
 use skia_safe::{graphics, images, surfaces, AlphaType, Codec, Color, ColorSpace, ColorType, Data, EncodedImageFormat, EncodedOrigin, Image, ImageInfo};
 use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{LazyLock, Mutex, PoisonError}};
 
+#[cfg(target_os = "linux")]
+mod card;
 mod frame;
 #[cfg(target_os = "macos")]
 mod gpu;

@@ -18,7 +18,7 @@
          ffi/unsafe/vm (only-in ffi/unsafe malloc memset memcpy ptr-add cast _intptr _size _bytes void/reference-sink)
          (only-in "../../rally/private/host/gtk/ffi.rkt" g_object_ref_sink g_object_unref gsk_render_node_draw gsk_render_node_ref gsk_render_node_unref cairo_create cairo_destroy cairo_translate cairo_image_surface_create
                   cairo_image_surface_get_data cairo_surface_destroy cairo_surface_flush CAIRO_FORMAT_ARGB32)
-         (only-in "../../rally/private/drawing/drawing-backend.rkt" frame) (only-in "../../rally/private/drawing/skia/backend.rkt" open-skia)
+         (only-in "../../rally/private/drawing/drawing-backend.rkt" frame) (only-in "../../rally/private/drawing/card.rkt" offered-card) (only-in "../../rally/private/drawing/skia/backend.rkt" open-skia)
          "../../rally/private/mechanisms/accessibility.rkt" "../../rally/private/tree/semantics.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/input.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
          "../../rally/private/elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
@@ -62,7 +62,7 @@
 ;; A program of its own that opens a window with these variables set: whether it loaded an OpenGL driver, and what the variables are then.
 (define (window-with . given)
   (define env (environment-variables-copy (current-environment-variables)))
-  (for ([name '("GSK_RENDERER" "GDK_DEBUG" "GDK_DISABLE")])
+  (for ([name '("GSK_RENDERER" "GDK_DEBUG" "GDK_DISABLE" "RALLY_GPU")])
     (define v (assoc name given))
     (environment-variables-set! env (string->bytes/utf-8 name) (and v (string->bytes/utf-8 (cdr v)))))
   (define out (open-output-string))
@@ -839,7 +839,8 @@
        (define points (strip-points (exact->inexact (/ n 120))))
        (check-true (and (exact-positive-integer? points) (integer? (* points (/ n 120))) (>= (* points (/ n 120)) 64)) (format "~a/120" n)))
      (check-equal? (map strip-points '(1 2 1.5 1.25)) '(64 32 44 52)))
-   (test-case "one letter in a window changes few of its strips"
+   (unless (offered-card)   ; a window on the graphics card has no strips
+    (test-case "one letter in a window changes few of its strips"
      (define (now) (for/list ([t (in-vector (strips-nodes (gwin-strips (native-window-handle nw))))]) (gsk_render_node_ref t)))
      (native-window-render! nw) (run 200)
      (define was (now))
@@ -848,7 +849,7 @@
      (define changed (for/sum ([a was] [b then]) (if (equal? a b) 0 1)))
      (for-each gsk_render_node_unref (append was then))
      (check-true (<= 1 changed 2) (format "~a of ~a" changed (length was)))
-     (set-text-field-value! field ""))
+     (set-text-field-value! field "")))
 
    (native-window-close! nw)
    (run 100)

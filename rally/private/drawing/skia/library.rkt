@@ -6,6 +6,7 @@
 ;;   library-file        the file that it is, or #f, for a program that is to use the same (windows/picture-worker.rkt)
 ;;   rs-...              the functions. One that could not do its work raises, with the library's own reason
 ;;   rs-gpu-...          on macOS only. These answer #f when the GPU could not do it, except for reading, which raises
+;;   rs-card-...         on Linux only: OpenGL. These answer #f when the card could not do it
 ;;   (rs-problem)        why the last call of this thread could not
 ;;
 ;; It is looked for at RALLY_SKIA_LIB when that is set; else where cargo builds it, and then among Racket's own libraries,
@@ -15,7 +16,8 @@
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
  rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
- rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
+ rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem
+ rs-card-open rs-card-frame rs-card-paint rs-card-read rs-card-show rs-card-shown rs-card-forget rs-card-close rs-card-kept)
 
 (define-built-file built
   (string-append "../../../../native/rally-skia/target/release/" (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia"
@@ -125,6 +127,34 @@
   (define stored (make-bytes (* 4 wide high)))
   (or-fail "read a frame" (gpu-read texture wide high stored (* 4 wide)))
   stored)
+
+;; ---- a graphics card with OpenGL, whose context has to be current ----------------------------------------
+
+(define (find-on-linux name type) (and (eq? (system-type 'os*) 'linux) (find name type)))
+(define card-open (find-on-linux "rs_card_open" (_fun _pointer _bool f:-> _int)))
+(define (rs-card-open load any?) (= 1 (card-open load any?)))
+(define rs-card-frame (find-on-linux "rs_card_frame" (_fun _int _int f:-> _uint32)))   ; 0 when there is none
+(define card-paint (find-on-linux "rs_card_paint" (_fun _uint32 _double _f64vector _size f:-> _size)))
+(define (rs-card-paint id scale words n)
+  (define bad (card-paint id scale words n))
+  (and (not (= bad could-not)) (begin (check-list-read bad) #t)))
+(define card-read (find-on-linux "rs_card_read" (_fun _uint32 _bytes _size f:-> _int)))
+(define (rs-card-read id wide high)
+  (define stored (make-bytes (* 4 wide high)))
+  (and (= 1 (card-read id stored (* 4 wide))) stored))
+(define card-show (find-on-linux "rs_card_show" (_fun _uint32 _s32vector _size (out : (_vector o _uintptr 3)) f:-> (ok : _int) f:-> (and (= ok 1) out))))
+;; rects: #(left top right bottom), whole pixels. -> the texture, its fence, and what rs-card-shown takes, or three #f
+(define (rs-card-show id rects)
+  (define ns (make-s32vector (* 4 (length rects))))
+  (for* ([(r i) (in-parallel rects (in-naturals))] [k (in-range 4)]) (s32vector-set! ns (+ (* 4 i) k) (vector-ref r k)))
+  (define out (card-show id ns (length rects)))
+  (if out
+      (values (vector-ref out 0) (cast (vector-ref out 1) _uintptr _pointer) (cast (vector-ref out 2) _uintptr _pointer))
+      (values #f #f #f)))
+(define rs-card-shown (find-on-linux "rs_card_shown" _fpointer))    ; for the host to give to the system
+(define rs-card-forget (find-on-linux "rs_card_forget" (_fun _uint32 f:-> _void)))
+(define rs-card-close (find-on-linux "rs_card_close" (_fun f:-> _void)))
+(define rs-card-kept (find-on-linux "rs_card_kept" (_fun f:-> _size)))
 
 (define library-problem
   (cond

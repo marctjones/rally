@@ -38,8 +38,8 @@
 (define (window-pixels! gw wide high) (and (not (gwin-closed? gw)) (strips-pixels! (gwin-strips gw) wide high)))
 (define (present! gw bm damage)
   (unless (gwin-closed? gw)
-    (show-frame! (gwin-strips gw) bm damage)
-    (set-gwin-framed-at! gw (current-inexact-monotonic-milliseconds))))
+    (begin0 (show-frame! (gwin-strips gw) bm damage)
+            (set-gwin-framed-at! gw (current-inexact-monotonic-milliseconds)))))
 
 ;; A window that has been still gets its frame at once, and GTK, whose own clock rests too, shows it at once: a tick waited for first would
 ;; put what is drawn into the turn of the clock after it, 16 ms later (rally #677). A window in motion gets a frame at each tick. So does one

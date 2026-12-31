@@ -23,8 +23,8 @@
 ;;   make-frame     wide high scale transparent? kinds -> a frame. kinds: what the host can show besides pixels, the best
 ;;                  first, by the names of frame-kind. And, if there is one, an old frame that nobody will draw on or read
 ;;                  again: its memory may become the new one's, so that a window being resized does not take new memory
-;;                  for all its pixels at each step. And, if there is one, the memory that a frame of pixels is to be on, as (cons pointer stride), where a
-;;                  host shows what it gave: it holds anything, and is not Racket's to move
+;;                  for all its pixels at each step. And, if a host shows what it gave, a procedure that gives the memory for a frame of pixels to be on,
+;;                  as (cons pointer stride), or #f: it holds anything, and is not Racket's to move. It is called only for a frame of pixels
 ;;   paint          frame, display list, rectangles -> #t. The rectangles, none of which overlap, are made transparent
 ;;                  first; then the list is laid over what the frame holds. When it returns, a frame of pixels can be
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
@@ -38,7 +38,7 @@
 ;; kind 'pixels: pointer is memory that holds premultiplied BGRA, stride bytes from one row to the next. Every backend
 ;; can make it, and does when it knows none of the kinds asked for. Any other kind is a texture on a GPU, which
 ;; pointer names in that system's own way, and stride is #f: for 'metal, on macOS, a MTLTexture of the device in
-;; drawing/metal.rkt, drawn on through the queue there. The backend made it, and lets go of it when nothing holds
+;; drawing/metal.rkt, drawn on through the queue there; for 'gl the backend's own number, and drawing/card.rkt gives the host a texture of it. The backend made it, and lets go of it when nothing holds
 ;; the frame any more. own: the backend's, for nobody else to read.
 (require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt" "page-structure.rkt")
 (define count/c exact-positive-integer?)
@@ -53,7 +53,7 @@
      [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
      [read-picture (-> bytes? (or/c #f count/c) (or/c #f picture? (cons/c count/c count/c)))]
      [write-picture (-> picture? (or/c 'png 'jpeg) bytes?)]
-     [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?) (or/c #f (cons/c cpointer? count/c))) frame?)]
+     [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?) (or/c #f (-> (or/c #f (cons/c cpointer? count/c))))) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
      [start-pdf (-> document-info? (listof part?) (values (-> pdf-page? bytes?) (-> bytes?)))]

@@ -280,6 +280,23 @@
 (define-gtk gsk_render_node_draw (_fun _pointer _pointer -> _void))
 (define-gtk gsk_render_node_ref (_fun _pointer -> _pointer))
 (define-gtk gsk_render_node_unref (_fun _pointer -> _void))
+;; OpenGL, only when a program draws with it (gl.rkt). GdkGLTextureBuilder: GTK 4.12 and later
+(define-gtk gdk_display_create_gl_context (_fun _pointer (_pointer = #f) -> _pointer))      ; the caller's
+(define-gtk gdk_gl_context_realize (_fun _pointer (_pointer = #f) -> _gboolean))
+(define-gtk gdk_gl_context_make_current (_fun _pointer -> _void))
+(define-gtk gdk_gl_context_get_current (_fun -> _pointer))
+(define-gtk gdk_gl_texture_builder_new (_fun -> _pointer) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_context (_fun _pointer _pointer -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_id (_fun _pointer _uint -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_width (_fun _pointer _int -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_height (_fun _pointer _int -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_sync (_fun _pointer _pointer -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_update_texture (_fun _pointer _pointer -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_set_update_region (_fun _pointer _pointer -> _void) #:fail (lambda () #f))
+(define-gtk gdk_gl_texture_builder_build (_fun _pointer _pointer _pointer (_pointer = #f) -> _pointer) #:fail (lambda () #f))
+(define-cairo cairo_region_create (_fun -> _pointer))
+(define-cairo cairo_region_union_rectangle (_fun _pointer _pointer -> _int))     ; four ints, in memory that stays
+(define-cairo cairo_region_destroy (_fun _pointer -> _void))
 (define-gtk gtk_snapshot_free_to_paintable (_fun _pointer (_list i _float) -> _pointer))       ; a graphene_size_t
 (define-gobject g_value_init (_fun _pointer _size -> _pointer))
 (define-gobject g_value_unset (_fun _pointer -> _void))

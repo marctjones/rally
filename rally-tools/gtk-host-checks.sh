@@ -37,6 +37,7 @@ portal_ready
 
 echo "== X11 (Xvfb)"
 RALLY_FAKE_PORTAL=1 xvfb-run -a -s "-screen 0 1280x1024x24" raco test rally-tests/linux/gtk-host-checks.rkt || status=1
+RALLY_GPU=any xvfb-run -a -s "-screen 0 1280x1024x24" raco test rally-tests/linux/gtk-card-checks.rkt || status=1
 xvfb-run -a -s "-screen 0 1280x1024x24" raco test rally-tests/linux/demo-editor-checks.rkt || status=1
 
 echo "== Wayland (headless Weston, scale 2)"

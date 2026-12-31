@@ -142,7 +142,7 @@
     (test-case (string-append label ": the memory it gives for a frame holds one, also after another size, and after the window (#765)")
       (define w (open "Own memory" 120 80))
       (define (drawn-on memory wide high)
-        (define f ((drawing-backend-make-frame (current-drawing-backend)) wide high 1 #t '() #f memory))
+        (define f ((drawing-backend-make-frame (current-drawing-backend)) wide high 1 #t '() #f (lambda () memory)))
         (check-eq? (frame-pointer f) (car memory))
         (check-equal? (frame-stride f) (cdr memory))
         (check-true (for/and ([b (in-bytes (picture-stored ((drawing-backend-read-frame (current-drawing-backend)) f)))]) (zero? b)) "it is clear")

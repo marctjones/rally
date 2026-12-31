@@ -36,7 +36,7 @@
 ;; procedure that gives the backend's own memory for a frame of so many pixels, wide and high, which it need not copy
 (define (new-frame w h s kinds #:transparent? [transparent? #f] #:old [old #f] #:pixels [give (lambda (wide high) #f)])
   (define-values (wide high) (values (pixels w s) (pixels h s)))
-  ((drawing-backend-make-frame (current-drawing-backend)) wide high s transparent? kinds old (give wide high)))
+  ((drawing-backend-make-frame (current-drawing-backend)) wide high s transparent? kinds old (lambda () (give wide high))))
 (define ((pixels-from pixels! handle) wide high) (and pixels! (pixels! handle wide high)))
 (define (pixels v s) (inexact->exact (ceiling (* s v))))
 (define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))

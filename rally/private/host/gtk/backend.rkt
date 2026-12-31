@@ -30,7 +30,7 @@
 ;;   dialogs.rkt      file dialogs and alerts           accessibility.rkt AT-SPI
 ;;   window.rkt       a window opened and closed        pointer.rkt       the mouse, pens, fingers, the touchpad
 (require (rename-in racket/contract/base [-> c:->]) ffi/unsafe ffi/unsafe/atomic
-         "../native/backend.rkt" "../native/event-queue.rkt" "../../drawing/system-look.rkt" "ffi.rkt"
+         "../native/backend.rkt" "../native/event-queue.rkt" "../../drawing/system-look.rkt" "ffi.rkt" "gl.rkt"
          "loop.rkt" "look.rkt" "gwin.rkt" "displays.rkt" "text-input.rkt" "clipboard.rkt" "drops.rkt" "popups.rkt" "dialogs.rkt" "accessibility.rkt" "window.rkt"
          "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray)
          (only-in "app-progress.rkt" gtk-app-progress) (only-in "keep-awake.rkt" gtk-keeper))
@@ -69,8 +69,10 @@
     ;; GTK only shows the picture that Rally drew, and Cairo does that as well as OpenGL, whose driver takes 59 MB when it draws in software
     ;; So GTK need not load it at all, 30 MB more. A person who names a renderer, or sets the variable that this uses, has what they ask for
     (define no-gl (if (>= (gtk_get_minor_version) 16) '("GDK_DISABLE" . "gl") '("GDK_DEBUG" . "gl-disable")))
-    (define no-gl? (not (or (getenv "GSK_RENDERER") (getenv (car no-gl)))))
-    (unless (getenv "GSK_RENDERER") (putenv "GSK_RENDERER" "cairo"))
+    ;; Where Rally itself draws with OpenGL (gl.rkt), GTK shows its textures with OpenGL too
+    (define theirs? (getenv "GSK_RENDERER"))
+    (define no-gl? (not (or (gl-wanted) theirs? (getenv (car no-gl)))))
+    (unless theirs? (putenv "GSK_RENDERER" "cairo"))
     (when no-gl? (putenv (car no-gl) (cdr no-gl)))
     ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
     ;; writes a truncated entry into the desktop's shared recently-used.xbel after a file dialog
@@ -81,6 +83,8 @@
     ;; read by now, and not for the programs that this one starts
     (when no-gl? (environment-variables-set! (current-environment-variables) (string->bytes/utf-8 (car no-gl)) #f))
     (unless ready? (error 'gtk-backend "gtk_init_check failed"))
+    ;; GTK reads this when it makes the first window
+    (when (and (gl-wanted) (start-gl!) (not theirs?)) (putenv "GSK_RENDERER" "ngl"))
     ;; the name GTK files recent documents under: set-app-name!'s, else RALLY_APP_NAME. Set unasked, since
     ;; g_get_application_name answers with the program name when none is set.
     (g_set_application_name (or app-name (getenv "RALLY_APP_NAME") "Rally"))
@@ -97,7 +101,7 @@
 
 (define gtk-backend
   (make-backend
-   #:name 'gtk #:frame-kinds '() #:start! start!
+   #:name 'gtk #:frame-kinds '(gl) #:start! start!
    #:event-evt (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
                                   (bridge-events)))
    #:pump! (lambda ()
