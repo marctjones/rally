@@ -70,7 +70,8 @@
       [(font? v) (list 'font (car (font-families v)) (font-size v) (font-weight v))]
       [(picture? v) 'image]
       [(drawing-path? v) (path v)]
-      [(or (gradient? v) (shadow? v) (pen? v)) (value (cdr (vector->list (struct->vector v))))]
+      [(gradient? v) (value (remq 'rgb (cdr (vector->list (struct->vector v)))))]      ; the usual way to mix goes without saying
+      [(or (shadow? v) (pen? v)) (value (cdr (vector->list (struct->vector v))))]
       [(shaped-text? v) (value (shaped-text-source v))]
       [(styled-run? v)
        (append (map value (list (styled-run-text v) (styled-run-font v) (styled-run-ink v)))

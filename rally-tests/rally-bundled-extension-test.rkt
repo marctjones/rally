@@ -17,6 +17,21 @@
      (void (thread (lambda () (sleep 60) (finish! (list 'late (signal-peek (extension-state e)) (signal-peek (extension-ending e)))))))
      (void (thread (lambda () (let loop () (sleep 0.1) (if (eq? (signal-peek (extension-state e)) 'ended) (finish! (list 'ended (signal-peek (extension-ending e)))) (loop))))))
      (wait-for-windows)))
+;; The same program, started by another in a namespace of its own, from a copy of the modules, as one does that lets people load code into it. Rally's
+;; modules are there a second time, and only the other knows rally-bundle/start.rkt (rally #768)
+(write-program! "starter.rkt"
+  '(require racket/file racket/path racket/runtime-path (for-syntax racket/base) (only-in rally))       ; rally: so that raco rally-bundle sees how it is named
+  '(define-runtime-module-path-index host "host.rkt")
+  '(module+ main
+     (define home (simplify-path (build-path (car (current-library-collection-paths)) 'up)))
+     (define copy (build-path (path-only (vector-ref (current-command-line-arguments) 1)) "copy"))
+     (copy-directory/files home copy)
+     (define again (build-path copy (find-relative-path home (resolved-module-path-name (module-path-index-resolve host)))))
+     (current-library-collection-paths (list (build-path copy "collects")))
+     (define fresh (make-empty-namespace))
+     (namespace-attach-module (current-namespace) ''#%builtin fresh)
+     (current-namespace fresh)
+     (dynamic-require (list 'submod again 'main) #f)))
 (define extension-body
   '((require racket/list racket/string racket/math racket/match racket/format racket/set racket/date json rally/extension-program rally/describe)
     (define-syntax-rule (twice e) (list e e))
@@ -27,14 +42,15 @@
 (make-directory* (build-path dir "ours"))
 (apply write-program! "ours/source.rkt" extension-body)
 
-(define a (described "host.rkt" '(extensions #t)))
-(define made (make-temporary-file "made ~a" 'directory dir))
-(define program
+(define (made-of file)
+  (define a (described file '(extensions #t)))
+  (define made (make-temporary-file "made ~a" 'directory dir))
   (case (system-type 'os)
     [(macosx) (build-path (make-mac-application a made) "Contents" "MacOS" "Tried")]
     [(windows) (build-path (make-windows-application a made) "Tried.exe")]
     [else (build-path (make-linux-application a made) "bin" "org.example.tried")]))
-(define (tried file)
+(define program (made-of "host.rkt"))
+(define (tried file #:program [program program])
   (define result (build-path dir "result"))
   (when (file-exists? result) (delete-file result))
   (define env (make-environment-variables))
@@ -53,6 +69,8 @@
 
 (test-case "an extension that is source"
   (check-equal? (tried (build-path dir "ours" "source.rkt")) expected))
+(test-case "an application that runs in a namespace of its own"
+  (check-equal? (tried #:program (made-of "starter.rkt") (build-path dir "ours" "source.rkt")) expected))
 (unless (extension-problem)
   (test-case "an extension that is compiled, without its source"
     (parameterize ([current-directory dir]) (managed-compile-zo (build-path dir "ours" "source.rkt")))

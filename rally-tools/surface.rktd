@@ -265,7 +265,9 @@
     fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture
     stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-picture)
    ((rally/draw)
-    call-with-mask current-picture-limit write-pdf))
+    call-with-mask current-picture-limit write-pdf)
+   ((rally/draw)   ; more of what Skia can do: new
+    call-with-blend call-with-corners draw-points! draw-triangles!))
   ("rally/private/drawing/icon.rkt"
    ((rally/draw)
     draw-icon! icon-mirrors? icon-name? icon-names))
@@ -285,13 +287,16 @@
    ((rally/draw)
     gradient-spread gradient-stops gradient-units gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient-to
     linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-focus radial-gradient-radius radial-gradient-rotation
-    radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
+    radial-gradient? sweep-gradient shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
     side/c stops/c))
   ("rally/private/drawing/path.rkt"
    ((rally/draw)
     drawing-path? path path-scale path-steps)
    ((rally/draw)   ; the evenodd rule (#658): new
     path-rule))
+  ("rally/private/drawing/path-shapes.rkt"   ; what paths make together and say of themselves: new
+   ((rally/draw)
+    path-contains? path-intersect path-length path-point path-subtract path-union))
   ("rally/private/drawing/picture.rkt"
    ((rally/draw)
     picture-pixels picture-scale picture-size picture? pixels->picture))

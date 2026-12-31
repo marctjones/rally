@@ -5,17 +5,19 @@
 ;;   (make-words)              an empty buffer of them, a words?. #:photos?: whether photos are put as their files
 ;;                             #:numbers: for a page of a PDF, the number that each part of the document has in it, and #f for what has no parts
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
+;;   (path-words p)            the words of a path's steps, for the library's functions about paths
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-blank! ws w h transparent?)   what a new frame of w x h points begins with: clear, or white when nothing can be seen through it
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
 (require "../../base/contract.rkt" racket/flonum racket/list (only-in racket/math pi) ffi/vector
-         "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
+         "../color.rkt" "../oklab.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
          "../shaped-text.rkt" "../page-structure.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe memcpy _double void/reference-sink) (only-in racket/unsafe/ops unsafe-f64vector-set!))
 (provide (contract-out
           [words? (-> any/c boolean?)]
           [make-words (->* () ((or/c #f (hash/c part? exact-positive-integer? #:flat? #t)) #:photos? any/c) words?)]
           [words-count (-> words? exact-nonnegative-integer?)]
           [words-data (-> words? f64vector?)]
+          [path-words (-> drawing-path? f64vector?)]
           [put-clear! (-> words? rect? void?)]
           [put-blank! (-> words? real? real? boolean? void?)]
           [put-list! (-> words? list? void?)]))
@@ -40,6 +42,16 @@
   (unsafe-f64vector-set! data n (if (flonum? v) v (real->double-flonum v)))     ; n is less than its length: a table is 16,000 words a frame
   (set-words-count! ws (add1 n)))
 (define-syntax-rule (put! ws v ...) (begin (put-word! ws v) ...))
+;; all of an flvector: a picture of points has some hundred thousand numbers
+(define (put-numbers! ws v)
+  (define n (words-count ws)) (define all (+ n (flvector-length v)))
+  (when (> all (f64vector-length (words-data ws)))
+    (define larger (make-f64vector (* 2 all)))
+    (memcpy (f64vector->cpointer larger) (f64vector->cpointer (words-data ws)) n _double)
+    (set-words-data! ws larger))
+  (define data (words-data ws))
+  (for ([x (in-flvector v)] [i (in-naturals n)]) (unsafe-f64vector-set! data i x))      ; there is room up to all
+  (set-words-count! ws all))
 ;; the fields of op from the i-th on, all numbers
 (define (put-fields! ws op i) (for ([v (in-vector op i)]) (put-word! ws v)))
 
@@ -79,6 +91,15 @@
          (raise-arguments-error 'skia "text that another drawing backend shaped; a backend is chosen before the first text"
                                 "shaped by" (shaped-text-engine text)))
        (put! ws 7 (handle-id (shaped-text-handle text)) (or (at 2) -1) (at 3) (at 4) (if (at 5) (color-word (at 5)) #xFF000000))]
+      [(points)
+       (put! ws 27 (if (eq? (at 1) 'square) 1 0) (at 2) (color-word (at 3)) (quotient (flvector-length (at 4)) 2))
+       (put-numbers! ws (at 4))]
+      [(triangles)
+       (put! ws 28 (flvector-length (at 2)))
+       (put-numbers! ws (at 1))
+       (put-numbers! ws (at 2))
+       (put! ws (if (at 3) (flvector-length (at 3)) 0))
+       (when (at 3) (put-numbers! ws (at 3)))]
       [(image)
        (define p (at 1))
        (define-values (w h) (picture-size p))
@@ -104,6 +125,11 @@
              ;; no need of a picture of its own
              [(= (at 1) 1) (put! ws 10 0 0) (put-group! ws (at 6))]
              [else (put! ws 11 (at 1) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))])]
+      [(blend) (put! ws 30 (index-of blend-modes (at 1)) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))]
+      [(corners)
+       (put! ws 29 (at 1) (at 2) (at 3) (at 4))
+       (for ([i (in-range 5 9)]) (put! ws (car (at i)) (cdr (at i))))
+       (put-group! ws (at 9))]
       [(mask)
        (put! ws 23 (if (eq? (at 1) 'lightness) 1 0) (at 2) (at 3) (at 4) (at 5))
        (put-counted! ws (at 6))
@@ -204,6 +230,10 @@
         (put! ws 4 cx cy rx ry turn fx fy (spread))]
        [else (put! ws 2 cx cy rx)])
      (put-stops! ws paint)]
+    [(sweep-gradient? paint)
+     (define-values (cx cy) (place (sweep-gradient-center paint)))
+     (put! ws 5 cx cy (sweep-gradient-rotation paint))
+     (put-stops! ws paint)]
     [else (put! ws 0 (color-word paint))]))
 ;; A place dx, dy from an oval's middle as one in a circle of radius 1. One outside is moved to just inside its edge, as browsers do: at the edge
 ;; and past it there are places that none of the rings goes through.
@@ -213,8 +243,10 @@
   (define fy (/ (- (* (cos a) dy) (* (sin a) dx)) ry))
   (define far (/ (sqrt (+ (* fx fx) (* fy fy))) 0.99))
   (if (> far 1) (values (/ fx far) (/ fy far)) (values fx fy)))
+;; the stops of gradients that mix as colours look, kept while the gradients are
+(define mixed (make-weak-hasheq))
 (define (put-stops! ws gradient)
-  (define stops (gradient-stops gradient))
+  (define stops (if (eq? (gradient-mix gradient) 'oklab) (hash-ref! mixed gradient (lambda () (oklab-stops (gradient-stops gradient)))) (gradient-stops gradient)))
   (put! ws (length stops))
   (for ([s (in-list stops)]) (put! ws (car s) (color-word (cdr s)))))
 ;; an outline's paint runs over the box round all of it
@@ -233,6 +265,7 @@
   (define (span vs) (if (null? vs) (values 0 0) (values (apply min vs) (- (apply max vs) (apply min vs)))))
   (define-values (x w) (span xs)) (define-values (y h) (span ys))
   (outline (append* (if (eq? rule 'evenodd) '(4) '()) (for/list ([s (in-list steps)]) (cons (case (car s) [(move) 0] [(line) 1] [(curve) 2] [else 3]) (cdr s)))) x y w h))
+(define (path-words p) (list->f64vector (map real->double-flonum (outline-words (outline-of p)))))
 (define (put-path! ws paint o dx dy)
   (put! ws 6)
   (put-paint! ws paint (+ dx (outline-x o)) (+ dy (outline-y o)) (outline-w o) (outline-h o))

@@ -536,6 +536,14 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   what is inside a path is the path's own, so a fill and a clip cannot differ.
 - `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
   a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
+- A gradient may also go round a point, and each may mix its colours in Oklab, where halfway looks halfway (#774). `oklab.rkt` puts 15 stops between two
+  for that, and the library mixes plainly: Skia's own way is lost in a PDF without a word, and XPS has none.
+- `call-with-blend` lays a group on what is under it by one of CSS's modes, and `call-with-corners` shows a box as it is seen from the side (#774). The first draws
+  on a layer, like `opacity`; the second gives the canvas a clip of its own, so a frame with one is drawn on one thread. In a PDF both are what they are; in XPS the
+  second is a picture, and the first covers what is under it.
+- `draw-points!` and `draw-triangles!` are one operation for any number (#774), with their places in an flvector, which goes to the library as it is. A dot is drawn once for each of 16
+  places in a pixel, and those small pictures are laid on whole pixels, 3 to 6 times faster than circles (30 to 60 ms for 100,000 on one core) and an eighth of a pixel off at the most; on a GPU it is one picture that all are drawn from in one go. Skia leaves triangles out of a PDF without a word, so the library puts a picture there.
+- Paths are joined, measured and asked by the drawing backend (`path-shapes.rkt`, #774); `path.rkt`, the value, stays pure.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
@@ -1554,7 +1562,7 @@ their folders' format and where answers are kept are the application's. Things o
 `rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
 
 - **It is the program's choice.** It takes a second Racket: about 0.4 s for the first picture on a cloud machine with Linux, and memory. An application of `raco rally-bundle`
-  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`); one of `raco exe` alone needs a second
+  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`). That it can is told by a file that the bundler leaves beside it, so that it holds in every namespace (#768); one of `raco exe` alone needs a second
   executable beside it. On Windows the access lists of Racket's folders are written to. A default would do all that in programs that show their own icons only.
 - **No quiet way back.** Where there is no sandbox a picture can't be read. `picture-worker-problem` says so beforehand, and the program decides.
 - **One worker for many pictures**, ended after 30 idle seconds. A new one for each would hold a bad picture apart from the next, and cost 0.4 s each time. With the kept one a photograph of 12 megapixels took 126 ms, against 62 in the program.

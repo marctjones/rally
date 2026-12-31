@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-path-join rs-path-contains rs-path-along rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-built-file built
@@ -29,6 +29,9 @@
   (for/fold ([lib #f] [file #f]) ([l (in-list (if given (list given) (filter (lambda (p) (and p (complete-path? p))) (list built installed))))] #:break lib)
     (define found (ffi-lib l #:fail (lambda () #f)))
     (values found (and found (if (path? l) l (string->path l))))))
+
+;; what a function that answers a count says when it could not do its work
+(define could-not (sub1 (expt 2 (* 8 (ctype-sizeof _size)))))
 
 (define missing '())
 (define (find name type)
@@ -82,6 +85,18 @@
 (define (some-or-fail who bs) (if (equal? bs #"") (fail who) bs))
 (define (rs-encode stored wide high jpeg?) (some-or-fail "write a picture" (rs-encode* stored wide high (* 4 wide) (if jpeg? 1 0))))
 
+;; paths, each as the words of its steps. how: 0 for what is in either, 1 in both, 2 in the first alone. -> the bytes of the words of one
+(define path-join (find "rs_path_join" (_fun (a : _f64vector) (_size = (f64vector-length a)) (b : _f64vector) (_size = (f64vector-length b)) _int (p : (_ptr o _pointer))
+                                             f:-> (n : _size) f:-> (and (not (= n could-not)) (copied p n)))))
+(define-keeping (rs-path-join* a b how) path-join)
+(define (rs-path-join a b how) (or (rs-path-join* a b how) (fail "join two paths")))
+(define rs-path-contains (find "rs_path_contains" (_fun (a : _f64vector) (_size = (f64vector-length a)) _double _double f:-> (in : _int) f:-> (= in 1))))
+;; -> how long it is, and x, y and the way it goes, dx and dy, at a distance
+(define path-along (find "rs_path_along" (_fun (a : _f64vector) (_size = (f64vector-length a)) _double (at : (_f64vector o 4)) f:-> (long : _double) f:-> (cons long (f64vector->list at)))))
+(define (rs-path-along a far)
+  (define said (path-along a far))
+  (if (negative? (car said)) (fail "measure a path") (apply values said)))
+
 ;; words: the list; n: how many of them count
 (define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size (_pointer = #f) (_size = 0) f:-> _size)))
 (define (rs-paint pointer wide high stride scale words n)
@@ -115,7 +130,6 @@
 (define (rs-gpu-open device queue) (= 1 (gpu-open device queue)))
 (define rs-gpu-close (find-on-mac "rs_gpu_close" (_fun f:-> _void)))
 (define gpu-paint (find-on-mac "rs_gpu_paint" (_fun _pointer _int _int _double _f64vector _size (_pointer = #f) (_size = 0) (_int = 0) f:-> _size)))
-(define could-not (sub1 (expt 2 (* 8 (ctype-sizeof _size)))))
 ;; texture: a MTLTexture. The work is with the queue when this returns, and may not be done
 (define (rs-gpu-paint texture wide high scale words n)
   (define bad (gpu-paint texture wide high scale words n))

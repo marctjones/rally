@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt" "stable-names.rkt" "include-subsection.rkt" "version.rkt"
-          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
+          (for-label racket/base racket/contract/base (only-in racket/flonum flvector flvector? for*/flvector) (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
@@ -31,11 +31,11 @@
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard set-system-clipboard!)
-                     (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
+                     (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c blend-modes gradient-mix sweep-gradient? sweep-gradient-center sweep-gradient-rotation)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/private/tree/keys rally/private/tree/key-profile rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
+@(ev '(require racket/contract/base rally/private/tree/keys rally/private/tree/key-profile rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/path-shapes racket/flonum rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
                rally/element rally/private/tree/subscribe rally/private/controls/task-view rally/private/tree/semantics
                rally/private/mechanisms/accessibility rally/private/mechanisms/style rally/private/drawing/system-look rally/private/drawing/theme rally/private/base/geom rally/private/drawing/gfx rally/private/drawing/paint rally/private/mechanisms/layout
                rally/private/elements/list-view rally/private/mechanisms/item-source rally/private/mechanisms/items rally/private/mechanisms/arriving rally/private/elements/signal-view rally/private/controls/toolbar rally/private/elements/text rally/private/elements/button
@@ -4035,7 +4035,8 @@ may be roles, so that one gradient serves light and dark; a drawing surface take
                           [#:to to (or/c #f (cons/c rational? rational?)) #f]
                           [#:length length (or/c #f (>/c 0)) #f]
                           [#:units units (or/c 'shape 'surface) 'shape]
-                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]) linear-gradient?]{A gradient along a line. It runs
+                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]
+                          [#:mix mix (or/c 'rgb 'oklab) 'rgb]) linear-gradient?]{A gradient along a line. It runs
 from a side or a corner of the shape to the other side, or over @racket[length] pixels whatever the shape's size, after which the
 last colour goes on: so an outline can be stronger near one edge.
 
@@ -4043,18 +4044,28 @@ Or it runs from one point to another, @racket[from] and @racket[to] (rally #658)
 and height, or with @racket['surface] places of the surface that it is drawn on, whatever the shape: the same as those that a shape is drawn at.
 
 Past the last stop its colour goes on (@racket['pad]), or the stops begin again (@racket['repeat]), or they go back and come again
-(@racket['reflect]), and so before the first.}
+(@racket['reflect]), and so before the first.
+
+@racket[mix] says what is between two stops. With @racket['rgb] it is what is between the numbers of their colours, as in most programs. With @racket['oklab] it is
+what looks as far from the one as from the other, so that the middle of red and green is not a dull brown (rally #774). A PDF and a printed page have the same.}
 @defproc[(radial-gradient [stops stops/c] [#:center center (cons/c rational? rational?) (cons 1/2 1/2)]
                           [#:radius radius (or/c (>/c 0) (cons/c (>/c 0) (>/c 0))) 1/2]
                           [#:focus focus (or/c #f (cons/c rational? rational?)) #f]
                           [#:rotate degrees rational? 0]
                           [#:units units (or/c 'shape 'surface) 'shape]
-                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]) radial-gradient?]{A gradient outwards from a point. @racket[center]
+                          [#:spread spread (or/c 'pad 'repeat 'reflect) 'pad]
+                          [#:mix mix (or/c 'rgb 'oklab) 'rgb]) radial-gradient?]{A gradient outwards from a point. @racket[center]
 is in fractions of the shape's width and height, and @racket[radius] is a fraction of its longer side.
 
 A pair of radii makes an oval of it, across and down, in fractions of the width and of the height, which is turned by @racket[degrees] about its center.
 The colours start at @racket[focus] in place of the center and still end at the same circle or oval; a focus outside that is moved to just inside its edge.
-@racket[units] and @racket[spread] are as in @racket[linear-gradient] (rally #658).}
+@racket[units], @racket[spread] and @racket[mix] are as in @racket[linear-gradient] (rally #658).}
+@defproc[(sweep-gradient [stops stops/c] [#:center center (cons/c rational? rational?) (cons 1/2 1/2)]
+                         [#:rotate degrees rational? 0]
+                         [#:units units (or/c 'shape 'surface) 'shape]
+                         [#:mix mix (or/c 'rgb 'oklab) 'rgb]) gradient?]{A gradient that goes round a point, once and with the clock, from straight up or
+@racket[degrees] past it: a colour wheel, a dial, the ring of a gauge (rally #774). For one without an edge where it ends, let the last colour be the first. @racket[units] and @racket[mix] are as in
+@racket[linear-gradient].}
 
 @examples[#:eval ev #:label "Between two points, there and back, and an oval that is lit from one side:"
 (define blues '((0 . "white") (1 . "steelblue")))
@@ -4063,6 +4074,16 @@ The colours start at @racket[focus] in place of the center and still end at the 
     (fill-rect! g (linear-gradient blues #:from '(0 . 0) #:to '(1 . 1)) 0 0 60 60)
     (fill-rect! g (linear-gradient blues #:from '(70 . 0) #:to '(80 . 10) #:units 'surface #:spread 'reflect) 70 0 60 60)
     (fill-rect! g (radial-gradient blues #:radius '(1/2 . 1/3) #:rotate 30 #:focus '(1/3 . 1/3)) 140 0 60 60)))]
+
+@examples[#:eval ev #:label "Red to green, mixed plainly and as it looks, and a gauge:"
+(define red-green '((0 . "red") (1 . "lime")))
+(render-picture 200 60 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (fill-rect! g (linear-gradient red-green #:from 'left) 0 4 124 24)
+    (fill-rect! g (linear-gradient red-green #:from 'left #:mix 'oklab) 0 32 124 24)
+    (stroke-path! g (sweep-gradient '((0.2 . "gold") (0.8 . "crimson")) #:rotate 180) 10
+                  (path '((move 150 46) (curve 126 22 143 5 165 5) (curve 187 5 204 22 180 46))) 0 0 #:cap 'round)))]
 @deftogether[(@defthing[stops/c flat-contract?] @defthing[side/c flat-contract?])]{The colours of a gradient, a list of
 pairs of a place, from 0 to 1 and never falling, and a colour or a role; and where one starts: @racket['top],
 @racket['bottom], @racket['left], @racket['right], @racket['top-left], @racket['top-right], @racket['bottom-left] or
@@ -4175,9 +4196,49 @@ On a page of a PDF or a printer text that is masked is text still. A mask by lig
     (call-with-mask g (lambda () (fill-rect! g (linear-gradient '((0 . "white") (1 . "black")) #:from 'left) 0 0 120 40)) 0 0 120 40
       (lambda () (for ([y '(4 16 28)]) (fill-rect! g "steelblue" 0 y 120 8)))
       #:by 'lightness)))]}
+@defproc[(call-with-blend [g gfx?] [mode (or/c 'multiply 'screen 'overlay 'darken 'lighten 'color-dodge 'color-burn 'hard-light 'soft-light
+                                               'difference 'exclusion 'hue 'saturation 'color 'luminosity)]
+                          [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]{What @racket[draw] draws in that box, as one picture whose colours meet
+those that are under it (rally #774). The modes are those of CSS's @tt{mix-blend-mode}: with @racket['multiply] a marker's yellow leaves the black letters under it black,
+with @racket['screen] light adds to light. Like @racket[call-with-opacity] it needs an image of the box's size.
+
+A PDF has the same modes. A page that is printed on Windows has none, and what is drawn covers what is under it there.}
+@defproc[(call-with-corners [g gfx?] [x real?] [y real?] [w (and/c real? positive?)] [h (and/c real? positive?)]
+                            [top-left (cons/c rational? rational?)] [top-right (cons/c rational? rational?)]
+                            [bottom-right (cons/c rational? rational?)] [bottom-left (cons/c rational? rational?)] [draw (-> any)]) any]{What @racket[draw] draws in
+the box, as a flat picture of it looks that is turned away from the person: the box's corners go to the four places, each a pair of x and y, and what is between them
+is smaller where it is further away (rally #774). A card that turns over, a page on a table, a photo put into another. Outside the box nothing shows, nor at all where the places make no
+such picture, as four on a line do.
+
+@examples[#:eval ev #:label "A page that is turned away, and a marker over text:"
+(render-picture 200 60 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (call-with-corners g 0 0 80 60 '(4 . 2) '(70 . 12) '(70 . 48) '(4 . 58)
+      (lambda ()
+        (fill-rect! g "lightsteelblue" 0 0 80 60)
+        (for ([y '(10 22 34 46)]) (fill-rect! g "white" 8 y 64 5))))
+    (draw-text-layout! g (lay-out-text (list (styled-run "Marked" (font #:size 24) "black"))) 100 14)
+    (call-with-blend g 'multiply 96 18 90 24 (lambda () (fill-rect! g "yellow" 96 18 90 24)))))]}
+@defproc[(draw-points! [g gfx?] [color color/c] [size (>=/c 0)] [places flvector?] [#:shape shape (or/c 'round 'square) 'round]) void?]{A dot @racket[size]
+wide in one colour round each place: a scatter plot, places on a map (rally #774). @racket[places] has x and y of each in turn, and is copied. A hundred thousand of them are one call, and take a fifth of the time that
+a call for each does: 70 ms for 377 on one Linux machine, for dots 5 wide.}
+@defproc[(draw-triangles! [g gfx?] [places flvector?] [colors (vectorof color/c)]
+                          [order (or/c #f (vectorof exact-nonnegative-integer?)) #f]) void?]{Triangles, each filled with the colours of its corners and what is between them: a
+surface, a heat map between measured places (rally #774). @racket[places] has x and y of each corner in turn, and @racket[colors] a colour for each. @racket[order] says which corners make a triangle, three
+numbers for each, from 0 on, so that triangles that touch can share corners. Without it each three are one. Their edges are not smoothed. On a page they are a picture, with 300 dots to the inch.
+
+@examples[#:eval ev #:label "Two hundred dots, and a square of two triangles:"
+(render-picture 200 60 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (draw-points! g "steelblue" 4
+      (for*/flvector ([i 200] [v (list (* 0.6 i) (+ 30 (* 24 (sin (/ i 9.0)) (cos (/ i 31.0)))))]) (exact->inexact v)))
+    (draw-triangles! g (flvector 140.0 0.0 200.0 0.0 200.0 60.0 140.0 60.0) (vector "gold" "crimson" "indigo" "steelblue")
+                     (vector 0 1 2 0 2 3))))]}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
 pixels, as lines and boxes should, or are smoothed between them, as curves should. A surface starts
-@racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
+@racket['aligned]. A picture that is drawn turned has its edge smoothed in both of the first two. A mode lasts until it is set again, or until the @racket[call-with-clip] or
 @racket[call-with-translation] it was set in ends.}
 @deftogether[(@defproc[(gfx-size [g gfx?]) (values real? real?)]
               @defproc[(gfx-backing-scale [g gfx?]) (and/c real? positive?)])]{A surface's size in logical pixels, and how
@@ -4217,6 +4278,33 @@ the steps and the rule it was made of.}
 @examples[#:eval ev #:label "A flag:"
 (define flag (path '((move 6 3) (line 12 6) (line 6 9) (close))))
 (render-picture 36 36 (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "crimson" (path-scale flag 3 3) 0 0)))]
+@deftogether[(@defproc[(path-union [p drawing-path?] [q drawing-path?] ...) drawing-path?]
+              @defproc[(path-intersect [p drawing-path?] [q drawing-path?] ...) drawing-path?]
+              @defproc[(path-subtract [p drawing-path?] [q drawing-path?] ...) drawing-path?])]{What is inside any of the paths, inside all of them, or inside the first and none of the
+others, as a new path (rally #774). It may have the rule @racket['evenodd], and curves in it may be cut in several.}
+@defproc[(path-contains? [p drawing-path?] [x rational?] [y rational?]) boolean?]{Whether a place is inside the path, by its rule: whether the pointer is on a shape. A part without
+@racket['(close)] counts as closed.}
+@deftogether[(@defproc[(path-length [p drawing-path?]) (>=/c 0)]
+              @defproc[(path-point [p drawing-path?] [distance rational?]) (values rational? rational? rational?)])]{How long the outline is, all its parts one after the
+other, and the place that far along it: x, y, and the way the outline goes there in degrees, as @racket[call-with-transform] turns, 0 to the right and 90 down. Before the start it is the start, and past
+the end the end. For an arrow at the end of a curve, or a label along it.
+
+@examples[#:eval ev #:label "A moon, whether a place is on it, and an arrow halfway along a curve:"
+(define (disc x y r)
+  (define k (* r 0.5523))
+  (path `((move ,(- x r) ,y) (curve ,(- x r) ,(- y k) ,(- x k) ,(- y r) ,x ,(- y r)) (curve ,(+ x k) ,(- y r) ,(+ x r) ,(- y k) ,(+ x r) ,y)
+          (curve ,(+ x r) ,(+ y k) ,(+ x k) ,(+ y r) ,x ,(+ y r)) (curve ,(- x k) ,(+ y r) ,(- x r) ,(+ y k) ,(- x r) ,y) (close))))
+(define moon (path-subtract (disc 30 30 26) (disc 42 24 22)))
+(list (path-contains? moon 10 30) (path-contains? moon 42 24))
+(define curve (path '((move 80 50) (curve 100 -10 140 70 180 10))))
+(render-picture 200 60 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (fill-path! g "goldenrod" moon 0 0)
+    (stroke-path! g "steelblue" 2 curve 0 0)
+    (define-values (x y degrees) (path-point curve (/ (path-length curve) 2)))
+    (call-with-transform g x y #:rotate degrees
+      (lambda () (fill-path! g "crimson" (path '((move -6 -6) (line 8 0) (line -6 6) (close))) x y)))))]}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
@@ -8152,6 +8240,11 @@ of, above, to the right of and below what throws them.}
 @defstruct*[pen ([cap cap/c] [join join/c] [miter-limit (>=/c 1)] [dash (or/c #f dash/c)] [offset rational?])]{How a stroke's ends and corners are
 drawn, and its dashes, in a recorded operation. @racket[stroke-path!]'s keywords say the same.}
 @deftogether[(@defthing[cap/c flat-contract?] @defthing[join/c flat-contract?] @defthing[dash/c flat-contract?])]{What those keywords take.}
+@defthing[blend-modes (listof symbol?)]{What @racket[call-with-blend] takes, in the order in which the drawing library has them.}
+@deftogether[(@defproc[(sweep-gradient? [v any/c]) boolean?]
+              @defproc[(sweep-gradient-center [g sweep-gradient?]) (cons/c rational? rational?)]
+              @defproc[(sweep-gradient-rotation [g sweep-gradient?]) rational?]
+              @defproc[(gradient-mix [g gradient?]) (or/c 'rgb 'oklab)])]{What a @racket[sweep-gradient] was made from, and how a gradient mixes its colours.}
 
 @subsection{@racketidfont{rally/private/runtime/root}: what is not public}
 @defmodule[rally/private/runtime/root]

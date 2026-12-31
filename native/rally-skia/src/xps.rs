@@ -6,7 +6,7 @@
 //! they stand for. What XPS has no words for (a blur, a filter, letters in colours) is drawn as a picture, at 300 dots to the inch, and so is a mask.
 //!
 //! A document is a ZIP file, whose parts are stored as they are: it is read once, by the print spooler.
-use crate::{frame::{self, color, dots, point, read_path, rect, dashed, size_of, On, Reader}, text::{Glyphs, Mark, Piece}, State};
+use crate::{shapes::{self, Triangles}, frame::{self, color, dots, point, read_path, rect, dashed, size_of, On, Reader}, text::{Glyphs, Mark, Piece}, State};
 use skia_safe::{path_utils, surfaces, Color, EncodedImageFormat, Image, Matrix, Paint, PaintCap, PaintStyle, Path, PathBuilder, PathFillType, PathVerb, Point, RRect, Rect, TextBlobBuilder, Typeface};
 use std::{collections::{BTreeSet, HashMap}, fmt::Write};
 
@@ -94,9 +94,9 @@ impl Document {
 
 /// used: the parts the page shows, and whether each is a font for printing and reading alone. shapes, words: how many of each are told so far. page: all of it
 struct Writer<'a> { d: &'a mut Document, out: String, used: BTreeSet<(String, bool)>, shapes: usize, words: usize, page: Rect }
-/// A group that is see-through as a whole: where it starts in the list and in what is told, its box, and the counts then
+/// A group that is see-through as a whole: where it starts in the list and in what is told, its box, and the counts then. drawn: it can only be a picture
 #[derive(Clone, Copy)]
-struct Faint { ops: usize, out: usize, b: Rect, shapes: usize, words: usize }
+struct Faint { drawn: bool, ops: usize, out: usize, b: Rect, shapes: usize, words: usize }
 impl Writer<'_> {
     fn path(&mut self, path: &Path, fill: &Fill) {
         if path.is_empty() { return }
@@ -142,10 +142,10 @@ impl Writer<'_> {
     fn drawn_list(&mut self, s: &mut State, ops: &[f64], b: Rect, at: &Matrix) -> Result<(), String> {
         self.drawn(b, at, |c, k| match frame::paint(c, s, k as f64, ops, &[], On::Paper) { 0 => Ok(()), _ => Err("a page's list could not be read".into()) })
     }
-    fn faint(&self, ops: usize, b: Rect) -> Faint { Faint { ops, out: self.out.len(), b, shapes: self.shapes, words: self.words } }
+    fn faint(&self, ops: usize, b: Rect) -> Faint { Faint { drawn: false, ops, out: self.out.len(), b, shapes: self.shapes, words: self.words } }
     /// Windows makes each thing in such a group see-through by itself, so that what is under another shows. So a group of several shapes is
     /// told again as one picture. One with words stays as it is, for its text to be found.
-    fn shows_through(&self, g: &Faint) -> bool { self.words == g.words && self.shapes > g.shapes + 1 }
+    fn shows_through(&self, g: &Faint) -> bool { g.drawn || self.words == g.words && self.shapes > g.shapes + 1 }
     fn open(&mut self, attributes: std::fmt::Arguments) { let _ = write!(self.out, "<Canvas {attributes}>"); }
 
     /// Ok(None) when the list cannot be read; `start` is then the operation that was wrong. at: how the page lies.
@@ -156,7 +156,14 @@ impl Writer<'_> {
         let mut at = *at;
         while r.at < r.ops.len() {
             *start = r.at;
-            match told!(r.n()) as i32 {
+            let op = told!(r.n()) as i32;
+            // XPS has no colours that go round a place
+            if matches!(op, 1 | 2 | 4 | 5 | 6 | 18 | 22) && r.ops.get(r.at) == Some(&5.0) {
+                let b = told!(filled(op, r));
+                self.drawn_list(s, &r.ops[*start..r.at], b, &at)?;
+                continue
+            }
+            match op {
                 1 => { let (f, b) = (told!(fill(r, self.page, &at)), rect(told!(r.take(4)))); self.path(&Path::rect(b, None), &f); }
                 2 => { let (f, b, q) = (told!(fill(r, self.page, &at)), rect(told!(r.take(4))), told!(r.f())); self.path(&rounded(b, q), &f); }
                 op @ (3 | 21) => {
@@ -266,6 +273,25 @@ impl Writer<'_> {
                     open.push((at, None));
                     self.turned(&mut at, m);
                 }
+                op @ (27 | 28) => {
+                    let b = if op == 28 { told!(Triangles::read(r)).b } else {
+                        let o = told!(r.take(3));
+                        let n = told!(r.n()) as usize;
+                        let at: Vec<Point> = told!(r.take(n.saturating_mul(2))).chunks_exact(2).map(|p| point(p[0], p[1])).collect();
+                        let half = o[1].max(0.0) as f32 / 2.0;
+                        shapes::around(&at).with_outset((half, half))
+                    };
+                    self.drawn_list(s, &r.ops[*start..r.at], b, &at)?
+                }
+                // no matrix of XPS does this, so it is told as if nothing were changed, and then drawn as a picture
+                29 => {
+                    let o = told!(r.take(12));
+                    let to: Vec<Point> = o[4..].chunks_exact(2).map(|p| point(p[0], p[1])).collect();
+                    open.push((at, Some(Faint { drawn: true, ..self.faint(*start, shapes::around(&to)) })));
+                    self.open(format_args!("Clip=\"{}\"", data(&Path::rect(rect(o), None))));
+                }
+                // nor has it blend modes: the group covers what is under it
+                30 => { let b = rect(&told!(r.take(5))[1..]); open.push((at, None)); self.open(format_args!("Clip=\"{}\"", data(&Path::rect(b, None)))); }
                 _ => return Ok(None),
             }
         }
@@ -417,6 +443,18 @@ fn one_of(all: &[u8], index: usize) -> Option<Vec<u8>> {
 }
 
 // ---- how things are said ---------------------------------------------------------------------------------------
+
+/// The box that a filled or stroked operation draws in; r is past its number, and then past it
+fn filled(op: i32, r: &mut Reader) -> Option<Rect> {
+    r.pass_paint()?;
+    let mut p = Paint::default();
+    p.set_stroke_width(if matches!(op, 1 | 2 | 6) { 0.0 } else { r.f()? });
+    if op == 22 { r.pen(&mut p)?; }
+    let b = if op < 6 { rect(r.take(4)?) } else { *read_path(r)?.bounds() };
+    if matches!(op, 2 | 5) { r.n()?; }
+    let far = if matches!(op, 1 | 2 | 6) { 0.0 } else { frame::stroke_reach(&p) };
+    Some(b.with_outset((far, far)))
+}
 
 enum Fill { Ink(Color), Brush(String) }
 /// page: all of it; at_page: how the page lies there
