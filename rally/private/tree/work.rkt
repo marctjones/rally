@@ -31,9 +31,12 @@
   [work-forget-steps (-> work? work?)]
   [work-change (->* (work? string? (-> any/c any/c)) (#:author any/c #:group any/c) work?)]
   [work-pause (-> work? work?)]
-  [work-undo (-> work? (or/c work? off/c))]
-  [work-redo (-> work? (or/c work? off/c))]
-  [work-take-back (->* (work? exact-nonnegative-integer?) (#:dependents (or/c 'refuse 'with)) (or/c work? off/c))]
+  [work-undo (-> work? work?)]
+  [work-redo (-> work? work?)]
+  [work-take-back (->* (work? exact-nonnegative-integer?) (#:dependents (or/c 'refuse 'with)) work?)]
+  [work-undo-off (-> work? (or/c #f off/c))]
+  [work-redo-off (-> work? (or/c #f off/c))]
+  [work-take-back-off (->* (work? exact-nonnegative-integer?) (#:dependents (or/c 'refuse 'with)) (or/c #f off/c))]
   [work-steps (-> work? (listof work-step?))]
   [struct work-step ([id exact-nonnegative-integer?] [label string?] [author any/c] [time real?] [number exact-nonnegative-integer?] [runs (listof done?)])]
   [work-runs-ever (-> work? (listof done?))]
@@ -150,6 +153,17 @@
 
 ;; ---- going back -------------------------------------------------------------------------------------
 
+;; Each step back gives a work whatever happens: the same one (eq?) where the step can't be made, so that `(signal-update! state work-undo)`
+;; never loses it. Why it can't be made is asked apart, by the same name with -off.
+(define (work-undo w) (or-same (undone w) w))
+(define (work-redo w) (or-same (redone w) w))
+(define (work-take-back w id #:dependents [dependents 'refuse]) (or-same (taken-back w id dependents) w))
+(define (work-undo-off w) (why-not (undone w)))
+(define (work-redo-off w) (why-not (redone w)))
+(define (work-take-back-off w id #:dependents [dependents 'refuse]) (why-not (taken-back w id dependents)))
+(define (or-same got w) (if (work? got) got w))
+(define (why-not got) (and (not (work? got)) got))
+
 ;; What a history's move gives, put in place; or why it can't be done
 (define (moved w history change otherwise)
   (cond
@@ -158,7 +172,7 @@
      (define-values (v _back) (change-apply change (work*-value w)))
      (define wrong (and (work*-check w) ((work*-check w) v)))
      (if wrong (off-because wrong) (struct-copy work* w [value v] [history history] [group #f]))]))
-(define (work-undo w)
+(define (undone w)
   (define h (work*-history w))
   (define-values (after change _) (history-undo h (work*-value w)))
   (moved w after change
@@ -168,12 +182,12 @@
            (define later (if (pair? mine) (undo-plan-dependents (history-undo-plan h (work*-value w) (car mine))) '()))
            (define id (or (history-obstacle h) (and (pair? later) (car later))))
            (off-because (if id (built-on h id) (word 'nothing-to-undo))))))
-(define (work-redo w)
+(define (redone w)
   (define-values (after change _) (history-redo (work*-history w) (work*-value w)))
   (moved w after change (lambda () (off-because (word 'nothing-to-redo)))))
 
 ;; Any step, whoever made it and whatever came after. 'with: what was built on it goes too.
-(define (work-take-back w id #:dependents [dependents 'refuse])
+(define (taken-back w id dependents)
   (define h (work*-history w))
   (cond
     [(not (memv id (history-steps h))) (off-because (word 'step-gone))]
@@ -336,9 +350,9 @@
 ;; ---- actions ----------------------------------------------------------------------------------------
 
 ;; state: a signal of the work. move: puts another in its place, by a function from the old one; for a program that does more then
-(define ((going id name keys go) state #:move [move (lambda (f) (signal-update! state f))])
+(define ((going id name keys go off) state #:move [move (lambda (f) (signal-update! state f))])
   (action id (string-append "&" (word name)) #:keys keys
-          #:enabled? (signal-map (lambda (w) (define r (go w)) (if (work? r) #t r)) state)
-          #:run (lambda () (move (lambda (w) (define r (go w)) (if (work? r) r w))))))
-(define work-undo-action (going 'undo 'undo '((meta #\z)) work-undo))
-(define work-redo-action (going 'redo 'redo '((meta shift #\z)) work-redo))
+          #:enabled? (signal-map (lambda (w) (or (off w) #t)) state)
+          #:run (lambda () (move go))))
+(define work-undo-action (going 'undo 'undo '((meta #\z)) work-undo work-undo-off))
+(define work-redo-action (going 'redo 'redo '((meta shift #\z)) work-redo work-redo-off))

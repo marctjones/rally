@@ -1,6 +1,7 @@
 # Unreleased
 
 - **`keyed-view` calls `make` again** for an item that is not `equal?` to the last one with its key, and puts the new element in the place of the old one (#776). A program that kept the element itself in a variable asks the view for it now. Where a control in the element is dragged, or items change often, let `make` return inputs or give the element signals: the element stays then.
+- **`work-undo`, `work-redo` and `work-take-back`** give the same work back where they gave an `off-because` (#777). Ask `(work-undo-off w)`, `(work-redo-off w)` or `(work-take-back-off w id)` whether it can be done: `#f`, or the reason why not.
 
 # From 0.80 to 0.81
 

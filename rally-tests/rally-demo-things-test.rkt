@@ -24,7 +24,7 @@
 (define (step-of w label) (work-step-id (findf (lambda (s) (equal? label (work-step-label s))) (work-steps w))))
 (test-case "an earlier step is taken back by itself, or says that a later one needs it"
   (check-equal? (titles (work-value (work-take-back w2 (step-of w2 "Two")))) '("First"))
-  (check-true (off-because? (work-take-back w2 (step-of w2 "One")))))
+  (check-true (off-because? (work-take-back-off w2 (step-of w2 "One")))))
 
 (define (through j) (with-input-from-string (jsexpr->string j) read-json))
 (test-case "the file has the things and the steps, and a copy without steps has no trace of them"

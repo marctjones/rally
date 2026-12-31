@@ -6,6 +6,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 ## Unreleased
 
 - **`keyed-view` shows an item that changed under its key** (#776). It gives the item to `make` again; the new element takes over the focus, what was typed and how far it was scrolled. Before, the old element stayed with what it said, unless `make` returned inputs.
+- **`work-undo`, `work-redo` and `work-take-back` always give a work** (#777): the same one where there is nothing to undo. Before they gave an `off-because`, which `(signal-update! the-work work-undo)` stored in place of the work. Why there is nothing to do is what `work-undo-off`, `work-redo-off` and `work-take-back-off` say.
 
 ## 0.81, beta (31 December 2026)
 

@@ -249,8 +249,8 @@
     (go-to! b (and (= 1 (length ids)) (record-table-id (now b) (first ids)) (first ids)))
     (keep-place! b)))
 (define (take-back! b m)
-  (define r (work-take-back (signal-peek (book-state b)) (moment-id m)))
-  (cond [(off-because? r) r] [else (back-to-now! b) (move! b (lambda (_) r))]))
+  (or (work-take-back-off (signal-peek (book-state b)) (moment-id m))
+      (begin (back-to-now! b) (move! b (lambda (w) (work-take-back w (moment-id m)))))))
 
 (define (begin-find! b) (with-transaction (signal-set! (book-wanted b) (hash)) (signal-set! (book-shown-as b) 'form) (signal-set! (book-mode b) 'find)))
 (define (finding? b) (for/or ([t (in-hash-values (signal-ref (book-wanted b)))]) (not (string=? t ""))))

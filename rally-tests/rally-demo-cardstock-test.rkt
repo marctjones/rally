@@ -118,7 +118,7 @@
 (test-case "a step that something stands on can't be taken back, and says what that is"
   (define w (for/fold ([w (work s0 #:check stack-fault)]) ([f (list (lambda (s) (let-values ([(s _) (add-sort s)]) s)) (lambda (s) (let-values ([(s _) (add-card s (thing-id (last (sorts s))))]) s)))] [label '("Kind" "Card")]) (work-change w label f)))
   (define kind-step (last (work-steps w)))
-  (check-regexp-match #rx"belongs to something" (off-because-why (work-take-back w (work-step-id kind-step))))
+  (check-regexp-match #rx"belongs to something" (off-because-why (work-take-back-off w (work-step-id kind-step))))
   (check-equal? (work-value (work-take-back (work-undo w) (work-step-id kind-step))) s0))
 (test-case "it is all in the file, and what is no stack is refused"
   (define back (work-value (jsexpr->work (work->jsexpr (work scripted)) #:check stack-fault)))

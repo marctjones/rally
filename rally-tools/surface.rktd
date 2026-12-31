@@ -620,7 +620,9 @@
   ("rally/private/tree/work.rkt"   ; a program's value with its steps (#730): new
    ((rally/work)
     work work->steps-data work-change work-differences work-forget-steps work-history work-pause work-redo work-redo-action work-restart work-step-author work-step-id
-    work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?))
+    work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?)
+   ((rally/work)   ; why each can't be done, apart from doing it: new
+    work-redo-off work-take-back-off work-undo-off))
   ("rally/private/tree/request.rkt"   ; who asked (#700): new
    ((rally)
     author author-kind author-name author? call-as-author current-author))

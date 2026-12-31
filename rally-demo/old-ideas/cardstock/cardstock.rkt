@@ -637,14 +637,14 @@
 
   ;; ---- what was done ----
   (state chosen-step #f)
-  (derived back-to (if chosen-step (work-take-back this-work chosen-step) (off-because "Choose a step first")))
+  (derived back-off (if chosen-step (work-take-back-off this-work chosen-step) (off-because "Choose a step first")))
   (part (history)
     (column #:grow 1 #:gap 8
       (list-view #:grow 1 #:name "Steps" #:empty "Nothing happened yet" #:row-height 44 #:selected chosen-step #:on-select (lambda (x) (set! chosen-step (work-step-id x)))
                  #:source (list-source (work-steps this-work) #:key work-step-id #:label work-step-label)
                  #:row (lambda (x _selected?) (column #:gap 2 #:padding 4 (text (work-step-label x)) (row #:gap 6 #:align 'center (author-badge (called-author (work-step-author x))) (text (ago (work-step-time x)) #:style-class 'caption)))))
-      (button "Take Back This Step" #:enabled? (or (work? back-to) back-to)
-              #:action (lambda () (define w back-to) (when (work? w) (leave-text!) (put! (work-value w) (lambda () (set! this-work w))))))))
+      (button "Take Back This Step" #:enabled? (or back-off #t)
+              #:action (lambda () (define w (work-take-back this-work chosen-step)) (leave-text!) (put! (work-value w) (lambda () (set! this-work w)))))))
 
   ;; ---- the same cards as a table and as a calendar ----
   (part (table-view sort)
