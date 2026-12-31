@@ -463,7 +463,7 @@ fn a_pdf_of_two_pages() {
 /// The structure, a link in a line of text and the bookmarks are in the file. Skia does not pack a structure's own objects, so they are read as they are.
 #[test]
 fn a_pdf_with_its_structure() {
-    let id = pdf_of(&[(0, "H1", "", 1, 1, ""), (0, "P", "", 1, 1, ""), (1, "Link", "", 1, 1, ""), (0, "Figure", "A red square", 1, 1, ""), (0, "Table", "", 1, 1, ""), (1, "TR", "", 1, 1, ""), (2, "TH", "", 2, 1, "Column")]);
+    let id = pdf_of(&[(0, "H1", "", 1, 1, ""), (0, "P", "", 1, 1, ""), (1, "Link", "", 1, 1, ""), (0, "Figure", "A red square", 1, 1, ""), (0, "Table", "", 1, 1, ""), (1, "TR", "", 1, 1, ""), (2, "TH", "", 2, 1, "Column"), (0, "Note", "A note", 1, 1, "")]);
     assert!(id > 0, "{}", why());
     let line = |words: &str| shape(&[plain(words)], -1.0, 0).0;
     let two = shape(&[plain("Read "), Run("this", 0.0, RED, [0.0; 3])], -1.0, 0).0;
@@ -473,13 +473,13 @@ fn a_pdf_with_its_structure() {
         vec![24.0, 2.0, 25.0, 2.0, 1.0, 5.0, 3.0], text_op(two, BLACK),
         vec![24.0, 3.0, 26.0, 40.0, 10.0, 30.0, 20.0, to.len() as f64], to.iter().map(|b| *b as f64).collect(),
         vec![24.0, 4.0], vec![1.0, 0.0, 0xFFFF0000u32 as f64, 10.0, 100.0, 20.0, 20.0],
-        vec![24.0, 7.0], text_op(line("Head"), BLACK), vec![24.0, -1.0, 1.0, 0.0, 0xFF000000u32 as f64, 10.0, 130.0, 20.0, 1.0],
+        vec![24.0, 7.0], text_op(line("Head"), BLACK), vec![24.0, 8.0], text_op(line("A note"), BLACK), vec![24.0, -1.0, 1.0, 0.0, 0xFF000000u32 as f64, 10.0, 130.0, 20.0, 1.0],
     ].concat();
     let page = pdf_page(id, 400.0, 200.0, &ops).unwrap_or_else(|| panic!("{}", why()));
     let file = [page, pdf_end(id)].concat();
     if let Some(f) = std::env::var_os("RALLY_SKIA_PDF") { std::fs::write(f, &file).unwrap() }
     let has = |s: &str| file.windows(s.len()).any(|w| w == s.as_bytes());
-    for s in ["/StructTreeRoot", "/S /H1", "/S /Link", "/Alt (A red square)", "/ColSpan 2", "/Scope /Column", "/Lang (en-CA)", "/URI (https://example.com/)", "/Outlines", "/Title (The heading)", "/Author (Somebody)", "/MarkInfo"] { assert!(has(s), "{s}"); }
+    for s in ["/StructTreeRoot", "/S /H1", "/S /Link", "/Alt (A red square)", "/ColSpan 2", "/Scope /Column", "/S /Note", "/ID (", "/Lang (en-CA)", "/URI (https://example.com/)", "/Outlines", "/Title (The heading)", "/Author (Somebody)", "/MarkInfo"] { assert!(has(s), "{s}"); }
     // it says nothing on pixels, and what cannot be read is refused
     let seen = Shot::of(&[vec![24.0, 2.0, 26.0, 0.0, 0.0, 9.0, 9.0, 1.0, 65.0], text_op(two, BLACK)].concat());
     assert_eq!(seen.apart(&Shot::of(&text_op(two, BLACK))), 0);

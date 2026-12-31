@@ -51,7 +51,7 @@
   (define lines (by-line ops))
   (define slices
     (let ([all (for/list ([s (in-list (page-spans (unbroken lines 0 room-h) high room-h breaks))])
-                 (cons (car s) (slice lines (car s) (cdr s))))])
+                 (cons (car s) (let ([on (slice lines (car s) (cdr s))]) (if (blank? on) '() on))))])
       ;; room under the last thing drawn takes no page, but a tree that draws nothing is one page
       (or (let ([shown (dropf-right all (lambda (s) (null? (cdr s))))]) (and (pair? shown) shown)) (list (car all)))))
   (define count (length slices))
@@ -281,8 +281,13 @@
          [(vector 'line _ _ text) text]
          [_ op]))
      ops))
-  (define (nothing? op) (or (eq? (vector-ref op 0) 'smoothing) (and (eq? (vector-ref op 0) 'part) (null? (vector-ref op 2)))))
-  (if (andmap nothing? shown) '() shown))
+  (if (andmap (lambda (op) (eq? (vector-ref op 0) 'smoothing)) shown) '() shown))
+;; Whether a page has nothing on it but parts that are told of, which are for what other pages have.
+(define (blank? ops)
+  (andmap (match-lambda [(vector 'smoothing _) #t]
+                        [(vector (or 'part 'letters 'translate 'transform 'clip 'clip-path 'opacity 'mask) _ ... inner) (blank? inner)]
+                        [_ #f])
+          ops))
 
 ;; A dialog in which a person chooses the paper and the margins, in points. on-choose is given the paper and the margin.
 (define papers '(default a5 a4 a3 letter legal))

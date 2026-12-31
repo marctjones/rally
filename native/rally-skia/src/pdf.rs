@@ -75,6 +75,8 @@ fn read(told: &str) -> Option<(pdf::Metadata<'static>, Option<Node<'static>>)> {
             if v > 1 { n.attributes_mut().append_int(&NAMES.table, name, v); }
         }
         if let Some(s) = match scope { "Column" => Some(&NAMES.column), "Row" => Some(&NAMES.row), _ => None } { n.attributes_mut().append_name(&NAMES.table, &NAMES.scope, s); }
+        // PDF/UA wants a note to have an identifier, and Skia writes one for what an attribute names: here one of Rally's own, which readers pass over
+        if kind == "Note" { n.attributes_mut().append_node_id_array(&NAMES.own, &NAMES.note, &[count]); }
         open.push(n);
     }
     close(&mut open, 1);
@@ -94,8 +96,8 @@ fn date(told: &str) -> Option<Option<pdf::DateTime>> {
     Some(Some(pdf::DateTime { time_zone_minutes: zone as i16, year: year as u16, month: month as u8, day_of_week: 0, day: day as u8, hour: hour as u8, minute: minute as u8, second: second as u8 }))
 }
 /// The names of a table's attributes. Skia keeps pointers to them.
-struct Names { table: CString, columns: CString, rows: CString, scope: CString, column: CString, row: CString }
+struct Names { table: CString, columns: CString, rows: CString, scope: CString, column: CString, row: CString, own: CString, note: CString }
 static NAMES: LazyLock<Names> = LazyLock::new(|| {
     let own = |s: &str| CString::new(s).unwrap_or_default();
-    Names { table: own("Table"), columns: own("ColSpan"), rows: own("RowSpan"), scope: own("Scope"), column: own("Column"), row: own("Row") }
+    Names { table: own("Table"), columns: own("ColSpan"), rows: own("RowSpan"), scope: own("Scope"), column: own("Column"), row: own("Row"), own: own("Rally"), note: own("Note") }
 });

@@ -91,9 +91,7 @@
 ;; The cells in view, and the lines beside the frozen rows and columns.
 (define (paint-cells el g pl looks range e)
   (define-values (frozen-rows body-rows) (frozen-and-body el))
-  (when (headings? el)
-    (as-row g 'headings void)
-    (for ([placed (in-list (append frozen-rows body-rows))]) (as-heading g (placed-row-index placed) 'number 'row void)))
+  (when (gfx-marking g) (mark-table! el g pl (map placed-row-index (append frozen-rows body-rows))))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
   (define styled? (styles? el))                ; without styles no text can go on over other cells
@@ -280,7 +278,20 @@
   (define c (run-column one))
   (as-cell g el r c
     (lambda () (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) #f))))
-;; On a page (rally #766): a cell of a table, in its row. What is drawn last, the headings, is read first.
+;; On a page (rally #766): a cell of a table, in its row. What is drawn last, the headings, is read first, and a cell with nothing in it is there too,
+;; since a reader counts the cells of a row. So all of them are told of before one is drawn.
+(define (mark-table! el g pl rows)
+  (define columns (sort (map car (append (plan-frozen-columns pl) (plan-columns pl))) <))
+  (define headed? (headings? el))
+  (when headed?
+    (as-row g 'headings (lambda () (draw-marked! g 'corner 'TD void)))
+    (for ([c (in-list columns)]) (as-heading g 'headings (list 'heading c) 'column void)))
+  (for ([r (in-list (sort rows <))])
+    (when headed? (as-heading g r 'number 'row void))
+    (for ([c (in-list columns)])
+      (define m (merged el r c))
+      ;; one that is merged is told of where the first of its cells in view is
+      (when (or (not m) (and (= r (max (grid-range-top m) (apply min rows))) (= c (max (grid-range-left m) (car columns))))) (as-cell g el r c void)))))
 (define (as-row g r draw) (draw-marked! g (list 'row r) 'TR draw))
 (define (as-cell g el r c draw)
   (cond
