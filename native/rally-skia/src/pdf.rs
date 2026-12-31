@@ -4,7 +4,7 @@
 //! is about the document: title, author, subject, language, and when it was made and changed, each empty or the numbers year month day hour minute
 //! second, and the minutes that the clock is ahead of UTC. A record for each item of its structure follows, in the order they are read: how many
 //! items it is in, the type that PDF has for it ("H1", "P", "TD" ...), what stands for it where it is not text, how many columns and rows it
-//! goes over, and "Column" or "Row" for a head of one. Its number, which a page's list names (frame.rs, 24), is its place: 1 for the first.
+//! goes over, "Column" or "Row" for a head of one, and "Empty" for a cell in which nothing is drawn. Its number, which a page's list names (frame.rs, 24), is its place: 1 for the first.
 use crate::{frame, State};
 use skia_safe::{pdf::{self, StructureElementNode as Node}, Document};
 use std::{cell::RefCell, ffi::CString, io, mem, rc::Rc, sync::LazyLock};
@@ -62,7 +62,7 @@ fn read(told: &str) -> Option<(pdf::Metadata<'static>, Option<Node<'static>>)> {
     let mut open = vec![Node::new("Document")];
     let mut count = 0;
     for r in records {
-        let [depth, kind, alt, columns, rows, scope] = r[..] else { return None };
+        let [depth, kind, alt, columns, rows, scope, empty] = r[..] else { return None };
         let depth = depth.parse::<usize>().ok()?;
         if depth >= open.len() { return None }
         close(&mut open, depth + 1);
@@ -77,6 +77,8 @@ fn read(told: &str) -> Option<(pdf::Metadata<'static>, Option<Node<'static>>)> {
         if let Some(s) = match scope { "Column" => Some(&NAMES.column), "Row" => Some(&NAMES.row), _ => None } { n.attributes_mut().append_name(&NAMES.table, &NAMES.scope, s); }
         // PDF/UA wants a note to have an identifier, and Skia writes one for what an attribute names: here one of Rally's own, which readers pass over
         if kind == "Note" { n.attributes_mut().append_node_id_array(&NAMES.own, &NAMES.note, &[count]); }
+        // Skia leaves out what has nothing drawn in it, unless an attribute names it: a row without its empty cells would not fit its columns
+        if !empty.is_empty() { if let Some(row) = open.last_mut() { row.attributes_mut().append_node_id_array(&NAMES.own, &NAMES.empty, &[count]); } }
         open.push(n);
     }
     close(&mut open, 1);
@@ -96,8 +98,8 @@ fn date(told: &str) -> Option<Option<pdf::DateTime>> {
     Some(Some(pdf::DateTime { time_zone_minutes: zone as i16, year: year as u16, month: month as u8, day_of_week: 0, day: day as u8, hour: hour as u8, minute: minute as u8, second: second as u8 }))
 }
 /// The names of a table's attributes. Skia keeps pointers to them.
-struct Names { table: CString, columns: CString, rows: CString, scope: CString, column: CString, row: CString, own: CString, note: CString }
+struct Names { table: CString, columns: CString, rows: CString, scope: CString, column: CString, row: CString, own: CString, note: CString, empty: CString }
 static NAMES: LazyLock<Names> = LazyLock::new(|| {
     let own = |s: &str| CString::new(s).unwrap_or_default();
-    Names { table: own("Table"), columns: own("ColSpan"), rows: own("RowSpan"), scope: own("Scope"), column: own("Column"), row: own("Row"), own: own("Rally"), note: own("Note") }
+    Names { table: own("Table"), columns: own("ColSpan"), rows: own("RowSpan"), scope: own("Scope"), column: own("Column"), row: own("Row"), own: own("Rally"), note: own("Note"), empty: own("Empty") }
 });

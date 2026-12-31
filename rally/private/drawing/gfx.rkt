@@ -228,6 +228,7 @@
     [draw-link! (-> gfx? real? real? dim/c dim/c string? void?)]
     [parts-drawn (-> list? (listof part?))]
     [bare-text? (-> list? boolean?)]
+    [blank? (-> list? boolean?)]
     [recording-gfx (-> gfx? gfx?)]
     [measure-gfx (-> gfx?)]
     [recorded (-> gfx? list?)]
@@ -256,7 +257,7 @@
   (define (draw-as! g p thunk)
     ;; what these have in them is parts, and nothing that is drawn, which is then decoration
     (define (draw) (if (memq (part-kind p) '(L LI Table TR)) (draw-decoration! g thunk) (thunk)))
-    (record-group! g (lambda (inner) (vector 'part p inner)) (lambda () (call-in-part (gfx-marking g) p draw))))
+    (record-group! g (lambda (inner) (unless (blank? inner) (set-part-empty?! p #f)) (vector 'part p inner)) (lambda () (call-in-part (gfx-marking g) p draw))))
   ;; What thunk draws is decoration, but for the parts in it: a ground, a line, a header that stands on every page.
   (define (draw-decoration! g thunk)
     (if (gfx-marking g) (record-group! g (lambda (inner) (vector 'part 'decoration inner)) thunk) (thunk)))
@@ -274,6 +275,10 @@
                          (if (eq? (vector-ref op 1) 'decoration) more (cons (vector-ref op 1) more))]
                  [(letters) (append (filter values (map cdr (vector-ref op 1))) (parts-drawn (vector-ref op 2)))]
                  [else (parts-drawn (inside op))]))))
+  ;; Whether nothing is drawn by a list, though it may tell of parts that stand elsewhere too, or are empty.
+  (define (blank? ops)
+    (for/and ([op (in-list ops)])
+      (case (vector-ref op 0) [(smoothing) #t] [(text) (andmap (lambda (r) (string=? (styled-run-text r) "")) (shaped-text-runs (vector-ref op 1)))] [(clip translate transform clip-path opacity mask part letters) (blank? (inside op))] [else #f])))
   ;; Whether a list draws text and has no part.
   (define (bare-text? ops) (and (draws-text? ops) (null? (parts-drawn ops))))
   (define (draws-text? ops) (for/or ([op (in-list ops)]) (or (eq? (vector-ref op 0) 'text) (draws-text? (inside op)))))

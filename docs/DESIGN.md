@@ -1295,6 +1295,8 @@ what is higher than a page is cut through. What is outside a page is left out of
   in its list, and any other gfx has no marking and pays nothing. An element is the part that its semantics say (`runtime/root/parts.rkt`); lists, grids and text views, which draw many things themselves, mark their rows, cells and paragraphs
   (`elements/text/parts.rkt`). Whatever no part takes is decoration: grounds, lines, headers and footers, and the rows of a table that stand again on its next page. A part goes by its place in the text, so a paragraph on two pages is one part. Skia wants the
   whole structure before the first page, and each page says its parts without being drawn (`marked-page`), so pages are still written one at a time.
+  A grid tells of all its cells before it draws one, so that its headings are read first and a row has a cell for each column. Skia leaves out what has nothing drawn in it unless an attribute names it,
+  so a row names its empty cells (`Empty`, of the owner `Rally`). PDF/UA also asks for XMP metadata and a description of each link, which Skia has no way to write (#773).
 - A picture that was read from a JPEG keeps its file's bytes, and a PDF is given those (#763). One that `current-picture-decoder` read, since a stranger may have made it, is not read again in this program: its pixels become a new JPEG.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
 - The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is

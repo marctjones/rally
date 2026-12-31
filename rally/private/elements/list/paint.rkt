@@ -144,11 +144,13 @@
     (define x (rect-x between)) (define width (rect-w between))
     (paint-mark (if (and h? rtl?) (- w x width) x) (rect-y between) width (rect-h between))))
 
-;; On a page a row is an item of a list, or a row of a table where the list has columns (rally #766).
+;; On a page a row is an item of a list, or a row of a table where the list has columns (rally #766). A row that is an element of the
+;; program's is one by itself (root/parts.rkt).
 (define (as-row g el key draw)
-  (if (columns el)
-      (draw-marked! g (list 'row key) 'TR draw)
-      (draw-marked! g (list 'row key) 'LI (lambda () (draw-marked! g 'body 'LBody draw)))))
+  (cond
+    [(property el 'row) (draw)]
+    [(columns el) (draw-marked! g (list 'row key) 'TR draw)]
+    [else (draw-marked! g (list 'row key) 'LI (lambda () (draw-marked! g 'body 'LBody draw)))]))
 (define (as-cell g el i draw #:heading? [heading? #f])
   (if (columns el) (draw-marked! g (list 'cell i) (if heading? 'TH 'TD) draw #:scope (and heading? 'column)) (draw)))
 ;; The icon that shows before an item's label, a check mark for one that is on; or #f.

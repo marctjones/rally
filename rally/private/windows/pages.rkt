@@ -282,13 +282,6 @@
          [_ op]))
      ops))
   (if (andmap (lambda (op) (eq? (vector-ref op 0) 'smoothing)) shown) '() shown))
-;; Whether a page has nothing on it but parts that are told of, which are for what other pages have.
-(define (blank? ops)
-  (andmap (match-lambda [(vector 'smoothing _) #t]
-                        [(vector (or 'part 'letters 'translate 'transform 'clip 'clip-path 'opacity 'mask) _ ... inner) (blank? inner)]
-                        [_ #f])
-          ops))
-
 ;; A dialog in which a person chooses the paper and the margins, in points. on-choose is given the paper and the margin.
 (define papers '(default a5 a4 a3 letter legal))
 (define (paper-title p) (string-titlecase (symbol->string p)))

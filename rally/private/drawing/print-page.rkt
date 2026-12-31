@@ -48,7 +48,7 @@
     [else (values '() (for/list ([p (in-list pages)]) (lambda () (record-page p))))]))
 ;; A page of a program's own drawing: nothing is known of it but its words.
 (define (as-paragraph p)
-  (define all (part 'P #f #f 1 1 #f #t))
+  (define all (part 'P #f #f 1 1 #f #t #f))
   (marked-page (print-page-width p) (print-page-height p) (lambda (g) (draw-as! g all (lambda () ((print-page-draw p) g)))) (list all)))
 (define (pages->pdf pages #:title [title ""] #:author [author ""] #:subject [subject ""] #:language [language ""] #:created [created #f] #:modified [modified #f])
   (define-values (parts drawn) (drawn-with-parts pages))

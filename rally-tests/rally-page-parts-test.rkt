@@ -95,7 +95,7 @@
   (define tree (parts-of (paginate (grid-view #:source (grid-source #:rows (lambda () 2) #:columns (lambda () 2) #:cell (lambda (r c) (if (and (= r 0) (= c 1)) "" (format "~a~a" r c)))) #:height 120) #:paper '(400 . 300) #:margins 20)))
   (check-equal? tree '((Table (TR (TD) (TH column "A") (TH column "B")) (TR (TH row "1") (TD "00") (TD)) (TR (TH row "2") (TD "10") (TD "11"))))))
 (test-case "a list with columns is a table, its headings first and a cell for each column"
-  (define tree (parts-of (paginate (list-view #:source (list-source '(("one" "1") ("two" "")) #:label car #:cells cdr #:key car) #:columns '(("Name") ("Count" . 80)) #:height 120) #:paper '(400 . 300) #:margins 20)))
+  (define tree (parts-of (paginate (list-view #:source (list-source '(("one" "1") ("two" "")) #:label car #:cells cdr #:key car) #:columns '(("Name" #f) ("Count" 80)) #:height 120) #:paper '(400 . 300) #:margins 20)))
   (check-equal? tree '((Table (TR (TH column "Name") (TH column "Count")) (TR (TD "one") (TD "1")) (TR (TD "two") (TD))))))
 
 (test-case "a page of a program's own is a paragraph beside others, and nothing is marked in a document of such alone"
