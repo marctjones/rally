@@ -14,7 +14,8 @@
   (define around (current-parameterization))      ; the program's own, with its custodian: that of the work ends with it
   (define wanted? #t)
   (define (stop) (set! wanted? #f) (custodian-shutdown-all mine))
-  (define (tell! f v) (call-soon (lambda () (when wanted? (stop) (call-with-parameterization around (lambda () (f v)))))))
+  ;; queued with the program's settings, which then hold for the whole call: what it sets is told when it returns, after f (rally #775)
+  (define (tell! f v) (call-with-parameterization around (lambda () (call-soon (lambda () (when wanted? (stop) (f v)))))))
   (parameterize ([current-custodian mine])
     (thread (lambda ()
               (define-values (hear what)

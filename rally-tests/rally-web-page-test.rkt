@@ -28,7 +28,7 @@
                  (web-page-close! p)
                  (call-soon (lambda () (window-close! w))))))))
   (when failure (raise failure)))
-(define (state p) (signal-peek (web-page-state p)))
+(define (state p) (call-now (lambda () (signal-peek (web-page-state p)))))   ; a signal is read on the interface thread
 (define-syntax-rule (wait-for what more ...) (wait-until (lambda () what) more ...))      ; what is worked out when it is told
 (define (wait-until what ok? #:seconds [seconds 10])
   (let loop ([n (* 50 seconds)])

@@ -472,7 +472,8 @@
   (define label-of #f)
   (define to-name #f)
   (define (type-over! f) (focus! f this-window) (text-field-select-all! f))
-  (define (label-made! f id) (set! label-field f) (set! label-of id) (when (and f (equal? id to-name)) (set! to-name #f) (type-over! f)))
+  (define (label-made! f id) (set! label-field f) (set! label-of id) ;; the field is still being made, and in no window yet
+    (when (and f (equal? id to-name)) (set! to-name #f) (call-soon (lambda () (type-over! f)))))
   (define (name-it! id) (if (and label-field (equal? id label-of)) (type-over! label-field) (set! to-name id)))
 
   ;; ---- what is chosen, at the side ----

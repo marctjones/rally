@@ -34,13 +34,13 @@
                       (lambda () (remove-child! (window-content w) name))
                       (lambda () (set-property! name 'width 40)))])
     (check-exn elsewhere change))
-  (check-equal? (signal-peek count) 1)
+  (check-equal? (call-now (lambda () (signal-peek count))) 1)
   (check-not-exn (lambda () (append-child! (column) (text "a tree nobody shows yet is its maker's")))))
 
 (test-case "a signal is posted, and a thunk is given to the loop, at its next turn or while this thread waits"
   (signal-post! count 5)
   (settle)
-  (check-equal? (signal-peek count) 5)
+  (check-equal? (call-now (lambda () (signal-peek count))) 5)
   (define on #f)
   (call-soon (lambda () (set! on (current-thread))))
   (settle)

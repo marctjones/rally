@@ -15,8 +15,13 @@
 ;;                               that is called, or until nothing can change s any more: s need not be kept
 ;;   (with-transaction body ...) changes inside run their observers once, after the outermost
 ;;                               transaction ends: writable signals in the order they changed, then
-;;                               computed ones in the order they were made. No observer sees a
-;;                               half-made update (two fields that must agree are set together)
+;;                               computed ones in the order they were made
+;;
+;; No observer sees a half-made update (rally #775). Every call of a program's code through the invoker is a transaction (invoker.rkt), and
+;; so is each event, queued thunk and timer of a host's loop: two signals that a callback sets are told of together, after it returns. An
+;; observer is called through the invoker too, so what it sets is told once, after it. with-transaction is for code that nothing called
+;; so: a program's first lines, a test. A callback that sets a signal and then reads what an observer keeps up to date reads the old state:
+;; it reads the signal.
 ;;
 ;; How a change travels: dirtiness is pushed, values are pulled. Setting a signal marks everything
 ;; computed from it stale and computes nothing. Reading a stale signal first brings what it read
@@ -35,10 +40,12 @@
 ;; An element property given a signal follows it (element.rkt's constructor binds it), so a view is
 ;; a function from signals to elements, and the store is whatever signals the application keeps.
 ;;
-;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
-;; other (base/interface-thread.rkt). Another thread uses signal-post!; the
-;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require (only-in "../base/site.rkt" with-place) "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "change-hooks.rkt" "../base/interface-thread.rkt")
+;; Threads: the signal graph belongs to the interface thread, once there is one: signal-ref, signal-peek, signal-set!, signal-update!,
+;; signal-observe! and signal-observe-weakly! raise on any other (base/interface-thread.rkt; rally #780), since reading a computed signal
+;; brings it up to date, which changes the graph. Another thread uses signal-post!, and the host runs what was posted
+;; (run-posted-signals!) as one transaction at its loop's next turn; to read, it asks the interface thread (call-now), or is given the
+;; value. Making a signal is any thread's: ids come from one counter that threads can share (base/ids.rkt).
+(require (only-in "../base/site.rkt" with-place) "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "batch.rkt" "change-hooks.rkt" "../base/interface-thread.rkt" "../base/ids.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
@@ -82,8 +89,7 @@
 ;; the signal it observes. owner: whose code proc is.
 (struct observer (proc owner id holds? [seen #:mutable] [on? #:mutable]))
 
-(define next-id 0)
-(define (fresh-id!) (set! next-id (add1 next-id)) next-id)
+(define fresh-id! next-id!)
 
 (define (signal? v) (sig? v))
 (define (writable-signal? v) (and (sig? v) (not (derived? v))))
@@ -136,6 +142,7 @@
 (define (reads-nothing? s) (null? (or (derived-reads s) '(#f))))
 
 (define (signal-ref s)
+  (check-interface-thread 'signal-ref)
   (refresh! s)
   (define t (reading-now))
   (when (and t (not (hash-ref (tracker-versions t) s #f)))
@@ -143,7 +150,12 @@
     (set-tracker-order! t (cons s (tracker-order t))))
   (value-of s))
 
-(define (signal-peek s) (refresh! s) (value-of s))
+(define (signal-peek s) (check-interface-thread 'signal-peek) (refresh! s) (value-of s))
+
+;; For a host, whose windows say on any thread where they are and whether they are active: what a writable signal holds, with nothing
+;; brought up to date and nothing depended on. A computed signal has no such reading (rally #780).
+(module* host #f (provide writable-signal-value))
+(define (writable-signal-value s) (sig-value s))
 
 (define (value-of s)
   (define failure (and (derived? s) (derived-failure s)))
@@ -231,11 +243,8 @@
 
 ;; ---- changing ---------------------------------------------------------------------------------------
 
-;; The transaction in progress, or #f: a box of the observed signals that changed, or may have -> the order in which they did.
-;; What its body starts for later, such as a timer, a thread or a window's events, runs with its parameters: the box is empty (#f)
-;; from the moment the transaction ends, and changes are told at once again (#750).
-(define pending (make-parameter #f))
-(define (pending-changes) (let ([b (pending)]) (and b (unbox b))))
+;; The transaction in progress is batch.rkt's: (pending-changes) is its table, the observed signals that changed, or may have -> the
+;; order in which they did, or #f when there is none and a change is told at once.
 
 (define (signal-set! s v)
   (check-interface-thread 'signal-set!)
@@ -303,18 +312,9 @@
                                                 (and (observer-holds? o) (observer-proc o)))))))
       (when (eq? answer signal-drop) (stop! s o)))))
 
-(define (call-with-transaction thunk)
-  (cond
-    [(pending-changes) (thunk)]
-    [else
-     (define p (make-hasheq))
-     (define b (box p))
-     (define (end!) (when (unbox b) (set-box! b #f) (unbroken (settle! p))))
-     ;; a body that raises, or jumps out, has still changed what it set before that: the observers hear of it
-     (in-step
-      (dynamic-wind void
-                    (lambda () (begin0 (parameterize ([pending b]) (thunk)) (end!)))
-                    end!))]))
+;; in a step of the record (changes.rkt): what the observers change follows the changes of their call
+(set-settle! (lambda (p) (unbroken (in-step (settle! p)))))
+(define (call-with-transaction thunk) (in-step (call-as-transaction thunk)))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
 ;; ---- observing --------------------------------------------------------------------------------------
@@ -323,11 +323,11 @@
 
 ;; Bringing s up to date first makes a computed signal known to its sources, so their changes reach it.
 ;; One whose thunk raises is observed all the same, and heard of when it has a value again.
-(define (signal-observe! s proc) (observe! s proc #t))
+(define (signal-observe! s proc) (check-interface-thread 'signal-observe!) (observe! s proc #t))
 ;; For an observer that is a view's: it does not hold s. The procedure returned does, so whoever keeps that, or s, keeps
 ;; the observation. A view keeps it; when the view is dropped, its signals and what their thunks refer to, which may be
 ;; the view, can be collected, though nothing said stop.
-(define (signal-observe-weakly! s proc) (observe! s proc #f))
+(define (signal-observe-weakly! s proc) (check-interface-thread 'signal-observe-weakly!) (observe! s proc #f))
 (define (observe! s proc holds?)
   (refresh! s)
   (unless (sig-observers s) (set-sig-observers! s (make-hasheq)))

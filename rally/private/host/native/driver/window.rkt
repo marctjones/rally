@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The driver's windows: the struct, which of them are open, a backend's start, and what a window says of itself.
-(require racket/contract/base racket/math "../../../tree/action.rkt" "../../../tree/signal.rkt" "../../../base/geom.rkt"
+(require racket/contract/base racket/math "../../../tree/action.rkt" "../../../tree/signal.rkt" (submod "../../../tree/signal.rkt" host) (only-in "../../../base/interface-thread.rkt" on-interface-thread?) "../../../base/geom.rkt"
          (only-in "../../../tree/clipboard.rkt" set-system-clipboard! clipboard clipboard? clipboard-read clipboard-write clipboard-forms current-clipboard clip as-text)
          "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt")
 (provide (struct-out native-window) (struct-out shown) extent/c points add-window! remove-window! look-signal native-system-look ensure-started!
@@ -55,7 +55,10 @@
   (define w (work-of b))
   (unless (work-look w) (set-work-look! w (signal ((backend-appearance b)) #:name 'system-look)))
   (work-look w))
-(define (native-system-look b) (signal-ref (look-signal b)))
+;; What a window's or the desktop's signal holds, for a function that any thread may call: on the interface thread a computed signal that asks
+;; follows it; another thread gets the value and reads no graph (rally #780).
+(define (told s) (if (on-interface-thread?) (signal-ref s) (writable-signal-value s)))
+(define (native-system-look b) (told (look-signal b)))
 
 (define (ensure-started! b)
   (define w (work-of b))
@@ -92,13 +95,13 @@
 ;; program made. The signal beside it is what a computed that reads it depends on, set when the system tells of a change.
 (define (native-window-placement nw)
   (when (native-window-closed? nw) (raise-arguments-error 'window-placement "the window is closed" "window" nw))
-  (void (signal-ref (native-window-place nw)))
+  (void (told (native-window-place nw)))
   (place-now nw))
 (define (native-window-size nw)
-  (void (signal-ref (native-window-extent nw)))
+  (void (told (native-window-extent nw)))
   (define size (extent-now nw))
   (values (car size) (cdr size)))
-(define (native-window-active? nw) (signal-ref (native-window-active nw)))
+(define (native-window-active? nw) (told (native-window-active nw)))
 (define (note-place! nw)
   (with-transaction
     (signal-set! (native-window-place nw) (place-now nw))

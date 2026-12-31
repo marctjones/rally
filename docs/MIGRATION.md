@@ -1,3 +1,9 @@
+# From 0.82 to the next version
+
+- **A callback that sets a signal and then reads what follows that signal** reads the old state until it returns (#775): a property that is bound to the signal (`(property el 'text)`), or a second signal or a variable that an observer of the first one sets. Every callback is a transaction now, and observers hear when it ends. Read the signal itself (`signal-ref`, `signal-peek`), or what the callback just computed. A callback that needs the observers to have run before it goes on does the rest in `(call-soon (lambda () ...))`.
+- **`signal-ref`, `signal-peek`, `signal-observe!` and `signal-observe-weakly!` on another thread than the interface thread** raise (#780). A worker thread gets the value before it starts, or asks with `(call-now (lambda () (signal-ref s)))`; it sets with `signal-post!` as before. In the Rally language a `state` is a signal: what a recognizer's or a completion source's procedure needs of it is taken before, as in `(let ([known clients]) (recognizer known (lambda (name) (member name known))))`.
+- **A program that calls `rs_paint` of `native/rally-skia` itself** leaves out the last two arguments, the damage rectangles (#781), and builds the library again: its interface number has moved on.
+
 # From 0.80 to 0.81
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.

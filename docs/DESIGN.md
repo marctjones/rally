@@ -81,9 +81,9 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    (`#:semantics`, section 7). The descriptor holds the hook, not the per-element data.
 4. **State flows one way.** Signals in, elements out. An element shows a value and reports a change by calling an
    action with the new value; it never writes into the signal it was given. No element reaches into another.
-5. **Rally has no transactions of its own and borrows none.** A change Rally proposes, such as a person dragging a
+5. **Rally has no undoable transactions of its own and borrows none.** A change Rally proposes, such as a person dragging a
    dock splitter, is reported as an edit value, and a pure function applies it. The application decides how to
-   store it (section 11, the dock).
+   store it (section 11, the dock). What Rally calls a transaction (section 5) only holds back what observers are told.
 6. **Contracts, documentation and tests are exit criteria.** Every public binding is provided through
    `contract-out` with real contracts, has a Scribble entry with an example that runs on the headless host, and
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
@@ -332,17 +332,37 @@ theme differs, and elements in one state share one merged style map.
 | Binding | What it does |
 | --- | --- |
 | `(signal v #:equal? same?)` | a writable signal; a value that is the same (`equal?` unless given) is no change |
-| `signal-ref`, `signal-set!`, `signal-update!` | read, set, update |
-| `signal-peek` | read without depending on it |
+| `signal-ref`, `signal-set!`, `signal-update!` | read, set, update; on the interface thread only, once there is one (#780) |
+| `signal-peek` | read without depending on it; the same thread rule |
 | `signal-post!` | set from another thread: queued, and made on the interface thread as one transaction |
 | `(computed thunk)`, `(signal-map f s ...)` | read-only derived signals; they record what they read |
 | `signal?`, `writable-signal?` | predicates; `signal-set!` on a derived one is a contract violation |
-| `(signal-observe! s proc)` | observe, until the result is called |
+| `(signal-observe! s proc)` | observe, until the result is called; the same thread rule |
 | `with-transaction`, `call-with-transaction` | changes inside notify once, after the outermost ends |
 
 A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo. It is over when its body returns,
 raises or jumps out. What the body started for later, such as a timer, a thread or a window with its events, keeps the parameters of
 its maker but not the transaction: its changes are told at once (#750). The same holds for a computed signal's thunk and what it reads.
+
+**No observer sees a half-made update, in any callback** (#775). Every call through the invoker (section 11, "One callback invoker") is a
+transaction: an action, a value callback, a timer, a queued thunk, an observer, a guarded hook. Two signals that a callback sets are told of
+together when that call returns, raises or is ended, and still inside it, so the record of steps and the watchdog see one call. A call
+made inside another call tells when it returns too, with what the outer one has changed until then: the code that called it goes on
+with what it changed. An observer is itself called through the invoker, so what it sets is told once, after it. Observers that hear of
+a change which an owner's code set off run as set off by an owner, though its call is over by then (`owner-behind`; the paste check
+goes by it). What this costs a program: a callback that
+sets a signal and then reads what an observer keeps up to date (a property bound to the signal, a second signal that an observer sets)
+reads the old state until it returns; it reads the signal instead. `with-transaction` is for code that nothing called so: a program's
+first lines, a test.
+
+The state is in `tree/batch.rkt`, below the signals and the invoker: the open transaction of each thread, in a thread cell that is
+neither inherited nor captured with parameters. A loop that turns inside a call (a dialog's answer, `call-in-turn`) is no part of the call's
+transaction: what the call changed so far is told before the turn, each call in the turn is a transaction of its own, and afterwards the
+waiting call goes on with nothing pending. So a window shows what is new while a dialog is open.
+
+Not yet one transaction: an input event as a whole, and a call with the calls inside it. A control calls `on-change` and then goes on
+with its own state, and counts on the callback's signal having reached the properties bound to it by then; one transaction round all of
+it would lay that value over the control's later state, and a dock would look for a pane that its layout does not show yet. That needs the controls' values to be bound in one step (the redesign's `bind`), and comes with it.
 
 A change marks what depends on it; a computed signal recomputes only when something reads it, at most once for a
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
@@ -694,7 +714,7 @@ fills of what is painted leave it to be seen (`drawing/covered-ground.rkt`, #747
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
 itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour
 give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
-That a clip leaves no trace is also what lets a repaint of 4 million pixels or more be drawn on several cores, a band of rows each (#759). A frame list is gone over once before that, so that the threads only read what they share. An opaque box on whole
+That a clip leaves no trace is also what lets a repaint of 4 million pixels or more be drawn on several cores, a band of rows each (#759). A frame list is gone over once before that, so that the threads only read what they share. The bands share the frame's memory, and each has bytes of its own (#781): its rows, and one pixel of the frame's first row and of its last, which it borrows to give its clips the bounds of the whole frame; those two rows are drawn after the threads are done. Each band's canvas is made from the frame's address, and the library keeps no slice of the frame while the threads run. A canvas of the band's rows alone was tried and gave other pixels, up to 24 of 255 on a slanted line, since Skia reckons an edge from the canvas's bounds. An opaque box on whole
 pixels has no edge to round, so it is filled without a shader.
 
 A picture shown at less than half its size is drawn from smaller copies of itself, which it keeps from then on (#759).
@@ -883,7 +903,13 @@ spreading:
   its climb at the first such ancestor and tells the root (`'layout boundary`); the frame lays out the marked
   boundaries, shallowest first, with `relayout!`. The climb goes on past a boundary whose natural size was
   asked for since it last changed (a grid's auto column holds its child tight at a size that came from the
-  child), past an element its parent measured loose before holding it tight (a grid's auto row), past a declared boundary whose size did change, and to the top of a tree that no root holds.
+  child), past an element whose tight size its parent took from the element itself (a grid's auto row), past a declared boundary whose size did change, and to the top of a tree that no root holds.
+- **A grid lays a child out once** (#778). It finds a row's height by asking each child for its size at the width of its columns
+  (`size-under`, which lays nothing out and answers a clean child from the size kept for those constraints), marks the child as measured by
+  its parent (`measured-by-parent!`: its tight size comes from its content, so a change inside it climbs to the grid), and then lays it out
+  once, tight. Before, it laid each child out loose and then tight, the one result that an element keeps never answered, and grids nested
+  n deep ran 2 to the n layouts for one changed leaf. A child with a program's own layout hook below it cannot be asked, and is still
+  laid out twice.
 - **Repaint boundary.** An element that clips its children to its bounds (scroll areas, split-pane panes, the text
   view, dock panes), or one in the overlay layer (popups, menus, tooltips). A paint change inside it damages only
   its bounds. Built (#147): damage is an element's bounds cut by every clipping ancestor
@@ -1366,8 +1392,11 @@ that requires a module with settings touches no file.
 
 **One interface thread** (#365). `base/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
 program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming
-`call-soon`, `call-now` and `signal-post!`: `signal-set!`, a property or the children of an element that is in a root, and the operations on windows. Looking is
-free. Opening, closing and dialogs work on any thread, through `call-now`: the thunk is queued, and the caller waits for its result or its raise.
+`call-soon`, `call-now` and `signal-post!`: `signal-set!`, a property or the children of an element that is in a root, and the operations on windows. Reading
+or observing a signal raises too (`signal-ref`, `signal-peek`, `signal-observe!`, `signal-observe-weakly!`; #780): a computed signal is brought up to date
+when it is read, which changes the graph. Another thread asks with `call-now`, or is given the value. Looking at a window or an element is
+free. Ids of elements and signals come from one counter that threads share (`base/ids.rkt`), and the table of element types is swapped whole, so
+trees and signals can be made on threads that run beside each other. Opening, closing and dialogs work on any thread, through `call-now`: the thunk is queued, and the caller waits for its result or its raise.
 
 - Who turns the loop is `current-host-loop`. On a native host it is a thread of Rally's own (`'own`), which the first window starts, so a window lives
   beside a REPL's prompt or in a server. On the headless host the test turns it (`'stepped`), and the thread that does is the interface thread, so the

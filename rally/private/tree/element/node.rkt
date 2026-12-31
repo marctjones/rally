@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The element itself: what is kept of one, its place in the tree, whose it is, and its type's hooks called on it. Nothing here
 ;; changes what an element shows; properties are read in reading.rkt and set in writing.rkt.
-(require racket/list "../../base/geom.rkt" "../../base/site.rkt" "../owner.rkt" "../invoker.rkt" "type.rkt")
+(require racket/list "../../base/geom.rkt" "../../base/site.rkt" "../../base/ids.rkt" "../owner.rkt" "../invoker.rkt" "type.rkt")
 (provide (struct-out focus-in) (struct-out painted) painted-ops element-min-content set-element-min-content! forget-min-content!
          (struct-out element) (struct-out tree-host) element-guarded? hook-failed hook-failed? call-hook element-edge? mark-edge!
          element-within-reach? element-data element-datum type-of element-is? fresh-element-id element-made-at element-made-site element-error set-element-made-hook! make-element
@@ -16,7 +16,9 @@
 (define (painted-ops p) (append (painted-under p) (painted-over p)))
 
 ;; The narrowest width of each container that was asked (layout.rkt's min-content-width), until what
-;; it holds may have changed. Beside the element and not in it: few are ever asked.
+;; it holds may have changed. Beside the element and not in it: few are ever asked. Layout writes it, on the interface thread; a
+;; thread that builds a tree of its own forgets entries here (marks.rkt's forget-sizes!), each for an element that no other thread
+;; has, and the table itself may be used by several threads at once (rally #780).
 (define min-contents (make-weak-hasheq))
 (define (element-min-content el [none 'unknown]) (hash-ref min-contents el none))
 (define (set-element-min-content! el w) (hash-set! min-contents el w))
@@ -108,10 +110,10 @@
 (define (type-of el) (latest (element-type el)))
 (define (element-is? v c) (and (element? v) (eq? (type-of v) (latest c))))
 
-(define next-id 0)
 ;; A process-unique id, from the same counter as elements' ids: accessibility.rkt gives one to each row of a
-;; virtualized view, which is a node of the accessibility tree but not an element.
-(define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
+;; virtualized view, which is a node of the accessibility tree but not an element. A tree that shows nowhere may be built on any
+;; thread, so the counter is one that threads can share (base/ids.rkt; rally #780).
+(define (fresh-element-id) (next-id!))
 ;; What is told of each element made, or #f: for a program that is being developed (reload.rkt).
 (define made-hook #f)
 (define (set-element-made-hook! h) (set! made-hook h))
@@ -120,8 +122,7 @@
   (when made-hook (made-hook el))
   el)
 (define (new-element c key)
-  (set! next-id (add1 next-id))
-  (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
+  (element (next-id!) c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
            no-size no-bounds #f #f #f #f (current-owner) #f #f #f #f '() (site-now)))
 ;; Of an element that Rally made later, where what it is in was made
 (define (element-made-site el) (and el (or (element-site el) (element-made-site (element-parent el)))))

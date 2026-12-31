@@ -116,7 +116,9 @@
     (if known (set-change-new! known after) (set-step-changes*! st (cons (change s before after) (step-changes* st))))))
 
 (define (note-element el what)
-  (define st (and open (not ignoring?) (unbox open)))
+  ;; what the observers do when a call's transaction ends follows the step of that call's changes (rally #775)
+  ;; the tool's own elements hear of a step in the same transaction as the program's, so they are told apart here
+  (define st (and open (not ignoring?) (not (ours? el)) (or (unbox open) (let ([st (step-of-this-call)]) (when st (set-box! open st)) st))))
   (when st
     (define fs (step-followers* st))
     (define known (findf (lambda (f) (eq? (weak-box-value (car f)) el)) fs))
@@ -125,17 +127,24 @@
                (set-step-followers*! st (cons (list* (car known) what (cdr known)) (remq known fs))))]
       [(< (length fs) followers-kept) (set-step-followers*! st (cons (list (make-weak-box el) what) fs))])))
 
+;; The last step, where it is of the call in progress or of the going back in progress, else #f
+(define (step-of-this-call)
+  (define c (outermost-call))
+  (define last-one (and (pair? steps) (car steps)))
+  (cond
+    [(and going last-one (step-went-to last-one)) last-one]
+    [(and c last-one (not going) (not (step-went-to last-one)) (eq? c (weak-box-value last-call))) last-one]
+    [else #f]))
+
 ;; The step that is open; the last one again for another change by the same call
 (define (this-step!)
   (define b (or open (box #f)))
   (or (unbox b)
       (let ()
         (define c (outermost-call))
-        (define last-one (and (pair? steps) (car steps)))
         (define st
           (cond
-            [(and going last-one (step-went-to last-one)) last-one]
-            [(and c last-one (not going) (not (step-went-to last-one)) (eq? c (weak-box-value last-call))) last-one]
+            [(step-of-this-call)]
             [else
              (define i (and c (call-invocation c)))
              (define new (step next-id (and i (invocation->string i)) (and i (or (invocation-name i) (invocation-kind i))) (make-weak-box (and i (invocation-element i))) going '() '()))

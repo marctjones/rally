@@ -24,6 +24,9 @@
 ;; computed signal's thunk, an item source's label). Those raise to whoever asked for the value.
 ;; Nothing of a closed owner's is called: that answers the default.
 ;;
+;; Every call is a transaction (batch.rkt; docs/DESIGN.md section 5; rally #775): the signals that it sets are told of once, when the outermost call
+;; returns, and an observer, which is called through here too, is told after the call that changed its signal, not in the middle of it.
+;;
 ;; Ending a call (rally #412). Only what is called through here can be ended from outside, since what it leaves half done is its own.
 ;; The loop that Rally turns itself holds breaks back (call-in-turn), and a call lets them in; what a call does to the tree or to a
 ;; signal is held together too (unbroken). So a break lands in the code that was called and never in Rally's own.
@@ -31,7 +34,7 @@
 ;;   (innermost-call)     the call that the interface thread is in, or #f; call-outer: the one that it was made in
 ;;   (end-call! c)        breaks that thread in c, unless c is over: -> whether it did. c's invoker sees an exn:break, and
 ;;                        whatever it makes of that, the call answers its default
-(require "../base/contract.rkt" ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt" "../base/site.rkt" "fault.rkt")
+(require "../base/contract.rkt" ffi/unsafe/atomic "owner.rkt" "batch.rkt" "../base/interface-thread.rkt" "../base/site.rkt" "fault.rkt")
 (define invocation-kind/c (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event))
 (define invoker/c (-> (-> any) any/c (lambda (v) (invocation? v)) any))
 (provide
@@ -127,7 +130,11 @@
      (define c (and (eq? (interface-thread) (current-thread))
                     (call i (current-thread) innermost (or held? (if innermost (call-breaks? innermost) (break-enabled))) #f #f)))
      (define use (current-invoker))
-     (define (run) (if c (in-call c owner thunk) (run-as owner thunk)))
+     ;; a transaction (batch.rkt; rally #775): what the call changes is told when it returns, raises or is ended, inside the call still
+     (define (run)
+       (cond [c (in-call c owner thunk)]
+             [(in-transaction?) (begin0 (run-as owner thunk) (tell-pending!))]
+             [else (call-as-transaction (lambda () (run-as owner thunk)))]))
      (define (ask) (if (current-owner) (run-as #f (lambda () (use run default i))) (use run default i)))
      ;; one that was ended answers its default, also where the invoker lets the break out, which Rally's own does not: it is spared the
      ;; handler, since this runs for every change that a frame shows
@@ -153,10 +160,15 @@
 (set! results values)      ; so that the compiler does not see through it, and make the call above a tail call
 
 (define (in-call c owner thunk)
+  (define b (new-transaction))
   (dynamic-wind
-   (lambda () (set! innermost c))
-   (lambda () (if (and (call-breaks? c) (not (break-enabled))) (hearing-breaks (lambda () (run-as owner thunk))) (run-as owner thunk)))
+   (lambda () (set! innermost c) (when b (open-transaction! b)))
    (lambda ()
+     (begin0 (if (and (call-breaks? c) (not (break-enabled))) (hearing-breaks (lambda () (run-as owner thunk))) (run-as owner thunk))
+             (if b (close-transaction! b) (tell-pending!))))
+   (lambda ()
+     ;; left by a raise or a jump: its changes are told all the same, while it is still the call that is in progress
+     (if b (close-transaction! b) (tell-pending!))
      (define outer (call-outer c))
      (set! innermost outer)
      ;; asked for too late, the break is still to come: it is not the next call's
@@ -176,10 +188,13 @@
 
 ;; For the loop: thunk is a turn's work. Calls that wait for a turn inside them, as for a dialog's answer, are not at work
 ;; meanwhile. hold?: whether breaks wait, but where the application's code is called.
+;; A call that waits is in a transaction, which the turns inside it are no part of, or a window would show nothing new while a dialog is
+;; open: what the call has changed so far is told before the turn, as part of the call, and after the turn it goes on with nothing pending.
 (define (call-in-turn hold? thunk)
   (define waiting innermost)
   (define was-held? held?)
-  (if (or waiting was-held? hold?) (in-turn hold? thunk waiting was-held?) (thunk)))     ; nothing to change, as in a test's turn
+  (call-outside-transaction
+   (lambda () (if (or waiting was-held? hold?) (in-turn hold? thunk waiting was-held?) (thunk)))))     ; nothing to change, as in a test's turn
 (define (in-turn hold? thunk waiting was-held?)
   (dynamic-wind
    (lambda () (set! innermost #f) (set! held? (and hold? #t)))

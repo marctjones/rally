@@ -171,8 +171,14 @@
          (define late? (for/or ([t (in-hash-values (extension-out e))]) (> (- now t) (* 1000 (extension-patience e)))))
          (say-state! e (if late? 'slow 'running)))
        (loop)])))
+;; The thread that watches says it, and no thread but the interface's reads a signal (rally #780): what was said last is kept here, under e's lock.
+(define said (make-weak-hasheq))
 (define (say-state! e state)
-  (call-with-semaphore (extension-lock e) (lambda () (unless (or (extension-over? e) (eq? (signal-peek (extension-state e)) state)) (signal-post! (extension-state e) state)))))
+  (call-with-semaphore (extension-lock e)
+    (lambda ()
+      (unless (or (extension-over? e) (eq? (hash-ref said e 'starting) state))
+        (hash-set! said e state)
+        (signal-post! (extension-state e) state)))))
 
 ;; ---- what it is told ----------------------------------------------------------------------------------------
 

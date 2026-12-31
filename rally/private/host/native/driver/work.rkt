@@ -188,6 +188,9 @@
 ;; in those settings. An application sets it to run them outside whatever its own code was doing when it entered the loop: a
 ;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's. What one raises ends a
 ;; loop that a program turns, and is that program's; a loop on a thread of its own reports it and goes on.
+;; A queued thunk and a timer are calls through the invoker, and so a transaction each (tree/batch.rkt; rally #775). An input event is not one as
+;; a whole: each callback that it runs is. A control that calls on-change and then goes on with its own state counts on the callback's signal
+;; having reached the properties bound to it by then; a transaction round the whole event would lay that value over the control's later state.
 (define current-event-wrapper (make-parameter (lambda (thunk) (thunk)) #f 'current-event-wrapper))
 (define (run-event w s thunk)
   (define (run) (in-settings s (lambda () ((current-event-wrapper) thunk))))

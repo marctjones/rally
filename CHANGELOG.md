@@ -5,6 +5,11 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **No observer hears half of an update** (#775): every call of a program's code through the invoker is a transaction, so two signals that a callback, a timer or an observer sets are told of once, together, when it returns. Before, only `with-transaction` did that, and an observer of a computed signal saw one signal new and the next still old. A callback that sets a signal and then reads what an observer keeps up to date now reads the old state until it returns; [docs/MIGRATION.md](docs/MIGRATION.md) says what to write. A loop that turns inside a call, as for a dialog's answer, shows what the call changed before it.
+- **Signals belong to the interface thread for reading too** (#780): `signal-ref`, `signal-peek`, `signal-observe!` and `signal-observe-weakly!` raise on another thread once there is an interface thread, as `signal-set!` did, and say what to do instead. Two threads that make elements or signals at once no longer get the same id.
+- **A grid lays each child out once** (#778). Grids nested 12 deep around one text that changed its height ran 8,191 layouts and took 42 ms; see the figures in this release's notes.
+- The Skia library: the threads that draw a large frame in bands each have bytes of the frame of their own, and no slice of it is shared (#781). `rs_paint` no longer takes damage rectangles, which Rally never gave.
+
 ## 0.81, beta (31 December 2026)
 
 **A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
