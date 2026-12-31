@@ -5,7 +5,7 @@
 ;; A sample is used at random (clicks, drags, the wheel, keys), left alone, and made again as a reload makes it. The new
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
-(require (only-in "../rally/private/elements/tab-strip.rkt" tab-item) rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
+(require (only-in "../rally/private/elements/split-view.rkt" split-item) (only-in "../rally/private/elements/tab-strip.rkt" tab-item) rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
 (require (only-in "../rally/private/elements/tab-strip.rkt" tab-item) (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect) (only-in "../rally/private/base/record.rkt" define-record text-value number-value))
@@ -42,6 +42,8 @@
           'text-area (lambda (f) (f "a note\nof several\nlines"))
           'scroll-area (lambda (f) (f (apply column (rows-of 12))))
           'split-pane (lambda (f) (f #:position 100 (text-field "a") (text-field "b")))
+          'split-view (lambda (f) (f (split-item #:id 'a (text-field "a")) (split-item #:id 'b (text-field "b"))))
+          'split-item (lambda (f) (f (text-field "a")))
           'popup (lambda (f) (f #:open? #f (text "a")))
           'dialog (lambda (f) (f #:open? #f #:title "a" (text-field "b")))
           'list-view (list (lambda (f) (f #:source (list-source names)))

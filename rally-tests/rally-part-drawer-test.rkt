@@ -76,7 +76,7 @@
          (lambda (hl el) (edit! hl el) (headless-key! hl 'home) (headless-key! hl 'end #:mods '(shift))))
    (list 'grid-view 'scroll-bar (lambda () (grid-view #:source cells)) nothing)
    (list 'scroll-area 'scroll-bar (lambda () (scroll-area (tall))) nothing)
-   (list 'split-pane 'focus-ring (lambda () (split-pane (column) (column) #:position 100)) keyboard!)
+   (list 'split-divider 'focus-ring (lambda () (split-pane (column) (column) #:position 100)) keyboard!)
    (list 'toolbar 'band (lambda () (toolbar (button "Save"))) nothing)
    (list 'strip-tab 'selected (lambda () (two-tabs)) nothing)
    (list 'strip-tab 'hover (lambda () (two-tabs)) (lambda (hl el) (hover-tab! hl el 'b 20)))

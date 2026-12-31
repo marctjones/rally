@@ -27,8 +27,8 @@
  (only-in "private/elements/signal-view.rkt" signal-view-type)
  (only-in "private/elements/slider.rkt" slider-type)
  (only-in (submod "private/elements/slider.rkt" checked) draw-slider!)
- (only-in "private/elements/split-pane.rkt" split-pane-type)
- (only-in (submod "private/elements/split-pane.rkt" checked) draw-split-pane!)
+ (only-in "private/elements/split-view.rkt" split-item-type split-view-type)
+ (only-in (submod "private/elements/split-view.rkt" checked) draw-split-divider!)
  (only-in "private/elements/stepper.rkt" stepper-type)
  (only-in "private/elements/tab-strip.rkt" tab-strip-type)
  (only-in "private/elements/text-field.rkt" text-field-type)
@@ -175,7 +175,7 @@
  draw-progress!
  draw-radio-mark!
  draw-slider!
- draw-split-pane!
+ draw-split-divider!
  draw-switch-mark!
  draw-text!
  draw-text-in!
@@ -548,7 +548,8 @@
  source-separator?
  source-text
  source-tree?
- split-pane-type
+ split-item-type
+ split-view-type
  spring
  stack-type
  state/c

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
-(require rackunit racket/list racket/string "../rally/private/tree/drag.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
+(require (only-in "../rally/private/elements/split-view.rkt" split-view-dividers) rackunit racket/list racket/string "../rally/private/tree/drag.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
          "../rally/private/controls/menu.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/mechanisms/input.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
@@ -90,8 +90,7 @@
   (check-true (>= (rect-h (list-view-row-rect rows 0)) 40) "a list's row")
   (define split (split-pane #:position 80 (text "a") (text "b")))
   (define hl (show split #:theme touch))
-  (check-eq? (root-hit (headless-root hl) 81 50) split)
-  (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 25 wide"))
+  (check-equal? (map (lambda (el) (and (memq el (split-view-dividers split)) #t)) (list (root-hit (headless-root hl) 81 50) (root-hit (headless-root hl) 104 50) (root-hit (headless-root hl) 106 50))) '(#t #t #f) "its divider is 25 wide"))
 
 (test-case "under the touch density the small parts of controls are large enough too, and otherwise as they look (#554)"
   (define (themed density) (rally-theme #:density density))

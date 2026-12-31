@@ -56,6 +56,8 @@
         (list 'steps "Wizard steps" "Next waits until the step is complete, and Back keeps what was entered." steps)
         (list 'focusing "Focus mode" "An example to copy: rally-demo/controls/focus-mode.rkt. One pane alone, or the others dimmed. Leaving it brings all back as it was." focusing)))
 
+;; The heading of a page.
+(define (heading-of page) (property (findf text? (element-descendants page)) 'text))
 (define (show! hl el id) (show-example! hl el entries id))
 
 (define pages-page
@@ -68,14 +70,16 @@
                 (lambda (hl el)
                   (define x (show! hl el 'sections))
                   (define split (part x 'sidebar))
-                  (define sections (car (element-children split)))
-                  (define (shown) (property (signal-view-child (cadr (element-children split))) 'name))
+                  (define sections (findf list-view? (element-descendants split)))
+                  (define (shown) (heading-of (signal-view-child (findf signal-view? (element-descendants split)))))
                   (focus-on! hl sections) (headless-key! hl 'down) (headless-frame! hl)
-                  (expect "by a key" (list-view-top sections) 0)
+                  (expect "by a key" (shown) "Documents")
                   (define r (list-view-row-rect sections 2))
                   (define b (element-absolute-bounds sections))
                   (headless-click! hl (+ (rect-x b) (rect-x r) 10) (+ (rect-y b) (rect-y r) 5)) (headless-frame! hl)
-                  (expect "a page" (element? (signal-view-child (cadr (element-children split)))) #t)))
+                  (expect "by the pointer" (shown) "About")
+                  (focus-on! hl (car (split-view-dividers split))) (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "the list collapsed" (split-view-points split 'sections) 0)))
          (check "a pager's buttons and Page Up and Page Down go to the same pages"
                 (lambda (hl el)
                   (define x (show! hl el 'turning))

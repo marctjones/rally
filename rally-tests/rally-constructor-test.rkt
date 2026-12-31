@@ -5,7 +5,7 @@
          "../rally/private/tree/element-author.rkt" "../rally/private/tree/property.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/description/describe.rkt" "../rally/private/mechanisms/dock-layout.rkt"
          (only-in "../rally/private/tree/constructor.rkt" property-keyword) "../rally/private/paint-kit/base.rkt"
          "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
-         "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/list-view.rkt"
+         "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/split-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/elements/grid-view.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/menu-strip.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/controls/choice.rkt" "../rally/private/controls/icon-button.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt"
          "../rally/private/controls/tree.rkt" "../rally/private/controls/data-grid.rkt" "../rally/private/description/description-view.rkt" "../rally/private/controls/task-view.rkt" "../rally/private/description/place-view.rkt")
@@ -20,7 +20,7 @@
         (cons text (lambda (f) (f "a"))) (cons image (lambda (f) (f 'folder #:size 12))) (cons canvas (lambda (f) (f void)))
         (cons button (lambda (f) (f "OK" #:action void))) (cons text-field (lambda (f) (f (signal "a") #:placeholder "b")))
         (cons text-area (lambda (f) (f "a" #:lines 2))) (cons text-view (lambda (f) (f (text-document "a")))) (cons scroll-area (lambda (f) (f (text "a"))))
-        (cons split-pane (lambda (f) (f #:position 100 (text "a") (text "b")))) (cons popup (lambda (f) (f #:open? #f (text "a"))))
+        (cons split-pane (lambda (f) (f #:position 100 (text "a") (text "b")))) (cons split-view (lambda (f) (f (text "a") (text "b")))) (cons popup (lambda (f) (f #:open? #f (text "a"))))
         (cons list-view (lambda (f) (f #:source (list-source '(1 2))))) (cons grid-view (lambda (f) (f #:frozen-rows 1)))
         (cons signal-view (lambda (f) (f (signal "a") text #:keep? #t))) (cons keyed-view (lambda (f) (f (signal '("a")) text #:key values)))
         (cons dock (lambda (f) (f #:pane text))) (cons dock-tab (lambda (f) (f "a")))

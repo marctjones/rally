@@ -9,7 +9,7 @@
 ;;   (window-picture hl)     what the window would show, a picture (w*s x h*s pixels); also of an open window of the headless window host
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
 ;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
-;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command.
+;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command, and #:clicks, 2 for the second press of a double click.
 ;;       move!, down! and up! also take #:device, 'touch for a finger, and #:id, which finger it is
 ;;   (headless-tick! hl ms)    time passes: ms after the last input, the root's deadlines run
 ;;   (headless-resize! hl w h) (headless-root hl)
@@ -29,7 +29,7 @@
 
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define at/c (->* (headless? real? real?) (#:mods mods/c) damage/c))
-(define pointer/c (->* (headless? real? real?) (#:mods mods/c #:device (or/c 'mouse 'touch 'pen) #:id exact-nonnegative-integer?) damage/c))
+(define pointer/c (->* (headless? real? real?) (#:mods mods/c #:device (or/c 'mouse 'touch 'pen) #:id exact-nonnegative-integer? #:clicks (integer-in 1 3)) damage/c))
 (provide
  (contract-out
   [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c)
@@ -98,13 +98,13 @@
   ((test-backend-control (native-window-backend hl)) 'resize! (native-window-handle hl) (points w) (points h) scale)
   (headless-frame! hl))
 
-(define (pointer! hl type x y mods #:button [button 'left] #:device [device 'mouse] #:id [id 0])
-  (native-window-hear! hl (make-host-pointer (native-window-handle hl) type x y #:button button #:mods mods #:device device #:id id))
+(define (pointer! hl type x y mods #:button [button 'left] #:clicks [clicks 1] #:device [device 'mouse] #:id [id 0])
+  (native-window-hear! hl (make-host-pointer (native-window-handle hl) type x y #:button button #:clicks clicks #:mods mods #:device device #:id id))
   (headless-frame! hl))
 (define-values (headless-move! headless-down! headless-up!)
   (let ([tells (lambda (type name)
                  (procedure-rename
-                  (lambda (hl x y #:mods [mods '()] #:device [device 'mouse] #:id [id 0]) (pointer! hl type x y mods #:device device #:id id))
+                  (lambda (hl x y #:mods [mods '()] #:device [device 'mouse] #:id [id 0] #:clicks [clicks 1]) (pointer! hl type x y mods #:device device #:id id #:clicks clicks))
                   name))])
     (values (tells 'pointer-move 'headless-move!) (tells 'pointer-down 'headless-down!) (tells 'pointer-up 'headless-up!))))
 (define (click! hl x y mods button)

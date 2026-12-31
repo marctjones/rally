@@ -51,8 +51,10 @@
  (only-in (submod "private/elements/signal-view.rkt" checked) signal-view-child signal-view?)
  (only-in "private/elements/slider.rkt" slider slider-style-names slider-type)
  (only-in (submod "private/elements/slider.rkt" checked) slider-value slider?)
- (only-in "private/elements/split-pane.rkt" split-pane split-pane-type)
+ (only-in "private/elements/split-pane.rkt" split-pane)
  (only-in (submod "private/elements/split-pane.rkt" checked) split-pane-position split-pane?)
+ (only-in "private/elements/split-view.rkt" split-item split-item-type split-view split-view-type)
+ (only-in (submod "private/elements/split-view.rkt" checked) split-item? split-view-dividers split-view-focus-divider! split-view-points split-view-value split-view?)
  (only-in "private/elements/stepper.rkt" stepper stepper-style-names stepper-type)
  (only-in (submod "private/elements/stepper.rkt" checked) stepper?)
  (only-in "private/elements/tab-strip.rkt" strip-tab-style-names tab-strip tab-strip-style-names tab-strip-type)
@@ -374,10 +376,19 @@
  slider-type
  slider-value
  slider?
+ split-item
+ split-item-type
+ split-item?
  split-pane
  split-pane-position
- split-pane-type
  split-pane?
+ split-view
+ split-view-dividers
+ split-view-focus-divider!
+ split-view-points
+ split-view-type
+ split-view-value
+ split-view?
  spring
  stack
  stack-type

@@ -280,11 +280,13 @@ between them.}
 @constructor-entry[(rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])
                    element?]{The sections of a window in a list at one side, and the chosen one's page beside it, with a divider
 that can be moved. The pages are @racket[tab]s, as for @racket[tabs]. A page is made the first time it is shown and then kept.
-@racket[#:selection] is the index of the one shown, and @racket[#:sidebar-width] how wide the list is at first.
+@racket[#:value] is the id of the one shown, or a signal of it, and @racket[#:sidebar-width] how wide the list is at first. The list
+collapses when the divider is dragged far enough, or by Return on it: @racket[#:collapsed?] says whether it is, and
+@racket[#:on-collapse] hears of it.
 
 @racketblock[
-(nav-sidebar (list (tab "General" (lambda () (general-page)) #:icon 'settings)
-                   (tab "Accounts" (lambda () (accounts-page)))))]}
+(nav-sidebar (list (tab 'general "General" (lambda () (general-page)) #:icon 'settings)
+                   (tab 'accounts "Accounts" (lambda () (accounts-page)))))]}
 
 @constructor-entry[(rally-kit/pager pager) ([pages (listof (or/c element? (-> element?)))])
                    element?]{Pages shown one at a time, with a button back, one forward and a dot for each. The dots are a radio

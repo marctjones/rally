@@ -3,7 +3,7 @@
 (require rackunit "pixels.rkt" racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/drawing/icon.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/icon-button.rkt"
-         "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/tab-strip.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
+         "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" (only-in "../rally/private/elements/split-view.rkt" split-view-dividers) "../rally/private/elements/tab-strip.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
          "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/drag.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
 
 (define (center el)
@@ -168,9 +168,9 @@
   (headless-frame! hl)
   (check-equal? (split-pane-position sp) 160)
   (check-equal? (rect-w (element-bounds a)) 160)
-  (check-eq? (root-focused r) sp "the divider takes the focus")
-  (headless-key! hl 'right) (check-equal? (split-pane-position sp) 170)
-  (headless-key! hl 'left #:mods '(shift)) (check-equal? (split-pane-position sp) 169)
+  (check-eq? (root-focused r) (car (split-view-dividers sp)) "the divider takes the focus")
+  (headless-key! hl 'right) (check-equal? (split-pane-position sp) 176)
+  (headless-key! hl 'left #:mods '(shift)) (check-equal? (split-pane-position sp) 175)
   (headless-key! hl 'home) (check-equal? (split-pane-position sp) 80)
   (headless-key! hl 'end) (check-equal? (split-pane-position sp) 300)
   (root-pointer! r 'pointer-down 303 50)
@@ -179,8 +179,10 @@
   (check-equal? (split-pane-position sp) 300 "the maximum holds")
   (check-equal? (car seen) 300)
   (check-equal? (accessibility-tree* sp)
-                '(splitter #f 300 (focused horizontal) (focus set-value) ()
-                           ((label "side" #f () () () ()) (label "editor" #f () () () ())))))
+                '(group #f #f () () ()
+                        ((label "side" #f () () () ())
+                         (splitter #f 300 (focused horizontal) (focus set-value) ((min . 80) (max . 300)) ())
+                         (label "editor" #f () () () ())))))
 
 (test-case "split pane: what its panes leave unused stays theirs, and is not the divider's (#722)"
   (for ([orientation '(horizontal vertical)])
@@ -215,7 +217,7 @@
   (check-equal? (rect-x (element-bounds b)) 0 "the second pane fills the split")
   (check-equal? (rect-w (element-bounds b)) 500)
   (check-equal? (split-pane-position sp) 0)
-  (check-false (element-focusable? sp) "no divider to tab to")
+  (check-equal? (split-view-dividers sp) '() "no divider to tab to")
   (root-pointer! (headless-root hl) 'pointer-down 3 50)
   (root-pointer! (headless-root hl) 'pointer-move 100 50)
   (root-pointer! (headless-root hl) 'pointer-up 100 50)
@@ -238,7 +240,7 @@
   (check-equal? (rect-x (element-bounds c)) 200 "the first pane is on the right")
   (root-focus! (headless-root hl2) sp2)
   (headless-key! hl2 'left)
-  (check-equal? (split-pane-position sp2) 110 "Left grows the right-hand pane"))
+  (check-equal? (split-pane-position sp2) 116 "Left grows the right-hand pane"))
 
 (test-case "every theme draws every panel control"
   (for ([th (list light-theme dark-theme high-contrast-theme)])

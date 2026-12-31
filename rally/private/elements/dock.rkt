@@ -31,13 +31,13 @@
 ;; When the focus was in a pane that no longer shows, the pane in its place takes it.
 ;;
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
-;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
+;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-view and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
 (require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "../drawing/theme.rkt" theme-axis theme-metric)
-         (only-in "split-pane.rkt" draw-split-pane!)
+         (only-in "split-view.rkt" draw-split-divider!)
          (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word)
          (only-in "../mechanisms/accessibility.rkt" vnode))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
@@ -414,7 +414,16 @@
     (define-values (x y) (in-dock (dock-of v) v e))
     (if across? x y))
   (case (event-type e)
-    [(pointer-down) (claim-press! v) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v))) (data! (dock-of v) 'drag (gensym 'drag))) #t]
+    [(pointer-down)
+     (claim-press! v)
+     (when (eq? (pointer-event-button e) 'left)
+       (cond
+         ;; the second press of a double click: both sides of the divider the same room, or a side panel the size it was first shown with (#514)
+         [(= (pointer-event-clicks e) 2)
+          (data! v 'drag #f) (data! (dock-of v) 'drag #f)
+          (set-divider! v (if (divider-spot-index spot) (/ (+ (divider-spot-lo spot) (divider-spot-hi spot)) 2) (data v 'first-size (divider-size v))))]
+         [else (data! v 'drag (cons (at) (divider-size v))) (data! (dock-of v) 'drag (gensym 'drag))]))
+     #t]
     [(pointer-move)
      (define drag (data v 'drag))
      (when (and drag (has-state? v 'pressed))
@@ -435,7 +444,7 @@
 (define-element dock-divider
   #:properties (append look-properties (properties [spot #f paint accessibility #:contract (or/c #f divider-spot?)]))
   #:paint (lambda (v g w h)
-            (draw-split-pane! g (rect 0 0 w h) (element-look v) #:focused? (focused? v) #:ring (ring-look v (element-look v))
+            (draw-split-divider! g (rect 0 0 w h) (element-look v) #:focused? (focused? v) #:ring (ring-look v (element-look v))
                               #:horizontal? (eq? (divider-spot-axis (property v 'spot)) 'horizontal)))
   #:on-event divider-event
   #:cursor (lambda (v x y) (if (eq? (divider-spot-axis (property v 'spot)) 'horizontal) 'col-resize 'row-resize))
@@ -484,6 +493,7 @@
 (define (divider-for d spot)
   (define v (hash-ref! (data d 'dividers) (cons (divider-spot-index spot) (divider-spot-path spot)) (lambda () (dock-divider))))
   (set-property! v 'spot spot)
+  (unless (data v 'first-size) (data! v 'first-size (divider-size v)))
   v)
 
 ;; The strip's height, in the theme's metrics: a control and the room around a tab's ground.

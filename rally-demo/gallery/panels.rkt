@@ -287,4 +287,64 @@
                   (press! (headless-root hl) #\space) (headless-frame! hl)
                   (expect "back, at the end" (titles-in el 'to-do) '("Answer Ada" "Book the train" "Water the plants")))))))
 
-(define panel-pages (list layout docking cards))
+;; ---- a split view (rally #1017) ------------------------------------------------------------------------
+
+(define (split-view-page)
+  (define sizes (signal (hash)))
+  (define folders? (signal #t))
+  (define status (signal "Drag a divider, double click it, or press Return on the first."))
+  (define (pane-of heading . words) (column #:gap 6 #:padding 10 (text heading #:style-class 'heading) (apply column #:gap 4 (for/list ([w (in-list words)]) (text w #:wrap? #t)))))
+  (column #:gap 8 #:grow 1
+          (row #:gap 12 #:align 'center
+               (checkbox "Show the folders" #:key 'show #:checked? folders? #:on-change (lambda (on?) (signal-set! folders? on?)))
+               (button "Sizes as they were" #:key 'reset #:action (lambda () (signal-set! sizes (hash))))
+               (text status #:key 'status))
+          (split-view #:key 'three #:name "Mail" #:grow 1 #:value sizes
+                      #:on-change (lambda (now) (signal-set! sizes now))
+                      #:on-collapse (lambda (id collapsed?) (signal-set! folders? (not collapsed?)) (signal-set! status (if collapsed? "The folders collapsed" "The folders are back")))
+                      (split-item #:key 'folders #:id 'folders #:name "Folders" #:size 180 #:min 120 #:max 300 #:collapsible? #t #:collapsed? (signal-map not folders?)
+                                  (pane-of "Folders" "Dragged to less than half its minimum it collapses. Its divider stays, to bring it back."))
+                      (split-item #:key 'letters #:id 'letters #:name "Letters" #:min 140
+                                  (pane-of "Letters" "This pane and the next share what is left. A double click on the divider between them makes them equal."))
+                      (split-item #:key 'letter #:id 'letter #:name "Letter" #:size (fr 2) #:min 160
+                                  (pane-of "Letter" "A divider moves the panes beside it, and pushes the next one once those have their minimum.")))))
+
+(define split-views
+  (page 'split-view "Split view" #:icon 'more-horizontal
+        #:about "Panes with dividers to drag: minimums that push, a side that collapses, and sizes that a program can store."
+        #:view split-view-page
+        #:exercise (exercise "Move the second divider sixteen points"
+                             (lambda (el r)
+                               (root-focus! r (cadr (split-view-dividers (part el 'three))))
+                               (lambda (i) (press! r (if (< (modulo i 8) 4) 'right 'left)))))
+        #:checks
+        (let ()
+          (define (points el id) (split-view-points (part el 'three) id))
+          (define (at el i) (middle (list-ref (split-view-dividers (part el 'three)) i)))
+          (define (pull! hl el i by) (define-values (x y) (at el i)) (headless-move! hl x y) (headless-down! hl x y) (headless-move! hl (+ x by) y) (headless-up! hl (+ x by) y) (headless-frame! hl))
+          (list
+           (check "a divider moves the two panes beside it"
+                  (lambda (hl el)
+                    (define-values (letters letter) (values (points el 'letters) (points el 'letter)))
+                    (pull! hl el 1 30)
+                    (expect "folders" (points el 'folders) 180)
+                    (expect "letters" (points el 'letters) (+ letters 30))
+                    (expect "letter" (points el 'letter) (- letter 30))))
+           (check "the side collapses when it is dragged small, and comes back at the size it had"
+                  (lambda (hl el)
+                    (pull! hl el 0 -140)
+                    (expect "gone" (points el 'folders) 0)
+                    (expect "said" (said el 'status) "The folders collapsed")
+                    (click! hl (part el 'show)) (headless-frame! hl)
+                    (expect "back" (points el 'folders) 180)
+                    (focus-on! hl (car (split-view-dividers (part el 'three)))) (headless-key! hl 'enter) (headless-frame! hl)
+                    (expect "by Return" (points el 'folders) 0)))
+           (check "a double click makes two panes equal, or gives a side its size"
+                  (lambda (hl el)
+                    (define (twice! i) (define-values (x y) (at el i)) (for ([n '(1 2)]) (headless-down! hl x y #:clicks n) (headless-up! hl x y)) (headless-frame! hl))
+                    (twice! 1)
+                    (expect "equal" (near? (points el 'letters) (points el 'letter)) #t)
+                    (pull! hl el 0 40) (expect "wider" (points el 'folders) 220)
+                    (twice! 0) (expect "as declared" (points el 'folders) 180)))))))
+
+(define panel-pages (list layout split-views docking cards))

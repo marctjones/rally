@@ -300,7 +300,7 @@
 (define scroll-area-theme
   (element-style [border 'stroke-strong]))
 
-(define split-pane-theme
+(define split-divider-theme
   (element-style [background 'divider]
                  [#:states (hover) background 'stroke-strong]
                  [#:states (pressed) background 'accent]
@@ -377,7 +377,7 @@
    'grid-view grid-view-theme
    'reveal reveal-theme
    'scroll-area scroll-area-theme
-   'split-pane split-pane-theme
+   'split-divider split-divider-theme
    'sidebar sidebar-theme
    'dock-strip dock-strip-theme
    'dock-tab dock-tab-theme

@@ -410,11 +410,14 @@
     slider-type))
   ("rally/private/elements/split-pane.rkt"
    ((rally)
-    split-pane split-pane-position split-pane?)
+    split-pane split-pane-position split-pane?))
+  ("rally/private/elements/split-view.rkt"
+   ((rally)
+    split-item split-item? split-view split-view-dividers split-view-focus-divider! split-view-points split-view-value split-view?)
    ((rally/element)
-    draw-split-pane!)
+    draw-split-divider!)
    ((rally rally/element)
-    split-pane-type))
+    split-item-type split-view-type))
   ("rally/private/elements/tab-strip.rkt"
    ((rally)
     strip-tab-style-names tab-item tab-item-closable? tab-item-edited? tab-item-icon tab-item-id tab-item-title tab-item? tab-strip tab-strip-more-button
