@@ -15,7 +15,7 @@
 
 ;; Racket makes the code for a type of call when an address first gets that type. That must happen here, on
 ;; Racket's thread, so any address gets it now; the OS thread then only wraps the real one.
-(define any-address (malloc 1 'raw))
+(define any-address (malloc _byte 'raw))
 (define (com-method index . name+types)
   (define type (_cprocedure (cons _pointer (filter ctype? name+types)) _int32 #:blocking? #t))
   (void (cast any-address _pointer type))

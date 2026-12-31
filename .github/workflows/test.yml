@@ -130,6 +130,8 @@ jobs:
   foreign:
     if: ${{ !inputs.install && (!inputs.tests || inputs.tests == 'headers') }}
     uses: ./.github/workflows/foreign.yml
+    with:
+      system: ${{ inputs.system || startsWith(github.ref_name, 'try-macos-') && 'macos' || startsWith(github.ref_name, 'try-linux-') && 'linux' || startsWith(github.ref_name, 'try-windows-') && 'windows' || 'all' }}
 
   # Nothing is checked out or built before, and no cache is used: what is there is what the commands of the README bring.
   install:

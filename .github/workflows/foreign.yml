@@ -3,11 +3,16 @@
 # The jobs name the module and the line that says something else than the header. docs/RELEASING.md, "Foreign calls against the headers".
 #
 # A part of a full round (test.yml) and of the native libraries' builds (libraries.yml). By itself, in about two minutes:
-#   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[tests]=headers'
+#   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[tests]=headers' -f 'inputs[system]=all'
 name: foreign
 
 on:
   workflow_call:
+    inputs:
+      system:
+        description: all, linux, macos or windows
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
   linux:
     name: headers (${{ matrix.os }})
     needs: write
+    if: ${{ contains(fromJSON('["all", "linux"]'), inputs.system) }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +70,7 @@ jobs:
   macos:
     name: headers (macos)
     needs: write
+    if: ${{ contains(fromJSON('["all", "macos"]'), inputs.system) }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -81,6 +88,7 @@ jobs:
   windows:
     name: headers (windows)
     needs: write
+    if: ${{ contains(fromJSON('["all", "windows"]'), inputs.system) }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
