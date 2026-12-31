@@ -6176,7 +6176,6 @@ Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory
                         [#:phase phase wheel-phase/c #f]
                         [#:time time real? (current-inexact-milliseconds)]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
-@defproc[(root-cancel-pointers! [r root?]) void?]{A @racket['pointer-cancel] for every pointer that is down: the window is to hear no more of them.}
 @defproc[(root-gesture! [r root?] [type gesture-type/c] [x real?] [y real?] [#:phase phase gesture-phase/c #f]
                         [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
                         [#:direction direction swipe-direction/c #f]
@@ -8210,6 +8209,7 @@ it while an effect draws @racket[el], or what it is in, elsewhere than there.}
 @racket[#f]. It is for a painter that draws only what is in sight: a scroll moves what an element drew without calling its painter, so @racket[proc] compares @racket[(element-sight el)] with what was
 drawn, and invalidates @racket[el] when more is needed.}
 
+@defproc[(root-cancel-pointers! [r root?]) void?]{A @racket['pointer-cancel] for every pointer that is down: the window is to hear no more of them.}
 @defproc[(root-set-backdrops! [r root?] [names (listof symbol?)] [show! (-> list? any)]) void?]{For a host whose system can lay glass
 behind a window: the materials it has, and the procedure that is told which show, and where.}
 
