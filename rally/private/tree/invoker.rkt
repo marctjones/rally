@@ -100,6 +100,7 @@
          (parameterize ([current-error-port out]) ((error-display-handler) (exn-message e) e))
          (get-output-string out)]
         [else (format "raised ~e" e)])))
+  (define place (with-handlers ([void (lambda (_) #f)]) (untold-place e text)))
   (define known? (or (invocation-called i) (invocation-name i) (invocation-owner i) (invocation-element i)))
   (define whose (if known? (with-handlers ([void (lambda (_) "")]) (format "\n   in: ~a" (invocation->string i))) ""))
   ;; the one whose code ran is named already
@@ -108,7 +109,7 @@
     (cond [(eq? culprit (invocation-owner i)) ""]
           [culprit (with-handlers ([void (lambda (_) "")]) (format "\n   at fault: owner ~a" (owner-name culprit)))]
           [else "\n   at fault: the program"]))
-  (log-rally-error "callback failed: ~a~a~a" text whose fault))
+  (log-rally-error "callback failed: ~a~a~a~a" text (if place (format "\n   in the expression at: ~a" place) "") whose fault))
 
 ;; An owner's code that set it would decide about the calls of others.
 (define current-invoker (make-parameter guarded-invoker (lambda (v) (check-program 'current-invoker) v) 'current-invoker))

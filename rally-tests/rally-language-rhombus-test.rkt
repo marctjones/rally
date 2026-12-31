@@ -45,5 +45,7 @@
      (check-regexp-match #rx"FILE:4:19: rally: no option ~plaholder; did you mean ~placeholder[?]" (mistake "state name = \"\"" "window \"A\":" "  text_field(name, ~plaholder: \"x\")"))
      (check-regexp-match #rx"FILE:4:.*follows from state, and can't be set" (mistake "state n = 1" "derived twice = n * 2" "fun f(): twice := 3"))
      (check-regexp-match #rx"FILE:3:.*this reads n once.*in place of def," (mistake "state n = 1" "def twice = n * 2"))
+     (check-regexp-match #rx"FILE:3:.*this reads n once.*derived for each name" (mistake "state n = 1" "def (a, b): values(n, 2)"))
+     (check-regexp-match #rx"FILE:3:.*this reads n once.*derived for each name" (mistake "state n = 1" "def values(a, b) = values(n, 2)"))
      (check-regexp-match #rx"FILE:3:.*no option ~titel; did you mean ~title" (mistake "window \"A\":" "  ~titel: \"x\"" "  text(\"x\")"))
      (check-regexp-match #rx"FILE:3:.*missing" (mistake "window \"A\":" "  text(missing)")))])

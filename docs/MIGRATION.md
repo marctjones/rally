@@ -1,3 +1,8 @@
+# After 0.77
+
+- **In `#lang rally`**, `(define-values (a b) (values n 2))` where `n` is state is an error now, and so is the same with `match-define`. Its names never followed the state. Write a `derived` for each name that is to follow, or
+  `(define-values (a b) (snapshot (values n 2)))` to keep the values of now.
+
 # From 0.76 to 0.77
 
 - **`change-command` with `#:gives`** did nothing with it. Now its function gives two values, the new value and the thing that it made (#741).

@@ -22,7 +22,7 @@
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
-         "live.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
+         "live.rkt" (only-in "../base/site.rkt" followed-at-site) (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
          (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
 (provide state derived window part each snapshot signal-of this-window
          kept command step this-work this-document
@@ -91,6 +91,14 @@
           [else (not (pair? (syntax-e s)))]))
   (define (makes-element? h) (define v (value-of h)) (or (known-constructor? v) (part-name? v)))
 
+  ;; A procedure that evaluates e, for what follows s: an error in it tells where s is (../base/site.rkt). Not where s comes from a macro of another module,
+  ;; whose lines are not this one's
+  (define (thunk-of s [e s])
+    (define from (syntax-source-module s))
+    (define-values (other _base) (if (module-path-index? from) (module-path-index-split from) (values #f #f)))
+    (if (and (syntax-line s) (syntax-column s) (not other) (not (symbol? from)))
+        (quasisyntax/loc s (lambda () (followed-at-site #,(syntax-line s) #,(syntax-column s) #,e)))
+        (quasisyntax/loc s (lambda () #,e))))
   ;; An argument. kind: 'value, or 'child for one that may be an element, or 'given for a part's, which gets a state itself, to set it
   (define (follow-one s kind)
     (cond
@@ -98,8 +106,8 @@
       [(and (live-of s) (eq? kind 'given)) (live-variable (live-of s))]
       [(and (live-of s) (eq? kind 'value)) #`(follow-name #,(live-variable (live-of s)))]
       [(eq? kind 'given) (follow-one s 'value)]
-      [(eq? kind 'value) (quasisyntax/loc s (follow (lambda () #,s)))]
-      [else (or (choice-of-children s kind) (quasisyntax/loc s (follow-child (lambda () #,s) #,@(several kind))))]))
+      [(eq? kind 'value) (quasisyntax/loc s (follow #,(thunk-of s)))]
+      [else (or (choice-of-children s kind) (quasisyntax/loc s (follow-child #,(thunk-of s) #,@(several kind))))]))
   ;; What puts several children of a row or a column in place of one: kind is its name and its options that say how they stand, or 'child
   (define (several kind)
     (if (pair? kind) (list #`(lambda (them) (#%app #,(car kind) #,@(cdr kind) them))) '()))
@@ -108,7 +116,7 @@
   ;; An if, cond, case, when or unless with one expression in each branch: what is shown stays while the branch does
   (define (choice-of-children s kind)
     (define (choose which branches)
-      (quasisyntax/loc s (choose-child (lambda () #,which) (vector #,@(for/list ([b (in-list branches)]) #`(lambda () #,(follow-one b kind))))
+      (quasisyntax/loc s (choose-child #,(thunk-of s which) (vector #,@(for/list ([b (in-list branches)]) #`(lambda () #,(follow-one b kind))))
                                    #,@(several kind))))
     (syntax-parse s
       #:literals (if when unless cond else case)
@@ -178,6 +186,8 @@
           [_ (void)]))
       (syntax-parse f
         [(d x:id v:expr) #:when (is? #'d define) (quasisyntax/loc f (checked-define x v #,f))]
+        ;; racket/match is the program's to require, so its forms are known by their names alone
+        [(d x v:expr) #:when (and (identifier? #'d) (or (is? #'d define-values) (memq (syntax-e #'d) '(match-define match-define-values)))) (quasisyntax/loc f (checked-define d v #,f))]
         [_ f]))))
 
 (define (closer v) (define write! (writer v)) (and write! (lambda () (write! #f))))
@@ -212,7 +222,7 @@
           (define label (after-keyword args '#:label))
           (with-syntax ([(them) (generate-temporaries #'(options))])
             (quasisyntax/loc stx
-              (let ([following (derived-of (lambda () (let ([them #,options]) (cons them #,(if label #`(map #,label them) #'#f)))) #f)])
+              (let ([following (derived-of #,(thunk-of options #`(let ([them #,options]) (cons them #,(if label #`(map #,label them) #'#f)))) #f)])
                 (follow-child (lambda () (let ([them (car (signal-ref following))])
                                            #,(datum->syntax call (cons (car its) (let swap ([as args]) (if (eq? (car as) options) (cons #'them (cdr as)) (cons (car as) (swap (cdr as)))))) call))))))))]
     [its
@@ -259,15 +269,17 @@
   s)
 (define-syntax (derived stx)
   (syntax-parse stx
-    [(_ name:id v:expr) #'(begin (define its (derived-of (lambda () v) 'name)) (define-syntax name (live #'its 'no)))]))
+    [(_ name:id v:expr) #`(begin (define its (derived-of #,(thunk-of #'v) 'name)) (define-syntax name (live #'its 'no)))]))
 (define-syntax-rule (snapshot e) (value-now (lambda () e)))
 (define-syntax (signal-of stx)
   (syntax-parse stx
     [(_ x:id) #:when (live-of #'x) #`(a-signal #,(live-variable (live-of #'x)))]
-    [(_ e:expr) (quasisyntax/loc stx (derived-of (lambda () e) #f))]))
+    [(_ e:expr) (quasisyntax/loc stx (derived-of #,(thunk-of #'e) #f))]))
+(define-for-syntax several-names '(define-values match-define match-define-values values))
 (define (a-signal v) (if (signal? v) v (computed (lambda () v))))
 
-;; (define x v) among the definitions of a module, a window or a part. original: the form as it is written
+;; (define x v) among the definitions of a module, a window or a part, or one that defines several names: x is then what it begins with, as define-values.
+;; original: the form as it is written
 (define-syntax (checked-define stx)
   (syntax-parse stx
     [(_ x v original)
@@ -276,7 +288,8 @@
        [(read-now #'v)
         => (lambda (s)
              (define-values (define-name snapshot-form) (if (and h (eq? (syntax-e h) 'quoted-groups)) (values "def" "snapshot(...)") (values "define" "(snapshot ...)")))     ; Rhombus's (translate.rkt)
-             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of ~a, or ~a around the value to keep what it is now" (syntax-e s) define-name snapshot-form) #'original s))]
+             (define instead (if (memq (syntax-e #'x) several-names) "derived for each name" (format "derived in place of ~a" define-name)))
+             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write ~a, or ~a around the value to keep what it is now" (syntax-e s) instead snapshot-form) #'original s))]
        [(or (not (pair? (syntax-e #'v))) (and h (is? h lambda λ case-lambda quote snapshot signal-of))) #'original]
        [else
         (define where (format "~a:~a:~a" (let ([s (syntax-source #'original)]) (if (path? s) (let-values ([(_b name _d) (split-path s)]) name) s)) (syntax-line #'original) (syntax-column #'original)))

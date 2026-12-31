@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **In `#lang rally`, an error in what is shown or derived says where that is** (#756): its message ends with "in the expression at", and the file, line and column. Before, only lines of Rally's own were there. Setting state while something is shown says it too.
+- Corrected: in `#lang rally`, `define-values`, `match-define` and Rhombus's `def (a, b)` could read state once, and what was shown of it never changed. Now that is an error, as it is with `define` (#756). [docs/MIGRATION.md](docs/MIGRATION.md) says what to write.
+- The manual says when to write a `part`, and when a procedure.
+
 ## 0.77, beta (30 December 2026)
 
 **What a person did can be done again**, as a command made afterwards from the steps they pick. No program has to change but one with a `change-command` that says what it `#:gives`; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
