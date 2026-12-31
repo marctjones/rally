@@ -9,6 +9,7 @@ here=$(dirname "$(realpath "$0")"); phone=$(dirname "$here"); rally=$(realpath "
 ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$ANDROID_HOME/platforms/android-35/android.jar
+mkdir -p "$(dirname "$apk")"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 libs=$work/apk/lib/x86_64; mkdir -p "$libs" "$work/apk/assets" "$work/classes" "$work/program"
 cc=("$ndk/x86_64-linux-android30-clang" -std=gnu11 -O2 -Wall -Wextra -fPIC -shared -Wl,-z,max-page-size=16384)
