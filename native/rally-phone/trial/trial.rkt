@@ -33,7 +33,11 @@
 ;; for run.sh: the middle of each, in points; and how far the list is scrolled, when that has changed
 (define (whole v) (inexact->exact (round v)))
 (define (middle-of el) (define r (element-absolute-bounds el)) (list (whole (+ (rect-x r) (/ (rect-w r) 2))) (whole (+ (rect-y r) (/ (rect-h r) 2)))))
-(void (call-after 500 (lambda () (for ([el (list press second field list-of-rows)] [name '(press second field list)]) (say "at ~a ~a" name (apply format "~a ~a" (middle-of el)))))))
+(define (tell-places)
+  (if (positive? (rect-w (element-absolute-bounds press)))
+      (for ([el (list press second field list-of-rows)] [name '(press second field list)]) (say "at ~a ~a" name (apply format "~a ~a" (middle-of el))))
+      (void (call-after 200 tell-places))))      ; there is no surface yet
+(void (call-after 500 tell-places))
 (define first-row #f)
 (define (watch)
   (define y (whole (- (rect-y (element-absolute-bounds (car rows))) (rect-y (element-absolute-bounds list-of-rows)))))

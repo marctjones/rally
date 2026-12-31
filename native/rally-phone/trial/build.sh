@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the trial app: build.sh KIT SKIA-LIBRARY OUT.apk
-#   KIT: Racket for x86_64 Android, unpacked (.github/workflows/phone.yml says from where);
+#   KIT: Racket for x86_64 Android, with lib/, include/, boot/, collects/, etc/ and licenses/ (.github/workflows/phone.yml makes it);
 #   SKIA-LIBRARY: librally_skia.so for x86_64 Android. Rally is compiled already, by a Racket of the same version for Linux on x86-64,
 #   whose machine type is Android's too. Needs ANDROID_HOME with the NDK, platform 35 and build-tools, and a JDK.
 set -euo pipefail
