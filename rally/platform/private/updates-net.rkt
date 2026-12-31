@@ -1,7 +1,10 @@
 #lang racket/base
-;; Fetches what rally/platform/updates asks for. Loaded by it when a release is looked for: net/url loads the system's TLS library.
+;; Fetches what rally/platform/updates asks for. Loaded by it when a release is looked for: net/url loads the TLS library.
 (require racket/string net/url (only-in net/url-connect current-https-protocol))
-(provide get)
+(provide get net-loaded)
+
+;; for load-at-root
+(define (net-loaded) (void))
 
 ;; The body at the address, after redirections that stay on https, which https? says.
 (define (get address https? [redirections 5])

@@ -51,6 +51,39 @@
   ;; a release is looked for: port 9 answers nobody
   (check-equal? (taken `(require ,(module-at "platform" "updates.rkt")) '(with-handlers ([void void]) (newer-release "1.0" "https://127.0.0.1:9/r.json"))) '()))
 
+(test-case "nor where Racket has no libraries of its own, such as OpenSSL's"
+  (define settings (make-temporary-directory))
+  (define nowhere (path->string (build-path settings "none")))
+  (call-with-output-file (build-path settings "config.rktd") (lambda (out) (write `#hash((lib-dir . ,nowhere) (lib-search-dirs . (,nowhere))) out)))
+  (define (taken . forms)
+    (taken-from-start-folder (find-exe) (list* "-G" (path->string settings) "-l" "racket/base" (append* (for/list ([f (in-list forms)]) (list "-e" (format "~s" f)))))
+                             (current-environment-variables)))
+  (define (module-at . parts) `(file ,(path->string (simplify-path (apply build-path root parts)))))
+  ;; Linux has an OpenSSL of its own
+  (unless (eq? os 'unix)
+    (check-pred pair? (taken '(require openssl/libcrypto)) "this test can tell; if not, Racket has changed")
+    (printf "with Racket's folder alone elsewhere: ~s\n" (taken '(parameterize ([current-directory (find-system-path 'sys-dir)]) (dynamic-require 'openssl/libcrypto #f)))))
+  (check-equal? (taken `(require ,(module-at "rally" "platform" "updates.rkt")) '(with-handlers ([void void]) (newer-release "1.0" "https://127.0.0.1:9/r.json"))) '()))
+
+(test-case "the process and Racket are where they were after a load at the root, also when it fails or whoever asked for it is ended"
+  (define load-at-root (dynamic-require (build-path root "rally" "platform" "private" "load-at-root.rkt") 'load-at-root))
+  (define process-folder (dynamic-require `(submod ,(simplify-path (build-path root "rally" "platform" "private" "root-folder.rkt")) for-tests) 'process-folder))
+  (define before (cons (process-folder) (current-directory)))
+  (define during #f)
+  (load-at-root (lambda () (set! during (cons (process-folder) (current-directory)))))
+  (check-not-equal? during before)
+  (check-equal? (cons (process-folder) (current-directory)) before)
+  (check-exn #rx"no such" (lambda () (load-at-root (lambda () (error "no such")))))
+  (check-equal? (process-folder) (car before))
+  (define-values (loading go-on) (values (make-semaphore) (make-semaphore)))
+  (define custodian (make-custodian))
+  (parameterize ([current-custodian custodian]) (thread (lambda () (load-at-root (lambda () (semaphore-post loading) (semaphore-wait go-on))))))
+  (semaphore-wait loading)
+  (custodian-shutdown-all custodian)
+  (semaphore-post go-on)
+  (load-at-root void)       ; waits for the one before
+  (check-equal? (process-folder) (car before)))
+
 (test-case "Racket's modules for Objective-C are loaded by one module, which sees to that"
   (for* ([folder (in-list '("rally" "rally-kit" "rally-bundle"))]
          [f (in-directory (build-path root folder) (lambda (d) (not (regexp-match? #rx"compiled$|doc$" (path->string d)))))]
