@@ -52,6 +52,7 @@
 (defu GetKeyboardState (_wfun _bytes -> _int))
 (defu MapVirtualKeyW (_wfun _uint32 _uint32 -> _uint32))
 (defu IsWindowVisible (_wfun _pointer -> _int))
+(defu IsWindowEnabled (_wfun _pointer -> _int))
 (defu GetClientRect (_wfun _pointer _bytes -> _int))
 (defu GetWindow (_wfun _pointer _uint32 -> _pointer))
 (defu GetWindowRect (_wfun _pointer _bytes -> _int))
@@ -560,7 +561,31 @@
     (check-false (popup-of over)))
   (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg TDM_CLICK_BUTTON 100 0))))
   (check-equal? (wait-for-answer (lambda (done) (ask-choice w "Next?" '("Yes" "No") done))) 0)
-  (thread-wait person))
+  (thread-wait person)
+  (check-not-equal? 0 (IsWindowEnabled over) "the window takes input again"))
+
+;; Windows says nothing when a clipboard is let go of, so it is tried again and again, and the interface thread does something else (#986)
+(check-case "a clipboard that another program holds stops no turn, and is set and read once it is free"
+  (define script "Add-Type -Namespace W -Name U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool OpenClipboard(System.IntPtr w); [DllImport(\"user32.dll\")] public static extern bool CloseClipboard();'; [W.U]::OpenClipboard([IntPtr]::Zero); Start-Sleep -Milliseconds 300; [void][W.U]::CloseClipboard()")
+  (define-values (holder out in err) (subprocess #f #f 'stdout (find-executable-path "powershell.exe") "-NoProfile" "-Command" script))
+  (check-equal? (read-line out 'any) "True" "it is held")
+  (define got 'none)
+  (define t0 (current-inexact-milliseconds))
+  (set-clipboard-text! "after the other program")
+  (request-clipboard-text (lambda (s) (set! got s)))
+  (define asked (- (current-inexact-milliseconds) t0))
+  (check-true (< asked 100) (format "asking took ~a ms" asked))
+  (check-eq? got 'none)
+  (define longest
+    (for/fold ([longest 0]) ([_ 500] #:break (not (eq? got 'none)))
+      (define t (current-inexact-milliseconds))
+      (run-host-step! #:timeout 0)
+      (sleep 0.002)
+      (max longest (- (current-inexact-milliseconds) t))))
+  (check-equal? got "after the other program")
+  (check-true (< longest 100) (format "the longest turn took ~a ms" longest))
+  (subprocess-wait holder)
+  (close-input-port out) (close-output-port in))
 
 (check-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"
   (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
@@ -891,7 +916,6 @@ PS
   (check-= (root-width r) (+ w0 80) 1)
   (check-= (root-height r) (+ h0 40) 1))
 
-(defu IsWindowEnabled (_wfun _pointer -> _int))
 (defu GetWindowLongPtrW (_wfun _pointer _int -> _intptr))
 (check-case "Windows is told what a window is allowed, whose it is, and what waits for it (#252)"
   (define (hwnd-of* w) (hwnd-of (native-window-handle w)))

@@ -465,6 +465,19 @@
   (native-host-step! b #:timeout 0)
   (check-equal? (reverse ran) '(second first)))
 
+;; Nothing else happens meanwhile: the answer itself has to end the loop's wait, at once and not at its next look (#986)
+(test-case "a loop that waits for an answer from another thread goes on when it comes, after one turn"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (drain! b)
+  (define asked 0)
+  (define counting (chaperone-struct b backend-event-evt (lambda (_b evt) (chaperone-procedure evt (lambda () (set! asked (add1 asked)) (values))))))
+  (define answer
+    (native-host-wait counting
+                      (lambda (done)
+                        (thread (lambda () (sleep 0.3) (done 'answer))))))
+  (check-eq? answer 'answer)
+  (check-equal? asked 1 "turns while nothing happened"))
+
 ;; make-flood: given work!, which keeps the window's thread busy, what a thread does again and again without a pause. Both
 ;; end after a while, so that a loop that is held up fails the test and does not hang it.
 (define (check-lives-through b ctl nw ok pressed make-flood)

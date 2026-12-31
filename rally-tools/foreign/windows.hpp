@@ -28,6 +28,8 @@
 #if __has_include(<icu.h>)
 #include <icu.h>
 #endif
+// Documented (Microsoft's "StartDocDlg function") and in winspool.drv, and in no header of the kit's
+extern "C" LPWSTR WINAPI StartDocDlgW(HANDLE, DOCINFOW *);
 // Numbers that the headers give as pointers, which no compiler compares: here they are numbers
 #undef MAKEINTRESOURCEW
 #define MAKEINTRESOURCEW(n) (n)
