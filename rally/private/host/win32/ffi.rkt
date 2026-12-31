@@ -213,6 +213,9 @@
 (define-user32 DispatchMessageW (_wfun _MSG-pointer -> _LRESULT))
 (define-user32 GetQueueStatus (_wfun _UINT -> _DWORD))
 (define-user32 PostMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _BOOL))
+(define-user32 PostThreadMessageW (_wfun _DWORD _UINT _WPARAM _LPARAM -> _BOOL))
+(define-user32 PostQuitMessage (_wfun _int -> _void))
+(define WM_QUIT #x0012) (define PM_NOREMOVE 0)
 (define-user32 SendMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _LRESULT))
 ;; no callback: the timer's WM_TIMER comes to the window
 (define-user32 SetTimer (_wfun _HWND _uintptr _UINT _pointer -> _uintptr))

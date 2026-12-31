@@ -12,8 +12,8 @@
 ;;   (open-dialog! d closed!)    shows d over hwnd (#f: over no window) and returns at once. closed! is
 ;;       called on another OS thread when the person has closed it, so it may only make foreign calls
 ;;   (dialog-answer! d)          after closed!, on Racket's OS thread, once: the answer; frees d's memory
-;;   (dismiss-dialog! d)         on Racket's OS thread: has d's window, if it shows by now, close as by its close box. Nobody
-;;       hears whether it did, so it is called until closed! was
+;;   (dismiss-dialog! d)         on Racket's OS thread, after open-dialog!: takes d away, or keeps it from staying when it does not show
+;;       yet. closed! comes as ever, and the answer is #f
 ;;   (make-dialog show! read owned)   another dialog: show! runs on its OS thread and makes foreign calls only; read makes
 ;;       the answer of what it returned; owned is raw memory, freed after
 ;;   (task-dialog-available?) -> boolean
@@ -44,19 +44,26 @@
           [task-dialog-available? (c:-> boolean?)]))
 
 ;; show!: on the dialog's OS thread, foreign calls only, gives a raw result; read: of that result, the
-;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set; thread: Windows' number for
-;; that OS thread, once it runs
-(struct dialog (show! read owned closed [result #:mutable] [thread #:mutable]) #:authentic)
-(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f #f))
+;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set
+;; thread: a box: 'new, then Windows' number for that OS thread, once it can be sent messages, then 'over; or 'quit, when it was to go
+;; before it had begun. dismissed?: as Racket's OS thread knows it
+(struct dialog (show! read owned closed [result #:mutable] thread [dismissed? #:mutable]) #:authentic)
+(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f (box 'new) #f))
+;; Two OS threads change the box. box-cas! may fail with nobody else at it
+(define (change! bx from to) (or (box-cas! bx from to) (and (eqv? (unbox bx) from) (change! bx from to))))
 
 (define (open-dialog! d closed!)
   (call-in-os-thread
    (lambda ()
-     (set-dialog-thread! d (GetCurrentThreadId))
+     (define number (GetCurrentThreadId))
+     (PeekMessageW (make-MSG #f 0 0 0 0 (make-POINT 0 0)) #f 0 0 PM_NOREMOVE)      ; a thread has a queue for messages once it has looked at it
+     ;; a modal loop ends when it finds this message, also one that comes before the loop has begun
+     (unless (change! (dialog-thread d) 'new number) (PostQuitMessage 0))
      ;; a thread starts with the process's awareness, which racket.exe's manifest may have chosen
      (SetThreadDpiAwarenessContext DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
      (define com (CoInitializeEx #f COINIT_APARTMENTTHREADED))   ; the file dialogs are the shell's
      (set-dialog-result! d ((dialog-show! d)))
+     (change! (dialog-thread d) number 'over)
      (unless (negative? com) (CoUninitialize))
      (os-semaphore-post (dialog-closed d))
      (closed!)))
@@ -64,8 +71,15 @@
 
 (define (dialog-answer! d)
   (os-semaphore-wait (dialog-closed d))   ; posted already: what makes the other thread's writes seen here
-  (begin0 ((dialog-read d) (dialog-result d))
+  (begin0 (and (not (dialog-dismissed? d)) ((dialog-read d) (dialog-result d)))
           (for-each free (dialog-owned d))))
+
+(define (dismiss-dialog! d)
+  (set-dialog-dismissed?! d #t)
+  (unless (change! (dialog-thread d) 'new 'quit)
+    (define number (unbox (dialog-thread d)))
+    (when (number? number) (PostThreadMessageW number WM_QUIT 0 0)))
+  (void))
 
 ;; As Microsoft's documentation writes one
 (define (hresult-text hr) (string-append "0x" (string-upcase (number->string (bitwise-and hr #xFFFFFFFF) 16))))
@@ -249,9 +263,6 @@
   (let next ([after #f])
     (define window (FindWindowExW #f after dialog-class #f))
     (and window (if (shows? window) window (next window)))))
-(define (dismiss-dialog! d)
-  (define window (and (dialog-thread d) (shown-dialog (dialog-thread d))))
-  (when window (PostMessageW window WM_CLOSE 0 0)))
 (define (wait-for-first-alert)
   (let wait ()
     (cond [set-up? (void)]

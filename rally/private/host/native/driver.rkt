@@ -117,7 +117,7 @@
   [native-window-damage (-> native-window? (listof rect?))]
   [native-window-frame-times (-> native-window? (listof real?))]
   [native-host-run! (->* (backend?) (#:until (-> boolean?)) void?)]
-  [native-host-step! (->* (backend?) (#:timeout (or/c #f (>=/c 0))) void?)]
+  [native-host-step! (->* (backend?) (#:timeout (or/c #f (>=/c 0)) #:also evt?) void?)]
   [open-windows (-> backend? (listof native-window?))]
   [native-host-own-loop! (-> backend? void?)]
   [native-host-call (-> backend? (-> any) any)]

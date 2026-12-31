@@ -43,7 +43,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt"
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt" "clip-line.rkt"
          "ffi.rkt" (only-in "look.rkt" read-look) (only-in "service-window.rkt" registered-message) (only-in "../../tree/app-progress.rkt" app-progress-again!) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "keep-awake.rkt" win32-keeper) (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide win32-backend      ; loaded late, so a plain name (base/late.rkt)
          (contract-out [win32-available? (c:-> (or/c #t string?))]
@@ -611,32 +611,24 @@
   (void))
 
 ;; ---- the clipboard ------------------------------------------------------------------------------------
-;; another program may hold it for a moment: a few tries
-(define (with-clipboard f)
-  (let loop ([n 0])
-    (cond
-      [(not (zero? (call-as-atomic (lambda () (OpenClipboard message-window)))))
-       (dynamic-wind void (lambda () (call-as-atomic f)) (lambda () (call-as-atomic CloseClipboard)))]
-      [(< n 10) (sleep 0.01) (loop (add1 n))]
-      [else (log-warning "rally win32: the clipboard stayed busy") #f])))
+(define clip-line (make-clip-line (lambda () (not (zero? (OpenClipboard message-window)))) CloseClipboard))
 
 (define system-clipboard
   (clipboard
    (lambda (wanted on-answer)
      (start!)
-     (define got
-       (with-clipboard
-         (lambda () (for/or ([form (in-list wanted)]) (let ([raw (raw-form form)]) (and raw (cons form raw)))))))
-     (call-with-decoded (and got (car got)) (lambda () (and got (decoded (car got) (cdr got))))
-                        (lambda (value) (on-answer (and value (car got)) value))))
+     (clip-line-do! clip-line
+                    (lambda () (for/or ([form (in-list wanted)]) (let ([raw (raw-form form)]) (and raw (cons form raw)))))
+                    (lambda (got)
+                      (call-with-decoded (and got (car got)) (lambda () (and got (decoded (car got) (cdr got))))
+                                         (lambda (value) (on-answer (and value (car got)) value))))))
    (lambda (c)
      (start!)
      (define formats (clip->formats c))
-     (with-clipboard (lambda () (put-formats! formats)))
-     (void))
+     (clip-line-do! clip-line (lambda () (put-formats! formats)) void))
    (lambda (on-forms)
      (start!)
-     (on-forms (or (with-clipboard held-forms) '())))))
+     (clip-line-do! clip-line held-forms (lambda (forms) (on-forms (or forms '())))))))
 
 ;; ---- dialogs: each on an OS thread of its own, whose end comes as a message ----------------------------
 (define dialogs (make-hasheqv))   ; number -> (cons dialog answer->event), those that are open
@@ -659,17 +651,11 @@
 (define (choose-file! w mode title dir name filters multiple? add-ending? token)
   (show-dialog! (file-dialog (owner w) mode title dir name filters multiple? add-ending?)
                 (lambda (paths) (host-file-chosen w token paths))))
-;; -> a thunk that takes it away. Its window comes when its OS thread has made it, so it may take a few tries
+;; -> a thunk that takes it away
 (define (ask-choice! w message detail buttons default title token)
   (define d (alert-dialog (owner w) message detail buttons default title))
   (define n (show-dialog! d (lambda (i) (host-choice-made w token i))))
-  (lambda ()
-    (thread (lambda ()
-              (let again ()
-                (when (hash-has-key? dialogs n)
-                  (dismiss-dialog! d)
-                  (sleep 0.05)
-                  (again)))))))
+  (lambda () (when (hash-has-key? dialogs n) (dismiss-dialog! d))))
 (define (win32-task-dialog-available?) (task-dialog-available?))
 
 ;; ---- what Windows says of looks ------------------------------------------------------------------------------------

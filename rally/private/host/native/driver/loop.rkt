@@ -15,7 +15,7 @@
      (start done)
      (let loop ()
        (unless (semaphore-try-wait? answered)
-         (native-host-step! b #:timeout 0.05)
+         (native-host-step! b #:also (semaphore-peek-evt answered))
          (loop)))]
     [else
      (native-host-call b (lambda () (start done)))
@@ -72,8 +72,8 @@
 ;; Whether a test turns b itself for the one window it has (host/headless.rkt). Such a host makes no thread the interface thread,
 ;; so a test may set a signal from any thread, and none watches its turns.
 (define (by-hand? b) (ormap native-window-by-hand? (open-windows b)))
-;; One turn: wait for the backend or the earliest deadline (or timeout seconds), then run both.
-(define (native-host-step! b #:timeout [timeout #f])
+;; One turn: wait for the backend, the earliest deadline or also, an event (or timeout seconds), then run what there is.
+(define (native-host-step! b #:timeout [timeout #f] #:also [also never-evt])
   (define w (work-of b))
   (unless (interface-thread) (set-work-settings! w #f))   ; the thread that turned it may have been killed at it
   (define outer (work-settings w))
@@ -83,13 +83,13 @@
                              "this thread" (current-thread)))
     (take-interface-thread!))
   (if outer
-      (in-settings outer (lambda () (turn! b w timeout #:within? #t)))
+      (in-settings outer (lambda () (turn! b w timeout also #:within? #t)))
       (dynamic-wind
        (lambda () (set-work-settings! w (settings-now)))
-       (lambda () (turn! b w timeout #:within? #f))
+       (lambda () (turn! b w timeout also #:within? #f))
        (lambda () (set-work-settings! w #f)))))
 ;; within?: whether this turn is inside another's work (native-host-wait)
-(define (turn! b w timeout #:within? within?)
+(define (turn! b w timeout also #:within? within?)
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define dog (and (not (by-hand? b)) (watchdog-of w)))
   (define (work!) (when dog (watchdog-work! dog)))
@@ -98,6 +98,7 @@
   (sync/timeout (if (or (work-waits? w) (ormap owes-tree? (open-windows b))) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
+                also
                 (if d (alarm-evt d) never-evt))
   (dynamic-wind
    work!
