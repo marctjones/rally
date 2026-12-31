@@ -1,3 +1,7 @@
+# After 0.78
+
+- **Only for a window backend of a program's own:** `popup-surfaces` has a new field before `present!`, `pixels!`; give it `#f`. `make-backend` takes `#:window-pixels!`, which may be left out (#765).
+
 # From 0.77 to 0.78
 
 - **In `#lang rally`**, `(define-values (a b) (values n 2))` where `n` is state is an error now, and so is the same with `match-define`. Its names never followed the state. Write a `derived` for each name that is to follow, or
