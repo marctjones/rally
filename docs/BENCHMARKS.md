@@ -75,6 +75,32 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Text: what a key costs, 0.82 before the text work
+
+A headless Linux cloud machine (x86_64, four processors, Intel Xeon at 2.30 GHz, Racket 9.3), no window, 31 December 2026:
+
+    racket rally-tools/text-keys-bench.rkt                       # the table
+    racket rally-tools/text-keys-bench.rkt --against FILE        # beside figures saved with --save FILE
+    racket rally-tools/text-keys-bench.rkt --profile long-line   # the ten functions that take the time in one scenario
+
+| Scenario | Name | Time per key | Allocated per key | Painter runs per key |
+|---|---|---|---|---|
+| Text field holding five characters, typing | `field-typing` | 0.42 ms | 88 KB | 1 |
+| Text field, arrow key, no edit | `field-arrow` | 0.41 ms | 93 KB | 1 |
+| Text view, 20 lines, typing | `view-typing` | 0.80 ms | 467 KB | 1 |
+| Text view, 590,000 characters, typing | `large-typing` | 1.04 ms | 575 KB | 1 |
+| Text view, 2,000 wrapped paragraphs, typing | `wrapped-typing` | 1.17 ms | 696 KB | 1 |
+| Text view, 590,000 characters, arrow key, no edit | `large-arrow` | 0.41 ms | 380 KB | 1 |
+| The same view, a frame with nothing changed | `large-idle` | 0.01 ms | 26 KB | 0 |
+| One line at the start of that view grows to 1,800 characters, typing | `long-line` | 1.25 ms | 771 KB | 1 |
+| A selection in another ink (high contrast), Shift and an arrow key | `selection-arrow` | 0.53 ms | 461 KB | 1 |
+| One key at 1,000 carets | `carets-1000` | 24.2 ms | 31,988 KB | 1 |
+| Double click in a line of 2,000 Han characters | `han-double-click` | 6.17 ms | 1,474 KB | 1 |
+| A composition of five steps and a commit, each host event | `composition` | 0.79 ms | 436 KB | 1 |
+
+These figures are the cost on the interface thread, from a host's event to the end of its frame on the test backend. `rally-tools/key-to-screen.rkt`
+(with `key-to-screen-mac.m` on a Mac) measures from the key to the pixels and so adds the host and the display: compare each set only with earlier figures of its own.
+
 ## 0.66's corrections beside 0.64, 30 December 2026
 
 On one Linux machine in the cloud with four processors, headless, three rounds in turn, each of five starts and of 200 keys in each text. The least of the medians. Measured before 0.65 was taken in, so that it shows these corrections alone.

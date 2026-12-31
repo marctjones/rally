@@ -1,21 +1,23 @@
 #lang racket/base
 ;; Speed and resource use, measured the same way every time, and saved so a later run can compare.
-;; Headless: it opens no window. It measures with rally-tools/start-bench.rkt and rally-tools/component-bench.rkt, and holds
+;; Headless: it opens no window. It measures with rally-tools/start-bench.rkt, rally-tools/component-bench.rkt and
+;; rally-tools/text-keys-bench.rkt, and holds
 ;; a figure only to a saved budget: those of rally-tests/rally-start-budget-test.rkt and of
 ;; rally-tools/component-bench.rktd. A time is written and compared, and never fails a check.
 ;;
-;;   racket rally-tools/speed-suite.rkt                         start, every control, every gallery page; write the figures
+;;   racket rally-tools/speed-suite.rkt                         start, every control, every gallery page, the text keys; write the figures
 ;;   racket rally-tools/speed-suite.rkt --compare FILE          beside an earlier saved file
-;;   racket rally-tools/speed-suite.rkt --only button,kit       some controls or pages; start is still measured
+;;   racket rally-tools/speed-suite.rkt --only button,kit       some controls, pages or text scenarios; start is still measured
 ;;   racket rally-tools/speed-suite.rkt --no-check              write the figures and do not hold them to a budget
 ;;
 ;; The saved file is rally-tools/speed-suite.rktd. It has the date, the commit, the machine and the Racket version.
 ;; Start: MB allocated until the first frame, modules loaded, MB Racket holds at rest, and the times.
 ;; A control: elements, KB allocated to make and show it, KB held, KB allocated by one change, and the times.
 ;; A gallery page: the time of its exercise and the KB that one step allocates.
+;; A text scenario (a key in a text view or a field): the time and the KB of a key, and the painter runs for it.
 (require racket/contract/base racket/list racket/format racket/string racket/runtime-path racket/pretty
          racket/cmdline racket/date racket/system racket/port racket/os
-         "start-bench.rkt" "component-bench.rkt")
+         "start-bench.rkt" "component-bench.rkt" "text-keys-bench.rkt")
 (provide (contract-out [measure-suite (->* () ((or/c #f (listof symbol?)) exact-positive-integer?) hash?)]
                        [saved-metrics (->* () ((or/c #f path-string?)) (or/c #f list?))]
                        [write-metrics! (->* (hash?) ((or/c #f path-string?)) void?)]
@@ -66,7 +68,7 @@
 
 (define (wanted? only name) (or (not only) (memq name only)))
 
-;; -> a hash with 'when 'commit 'machine 'host 'racket 'start 'controls 'pages
+;; -> a hash with 'when 'commit 'machine 'host 'racket 'start 'controls 'pages 'text
 (define (measure-suite [only #f] [runs start-runs])
   (set! start-runs runs)
   (parameterize ([current-environment-variables (headless-environment)])
@@ -102,8 +104,11 @@
       (define f (hash-ref pages id))
       (printf "~a~a~a  ~a\n" (~a id #:width 16) (number (hash-ref f 'change) 2) (number (hash-ref f 'alloc)) (hash-ref f 'what))
       (flush-output))
+    (define text
+      (for/hasheq ([r (in-list (measure-text only))])
+        (values (car r) (cdr r))))
     (hash 'when (when-now) 'commit (this-commit) 'machine this-machine 'host (gethostname)
-          'racket (version) 'start start 'controls controls 'pages pages)))
+          'racket (version) 'start start 'controls controls 'pages pages 'text text)))
 
 (define (hash->alist h keys)
   (for/list ([k (in-list keys)] #:when (hash-has-key? h k)) (cons k (rounded (hash-ref h k)))))
@@ -112,6 +117,7 @@
   (define start (hash-ref m 'start))
   (define controls (hash-ref m 'controls))
   (define pages (hash-ref m 'pages))
+  (define text (hash-ref m 'text))
   `((when ,(hash-ref m 'when))
     (commit ,(hash-ref m 'commit))
     (machine ,(hash-ref m 'machine) ,(hash-ref m 'host))
@@ -121,7 +127,9 @@
                   (cons name (hash->alist (hash-ref controls name)
                                           '(elements new held alloc make first change slowest cpu)))))
     (pages ,@(for/list ([id (in-list (page-names))] #:when (hash-has-key? pages id))
-               (cons id (hash->alist (hash-ref pages id) '(change p95 slowest cpu alloc)))))))
+               (cons id (hash->alist (hash-ref pages id) '(change p95 slowest cpu alloc)))))
+    (text ,@(for/list ([name (in-list text-scenario-names)] #:when (hash-has-key? text name))
+              (cons name (hash->alist (hash-ref text name) '(ms alloc paints keys)))))))
 
 (define (saved-metrics [file #f])
   (define path (or file metrics-file))
@@ -155,7 +163,10 @@
              'controls (for/hasheq ([e (in-list (cdr (assq 'controls saved)))])
                          (values (car e) (figures-of e '(elements new held alloc make first change slowest cpu))))
              'pages (for/hasheq ([e (in-list (cdr (assq 'pages saved)))])
-                      (values (car e) (figures-of e '(change p95 slowest cpu alloc)))))))
+                      (values (car e) (figures-of e '(change p95 slowest cpu alloc))))
+             ;; a file saved before the text scenarios has none
+             'text (for/hasheq ([e (in-list (cdr (or (assq 'text saved) '(text))))])
+                     (values (car e) (figures-of e '(ms alloc paints keys)))))))
 
 (define (show-change what now old)
   (when (and now old (not (zero? old)))
@@ -181,7 +192,13 @@
     (define old (hash-ref old-pages id #f))
     (when old
       (for ([k '(change alloc)])
-        (show-change (format "page ~a ~a" id k) (hash-ref f k #f) (hash-ref old k #f))))))
+        (show-change (format "page ~a ~a" id k) (hash-ref f k #f) (hash-ref old k #f)))))
+  (define old-text (hash-ref earlier 'text))
+  (for ([(name f) (in-hash (hash-ref m 'text))])
+    (define old (hash-ref old-text name #f))
+    (when old
+      (for ([k '(ms alloc paints)])
+        (show-change (format "text ~a ~a" name k) (hash-ref f k #f) (hash-ref old k #f))))))
 
 ;; Failures, as strings. Times are not among them.
 (define (check-metrics m)
@@ -208,7 +225,7 @@
   (define only #f) (define compare-with #f) (define check? #t) (define runs start-runs)
   (command-line #:program "speed-suite"
                 #:once-each
-                ["--only" names "these controls or pages, with commas between" (set! only (map string->symbol (string-split names ",")))]
+                ["--only" names "these controls, pages or text scenarios, with commas between" (set! only (map string->symbol (string-split names ",")))]
                 ["--compare" file "an earlier saved metrics file" (set! compare-with file)]
                 ["--no-check" "write the figures and do not hold them to a budget" (set! check? #f)]
                 ["--runs" n "launches of the start" (set! runs (string->number n))])

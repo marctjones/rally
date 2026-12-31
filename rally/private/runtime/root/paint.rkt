@@ -127,6 +127,10 @@
 
 ;; What el's painters draw now, with no stamp yet, measured as g measures; the drawing theme is the caller's to set.
 (define records 0)   ; how many times an element's painters have run
+;; For rally-tools/text-keys-bench.rkt, which counts the runs for a key.
+(module+ counting
+  (provide painter-runs)
+  (define (painter-runs) records))
 (define (record-element el g)
   (set! records (add1 records))
   (define b (element-bounds el))
