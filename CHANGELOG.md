@@ -19,7 +19,14 @@ The native libraries are new, set 24, in the release `rally-native-0.81`. The in
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.81"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.81"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. One test failed on macOS, whose sample page was too short for a Mac's larger letters; with the test corrected, the Mac's part passed in a second run.
+- **The PDFs' structure**, by veraPDF 1.28.2 on four samples: it found three faults in tables and notes, which are corrected, and what is left is #773.
+- **The native libraries** of set 24, loaded on all six systems they are for.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.80.
+
+Not tried: a PDF read aloud by a screen reader. Then all that 0.80 and the versions before it list as not tried.
 
 ## 0.80, beta (31 December 2026)
 
