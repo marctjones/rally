@@ -1,19 +1,21 @@
 #lang racket/base
 ;; Function views (layer 3; design §7): a view is a procedure from signals to elements, and a
 ;; list that changes is reconciled by key, so an element whose item stays keeps its state (focus,
-;; a field's caret, scroll) while others come and go.
+;; a field's caret, scroll) while others come and go, and one whose item changed hands it on.
 ;;
 ;;   (keyed-children! parent items-signal #:key key #:make make)
 ;;       parent's children follow items-signal (a signal list): (key item) names each item's
 ;;       element, (make item) builds the element for an item it has not seen. Kept elements are
-;;       reordered, not rebuilt. When make gives inputs (element.rkt) in place of an element, an item
-;;       that changed under its key updates its element, which stays, in what differs. A list equal?
+;;       reordered, not rebuilt. An item that is not equal? to the last one of its key is made again: the
+;;       new element takes the old one's place, and what the person did there, with the focus. When make gives
+;;       inputs (element.rkt), the old element stays and is brought up to date in what differs. A list equal?
 ;;       to the last one is no work.
 ;;   elements/signal-view.rkt's keyed-view is the usual way to use it.
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
-(require "../base/contract.rkt" racket/list "../tree/element.rkt" "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
+(require "../base/contract.rkt" racket/list "../tree/element.rkt" "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt"
+         (only-in "element-services.rkt" element-root-of root-focused root-focus!))
 (provide (contract-out
           [keyed-children! (->* (element? signal? #:make (-> any/c any/c)) (#:key (-> any/c any/c)) any)]))   ; what make gives is looked at below
 
@@ -22,13 +24,15 @@
   (define item-of (make-hash))                 ; key -> the item its element was last made from
   (define shown #f)                            ; the last list
   (define (reconcile! lst)
-    (unless (and shown (update-in-place! lst)) (reconcile-changed! lst))
+    (define before shown)
+    (set! shown #f)                            ; where make raises, some are made and in no place yet: then the next list is gone through in whole
+    (unless (and before (update-in-place! before lst)) (reconcile-changed! lst))
     (set! shown lst))
   ;; Where the same keys stand in the same order, as after a change inside an item, only the elements of the items that
   ;; changed are looked at. -> whether that was all there is to do
-  (define (update-in-place! lst)
+  (define (update-in-place! before lst)
     (define changed       ; (cons item key) each, or #f: other keys, or another order
-      (let loop ([a shown] [b lst] [changed '()])
+      (let loop ([a before] [b lst] [changed '()])
         (cond [(eq? a b) changed]
               [(not (and (pair? a) (pair? b))) #f]
               [(equal? (car a) (car b)) (loop (cdr a) (cdr b) changed)]
@@ -45,14 +49,22 @@
   ;; the element for item, whose key is k: the one it has (was), brought up to date, or a new one
   (define (element-for item k was)
     (cond
-      [(and was (or (not (element-inputs was)) (equal? item (hash-ref item-of k)))) was]
+      [(and was (equal? item (hash-ref item-of k))) was]
       [else
        (define v (make item))
        (unless (or (element? v) (inputs? v))
          (raise-arguments-error 'keyed-view "#:make did not give an element or inputs" "item" item "it gave" v))
-       (cond [(element? v) (set-element-key! v k) v]
-             [was (update-element! was (inputs-with-key v k))]
-             [else (inputs->element (inputs-with-key v k))])]))
+       (cond [(and was (inputs? v) (element-inputs was)) (update-element! was (inputs-with-key v k))]
+             [else
+              (define new (if (element? v) v (inputs->element (inputs-with-key v k))))
+              (set-element-key! new k)
+              (when (and was (not (eq? new was))) (hand-on! was new))
+              new])]))
+  ;; what the person did to the old one, and the focus, before the new one is in its place
+  (define (hand-on! was new)
+    (define r (element-root-of parent))
+    (define focused (and r (root-focused r)))
+    (carry-state! was new (lambda (from to) (when (and focused (eq? from focused)) (root-focus! r to)))))
   (define (reconcile-changed! lst)
     (define keys (map key lst))
     (when (check-duplicates keys)

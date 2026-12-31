@@ -1,3 +1,7 @@
+# Unreleased
+
+- **`keyed-view` calls `make` again** for an item that is not `equal?` to the last one with its key, and puts the new element in the place of the old one (#776). A program that kept the element itself in a variable asks the view for it now. Where a control in the element is dragged, or items change often, let `make` return inputs or give the element signals: the element stays then.
+
 # From 0.80 to 0.81
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.

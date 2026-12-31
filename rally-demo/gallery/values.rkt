@@ -183,14 +183,16 @@
   (draw-image-scaled! g (force scanned) 0 0 w h)
   (stroke-rect! g "gray" 1 0 0 w h))
 
+;; A row for each guest. One more visit makes another item under the same key, whose row is made again and keeps what was typed
+(struct guest (name visits) #:transparent)
 (define (pictures-view)
   (define numbers (signal '(3 7 4 9 6)))
-  (define names (signal '("Ada" "Grace" "Alan")))
+  (define guests (signal (list (guest "Ada" 1) (guest "Grace" 1) (guest "Alan" 1))))
   (define added (signal 0))
   (define amount (signal (car amounts)))
   (define (add!)
     (with-transaction (signal-update! added add1)
-                      (signal-update! names (lambda (l) (append l (list (format "Guest ~a" (signal-ref added))))))))
+                      (signal-update! guests (lambda (l) (append l (list (guest (format "Guest ~a" (signal-ref added)) 1)))))))
   (scroll-area #:grow 1
     (column #:gap 16 #:padding 4 #:align 'start
       (section (format "Some of the ~a icons, at any size" (length (icon-names)))
@@ -207,10 +209,15 @@
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
       (open-picture-section)
       (section "Rows that come and go, each with what was typed in it"
-               (keyed-view names #:key values #:gap 4
-                           (lambda (n) (row #:gap 8 #:align 'center #:key n
-                                            (text n #:width 70) (text-field "" #:name (string-append "Note for " n) #:placeholder "A note")
-                                            (icon-button 'dismiss #:name (string-append "Remove " n) #:action (lambda () (signal-update! names (lambda (l) (remove n l))))))))
+               (keyed-view guests #:key guest-name #:gap 4
+                           (lambda (g)
+                             (define n (guest-name g))
+                             (define (visit!) (signal-update! guests (lambda (l) (for/list ([x (in-list l)]) (if (equal? x g) (guest n (add1 (guest-visits g))) x)))))
+                             (row #:gap 8 #:align 'center
+                                  (text n #:width 70) (text (format "Visits: ~a" (guest-visits g)) #:width 70)
+                                  (text-field "" #:name (string-append "Note for " n) #:placeholder "A note")
+                                  (icon-button 'add #:name (string-append "One more visit of " n) #:action visit!)
+                                  (icon-button 'dismiss #:name (string-append "Remove " n) #:action (lambda () (signal-update! guests (lambda (l) (remove g l))))))))
                (button "Add a row" #:key 'add #:action add!))
       (row #:gap 32 #:align 'start
            (section "One scanned page, at a quarter and an eighth of its size"
@@ -259,10 +266,17 @@
                   (define grace (part el "Grace"))
                   (define field (findf text-field? (element-children grace)))
                   (focus-on! hl field) (type! hl "call")
-                  (click! hl (findf icon-button? (element-children (part el "Ada")))) (click! hl (part el 'add))
+                  (click! hl (last (element-children (part el "Ada")))) (click! hl (part el 'add))
                   (expect "the same row" (part el "Grace") grace)
                   (expect "the note" (text-field-value field) "call")
                   (expect "the new one" (element-key (part el "Guest 1")) "Guest 1")))
+         (check "a row whose guest came again shows it, and keeps what was typed"
+                (lambda (hl el)
+                  (define (field) (findf text-field? (element-children (part el "Alan"))))
+                  (focus-on! hl (field)) (type! hl "seat 4")
+                  (click! hl (findf icon-button? (element-children (part el "Alan"))))
+                  (expect "the visits" (property (second (element-children (part el "Alan"))) 'text) "Visits: 2")
+                  (expect "the note" (text-field-value (field)) "seat 4")))
          (check "slow work is done elsewhere, and its answer arrives"
                 (lambda (hl el)
                   (wait-for hl "the primes below 1000" (lambda () (equal? (primes el) '("168"))))

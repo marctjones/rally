@@ -2017,9 +2017,12 @@ with its scrolling and selection. When @racket[make] returns @tech{inputs} and @
 @defproc[(keyed-view [items signal?] [make (-> any/c (or/c element? inputs?))] [#:key key (-> any/c any/c)]
                      [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical]) element?]{
 One element for each item of a list a signal holds, in a @racket[column] or a @racket[row], whose
-keywords it accepts. An item whose @racket[key] stays keeps its element and that element's state;
-two items with one key are an error. When @racket[make] returns @tech{inputs}, an item that changed
-under its key updates its element.}
+keywords it accepts. An item that stays (@racket[equal?] to the last one with its @racket[key]) keeps its element and that element's state;
+two items with one key are an error.
+
+An item that changed under its key is given to @racket[make] again. The new element takes the old one's place, and takes over what the person did there: the
+focus, what was typed, how far it was scrolled. So a change costs a new element for each item that changed. When @racket[make] returns @tech{inputs}, the element stays and
+changes only where they differ. Do that, or give the element signals of what changes, where items change often, or while a control in the element is dragged.}
 @defproc[(signal-view? [v any/c]) boolean?]{}
 @defproc[(signal-view-child [v signal-view?]) element?]{The child shown now.}
 

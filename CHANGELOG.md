@@ -5,6 +5,8 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **`keyed-view` shows an item that changed under its key** (#776). It gives the item to `make` again; the new element takes over the focus, what was typed and how far it was scrolled. Before, the old element stayed with what it said, unless `make` returned inputs.
+
 ## 0.81, beta (31 December 2026)
 
 **A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
