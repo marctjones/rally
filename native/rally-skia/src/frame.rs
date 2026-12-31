@@ -102,7 +102,7 @@ unsafe impl<T> Send for Across<T> {}
 impl<T> Across<T> { fn get(self) -> T { self.0 } }
 
 /// How many bands for so many pixels. Each band costs a thread's start and going over the whole list, some 0.3 ms of a processor. Measured on
-/// four cores, a frame of 5 million pixels takes 15 to 40 % less time so, one of 3 million little less, and one of 1 million more.
+/// four cores, a frame of 5 million pixels takes up to 35 % less time so, for half as much processor time again to twice as much; one of 3 million little less, and one of 1 million more.
 pub fn bands(pixels: usize) -> usize {
     static CORES: OnceLock<usize> = OnceLock::new();
     if pixels < LEAST { return 1 }
