@@ -61,7 +61,11 @@
   (define (module-at . parts) `(file ,(path->string (simplify-path (apply build-path root parts)))))
   ;; Linux has an OpenSSL of its own
   (unless (eq? os 'unix)
-    (check-pred pair? (taken '(require openssl/libcrypto)) "this test can tell; if not, Racket has changed")
+    (define looked-for
+      (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
+        (putenv "PLTSTDERR" "debug@ffi-lib")
+        (said-in settings "-G" (path->string settings) "-l" "racket/base" "-e" "(require openssl/libcrypto)")))
+    (check-pred pair? (taken '(require openssl/libcrypto)) (string-append "this test can tell; if not, Racket has changed\n" looked-for))
     (printf "with Racket's folder alone elsewhere: ~s\n" (taken '(parameterize ([current-directory (find-system-path 'sys-dir)]) (dynamic-require 'openssl/libcrypto #f)))))
   (check-equal? (taken `(require ,(module-at "rally" "platform" "updates.rkt")) '(with-handlers ([void void]) (newer-release "1.0" "https://127.0.0.1:9/r.json"))) '()))
 
