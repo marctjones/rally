@@ -18,8 +18,8 @@ window notes(path = #false, ~tell: tell = fun (d): #void):
   ~height: 480
   ~document: doc
   ~focus: area
-  ~menus: menu_bar(bar_menu("&File", document_menu(doc)),
-                   bar_menu("&Edit", edit_menu(), menu_separator, find, next, previous))
+  ~menus: menu_bar(document_menu(doc),
+                   bar_menu("&Edit", edit_entries(), menu_separator, find, next, previous))
   ~on_open: fun ():
               tell(doc)
               when path | document_open(doc, path)
