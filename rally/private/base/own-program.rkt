@@ -22,7 +22,10 @@
 (define (word folder) (build-path folder (if (eq? (system-type 'os) 'macosx) "Resources" "lib") "startable-again"))
 ;; Does nothing, and goes in a later version: it set the variable that the file took the place of, and a program outside Rally still calls it
 (define (startable-again!) (void))
-(define (say-startable! folder) (call-with-output-file (word folder) #:exists 'truncate void))
+(define (say-startable! folder)
+  (define-values (beside _name _dir?) (split-path (word folder)))
+  (unless (directory-exists? beside) (make-directory beside))     ; a program that is no .app has no Resources on macOS
+  (call-with-output-file (word folder) #:exists 'truncate void))
 
 (define (own-program)
   (define run (find-system-path 'run-file))
