@@ -48,9 +48,9 @@ Three facts bound everything else:
 
 ### What belongs in it
 
-Marc decided this test on 2026-12-30, after a review of Rally as one design:
+Marc decided this test on 2026-12-30, after a review of Rally as one design, and let phones into it as an experiment on 2026-12-31:
 
-> Rally is for desktop programs about a person's own things: records, documents and text. What is on the screen is the thing itself, each operation is declared once, and every change has a name, an author and a way back,
+> Rally is for programs about a person's own things: records, documents and text. The desktop comes first; phones and tablets are an experiment. What is on the screen is the thing itself, each operation is declared once, and every change has a name, an author and a way back,
 > whoever made it.
 
 An idea is taken up when it makes that truer. The test rules out web content embedded in a window, more themes and small controls, a visual designer, a word processor's rules, file formats, formulas and network protocols.
@@ -2694,8 +2694,8 @@ else, so the address shows the last release and never `develop`. A tag `try-manu
 release's tag, and a test finds two pages with one name (#460). It runs the manuals' examples; one that raises stops the
 release's step.
 
-**Phones** (the milestone "Rally on phones (experimental)"). Rally is for the desktop first; phones are a trial that holds no release. No program runs on one yet. The hosts of macOS,
-Linux and Windows are Racket. On iOS and Android the system owns the process's main thread and asks questions there, so a small native library will stand on it, with
+**Phones** (the milestone "Rally on phones (experimental)"). They are a trial that holds no release. No program runs on one yet. The hosts of macOS,
+Linux and Windows are Racket. On iOS and Android the system owns the process's main thread and asks questions there, so a small native library will stand on it (`native/rally-phone/`, an interface so far), with
 a host in Racket over that. What a phone tells is in the backend's interface already, and the test backend can stand in for one (`#:metrics`, `rally-phone-test.rkt`):
 
 - `window-metrics`: what the system's bars, a camera and the keyboard cover. The driver keeps the tree clear of it (`driver/clear.rkt`, #955), and only the window's ground reaches under it.

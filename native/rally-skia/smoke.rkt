@@ -17,7 +17,7 @@
   (define-rs id name (_fun arg ... (p : (_ptr o _pointer)) -> (n : _size) -> (let ([b (make-bytes n)]) (memcpy b p n) b))))
 (define-rs rs-pdf "rs_pdf" (_fun _bytes _size -> _uint32))
 (define-rs rs-pdf-page "rs_pdf_page" (_fun _uint32 _double _double _f64vector _size (p : (_ptr o _pointer)) (n : (_ptr o _size)) -> (ok : _int)
-                                           -> (let ([b (make-bytes n)]) (memcpy b p n) (and (= ok 1) b))))
+                                           -> (and (= ok 1) (let ([b (make-bytes n)]) (memcpy b p n) b))))   ; p and n say something only then
 (define-bytes rs-pdf-end "rs_pdf_end" _uint32)
 (define (check what ok?) (unless ok? (eprintf "~a: ~a\n" what (rs-error)) (exit 1)))
 
@@ -33,7 +33,10 @@
 (define px (malloc (* 400 100 4) 'raw))
 (check "paint" (zero? (rs-paint px 400 100 1600 2.0 ops 13 (f64vector) 0)))
 (check "text on the frame" (> (for/sum ([i (in-range 0 160000 4)]) (if (< (ptr-ref px _uint8 i) 128) 1 0)) 50))
-(define pdf (rs-pdf #"Smoke" 5))
+;; a record of six fields: the title, author, subject, language, and two dates (src/pdf.rs)
+(define about #"Smoke\37\37\37\37\37\37\36")
+(define pdf (rs-pdf about (bytes-length about)))
+(check "start of a PDF" (> pdf 0))
 (define page (rs-pdf-page pdf 200.0 50.0 ops 13))
 (check "PDF" (and page (regexp-match? #rx#"^%PDF.*%%EOF" (bytes-append page (rs-pdf-end pdf)))))
 (define (label-time n)
