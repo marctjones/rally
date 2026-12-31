@@ -5,6 +5,10 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Chinese and Japanese text scrolls without stopping** (#760). Skia had room for 2 MB of drawn letters, which a window of Chinese text on a dense screen fills, so some frames took 40 to 50 ms; with 32 MB they take 3 to 6, measured on Linux. A program that shows many different letters may take up to 30 MB more memory.
+- **Photographs show their own colours** (#761). `read-picture` goes by the colour profile in a file, such as the Display P3 of phones, and gives the picture in sRGB. Before, it left the profile out, and such photographs looked dull. Files without a profile are read as before.
+- **A word divided at a soft hyphen (U+00AD) has a hyphen there** (#762), in labels, the editor, PDFs and XPS documents, in text of either direction. The caret and the selection count it, and a justified line ends with it. Before, the row just ended in the middle of the word. Rally does not divide words by itself.
+
 ## 0.78, beta (31 December 2026)
 
 **Large pictures shown small are clear, and a very large window is repainted on several cores.** A program in `#lang rally` that reads state once with `define-values` or `match-define` gets an error now; [docs/MIGRATION.md](docs/MIGRATION.md) says what to write. No other program has to change.

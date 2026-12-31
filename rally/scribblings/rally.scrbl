@@ -679,7 +679,8 @@ middle, or at the other edge, as a column of amounts does.
 
 A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
 width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
-height it was given are not drawn. @racket[#:align] places each line on its own.
+height it was given are not drawn. @racket[#:align] places each line on its own. A word with soft hyphens (U+00AD) in it may be divided at
+one, and shows a hyphen there; elsewhere they are not seen. That holds for a text view and on paper too.
 
 Give a text no @racket[#:name] unless it is to be read as something else: a name takes the place of the text for a screen reader, and in a
 test's @racket[find].}
@@ -4231,7 +4232,8 @@ own pixels go to one of those.}
                        [#:too-large too-large (-> exact-positive-integer? exact-positive-integer? any/c) (lambda (wide high) #f)])
          any/c]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
 none of these. For a picture with more pixels than @racket[current-picture-limit] the result is what @racket[too-large] gives for its width and
-height in pixels, as a person sees it: a photograph that its file says to turn is turned. Of a moving picture this is the first.
+height in pixels, as a person sees it: a photograph that its file says to turn is turned. A file's colour
+profile is followed, and the picture is in sRGB. Of a moving picture this is the first.
 
 With @racket['file] as @racket[scale] the picture has the scale that its file says: 2 for one of 144 or 192 pixels to the inch, as a screenshot of a sharp
 screen is, 3 for one of 216 or 288, and else 1. Another number is a scanner's or a printer's and says nothing of a screen. A picture from the clipboard or a drag has the scale

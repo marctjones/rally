@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of values and pictures: sliders, progress, switches, radio buttons and a password; icons, a canvas, rows
 ;; that come and go, and slow work.
-(require racket/contract/base racket/list racket/promise racket/string
+(require file/sha1 racket/contract/base racket/list racket/promise racket/string
          "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" focus-order headless-click! headless-key! headless-root root-edits root-focus! root-pointer!) "../../rally/draw.rkt")
 (provide (contract-out [value-pages (listof page?)]))
 
@@ -162,6 +162,12 @@
                  #:key 'opened-text)
            (signal-view opened #:key 'opened (lambda (p) (if (picture? p) (canvas (draw-fitted p) #:name "The picture opened" #:width 160 #:height 100) (column))))))
 
+;; Two files with the same numbers in them (rally #761). The second says that they are Display P3's, as a phone's photographs do: in parts named gAMA
+;; and cHRM, which come after the 33 bytes a PNG file starts with.
+(define plain-file (write-picture (render-picture 120 60 (lambda (g) (for ([colour '("#d2503c" "#3ca050" "#3c64d2")] [i (in-naturals)]) (fill-rect! g colour (* 40 i) 0 40 60))))))
+(define p3-parts (hex-string->bytes "0000000467414d410000b18f0bfc6105000000206348524d00007a2600008084000109a000007d000000678400010d8800003a9800001770f1f8ca57"))
+(define p3-file (bytes-append (subbytes plain-file 0 33) p3-parts (subbytes plain-file 33)))
+
 ;; A page as a scanner gives it, a picture far larger than it is shown (rally #759). It is made when it is first drawn.
 (define scanned
   (delay
@@ -200,16 +206,21 @@
                     (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:foreground 'accent #:name "Five bars" #:width 240 #:height 90)
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
       (open-picture-section)
-      (section "One scanned page, at a quarter and an eighth of its size"
-               (row #:gap 16 #:align 'end
-                    (for/list ([wide '(320 160)])
-                      (canvas (draw-scanned wide) #:name (format "The page, ~a wide" wide) #:width wide #:height (* 83/64 wide)))))
       (section "Rows that come and go, each with what was typed in it"
                (keyed-view names #:key values #:gap 4
                            (lambda (n) (row #:gap 8 #:align 'center #:key n
                                             (text n #:width 70) (text-field "" #:name (string-append "Note for " n) #:placeholder "A note")
                                             (icon-button 'dismiss #:name (string-append "Remove " n) #:action (lambda () (signal-update! names (lambda (l) (remove n l))))))))
                (button "Add a row" #:key 'add #:action add!))
+      (row #:gap 32 #:align 'start
+           (section "One scanned page, at a quarter and an eighth of its size"
+                    (row #:gap 16 #:align 'end
+                         (for/list ([wide '(320 160)])
+                           (canvas (draw-scanned wide) #:name (format "The page, ~a wide" wide) #:width wide #:height (* 83/64 wide)))))
+           (section "The same numbers in two files"
+                    (column #:gap 12
+                            (for/list ([file (list plain-file p3-file)] [name '("Without a colour profile" "In Display P3")])
+                              (column #:gap 4 (canvas (draw-fitted (read-picture file)) #:name name #:width 120 #:height 60) (text name))))))
       (section "Slow work, which the window does not wait for"
                (row #:gap 12 #:align 'center
                     (text "How many primes are below")
@@ -231,6 +242,9 @@
                   (define before (pixels hl))
                   (click! hl (part el 'other))
                   (expect "another picture" (equal? before (pixels hl)) #f)))
+         (check "a file's colour profile makes its colours others"
+                (lambda (hl el)
+                  (expect "the same picture" (equal? (read-picture plain-file) (read-picture p3-file)) #f)))
          (check "a picture over the limit is not opened, and one under it is"
                 (lambda (hl el)
                   (click! hl (part el 'open-sample))

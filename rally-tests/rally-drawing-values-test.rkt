@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's own drawing values (#364): colours, fonts, paths and pictures are immutable, equal when they say the same, and
 ;; owe nothing to racket/draw; and a name that racket/draw's objects had says what replaced it.
-(require rackunit (only-in "pixels.rkt" get-argb-pixels) file/convertible syntax/macro-testing
+(require rackunit (only-in "pixels.rkt" get-argb-pixels) file/convertible file/sha1 syntax/macro-testing
          "../rally/draw.rkt" "../rally/editor.rkt" (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) (submod "../rally/private/drawing/gfx.rkt" recording) (only-in "../rally/private/host/native/clip-parts.rkt" picture-from) "../rally-tools/surface.rkt")
 
 (test-case "colours: strings and numbers say the same, names in any case and with spaces"
@@ -36,6 +36,14 @@
   (define-values (w h bs) (picture-pixels (render-picture 10 10 draw)))
   (define (at x y) (bytes->list (subbytes bs (* 4 (+ x (* y w))) (* 4 (+ 1 x (* y w))))))
   (check-equal? (list (at 5 5) (at 0 0)) '((0 0 255 255) (0 0 0 0))))
+
+(test-case "a picture's colours are those its file's profile means (#761)"
+  (define (colour file) (define-values (w h bs) (picture-pixels (read-picture file))) (bytes->list (subbytes bs 0 4)))
+  (define file (write-picture (render-picture 4 4 (lambda (g) (fill-rect! g "#d2503c" 0 0 4 4)))))
+  (check-equal? (colour file) '(210 80 60 255) "without one, as it is written")
+  ;; the parts gAMA and cHRM, with the primaries of Display P3, after the 33 bytes that a PNG file starts with
+  (define p3 (hex-string->bytes "0000000467414d410000b18f0bfc6105000000206348524d00007a2600008084000109a000007d000000678400010d8800003a9800001770f1f8ca57"))
+  (for ([is (colour (bytes-append (subbytes file 0 33) p3 (subbytes file 33)))] [due '(229 66 45 255)]) (check-= is due 3)))
 
 (test-case "pictures: drawn at a scale, drawn from, kept as they were, and refused when they are no picture"
   (define p (render-picture 4 3 #:scale 2 (lambda (g) (fill-rect! g "red" 0 0 2 3))))

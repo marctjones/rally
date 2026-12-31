@@ -698,6 +698,8 @@ That a clip leaves no trace is also what lets a repaint of 4 million pixels or m
 pixels has no edge to round, so it is filled without a shader.
 
 A picture shown at less than half its size is drawn from smaller copies of itself, which it keeps from then on (#759).
+Pixels have no colour space and are taken for sRGB, so a file is turned into that when it is read (#761). Skia keeps up to 32 MB of drawn letters, not its own 2,
+which a window of Chinese text at two pixels to a unit overflows (#760).
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
 (`overflowing-elements`), and the root counts them where it reckons what an element shows: in its damage, in whether a paint goes

@@ -39,6 +39,23 @@
     (define r (flow-row-at f p))
     (check-true (<= (flow-row-start r) p (flow-row-end r)))))
 
+(test-case "a word divided at a soft hyphen shows it, in pieces as in a whole, and at each alignment (#762)"
+  (define s (string-join (for/list ([i 300]) (list-ref '("im\u00ADpor\u00ADtant" "co\u00ADop\u00ADer\u00ADa\u00ADtion" "a") (modulo i 3))) " "))
+  (define whole (text-layout-lines (lay-out-text (list (styled-run s plain "black")) #:width 130)))
+  (define (divided? end) (and (< 0 end (string-length s)) (char=? #\u00AD (string-ref s (sub1 end)))))
+  (check-true (> (count (lambda (l) (divided? (layout-line-to l))) whole) 20))
+  (for ([align '(start center end justify)])
+    (define f (flow s #:width 130 (line-decoration 0 #:align align)))
+    (define rs (rows f))
+    (check-equal? (map flow-row-start rs) (map layout-line-from whole))
+    (for ([r rs] #:when (divided? (flow-row-end r)))
+      (define e (flow-row-end r))
+      ;; the hyphen has its width, and the row ends with it
+      (define spans (flow-spans f r (sub1 e) e))
+      (check-true (> (cdar spans) 2))
+      (check-= (+ (caar spans) (cdar spans)) (flow-row-width r) 0.6)
+      (check-true (<= (flow-row-width r) 130.6)))))
+
 (test-case "a line of a million characters is cut, and its end is found at once"
   ;; what is allocated to find the end of a line of n characters: laying all of it out takes ten times as much for ten times n. The least
   ;; of a few tries, since what else Racket allocates meanwhile counts too, now and then more than the search itself
