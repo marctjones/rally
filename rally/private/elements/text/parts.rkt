@@ -2,8 +2,8 @@
 ;; What part of a page a text view's paragraphs, tables and links are (rally #766): asked only where they are drawn on a page
 ;; (drawing/page-structure.rkt). A part goes by its place in the text, so what goes on over a page's end is one part.
 ;;
-;;   (line-parts g f line table row cell in)    how one line of the flow f is drawn, or #f where nothing is marked. table: what it is in, with the
-;;                             table's row and cell, or #f. in: what it stands in, a list of (cons key kind), the outermost first.
+;;   (line-parts g f line table cell in)    how one line of the flow f is drawn, or #f where nothing is marked. table: what it is in, with its
+;;                             cell, or #f. in: what it stands in, a list of (cons key kind), the outermost first.
 ;;                             -> a procedure of what is to be drawn, 'marker (an item's number or bullet) or 'text, and a thunk
 ;;   (line-letters g f line)   what of the letters of a line is a link: (list from to part) of the text. It is called as those are drawn
 ;;   (draw-links! g f line x y draw)   lets the boxes of the line's links go where they lead. draw: what line-parts gave
@@ -11,7 +11,7 @@
          "../../mechanisms/text-flow.rkt" "../../base/rich-text.rkt")
 (provide line-parts line-letters draw-links!)
 
-(define (line-parts g f line table row cell in)
+(define (line-parts g f line table cell in)
   (define m (gfx-marking g))
   (cond
     [(not m) #f]
@@ -70,7 +70,13 @@
 (define (link-part m link) (marking-part! m (list 'link (car link)) 'Link))
 (define (line-letters g f line)
   (define m (gfx-marking g))
-  (for/list ([l (in-list (links-in f line))]) (list (max (car l) (flow-row-start line)) (min (cadr l) (flow-row-end line)) (link-part m l))))
+  (define links (for/list ([l (in-list (links-in f line))]) (list (max (car l) (flow-row-start line)) (min (cadr l) (flow-row-end line)) (link-part m l))))
+  ;; A bookmark takes a heading's own letters before those of the parts in it, so where a heading holds a link the rest is in parts as well.
+  (define (rest from links)
+    (define to (if (null? links) (flow-row-end line) (caar links)))
+    (append (if (< from to) (list (list from to (marking-part! m (list 'span from) 'Span))) '())
+            (if (null? links) '() (cons (car links) (rest (cadar links) (cdr links))))))
+  (if (and (pair? links) (hash-ref (property-set-at (text-flow-properties f) (flow-row-start line)) 'heading #f)) (rest (flow-row-start line) links) links))
 (define (draw-links! g f line x y draw)
   (define links (links-in f line))
   (unless (null? links)

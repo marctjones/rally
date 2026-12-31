@@ -138,7 +138,7 @@
       (define string (apply string-append (map styled-run-text (shaped-text-runs (vector-ref op 1)))))
       (put! ws 25 (words-now ws) (length parts))
       (for ([p (in-list parts)])
-        (put! ws (string-utf-8-length string #f 0 (min (car p) (string-length string))) (if (cdr p) (hash-ref numbers (cdr p)) (words-now ws)))))
+        (put! ws (string-utf-8-length string 0 (min (car p) (string-length string))) (if (cdr p) (hash-ref numbers (cdr p)) (words-now ws)))))
     (put-list! ws (list op))))
 ;; how many words a list takes, known once they are there, and those
 (define (put-counted! ws ops)
