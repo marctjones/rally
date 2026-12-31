@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The gallery's pages of arrangement: the layout panels, and the dock.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-root headless-up! root-focus! root-focused)
+         (only-in "../../rally/transfer.rkt" drag drag-data drag-data-value drop-event-data drop-event-y drop-target) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide (contract-out [panel-pages (listof page?)]))
 
 ;; ---- layout -----------------------------------------------------------------------------------------
@@ -183,4 +184,107 @@
                   (expect "said" (said el 'status) "Moved Letter")
                   (expect "on the end" (and (dock-pane-element d 'letter) #t) #t))))))
 
-(define panel-pages (list layout docking))
+;; ---- cards that go from one list into the other (rally #1015) ----------------------------------------
+
+;; A card is an element, and a move takes it as it is: what was typed into it, what is ticked and the focus go with it,
+;; since move-child! puts the same element into the other list. Nothing here keeps a card's state anywhere else.
+(define (card-box el g w h)
+  (define t (element-theme el))
+  (fill-rounded-rect! g (theme-color t 'control-hover) 1 1 (- w 2) (- h 2) 6))
+(define (list-box el g w h)
+  (define t (element-theme el))
+  (define over? (has-state? el 'drop-target))
+  (fill-rounded-rect! g (theme-color t 'surface) 1 1 (- w 2) (- h 2) 6)
+  (stroke-rounded-rect! g (theme-color t (if over? 'accent 'stroke)) (if over? 2 1) 1 1 (- w 2) (- h 2) 6))
+
+;; Where in list a card dropped at y, in the list's coordinates, goes: after the cards whose middle is above it. The card
+;; itself is not counted, which is how move-child! counts.
+(define (place-at list card y)
+  (for/sum ([c (in-list (element-children list))] #:unless (eq? c card))
+    (define b (element-bounds c))
+    (if (< (+ (rect-y b) (/ (rect-h b) 2)) y) 1 0)))
+
+(define (cards-view)
+  (define status (signal "Drag a card by its title, or press its button."))
+  (define (tell! card list) (signal-set! status (format "~a is in ~a" (property card 'name) (property list 'name))))
+  (define (card-of e) (let ([v (drag-data-value (drop-event-data e))]) (and (element? v) (memq (element-parent v) (list to-do done)) v)))
+  (define (card-list key name)
+    (define el
+      (column #:key key #:name name #:role 'group #:grow 1 #:gap 6 #:padding 8 #:backdrop list-box
+              #:drop (drop-target #:over (lambda (e) (and (card-of e) 'move))
+                                  #:on-drop (lambda (e action)
+                                              (define card (card-of e))
+                                              (move-child! card el (place-at el card (drop-event-y e)))
+                                              (tell! card el)))))
+    el)
+  (define to-do (card-list 'to-do "To do")) (define done (card-list 'done "Done"))
+  (define (other list) (if (eq? list to-do) done to-do))
+  (define (card n title)
+    (define el
+      (column #:key (list 'card n) #:name title #:role 'group #:gap 4 #:padding 8 #:backdrop card-box
+              #:drag (lambda (x y) (drag (drag-data #:text title #:value el) #:actions '(move)))
+              (text title #:key (list 'title n) #:style-class 'heading)
+              (row #:gap 8 #:align 'center
+                   (text-field #:key (list 'note n) #:name (string-append "A note on " title) #:placeholder "A note" #:grow 1)
+                   (checkbox "Urgent" #:key (list 'urgent n))
+                   (button "Across" #:key (list 'across n) #:name (string-append "Move " title " to the other list")
+                           #:action (lambda ()
+                                      (define to (other (element-parent el)))
+                                      (move-child! el to)
+                                      (tell! el to))))))
+    el)
+  (for ([title (in-list '("Water the plants" "Answer Ada" "Book the train"))] [n (in-naturals)])
+    (append-child! to-do (card n title)))
+  (append-child! done (card 3 "Buy bread"))
+  (column #:gap 8 #:padding 4 #:grow 1
+          (row #:gap 24 #:grow 1
+               (column #:gap 6 #:grow 1 (text "To do" #:style-class 'heading) to-do)
+               (column #:gap 6 #:grow 1 (text "Done" #:style-class 'heading) done))
+          (text status #:key 'status)))
+
+(define (titles-in el key) (for/list ([c (in-list (element-children (part el key)))]) (property c 'name)))
+;; Presses on a card's title, moves, and lets go so far down the list with that key.
+(define (drag-card! hl el n key down)
+  (define b (element-absolute-bounds (part el key)))
+  (drag! hl (part el (list 'title n)) (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (* down (rect-h b)))))
+
+(define cards
+  (page 'cards "Cards between lists" #:icon 'copy
+        #:about "Two lists whose cards are dragged across, or sent across by a button. A card is moved as it is: its note, its tick and the focus stay."
+        #:view cards-view
+        #:exercise (exercise "Send a card across and back"
+                             (lambda (el r)
+                               (define card (part el '(card 0)))
+                               (lambda (i) (move-child! card (part el (if (even? i) 'done 'to-do))))))
+        #:checks
+        (list
+         (check "a card dragged into the other list is the card it was, with what was typed into it"
+                (lambda (hl el)
+                  (define card (part el '(card 1))) (define note (part el '(note 1)))
+                  (focus-on! hl note) (type! hl "by Friday")
+                  (click! hl (part el '(urgent 1)))
+                  (drag-card! hl el 1 'done 9/10)
+                  (expect "to do" (titles-in el 'to-do) '("Water the plants" "Book the train"))
+                  (expect "done" (titles-in el 'done) '("Buy bread" "Answer Ada"))
+                  (expect "the same card" (part el '(card 1)) card)
+                  (expect "its note" (text-field-value note) "by Friday")
+                  (expect "its tick" (property (part el '(urgent 1)) 'checked?) #t)
+                  (expect "said" (said el 'status) "Answer Ada is in Done")))
+         (check "a card lands where it is dropped, in its own list too"
+                (lambda (hl el)
+                  (drag-card! hl el 2 'to-do 1/50)
+                  (expect "first" (titles-in el 'to-do) '("Book the train" "Water the plants" "Answer Ada"))
+                  (drag-card! hl el 3 'to-do 1/50)
+                  (expect "before the others" (titles-in el 'to-do) '("Buy bread" "Book the train" "Water the plants" "Answer Ada"))
+                  (expect "none left" (titles-in el 'done) '())))
+         (check "sent across from the keyboard, the button keeps the focus"
+                (lambda (hl el)
+                  (define across (part el '(across 0)))
+                  (focus-on! hl across)
+                  (press! (headless-root hl) #\space) (headless-frame! hl)
+                  (expect "done" (titles-in el 'done) '("Buy bread" "Water the plants"))
+                  (expect "the focus" (root-focused (headless-root hl)) across)
+                  (press! (headless-root hl) #\space) (headless-frame! hl)
+                  (expect "back, at the end" (titles-in el 'to-do) '("Answer Ada" "Book the train" "Water the plants")))))))
+
+(define panel-pages (list layout docking cards))
