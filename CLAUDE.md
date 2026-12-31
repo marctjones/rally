@@ -1,9 +1,8 @@
 # Rally
 
 Rally is a widget toolkit for Racket with its own windows on macOS (Cocoa), Linux (GTK 4) and Windows,
-drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a beta, and no 1.0 is planned: breaking changes are fine,
-but a public name changes only to fix a real problem, with a line in `docs/MIGRATION.md`,
-and a stable one (`stable` in `rally-tools/surface.rktd`) only accepts more: anything else needs Marc's word for that name (Marc, 2026-12-30).
+drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a beta, and no 1.0 is planned: breaking changes are fine;
+each gets a line in `docs/MIGRATION.md`, and a name that goes gets an entry under `gone` in `rally-tools/surface.rktd`.
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `rally/scribblings/rally.scrbl`.
 - Public modules: `rally`, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records`, `rally/work`, `rally/app`, `rally/scripts`, `rally/forms`, `rally/transfer`, `rally/system`, `rally/sign-in`, `rally/startup`, `rally/web-page`, `rally/owners`,

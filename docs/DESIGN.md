@@ -2493,15 +2493,7 @@ They are in section 3's table.
 
 ### The first stable release (#29, decided by Marc 2026-12-22; built)
 
-- **What is promised (#699, decided by Marc 2026-12-30).** 130 names, in the part `stable` of `rally-tools/surface.rktd`, each with the options that are promised.
-  They were chosen by use: the tutorial, the gallery, the demo programs, programs written from the manual alone, and Rackmac.
-  - A program that uses only these, as the manual describes them, keeps working: the name, its module, its arguments, those options, and what it does. A stable name may accept more. Not promised: how a control
-    looks, the words of an error, speed, and options that are not listed. A control made of a button takes all of a button's options, and most mean nothing to it, so only the listed ones count.
-  - One is taken back only on the owner's word, for that name. The old way then works for at least a year and says while compiling what to write instead. A fault in security is the one exception, and the changelog says so first.
-  - One is added after a month in a release, when two programs use it.
-  - `rally-tests/stable-names.rktd` records what each takes, and `rally-stable-names-test.rkt` compares. `racket rally-tools/stable.rkt record` writes it again, which is right only when a name accepts more or is new.
-    `rally-tests/stable-program.rkt` is a program of stable names alone that is never changed. `rally-manual-test.rkt` holds the notes in the manual to the table.
-  - Open on purpose: actions, commands and menus, until a command is declared in one way; documents, forms, records, settings, extensions and the door, until it is decided whether they become a layer of their own; grids, the text editor and new elements, which come next.
+- **What is promised: nothing now** (section 13.2). The 130 stable names of #699 (2026-12-30) are suspended.
   A program requires one or more of the public modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/work` (a program's data with undo), `rally/app` (a whole application joined from its parts), `rally/scripts` (what was done, made into a command that does it again), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
@@ -2675,8 +2667,8 @@ Rally is a beta in active development, and breaking changes are allowed. No 1.0 
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
-A public name that is not stable changes only to fix a real problem, and each change gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
-can follow. The stable names keep section 13.2's promise (#699). Before 0.62 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
+Each change of a public name gets a line in `docs/MIGRATION.md`. That is a habit and no promise, so that programs
+can follow (section 13.2). Before 0.62 names were called `settled` instead, more than half of them, and 0.42 moved some of those to other modules.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
@@ -2691,28 +2683,10 @@ release's step.
 
 There is no phone work; input events, frames and host services are shaped so that it stays possible.
 
-### 13.2 When each part of the API becomes a promise
+### 13.2 What is promised of the API
 
-A promised name, its arguments and its behaviour do not change without a deprecation that lasts one release. A promise
-is made at the end of the release named, by making the part `settled` in `rally-tools/surface.rktd`; until then it is `may-change`,
-and the manual says so (#369). A settled name that goes is listed there under `gone`, so a program that uses it is told what to write. The host backend's internals and anything
-under `private/` are never promised.
-
-| Part | Promised at the end of |
-| --- | --- |
-| Windows, the loop, threads and custodians | 0.2 |
-| Input event shapes | 0.2 |
-| Drawing values: colour, font, path, picture, paragraph | 0.2 |
-| Elements, properties, signals, layout, the existing controls | 0.2 |
-| Themes and what a type declares as styleable; drawers | 0.2 |
-| The backend interface, for a backend written outside Rally | 0.3 |
-| Effects, materials, motion | 0.3 |
-| Printing and PDF | 0.3 |
-| Host services and `rally/platform` | 0.4 |
-| Touch, pen and gestures | 0.4 |
-| Undo by author | 0.5 |
-| The kit package | Its own version; not before the candidate |
-| Views as data, the door for models and scripts | 0.6 |
+The promise of stable names (#699) is suspended until the subtraction is done, then made again over the new names (#866): until then breaking
+changes are fine, each gets a line in `docs/MIGRATION.md`, and a name that goes is listed under `gone` in `rally-tools/surface.rktd`, so a program that uses it is told what to write.
 
 ### 13.3 Drawing: a replaceable backend
 

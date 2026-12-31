@@ -1,7 +1,7 @@
 # Changelog
 
-What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: all but
-the stable names may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
+What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: any name
+may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
 
 ## Unreleased
 
@@ -12,6 +12,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A child that grows in a row or in a `wrap-row` keeps the width of its longest word** (#784), as in a flexbox of the web. Where the row is too narrow for that, it runs over, and says so in the layout warnings.
 - **`edit-menu`, `document-menu` and `document-set-menu` give a menu** (#786), which goes into a bar as it is: `(menu-bar (document-menu file) (edit-menu))`. `#:title` gives it another title. The lists that they gave before are `edit-entries`, `document-entries` and `document-set-entries`. `menu-bar` takes a list of menus among its menus, and `menu` a list of entries among its entries, as `bar-menu` and `submenu` did.
 - **`signal-set!` and `signal-update!` return nothing** (#783), as `set-box!` does. They returned the value, which a module and the prompt printed.
+- **The promise of stable names is suspended** while the names are redesigned (#818), and will be made again over the new names. Until then every name may change, each change has a line in [docs/MIGRATION.md](docs/MIGRATION.md), and a name that is gone says what to write instead.
 
 ## 0.81, beta (31 December 2026)
 

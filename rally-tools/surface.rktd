@@ -814,47 +814,10 @@
     current-choice-answer current-file-choice current-host-loop headless-activate! headless-close-box! headless-control headless-window-key!
     headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)))
 
- ;; every element takes these options (docs/DESIGN.md 13.2)
- (stable-options key name role grow width height min-width min-height max-width max-height visible? enabled? tooltip keys style-class
-   align-self grid-row grid-column row-span column-span)
+ ;; empty while the promise is suspended (docs/DESIGN.md 13.2)
+ (stable-options)
 
- (stable
-  ("Signals" rally
-    (signal name equal?) signal? writable-signal? signal-ref signal-peek signal-set! signal-update! signal-post! (computed name equal?)
-    (signal-map equal?) signal-observe! with-transaction while-attached!)
-  ("Windows and the loop" rally
-    (open-window title width height min-width min-height resizable? theme follow-appearance can-close? on-close owner modal? icon) window?
-    window-close! window-closed? window-content window-to-front! wait-for-windows call-soon call-now call-after focus!
-    (ask-choice title detail default until) (choose-file title directory name filters multiple?) request-clipboard-text set-clipboard-text!)
-  ("Layout" rally
-    (row gap align padding) (column gap align padding) stack (wrap-row gap line-gap align padding)
-    (grid columns rows column-gap row-gap padding) fr (scroll-area scroll) (split-pane position min max orientation on-change)
-    (reveal open? gap align padding))
-  ("Controls" rally
-    element? (text wrap? align font foreground) (button action) (icon-button action) (checkbox checked? on-change)
-    (switch checked? on-change) (choice label selected on-change) (radio-group label selected on-change orientation)
-    (slider value min max step format on-change orientation) slider-value (progress value)
-    (number-field min max step decimals placeholder validate on-change on-enter)
-    (text-field placeholder obscured? parse format validate on-change on-enter on-problem) text-field-text text-field-value
-    (text-area on-change wrap? read-only? lines) text-area-text (combo-box placeholder format parse validate on-change)
-    (tabs selected on-change) (tab icon) toolbar (image size) (icon size) (canvas on-pointer on-key))
-  ("Lists and data" rally
-    (list-source label key icon detail cells enabled? separator?)
-    (list-view source row row-height columns selected selection selected-keys on-select on-select-keys on-activate activate-on empty sorted on-sort)
-    (tree label item-key icon leaf? selected on-select on-activate expanded on-expand) mutable-items items? items-count items-ref items->list
-    items-set! items-insert! items-append! items-remove! items-move! items-reset! items-revision items-filter items-sort signal-view
-    (keyed-view key) (task-view done pending failed) inputs)
-  ("Look" rally
-    light-theme dark-theme high-contrast-theme (system-theme accent density) (rally-theme scheme accent density))
-  ("Drawing" rally/draw
-    rect rect? rect-x rect-y rect-w rect-h (font family size weight slant) font? path fill-rect! fill-rounded-rect! fill-path! stroke-rect!
-    stroke-rounded-rect! (stroke-line! cap dash) draw-label! draw-text-layout! text-size (lay-out-text width direction) styled-run
-    text-layout-width text-layout-height (draw-image! part size) call-with-clip call-with-translation picture? (render-picture scale)
-    read-picture write-picture picture-size)
-  ("Tests" rally/test
-    (find role name value states without) (find-all role name value states without) (click! button clicks mods) press! type!
-    (wait-until what timeout) (make-headless width height theme) headless-frame! window-picture run-host-step! headless-close-box!
-    current-choice-answer current-file-choice))
+ (stable)
 
  (renames)
 
