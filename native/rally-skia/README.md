@@ -1,6 +1,6 @@
 # rally-skia
 
-Skia for Rally: rust-skia 0.159.0 behind eighteen C functions, fourteen that every system has and four for the Mac's GPU.
+Skia for Rally: rust-skia 0.159.0 behind a small set of C functions: those that every system has, four for the Mac's GPU, and those for the graphics card on Linux and Windows.
 Rally's Skia backend (`rally/private/drawing/skia/`) draws everything with it, so without the library Rally does not start (#364, #386).
 What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
 
@@ -33,6 +33,10 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_xps`, `rs_xps_page`, `rs_xps_end` | write such pages as an XPS document, which is what Windows prints: each call answers the next bytes of the file, so that no more than a page is held. Skia as it is built here has no XPS, so `src/xps.rs` reads the display list itself. Text is text in its own font, embedded whole; a font that may not be embedded, or one that varies and is not at its default, is drawn as outlines. Blurs, filters and letters in colours are pictures at 300 dots to the inch |
 | `rs_error` | why the last call could not |
 | `rs_gpu_open`, `rs_gpu_paint`, `rs_gpu_read`, `rs_gpu_close` | macOS: the same list into a Metal texture the host owns, and its pixels. When it cannot, `rs_paint` still can |
+| `rs_card_open`, `rs_card_name`, `rs_card_close`, `rs_card_kept` | Linux and Windows: opens the graphics card, with OpenGL or Direct3D 12, says which it is, and how much memory Skia keeps there. A driver that draws on the processor is refused unless the caller allows it |
+| `rs_card_frame`, `rs_card_paint`, `rs_card_read`, `rs_card_forget` | a frame on the card, a display list into it, and its pixels |
+| `rs_card_show`, `rs_card_shown` | Linux: a texture with what the frame holds and a fence to wait for, and that it is no longer shown |
+| `rs_card_present`, `rs_card_unpresent` | Windows: shows the frame in the window of a handle, and takes it away |
 
 The words of a run, a line and a cluster are at the top of `src/text.rs`; those of a display list at the top of `src/frame.rs`; what `rs_pdf` takes at the top of `src/pdf.rs`.
 

@@ -109,6 +109,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    outside Rally's host rule. `ffi/unsafe` appears under `host/`, in the drawing backend (`drawing/skia/`), and in these
    other modules, each for the reason named:
    - `drawing/metal.rkt`: the Mac GPU backend that the drawing layer and the Cocoa host share
+   - `drawing/card.rkt`: only the test for a pointer, in the contracts of what the drawing layer and the GTK and Win32 hosts share
    - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
    - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
@@ -732,6 +733,19 @@ The backend and the host share a device and a command queue (`drawing/metal.rkt`
 first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
+
+**On Linux and Windows drawing on the graphics card is a trial**, off unless `RALLY_GPU` is `on`; its speed on a real card has not been measured. `any` also takes a driver that itself draws on the
+processor, for tests. A host that has a card offers it before the first frame (`offer-card!`, `drawing/card.rkt`), and `drawing/skia/card.rkt` opens it. Skia draws each frame on a texture that stays from frame to frame, as on the Mac. The log says at the level
+`info` what draws, or why the card does not. Pictures, PDF and the headless host stay on the processor.
+
+- On Linux the kind is `gl`. GTK makes an OpenGL context for Rally alone (`host/gtk/gl.rkt`, GTK 4.14 or later), and is given each frame as a texture with what changed in it and a fence to wait for
+  (`host/gtk/strips.rkt`), so nothing is read back. GTK may still read the last texture while the next frame is drawn, so it gets a copy: each frame has a few, and only what is out of date in one is copied. GTK then draws with OpenGL too, and not with Cairo.
+- On Windows the kind is `d3d`, Direct3D 12. The library makes the swap chain and shows the frame by DirectComposition over the window's own pixels, so that these are there again when the card is lost. Popups are layered windows
+  and stay in memory (`#:popup-frame-kinds`). Direct3D's DLLs are loaded when they are first called, so a program that leaves the card alone does not load them.
+- When a card is lost, every window goes on in memory, and the card is not tried again. A lost context can't be told from one that Skia gave up after a failed call.
+- The card's pixels are not the processor's to the last shade: edges differ a little, as on the Mac.
+
+It is Skia's Ganesh and not Graphite, which has no OpenGL or Direct3D of its own.
 
 **A window that nobody can see** (#430) is minimized, covered or in another space. AppKit says so (`windowDidChangeOcclusionState:`), and the host tells the driver by `host-seen`. The driver lets the frame go, and the host the surface that isn't shown.
 The surface on the layer stays, so that Mission Control and the first moment after the return show the window as it was. The tree has its frames as before, without the painting, and is painted whole once the window is seen. The other hosts don't send this.
@@ -1607,7 +1621,7 @@ their folders' format and where answers are kept are the application's. Things o
   - Where Chez Scheme lacks `collect`, `collect-request-handler`, `bytes-allocated` or `current-memory-bytes`, or Racket is not on Chez Scheme, nothing is changed and Racket collects as it does by itself. With another rule in a later Racket the full collection
     comes sooner than is reckoned, as it would without this, or is put off a little early; the tests in `rally-tests/rally-put-off-test.rkt` would tell.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
-  software, and is no faster (#612).
+  software, and is no faster (#612). With a frame on the graphics card it is OpenGL, unless the variable is set (section 6).
 - A window's last frame is there as strips across it, 64 pixels high or a little more, each a node of Cairo's kind in what GTK draws (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
   counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the nodes of the strips that its damage touches; their pixels are the frame's own (#765). Textures would do too, but GTK's Cairo renderer copies every one of them for each frame. For that the area is of a class
   of Rally's own, a `GtkDrawingArea` in all but its snapshot function. A strip's edge lies on a whole point and a whole pixel at every scale of 120ths, so that two meet without a seam.
