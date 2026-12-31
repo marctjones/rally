@@ -3,7 +3,8 @@
 (require racket/fixnum "../property.rkt")
 (provide (struct-out element-type-struct) element-type** type-property type-properties current-live-redefinition? register-element-type! latest
          element-type-replaced? element-types
-         property-name-number type-slot-index type-index-of-name slot-limit word-slots)
+         property-name-number type-slot-index type-index-of-name slot-limit word-slots
+         none (struct-out resolved-style) make-resolved-style)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -15,6 +16,8 @@
                       slot-count specs defaults
                       ;; a property's name number -> its number in this type, or -1; made longer when a later name is asked (type-slot-index)
                       [name-index #:mutable]
+                      ;; the style of an element that no rule says anything of: every new element's (resolved-style, below)
+                      unstyled
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
@@ -30,7 +33,35 @@
   (element-type* name source props content intrinsic layout paint hit on-event focusable? states
                  role semantics merge-children? exclude-children? rows row-texts active-row out-of-flow?
                  relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow pans keeps
-                 outside? (vector-length specs) specs defaults (make-fxvector 0)))
+                 outside? (vector-length specs) specs defaults (make-fxvector 0)
+                 (resolve-style props defaults (hasheq))))
+
+;; ---- a resolved style (docs/DESIGN.md §4, rally #798) ---------------------------------------------------------------------
+;;
+;; What no element was given and no rule says: one value, which no property can have.
+(define none (string->uninterned-symbol "none"))
+;; What a theme's rules say of the elements of one type in one state with one style class (mechanisms/style.rkt), which all of
+;; those share; it is never changed.
+;;   given     by the type's numbers: what the rules give the property, or `none`
+;;   resolved  the same over the type's defaults: what a read falls to when the element was not given the property
+;;   extra     what the rules say under names that are no property of the type (`transition`, a look's value for a type that
+;;             has no such property), by name
+;;   map       all of it by name, as the rules gave it; `eq?` on it is `eq?` on the style
+(struct resolved-style (given resolved extra map))
+(define (resolve-style props defaults map)
+  (define given (make-vector (vector-length defaults) none))
+  (define extra
+    (for/fold ([extra (hasheq)]) ([(name v) (in-hash map)])
+      (define p (hash-ref props name #f))
+      (cond [p (vector-set! given (property-spec-index p) v) extra]
+            [else (hash-set extra name v)])))
+  (resolved-style (vector->immutable-vector given)
+                  (vector->immutable-vector (for/vector #:length (vector-length defaults) ([g (in-vector given)] [d (in-vector defaults)])
+                                              (if (eq? g none) d g)))
+                  extra map))
+;; The style that the rules folded into map give an element of type c.
+(define (make-resolved-style c map)
+  (if (hash-empty? map) (element-type-unstyled c) (resolve-style (element-type-props c) (element-type-defaults c) map)))
 
 ;; ---- properties by number (docs/DESIGN.md §4, rally #797) ---------------------------------------------------------------
 ;;

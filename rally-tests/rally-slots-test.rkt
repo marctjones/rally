@@ -8,7 +8,10 @@
          (only-in rally/private/tree/element/slots slot-set! slot-clear!)
          ;; every type Rally has
          (only-in rally) (only-in rally/grid) (only-in rally/dock) (only-in rally/editor) (only-in rally/diagram) (only-in rally/objects)
-         (only-in rally/private/elements/text text text-type) (only-in rally/private/controls/simple checkbox))
+         (only-in rally/private/elements/text text text-type) (only-in rally/private/controls/simple checkbox button) (only-in rally/private/mechanisms/layout column)
+         (only-in rally/private/mechanisms/style apply-style! style-rule) (only-in rally/private/drawing/theme theme-refine)
+         (only-in rally/private/theme/default light-theme dark-theme)
+         (only-in rally/private/host/headless make-headless headless-frame! headless-root) (only-in rally/private/runtime/root root-set-theme!))
 
 ;; ---- numbers ---------------------------------------------------------------------------------------------------------------
 
@@ -134,3 +137,86 @@
   ;; off, also in a run that has it on for everything (RALLY_CHECK_SLOTS)
   (check-slots! #f)
   (check-eqv? (property el 'alpha) 5 "and nothing is compared where it is off"))
+
+;; ---- a style, by number (rally #798) -------------------------------------------------------------------------------------------
+
+(define (given-names st c)
+  (for/list ([v (in-vector (resolved-style-given st))] [p (in-vector (element-type-specs c))] #:unless (eq? v (resolved-style-given-none)))
+    (property-spec-name p)))
+;; What a style gives nothing for: what a new element's style has everywhere
+(define (resolved-style-given-none) (vector-ref (resolved-style-given (element-resolved-style (lacks))) 0))
+
+(test-case "a new element has its type's style that gives nothing, and all of a type share it"
+  (define a (one)) (define b (one))
+  (check-eq? (element-resolved-style a) (element-resolved-style b))
+  (check-equal? (given-names (element-resolved-style a) one-type) '())
+  (check-equal? (resolved-style-resolved (element-resolved-style a)) (element-type-defaults one-type))
+  (check-equal? (element-style-map a) (hasheq)))
+
+(test-case "two buttons in one state share one style; pressing one gives it another; a theme change gives new ones"
+  (call-with-slot-checks
+   (lambda ()
+     (define a (button "a")) (define b (button "b"))
+     (define hl (make-headless (column a b) #:theme light-theme))
+     (headless-frame! hl)
+     (define shared (element-resolved-style a))
+     (check-eq? (element-resolved-style b) shared)
+     (check-eq? (element-style-map a) (element-style-map b))
+     (check-not-false (memq 'background (given-names shared (element-own-type a))) "the theme's rules are in it by number")
+     (add-state! a 'pressed)
+     (headless-frame! hl)
+     (check-not-eq? (element-resolved-style a) shared)
+     (check-eq? (element-resolved-style b) shared)
+     (remove-state! a 'pressed)
+     (headless-frame! hl)
+     (check-eq? (element-resolved-style a) shared "and the one it had comes back")
+     (root-set-theme! (headless-root hl) dark-theme)
+     (headless-frame! hl)
+     (check-not-eq? (element-resolved-style a) shared)
+     (check-eq? (element-resolved-style a) (element-resolved-style b)))))
+
+(test-case "a rule for a name that is no property of the type is kept by name, beside the numbers"
+  (define t (theme-refine light-theme 'one (list (style-rule 'alpha 7 'grow 2 'background 'accent 'transition 'soon))))
+  (define el (one))
+  (apply-style! el t)
+  (define st (element-resolved-style el))
+  (check-equal? (sort (given-names st one-type) symbol<?) '(alpha grow))
+  (check-equal? (resolved-style-extra st) (hasheq 'background 'accent 'transition 'soon))
+  (check-equal? (element-style-map el) (hasheq 'alpha 7 'grow 2 'background 'accent 'transition 'soon))
+  (call-with-slot-checks
+   (lambda ()
+     (check-eqv? (property el 'alpha) 7)
+     (check-eqv? (slot-property el 'grow) 2)
+     (check-eqv? (property el 'beta) 2)))
+  ;; what the element was given goes before its style
+  (set-property! el 'alpha 9)
+  (check-eqv? (slot-property el 'alpha) 9))
+
+(test-case "every type, light and dark: what a style gives, what a read falls to and the defaults agree by number"
+  (call-with-slot-checks
+   (lambda ()
+     (for* ([t (in-list (list light-theme dark-theme))] [c (in-list (element-types))])
+       (define el (make-element c))
+       (apply-style! el t)
+       (define st (element-resolved-style el))
+       (define m (resolved-style-map st))
+       (for ([p (in-vector (element-type-specs c))] [i (in-naturals)])
+         (define name (property-spec-name p))
+         (define g (vector-ref (resolved-style-given st) i))
+         (cond [(hash-has-key? m name) (check-eq? g (hash-ref m name)) (check-eq? (vector-ref (resolved-style-resolved st) i) g)]
+               [else (check-eq? g (resolved-style-given-none))
+                     (check-eq? (vector-ref (resolved-style-resolved st) i) (vector-ref (element-type-defaults c) i))])
+         (check-eq? (slot-property el name) (property el name)))
+       (for ([(name v) (in-hash (resolved-style-extra st))])
+         (check-false (type-property c name))
+         (check-eq? (hash-ref m name) v))
+       (check-eqv? (+ (hash-count (resolved-style-extra st)) (length (given-names st c))) (hash-count m))))))
+
+(test-case "a style that gives context is seen below at once"
+  (define inner (one))
+  (define outer (column inner))
+  (check-eq? (property inner 'direction) 'ltr)
+  (set-element-style-map! outer (hasheq 'direction 'rtl))
+  (check-eq? (property inner 'direction) 'rtl)
+  (set-element-style-map! outer (hasheq))
+  (check-eq? (property inner 'direction) 'ltr))

@@ -4,7 +4,7 @@
 (require racket/list "../../base/geom.rkt" "../../base/site.rkt" "../owner.rkt" "../invoker.rkt" "type.rkt")
 (provide (struct-out focus-in) (struct-out painted) painted-ops element-min-content set-element-min-content! forget-min-content!
          (struct-out element) (struct-out tree-host) element-guarded? hook-failed hook-failed? call-hook element-edge? mark-edge!
-         element-within-reach? element-data element-datum type-of element-is? fresh-element-id element-made-at element-made-site element-error set-element-made-hook! make-element
+         element-within-reach? element-data element-datum element-style-map type-of element-is? fresh-element-id element-made-at element-made-site element-error set-element-made-hook! make-element
          mark-control! element-control control? none element-children set-element-children! element-ancestors element-root
          element-descendants entries-within element-absolute-bounds all-kinds)
 
@@ -26,7 +26,9 @@
 
 (struct element (id [type #:mutable] [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
                  ;; locals: the properties set on it, an immutable table: most elements set two or three
-                 [locals #:mutable] [style-map #:mutable]
+                 [locals #:mutable]
+                 ;; what its theme's rules say of it: a resolved-style (type.rkt) that it shares with all like it
+                 [style #:mutable]
                  ;; the same by the properties' numbers (slots.rkt, rally #797): which it was given, as bits of two fixnums, and
                  ;; their values in the order of the numbers, a vector that is never changed, only replaced
                  [set0 #:mutable] [set1 #:mutable] [own #:mutable]
@@ -107,6 +109,9 @@
   (define data (element-data* el))
   (if data (hash-ref data key (lambda () default)) default))
 
+;; What its style says, by name; the same map for the same style (rally #798)
+(define (element-style-map el) (resolved-style-map (element-style el)))
+
 ;; An element's type now: the one it was made of, or what has replaced that since.
 (define (type-of el) (latest (element-type el)))
 (define (element-is? v c) (and (element? v) (eq? (type-of v) (latest c))))
@@ -123,15 +128,15 @@
   (when made-hook (made-hook el))
   el)
 ;; The struct's constructor by name, so that a field added later shifts nothing (rally #797).
-(define (element* #:id id #:type type #:key key #:parent parent #:kids kids #:appended appended #:locals locals #:style-map style-map
+(define (element* #:id id #:type type #:key key #:parent parent #:kids kids #:appended appended #:locals locals #:style style
                   #:set0 set0 #:set1 set1 #:own own #:states states #:flags flags #:size size #:bounds bounds #:last-c last-c
                   #:intrinsic intrinsic #:other-size other-size #:host host #:owner owner #:data* data* #:context-cache context-cache
                   #:boundary? boundary? #:painted painted #:controls controls #:site site)
-  (element id type key parent kids appended locals style-map set0 set1 own states flags size bounds last-c intrinsic other-size
+  (element id type key parent kids appended locals style set0 set1 own states flags size bounds last-c intrinsic other-size
            host owner data* context-cache boundary? painted controls site))
 (define (new-element c key)
   (set! next-id (add1 next-id))
-  (element* #:id next-id #:type c #:key key #:parent #f #:kids '() #:appended '() #:locals (hasheq) #:style-map (hasheq)
+  (element* #:id next-id #:type c #:key key #:parent #f #:kids '() #:appended '() #:locals (hasheq) #:style (element-type-unstyled c)
             #:set0 0 #:set1 0 #:own no-values #:states (seteq*) #:flags all-kinds #:size no-size #:bounds no-bounds #:last-c #f
             #:intrinsic #f #:other-size #f #:host #f #:owner (current-owner) #:data* #f #:context-cache #f #:boundary? #f
             #:painted #f #:controls '() #:site (site-now)))
@@ -151,7 +156,7 @@
 ;; What raising raises for a wrong value says at its end where the program made el
 (define-syntax-rule (element-error el raising) (placed-at "made at" (element-made-site el) raising))
 
-(define none (string->uninterned-symbol "none"))
+;; `none` is type.rkt's
 ;; ---- the tree ---------------------------------------------------------------------------------------
 
 ;; An element's children are a list, which every reader walks. Children appended since the list was

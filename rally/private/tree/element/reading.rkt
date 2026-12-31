@@ -56,7 +56,7 @@
   (define i (or (slot-index el name)
                 (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name c) name))))
   (define v (own-value-at el i))
-  (define styled (if (eq? v none) (hash-ref (element-style-map el) name none) v))
+  (define styled (if (eq? v none) (vector-ref (resolved-style-given (element-style el)) i) v))
   (cond
     [(not (eq? styled none)) styled]
     [else

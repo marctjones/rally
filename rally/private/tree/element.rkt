@@ -105,6 +105,7 @@
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c! element-other-size set-element-other-size!
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map element-locals (rename-out [set-style-map! set-element-style-map!])
+         set-style! (struct-out resolved-style) make-resolved-style (rename-out [element-style element-resolved-style] [element-type element-own-type])
          element-host (rename-out [set-host! set-element-host!]) (struct-out tree-host) check-free!
          element-owner element-made-at element-error element-guarded? call-hook hook-failed hook-failed? element-within-reach? element-edge? mark-edge!
          while-attached! settle-life! link!

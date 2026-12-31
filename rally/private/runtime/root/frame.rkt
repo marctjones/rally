@@ -79,9 +79,10 @@
   (define dirty (remove-duplicates (root-style-dirty r) eq?))
   (set-root-style-dirty! r '())
   (for ([el (in-list dirty)])
-    (define s0 (element-style-map el))
+    (define s0 (element-resolved-style el))
     (apply-style! el (element-theme el))
-    (unless (equal? s0 (element-style-map el))
+    ;; elements of one type in one state share their style; two that are not the same may still say the same
+    (unless (or (eq? s0 (element-resolved-style el)) (equal? (resolved-style-map s0) (element-style-map el)))
       (invalidate! el '(measure paint)))
     (effect-due! r el)))
 ;; The size the tree takes when nothing holds it: its natural width, or w, and the height it has at that width with no

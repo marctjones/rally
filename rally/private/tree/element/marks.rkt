@@ -1,24 +1,34 @@
 #lang racket/base
 ;; What changed in an element: its flags and states, and what of the window that damages, cut by what clips.
-(require "../../base/geom.rkt" "type.rkt" "node.rkt" "base.rkt" "slots.rkt" "reading.rkt")
-(provide refresh-type! set-style-map! has-state? add-state! remove-state! claim-press! set-state! flag? clear-flag! invalidate! damage!
+(require "../../base/geom.rkt" "../property.rkt" "type.rkt" "node.rkt" "base.rkt" "slots.rkt" "reading.rkt")
+(provide refresh-type! set-style! set-style-map! has-state? add-state! remove-state! claim-press! set-state! flag? clear-flag! invalidate! damage!
          mark-repaint! mark-asked! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors
          mark-subtree! invalidate-subtree!)
 
-;; For a reload: brings el's type up to date, and marks it for everything the type decides; -> whether it changed.
+;; For a reload: brings el's type up to date, and marks it for everything the type decides; -> whether it changed. Its style went by
+;; the old type's numbers: it has none until the next frame gives it the new type's.
 (define (refresh-type! el)
   (define now (type-of el))
   (and (not (eq? now (element-type el)))
-       (begin (slots-retyped! el now) (invalidate! el all-kinds) #t)))
+       (begin (slots-retyped! el now)
+              (set-style! el (element-type-unstyled now))
+              (invalidate! el all-kinds)
+              #t)))
 
-;; An element's style map, set by style.rkt: a style may give context too.
-(define (set-style-map! el m)
-  (define old (element-style-map el))
-  (unless (eq? old m)
-    (set-element-style-map! el m)
-    (unless (for/and ([name (in-list context-names)])
-              (equal? (hash-ref old name none) (hash-ref m name none)))
+;; An element's style, set by style.rkt: a resolved-style of el's type. A style may give context too.
+(define (set-style! el st)
+  (define old (element-style el))
+  (unless (eq? old st)
+    (set-element-style! el st)
+    (define before (resolved-style-given old))
+    (define after (resolved-style-given st))
+    (unless (for/and ([i (in-list context-numbers)]) (equal? (vector-ref before i) (vector-ref after i)))
       (context-changed!))))
+;; The numbers of the properties that an element's context holds: every element's, so the same in every type
+(define context-numbers
+  (for/list ([name (in-list context-names)]) (property-spec-index (hash-ref (element-type-props base-type) name))))
+;; The same of what rules say by name, for a test that has no theme.
+(define (set-style-map! el m) (set-style! el (make-resolved-style (element-type el) m)))
 
 ;; ---- states and flags -------------------------------------------------------------------------------
 

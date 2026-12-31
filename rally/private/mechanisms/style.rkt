@@ -105,21 +105,32 @@
                              [(k v) (in-hash (style-rule-values r))])
     (hash-set m k v)))
 
-(define cache (make-weak-hasheq))       ; theme -> (hash key -> (cons style theme))
+(define cache (make-weak-hasheq))       ; theme -> (hash key -> look or resolved-style)
 (define (clear-style-cache!) (hash-clear! cache))
-;; A cached look: the application's rules folded, the theme's, and the two as one map (the
-;; application's over the theme's), which every element in that state shares.
-(struct look (app own merged))
+;; The rules of the theme's element style called name that hold for a part in these states with this class: the application's
+;; folded, and the theme's.
+(define (folded-rules t name part states style-class)
+  (define-values (own app) (theme-control-rules t name))
+  (values (fold-rules app part states style-class) (fold-rules own part states style-class)))
+;; A part's cached look: the application's rules folded, and the theme's.
+(struct look (app own))
 (define (cached-look t type-name part states style-class)
   (define key (list type-name part (sort states symbol<?) style-class))
   (define per-theme (hash-ref! cache t make-hash))
   (hash-ref! per-theme key
              (lambda ()
-               (define-values (own app) (theme-control-rules t type-name))
-               (define from-app (fold-rules app part states style-class))
-               (define from-theme (fold-rules own part states style-class))
-               (look from-app from-theme
-                     (for/fold ([m from-theme]) ([(k v) (in-hash from-app)]) (hash-set m k v))))))
+               (define-values (from-app from-theme) (folded-rules t type-name part states style-class))
+               (look from-app from-theme))))
+;; An element's style (tree/element/type.rkt's resolved-style, rally #798): the two as one, the application's over the theme's,
+;; by the numbers of the type c. Every element of that type in that state under that theme has the same one (`eq?`). The type is
+;; in the key: two types that one element style styles (#:style) number their properties differently.
+(define (cached-style t c name states style-class)
+  (define key (vector c name (sort states symbol<?) style-class))
+  (define per-theme (hash-ref! cache t make-hash))
+  (hash-ref! per-theme key
+             (lambda ()
+               (define-values (from-app from-theme) (folded-rules t name #f states style-class))
+               (make-resolved-style c (for/fold ([m from-theme]) ([(k v) (in-hash from-app)]) (hash-set m k v))))))
 (define (resolve-look t type-name part states style-class)
   (define l (cached-look t type-name part states style-class))
   (values (look-app l) (look-own l)))
@@ -150,13 +161,12 @@
        (log-rally-error "~a: the theme's element style '~a has no rule for #:style-class '~a; it has: ~a"
                         type-name name style-class (listed (classes-of name)))])))
 
-;; An element's style map: its element style's rules (the theme's, then the application's from
+;; An element's style: its element style's rules (the theme's, then the application's from
 ;; theme-refine) for its states and style class. The element style is its type's, or the one its
 ;; 'style property names. Lookup never walks to another element type.
 (define (apply-style! el t)
   (define style (property el 'style))
   (define class (property el 'style-class))
   (when (or style class) (check-style-names! t (element-type-name (element-type el)) style class))
-  (define l (cached-look t (or style (element-type-name (element-type el))) #f (element-style-states el) class))
-  (set-element-style-map! el (look-merged l))
+  (set-style! el (cached-style t (element-own-type el) (or style (element-type-name (element-type el))) (element-style-states el) class))
   (clear-flag! el 'style))
