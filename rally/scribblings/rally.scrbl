@@ -26,7 +26,7 @@
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/tree/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar? menu-bar*-menus bar-menu* bar-menu? bar-menu*-label bar-menu*-items menu-command* menu-command? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
+                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*-menus bar-menu* bar-menu*-label bar-menu*-items menu-command* menu-command? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
@@ -7974,6 +7974,7 @@ A bar holds actions, and a host shows commands: what each action is now.
 @racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
 shows @racket[icon], also the system's own menu bars on macOS and Windows.}
+@defproc[(menu-command? [v any/c]) boolean?]{}
 @defproc[(menu-bar-with-application [bar menu-bar?] [settings (or/c #f action?)] [about (or/c #f action?)] [own-menu? boolean?])
          menu-bar?]{@racket[bar] with the application's Settings and About where the system expects them. With @racket[own-menu?] the
 system shows them in a menu of the application's, and @racket[bar] is without them. Otherwise each stays where @racket[bar] has it,

@@ -54,7 +54,7 @@
 (test-case "a value the contract refuses is refused by the constructor itself, which names the keyword"
   (check-exn #rx"dial: contract violation.*[(]real-in 0 1[)] for #:value" (lambda () (dial #:value 2)))
   (check-exn #rx"dial: contract violation.*for #:value" (lambda () (dial #:value (signal 2))))
-  (check-exn #rx"[(]-> real[?] any[)][)] for #:on-change" (lambda () (dial #:on-change (lambda () 1))))
+  (check-exn #rx"a procedure of 1 argument for #:on-change" (lambda () (dial #:on-change (lambda () 1))))
   (check-exn #rx"tabs: contract violation.*for #:selected" (lambda () (tabs '() #:selected 'first)))
   (check-exn #rx"grid: contract violation.*for #:columns" (lambda () (grid #:columns '(wide))))
   (check-exn #rx"#:colour" (lambda () (keyword-apply dial '(#:colour) '("red") '())))
