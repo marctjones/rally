@@ -5,6 +5,9 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **Pictures shown at less than half their size are sharp and even** (#759): a scanned page as a thumbnail has all its lines and letters that can be read. Such a picture takes a third more memory from then on.
+- A large repaint, of 4 million pixels or more, is drawn on up to four cores on Linux and Windows, and opaque boxes are filled in a plainer way (#759). A frame no longer sends a leftover message to the log.
+
 ## 0.77, beta (30 December 2026)
 
 **What a person did can be done again**, as a command made afterwards from the steps they pick. No program has to change but one with a `change-command` that says what it `#:gives`; [docs/MIGRATION.md](docs/MIGRATION.md) has it.

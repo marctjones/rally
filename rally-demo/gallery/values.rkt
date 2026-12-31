@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of values and pictures: sliders, progress, switches, radio buttons and a password; icons, a canvas, rows
 ;; that come and go, and slow work.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/promise racket/string
          "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" focus-order headless-click! headless-key! headless-root root-edits root-focus! root-pointer!) "../../rally/draw.rkt")
 (provide (contract-out [value-pages (listof page?)]))
 
@@ -162,6 +162,21 @@
                  #:key 'opened-text)
            (signal-view opened #:key 'opened (lambda (p) (if (picture? p) (canvas (draw-fitted p) #:name "The picture opened" #:width 160 #:height 100) (column))))))
 
+;; A page as a scanner gives it, a picture far larger than it is shown (rally #759). It is made when it is first drawn.
+(define scanned
+  (delay
+    (render-picture 640 830 #:scale 2
+      (lambda (g)
+        (fill-rect! g "white" 0 0 640 830)
+        (fill-rect! g "steelblue" 60 50 300 26)
+        (for ([y (in-range 110 780 15)] [i (in-naturals)] #:unless (= 9 (modulo i 10)))
+          (call-with-translation g 60 y
+            (lambda () (draw-text! g 520 15 "The tenant keeps the premises in good repair and gives notice of any defect at once" (hash 'font (font #:size 11) 'foreground "black")))))))))
+(define ((draw-scanned wide) g w h look)
+  (fill-rect! g "white" 0 0 w h)
+  (draw-image-scaled! g (force scanned) 0 0 w h)
+  (stroke-rect! g "gray" 1 0 0 w h))
+
 (define (pictures-view)
   (define numbers (signal '(3 7 4 9 6)))
   (define names (signal '("Ada" "Grace" "Alan")))
@@ -185,6 +200,10 @@
                     (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:foreground 'accent #:name "Five bars" #:width 240 #:height 90)
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
       (open-picture-section)
+      (section "One scanned page, at a quarter and an eighth of its size"
+               (row #:gap 16 #:align 'end
+                    (for/list ([wide '(320 160)])
+                      (canvas (draw-scanned wide) #:name (format "The page, ~a wide" wide) #:width wide #:height (* 83/64 wide)))))
       (section "Rows that come and go, each with what was typed in it"
                (keyed-view names #:key values #:gap 4
                            (lambda (n) (row #:gap 8 #:align 'center #:key n

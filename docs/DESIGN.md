@@ -694,6 +694,10 @@ fills of what is painted leave it to be seen (`drawing/covered-ground.rkt`, #747
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
 itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour
 give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
+That a clip leaves no trace is also what lets a repaint of 4 million pixels or more be drawn on several cores, a band of rows each (#759). A frame list is gone over once before that, so that the threads only read what they share. An opaque box on whole
+pixels has no edge to round, so it is filled without a shader.
+
+A picture shown at less than half its size is drawn from smaller copies of itself, which it keeps from then on (#759).
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
 (`overflowing-elements`), and the root counts them where it reckons what an element shows: in its damage, in whether a paint goes

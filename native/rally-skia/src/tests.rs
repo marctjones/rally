@@ -968,3 +968,94 @@ fn a_label_is_what_a_paragraph_makes_of_it() {
         }
     }
 }
+
+// ---- several cores, plain boxes and small pictures -------------------------------------------------------------------------
+
+/// A list on a frame of its own size, in so many bands. -> the pixels, the answer, and whether it may be drawn in several
+fn banded(wide: usize, high: usize, scale: f64, ops: &[f64], bands: usize, on: &[u8]) -> (Vec<u8>, usize, bool) {
+    let several = std::cell::Cell::new(false);
+    let mut px = on.to_vec();
+    let frame = frame::Frame { px: px.as_mut_ptr(), wide: wide as i32, high: high as i32, stride: wide * 4 };
+    let bad = with(usize::MAX, |s| unsafe { frame::paint_pixels(frame, s, scale, ops, &[], |_| { several.set(true); bands }) }.ok_or("no frame".into()));
+    (px, bad, several.get())
+}
+fn picture(w: usize, h: usize, at: impl Fn(usize, usize) -> [u8; 4]) -> u32 {
+    let px: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| at(x, y)).collect();
+    unsafe { rs_image(px.as_ptr(), w as i32, h as i32, w * 4) }
+}
+/// Something of every kind that several threads may draw, over all of 1200 x 800 and past its edges.
+fn everything() -> Vec<f64> {
+    let words = shape(&[plain("Words with a "), Run("wave", 17.0, RED, [0.0; 3]), Run(" and a line", 1.0, -1.0, [0.0; 3])], 400.0, 0).0 as f64;
+    let im = picture(300, 200, |x, y| [(x * 5) as u8, (y * 3) as u8, (x * y) as u8, 255]) as f64;
+    let mut o = vec![1.0, 0.0, WHITE, 0.0, 0.0, 1200.0, 800.0];
+    for i in 0..40 {
+        let (x, y) = (i as f64 * 29.7 - 10.0, i as f64 * 20.3 - 7.0);
+        o.extend([2.0, 0.0, 0x80FF0000u32 as f64, x, y, 120.5, 61.3, 9.0, 5.0, 0.0, BLACK, 1.5, 1100.0 - x, y, 90.0, 47.0, 11.0]);
+        o.extend([3.0, 0.0, 0xC00000FFu32 as f64, 2.0, x, 0.0, 1200.0 - x, 799.0, 8.0, 0x60000000u32 as f64, 2.0, 5.0, 17.0, 1.0, 600.0, y, 80.0, 40.0, 6.0]);
+        o.extend([7.0, words, -1.0, 40.0 + x, y, BLACK, 13.0, im, x, 780.0 - y, 131.0, 77.0, 0.0, 0.0, 300.0, 200.0]);
+    }
+    o.extend(oval([0.3, 0.2], 30.0, 1.0));
+    o.extend([vec![20.0, 600.0, 400.0, 31.0, 1.3, 0.8], squares(6.0, &[0.0, RED], &[4.0]), squares(18.0, &[0.0, BLACK, 3.0], &[]), vec![12.0]].concat());
+    o.extend([vec![9.0, 5.0, 12.0, 80.0, 55.0, 11.0, 0.5, 10.0, 15.0, 60.0, 70.0, 1.0, 0.0, BLUE, 0.0, 0.0, 200.0, 200.0, 12.0, 12.0]].concat());
+    o.extend(masked(1.0, &oval([0.0, 0.0], 0.0, 0.0)));
+    o.extend([10.0, 300.0, 200.0, 15.0, 1.0, 1.0, 0.0, 0x80008000u32 as f64, -301.0, -200.5, 1201.0, 2.0, 1.0, 0.0, RED, 200.3, 100.7, 300.4, 200.2, 12.0]);
+    o
+}
+
+#[test]
+fn bands_leave_the_pixels_that_one_thread_does() {
+    let ops = everything();
+    let (w, h) = (1200, 800);
+    let old: Vec<u8> = (0..w * h * 4).map(|i| if i % 4 == 3 { 255 } else { (i * 7) as u8 }).collect();
+    let part = |b: [f64; 4]| [&[9.0][..], &b, &ops, &[12.0]].concat();
+    for scale in [1.0, 1.25, 2.0] {
+        for o in [ops.clone(), part([100.0, 0.0, 300.0, 390.0]), part([0.0, 33.3, 1200.0, 200.0]), [part([10.0, 0.0, 580.0, 300.0]), part([20.0, 310.0, 560.0, 85.0])].concat()] {
+            let (one, bad, several) = banded(w, h, scale, &o, 1, &old);
+            assert!(several && bad == 0, "{}", why());
+            for n in [2, 3, 4] {
+                let (many, bad, _) = banded(w, h, scale, &o, n, &old);
+                assert_eq!(bad, 0);
+                let apart: Vec<u8> = one.iter().zip(&many).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 0).collect();
+                assert!(apart.iter().all(|d| *d == 1) && apart.len() < w * h * 4 / 200, "{n} bands at {scale}: {} bytes, by {:?}", apart.len(), apart.iter().max());
+            }
+        }
+    }
+}
+
+#[test]
+fn bands_say_what_cannot_be_read_and_leave_glass_and_layers_to_one_thread() {
+    let ground = vec![255; W * H * 4];
+    let ok = vec![1.0, 0.0, WHITE, 0.0, 0.0, 400.0, 200.0];
+    assert_eq!(banded(W, H, 1.0, &[ok.clone(), vec![99.0]].concat(), 4, &ground).1, 8);
+    assert_eq!(banded(W, H, 1.0, &[ok.clone(), vec![7.0, 1e9, -1.0, 0.0, 0.0, BLACK]].concat(), 4, &ground).1, 8);
+    let layer = [ok, vec![17.0, rs_layer() as f64, 1.0, 10.0, 10.0, 300.0, 150.0, 1.0, 0.0, 0.0, 1.0, 5.0, 5.0, 0.0, 7.0, 1.0, 0.0, RED, 10.0, 10.0, 200.0, 100.0]].concat();
+    let turned = vec![20.0, 100.0, 90.0, 30.0, 1.0, 1.0, 9.0, 50.0, 50.0, 100.0, 80.0, 1.0, 0.0, RED, 0.0, 0.0, 200.0, 200.0, 12.0, 12.0];
+    let path = [squares(19.0, &[], &[]), vec![2.0, 0.0, RED, 0.0, 0.0, 95.0, 95.0, 9.0, 12.0]].concat();
+    let large = vec![11.0, 0.5, 0.0, 0.0, 400.0, 200.0, 1.0, 0.0, RED, 0.0, 0.0, 200.0, 200.0, 12.0];
+    for o in [glass(10.0), layer, turned, path, large] {
+        let (one, many) = (banded(W, H, 1.0, &o, 1, &ground), banded(W, H, 1.0, &o, 4, &ground));
+        assert!(one == many && one.1 == 0 && !one.2);
+    }
+}
+
+#[test]
+fn a_box_of_one_colour_is_what_the_other_way_draws() {
+    for turned in [0.0, 33.0] {
+        let of = |kind: &[f64]| Shot::of(&[&[20.0, 200.0, 100.0, turned, 1.1, 0.9, 1.0][..], kind, &[50.3, 20.7, 211.4, 99.2, 12.0]].concat());
+        assert_eq!(of(&[0.0, 0xFF3366CCu32 as f64]).apart(&of(&[1.0, 0.0, 0.0, 9.0, 0.0, 2.0, 0.0, 0xFF3366CCu32 as f64, 1.0, 0xFF3366CCu32 as f64])), 0);
+    }
+    assert_eq!(Shot::of(&[1.0, 0.0, 0x80000000u32 as f64, 0.0, 0.0, 400.0, 200.0]).at(5, 5).0, 127);
+}
+
+#[test]
+fn a_picture_shown_small_has_all_its_pixels_in_it() {
+    // one line in eight is black: an eighth of the light is gone, wherever the lines fall
+    let lines = picture(800, 800, |_, y| if y % 8 == 3 { [0, 0, 0, 255] } else { [255; 4] }) as f64;
+    let shown = |side: f64| Shot::of(&[13.0, lines, 0.0, 0.0, side, side, 0.0, 0.0, 800.0, 800.0]);
+    let s = shown(100.0);
+    for y in 5..95 { assert!(s.at(50, y).0.abs_diff(223) <= 2, "row {y}: {:?}", s.at(50, y)); }
+    // a part drawn again is as it was
+    let mut again = Shot(s.0.clone());
+    assert_eq!(again.draw(1.0, &[13.0, lines, 0.0, 0.0, 100.0, 100.0, 0.0, 0.0, 800.0, 800.0], &[13.0, 21.0, 40.0, 33.0]), 0);
+    assert_eq!(s.apart(&again), 0);
+}

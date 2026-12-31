@@ -419,6 +419,8 @@ impl Shaped {
         }
         self.pieces.as_deref().unwrap_or(&[])
     }
+    /// The pieces, if they have been cut
+    pub fn cut_pieces(&self) -> &[Piece] { self.pieces.as_deref().unwrap_or(&[]) }
     /// The same with the glyphs themselves, which is much more to keep, so they are cut each time.
     pub fn glyph_pieces(&mut self, fonts: &Fonts) -> Result<Vec<Piece<Glyphs>>, String> {
         self.lay_again(fonts)?;

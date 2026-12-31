@@ -133,6 +133,12 @@
   (draw! icon)
   (check-eq? (picture-stored icon) (picture-stored icon) "a small one keeps its own"))
 
+(test-case "a picture shown small has all of its pixels in it (#759)"
+  ;; one line in eight is black, so an eighth of the light is gone wherever the lines fall
+  (define lines (render-picture 400 400 (lambda (g) (fill-rect! g "white" 0 0 400 400) (for ([y (in-range 3 400 8)]) (fill-rect! g "black" 0 y 400 1)))))
+  (define small (render-picture 50 50 (lambda (g) (draw-image-scaled! g lines 0 0 50 50))))
+  (for ([y (in-range 5 45)]) (check-within (car (pixel small 25 y)) 223 2 (format "row ~a" y))))
+
 ;; the Linux machines get it with their packages (.github/workflows/test.yml); the other systems have none of their own
 (define pdftotext (find-executable-path "pdftotext"))
 (unless pdftotext

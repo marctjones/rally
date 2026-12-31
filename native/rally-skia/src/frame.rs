@@ -31,12 +31,13 @@
 //! for each. And 3 x0 y0 x1 y1 spread stops | 4 x y rx ry degrees fx fy spread stops: an oval, turned about its middle x y, whose colours
 //! start at fx fy, a place in it as if it were a circle of radius 1 round 0 0 that is not turned. What is past the last stop is, by the
 //! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. A colour is 0xAARRGGBB.
-use crate::{text::Mark, State};
+use crate::{text::{Mark, Shaped}, State};
 use skia_safe::{
     canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
-    Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
+    MipmapMode, Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
 };
+use std::{collections::HashMap, panic, sync::OnceLock, thread};
 
 /// What a list is drawn on. Blur differs: pixels in memory are blurred at a reduced size, and paper gets the tint alone.
 #[derive(Clone, Copy, PartialEq)]
@@ -50,21 +51,178 @@ fn on_gpu(c: &Canvas) -> bool { c.recording_context().is_some() }
 #[cfg(not(target_os = "macos"))]
 fn on_gpu(_: &Canvas) -> bool { false }
 
+/// What drawing reads, once `prepare` has gone over the list: texts whose glyphs are cut and pictures. Kept layers (operation 17) are the
+/// only thing it changes, and None where several threads draw at once.
+struct Held<'a> { texts: &'a HashMap<u32, Shaped>, images: &'a HashMap<u32, Image>, layers: Option<&'a mut HashMap<u32, Layer>> }
+impl<'a> Held<'a> {
+    fn own(s: &'a mut State) -> Held<'a> { Held { texts: &s.texts, images: &s.images, layers: Some(&mut s.layers) } }
+}
+
 /// -> 0, or 1 more than the word the list could not be read at
 pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], on: On) -> usize {
-    let mut run = |clip: Option<&[f64]>| {
-        let base = c.save();
-        c.scale((scale as f32, scale as f32));
-        let within = if on == On::Pixels { Some(narrowed(c, whole(c), clip.map(rect))) }
-                     else { if let Some(d) = clip { c.clip_rect(rect(d), ClipOp::Intersect, false); } None };
-        let mut r = Reader { ops, at: 0 };
-        let mut start = 0;
-        let whole = play(c, s, &mut r, on, within, on.edges(), &mut start).is_some();
-        c.restore_to_count(base);
-        if whole { 0 } else { start + 1 }
+    prepare(s, scale, ops, on);
+    let mut s = Held::own(s);
+    if rects.is_empty() { return laid(c, &mut s, scale, ops, None, on, None) }
+    rects.chunks_exact(4).map(|d| laid(c, &mut s, scale, ops, Some(d), on, None)).max().unwrap_or(0)
+}
+/// The list on c, or what of it is in a rectangle (in units) or in a band (in pixels). -> as paint
+fn laid(c: &Canvas, s: &mut Held, scale: f64, ops: &[f64], part: Option<&[f64]>, on: On, band: Option<Clip>) -> usize {
+    let base = c.save();
+    c.scale((scale as f32, scale as f32));
+    let within = if on == On::Pixels { Some(narrowed(c, band.unwrap_or_else(|| Clip::all(c)), part.map(rect))) }
+                 else { if let Some(d) = part { c.clip_rect(rect(d), ClipOp::Intersect, false); } None };
+    let mut start = 0;
+    let whole = play(c, s, &mut Reader { ops, at: 0 }, on, within, on.edges(), &mut start).is_some();
+    c.restore_to_count(base);
+    if whole { 0 } else { start + 1 }
+}
+
+// ---- several cores -----------------------------------------------------------------------------------------------------
+//
+// A large part of a frame in memory is drawn in bands of whole rows, a thread each, which all play the whole list, each in a clip of
+// its own: most of the time goes into filling pixels and not into reading the list. The pixels are the ones that a single
+// thread draws, since a clip here leaves no trace (see below), but for a shade of 1 in 255 in some that an edge covers in part.
+
+/// A frame in memory: BGRA, premultiplied
+#[derive(Clone, Copy)]
+pub struct Frame { pub px: *mut u8, pub wide: i32, pub high: i32, pub stride: usize }
+impl Frame {
+    /// draw on its canvas. None when Skia takes no such frame
+    /// # Safety
+    /// px has stride x high bytes. Threads that do this at once draw on pixels of their own each.
+    unsafe fn on<T>(&self, draw: impl FnOnce(&Canvas) -> T) -> Option<T> {
+        let bytes = std::slice::from_raw_parts_mut(self.px, self.stride * self.high as usize);
+        surfaces::wrap_pixels(&crate::info(self.wide, self.high), bytes, self.stride, None).map(|mut s| draw(s.canvas()))
+    }
+}
+/// What goes to another thread. The threads only read what they share, whose counts of references Skia keeps in one step each, and the
+/// caller waits for them inside the library's lock.
+struct Across<T>(T);
+unsafe impl<T> Send for Across<T> {}
+impl<T> Across<T> { fn get(self) -> T { self.0 } }
+
+/// How many bands for so many pixels. Each band costs a thread's start and going over the whole list, some 0.3 ms of a processor. Measured on
+/// four cores, a frame of 5 million pixels takes 15 to 40 % less time so, one of 3 million little less, and one of 1 million more.
+pub fn bands(pixels: usize) -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    if pixels < LEAST { return 1 }
+    *CORES.get_or_init(|| thread::available_parallelism().map_or(1, |n| n.get().min(4)))
+}
+const LEAST: usize = 4_000_000;
+
+/// paint for a frame in memory, in as many bands as `bands` says for the count of pixels it may change. None: Skia took no such frame
+/// # Safety
+/// As Frame::on
+pub unsafe fn paint_pixels(f: Frame, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], bands: impl Fn(usize) -> usize) -> Option<usize> {
+    if !rects.is_empty() { return f.on(|c| paint(c, s, scale, ops, rects, On::Pixels)) }
+    let all = IRect::from_wh(f.wide, f.high);
+    let split = prepare(s, scale, ops, On::Pixels).and_then(|t| t.apart(all)).map(|(b, pixels)| (b, bands(pixels) as i32));
+    let Some((b, n)) = split.filter(|(b, n)| *n > 1 && f.wide >= 2 * n && b.height() >= 4 * n) else {
+        return f.on(|c| laid(c, &mut Held::own(s), scale, ops, None, On::Pixels, None))
     };
-    if rects.is_empty() { return run(None) }
-    rects.chunks_exact(4).map(|d| run(Some(d))).max().unwrap_or(0)
+    // The first row and the last come after the bands, which borrow pixels of them (Clip::pins)
+    let (top, bottom) = (b.top.max(1), b.bottom.min(f.high - 1));
+    let row = |i: i32| top + ((bottom - top) as i64 * i as i64 / n as i64) as i32;
+    let (texts, images) = (&s.texts, &s.images);
+    let draw = |shown: IRect, nth: Option<i32>| unsafe {
+        f.on(|c| laid(c, &mut Held { texts, images, layers: None }, scale, ops, None, On::Pixels, Some(Clip { shown, band: nth.map(|n| (n, shown.top, all)) })))
+    };
+    let band = |i: i32| draw(IRect::new(0, row(i), f.wide, row(i + 1)), Some(i));
+    let mut bad = thread::scope(|scope| {
+        let others: Vec<_> = (1..n).map(|i| {
+            let work = Across(&band);
+            (i, thread::Builder::new().name("rally-skia".into()).spawn_scoped(scope, move || Across(work.get()(i))))
+        }).collect();
+        let first = band(0);
+        // one that could not be started is drawn here
+        others.into_iter().map(|(i, t)| match t { Ok(t) => t.join().map_or_else(|e| panic::resume_unwind(e), Across::get), Err(_) => band(i) }).fold(first, |a, b| a.max(b))
+    });
+    for y in [0, f.high - 1] { if b.top <= y && y < b.bottom { bad = bad.max(draw(IRect::new(0, y, f.wide, y + 1), None)); } }
+    bad
+}
+
+/// What a list is, as far as drawing it in bands goes.
+struct Survey { boxes: Vec<IRect>, everywhere: bool, layered: f64, alone: bool }
+impl Survey {
+    /// Where it may change something in the frame, and in how many pixels; None: it is for one thread. That is so for glass, which reads
+    /// what the rows round it hold; for layers; for large pictures of their own, of which each band would make all; and for a clip that
+    /// the canvas has itself, a path's or a turned box's, whose bounds then take pins in other bands (Clip::pins).
+    fn apart(&self, all: IRect) -> Option<(IRect, usize)> {
+        if self.alone { return None }
+        let boxes = if self.everywhere { vec![all] } else { self.boxes.iter().filter_map(|b| IRect::intersect(b, &all)).collect() };
+        let size = |b: &IRect| b.width() as f64 * b.height() as f64;
+        let pixels = boxes.iter().map(size).sum::<f64>().min(size(&all));
+        let around = boxes.into_iter().reduce(|a, b| IRect::new(a.left.min(b.left), a.top.min(b.top), a.right.max(b.right), a.bottom.max(b.bottom)))?;
+        (self.layered <= pixels / 4.0).then_some((around, pixels as usize))
+    }
+}
+/// Goes over a list before it is drawn: cuts the glyphs of its texts, and gives a picture that is shown small its smaller copies, so
+/// that drawing changes neither. None where the list cannot be read, which drawing it will tell.
+fn prepare(s: &mut State, scale: f64, ops: &[f64], on: On) -> Option<Survey> {
+    let mut t = Survey { boxes: Vec::new(), everywhere: false, layered: 0.0, alone: false };
+    survey(s, ops, Matrix::scale((scale as f32, scale as f32)), on, true, &mut t).map(|_| t)
+}
+fn survey(s: &mut State, ops: &[f64], m: Matrix, on: On, outer: bool, t: &mut Survey) -> Option<()> {
+    let mut r = Reader { ops, at: 0 };
+    let mut open = vec![m];
+    while r.at < ops.len() {
+        let m = *open.last()?;
+        let first = outer && open.len() == 1;     // in no group
+        let op = r.n()? as i32;
+        let mut place = None;
+        match op {
+            1 => { r.pass_paint()?; place = Some(rect(r.take(4)?)); }
+            2..=4 => { r.pass_paint()?; r.take(5)?; }
+            5 => { r.pass_paint()?; r.take(6)?; }
+            6 => { r.pass_paint()?; r.pass_path()?; }
+            18 => { r.pass_paint()?; r.take(1)?; r.pass_path()?; }
+            21 => { r.pass_paint()?; r.take(5)?; r.pass_pen()?; }
+            22 => { r.pass_paint()?; r.take(1)?; r.pass_pen()?; r.pass_path()?; }
+            7 => { let o = r.take(5)?; s.texts.get_mut(&(o[0] as u32))?.pieces(); }
+            8 => { r.take(10)?; }
+            9 => { place = Some(rect(r.take(4)?)); t.alone |= !m.rect_stays_rect(); open.push(m); }
+            10 => { r.take(2)?; open.push(m); }
+            11 | 23 => {
+                r.take(1)?;
+                let b = m.map_rect(rect(r.take(4)?)).0;
+                t.layered += b.width() as f64 * b.height() as f64;
+                if op == 23 { let n = r.n()? as usize; let _ = survey(s, r.take(n)?, m, on, false, t); t.layered += b.width() as f64 * b.height() as f64; }
+                open.push(m);
+            }
+            12 => { open.pop(); if open.is_empty() { return None } continue }
+            13 => {
+                let o = r.take(9)?;
+                let id = o[0] as u32;
+                let im = s.images.get(&id)?;
+                if on != On::Paper && !im.has_mipmaps() && small(&m, &rect(&o[1..5]), &rect(&o[5..9])) {
+                    if let Some(im) = im.with_default_mipmaps() { s.images.insert(id, im); }
+                }
+            }
+            14 => { r.take(8)?; t.alone = true; }
+            15 => { r.take(1)?; continue }
+            16 => { place = Some(rect(r.take(4)?)); }
+            17 => {
+                let o = r.take(12)?;
+                let n = r.n()? as usize;
+                r.take(n.checked_mul(2)?)?;
+                let count = r.n()? as usize;
+                let own = Matrix::new_all(o[6] as f32, o[8] as f32, o[10] as f32, o[7] as f32, o[9] as f32, o[11] as f32, 0.0, 0.0, 1.0);
+                t.alone = true;
+                // what is wrong in it, or in a mask, matters only when it is drawn, which a kept one is not
+                let _ = survey(s, r.take(count)?, Matrix::concat(&m, &own), on, false, t);
+            }
+            19 => { r.pass_path()?; t.alone = true; open.push(m); }
+            20 => {
+                let o = r.take(5)?;
+                let mut turned = m;
+                turned.pre_rotate(o[2] as f32, None).pre_scale((o[3] as f32, o[4] as f32), None);
+                open.push(turned);
+            }
+            _ => return None,
+        }
+        if first { match place { Some(b) => t.boxes.push(m.map_rect(b).0.with_outset((1.0, 1.0)).round_out()), None => t.everywhere = true } }
+    }
+    (open.len() == 1).then_some(())
 }
 
 pub fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].max(0.0) as f32, o[3].max(0.0) as f32) }
@@ -88,6 +246,11 @@ pub fn read_path(r: &mut Reader) -> Option<Path> {
 pub fn color(v: f64) -> Color { Color::new(v as u32) }
 pub fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
 fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
+/// Whether a picture is shown at less than half its size. Four pixels of it then are not all there is under one of the canvas's, so what
+/// they leave out would be missing or flicker; it is drawn from copies of it at a half, a quarter and so on of its size.
+fn small(m: &Matrix, to: &Rect, of: &Rect) -> bool {
+    to.width() * m.scale_x().hypot(m.skew_y()) < 0.499 * of.width() || to.height() * m.skew_x().hypot(m.scale_y()) < 0.499 * of.height()
+}
 
 /// A paint of one colour, with smooth edges. On Windows and Linux Skia has a second, older way to draw on BGRA pixels, which rounds
 /// a smooth edge's pixels one way in pairs and another in runs, so a part painted again would differ from the whole by a shade. A
@@ -141,6 +304,17 @@ impl<'a> Reader<'a> {
         match sh { Some(sh) => { p.set_shader(sh); } None => { p = solid(*cs.last()?); } }   // a gradient of no length
         Some(p)
     }
+    /// Past a paint, a pen and a path
+    fn pass_paint(&mut self) -> Option<()> {
+        let n = match self.n()? as i32 { 0 => return self.take(1).map(|_| ()), 1 => 4, 2 => 3, 3 => 5, 4 => 8, _ => return None };
+        self.take(n)?;
+        let stops = self.n()? as usize;
+        self.take(stops.checked_mul(2)?).map(|_| ())
+    }
+    fn pass_pen(&mut self) -> Option<()> { self.take(4)?; let n = self.n()? as usize; self.take(n).map(|_| ()) }
+    fn pass_path(&mut self) -> Option<()> { self.take(2)?; let n = self.n()? as usize; self.take(n).map(|_| ()) }
+    /// Whether what comes next is the paint of one colour that lets nothing through
+    fn opaque(&self) -> Option<Color> { match self.ops.get(self.at..self.at + 2)? { [0.0, ink] if color(*ink).a() == 255 => Some(color(*ink)), _ => None } }
     fn stroke(&mut self, c: &Canvas, on: On) -> Option<Paint> { let mut p = self.paint(c, on)?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
     /// Puts a pen's cap and join on p. -> its dashes, if it has any
     pub fn pen(&mut self, p: &mut Paint) -> Option<Option<PathEffect>> {
@@ -198,34 +372,50 @@ pub fn dashed(path: Path, p: &Paint, dashes: Option<PathEffect>) -> (Path, Paint
 // another clip, and a part of a window painted again would not match what is round it. A clip there is therefore not the
 // canvas's. `play` holds it, in the canvas's pixels, passes over what lies outside it, and lays it round one drawing at a time
 // where that reaches past it: for a smoothed edge as a region with the same bounds as the whole canvas, by way of the pixels at
-// two of its corners, which get back what they held. The GPU and paper have the canvas's own clip, and None here.
+// two of its corners (or others: Clip::pins), which get back what they held. The GPU and paper have the canvas's own clip, and None here.
 
+/// A clip in a canvas's pixels. band: which of the bands this is that are drawn at once, its first row, and the whole frame.
+#[derive(Clone, Copy)]
+struct Clip { shown: IRect, band: Option<(i32, i32, IRect)> }
+impl Clip {
+    fn all(c: &Canvas) -> Clip { Clip { shown: whole(c), band: None } }
+    fn none(self) -> Clip { Clip { shown: IRect::new_empty(), ..self } }
+    /// Pixels that give a region the bounds of all the canvas. Those of a band are no other's: a pixel of the frame's first row and one of
+    /// its last, which no band draws, and the ends of its own first row. In a layer all pixels are the band's. Nothing else gives a canvas other
+    /// bounds than the frame's in a band (Survey::apart).
+    fn pins(&self, all: IRect) -> Vec<IPoint> {
+        match self.band {
+            Some((nth, top, frame)) if frame == all => vec![(nth, all.top).into(), (nth, all.bottom - 1).into(), (all.left, top).into(), (all.right - 1, top).into()],
+            _ => vec![(all.left, all.top).into(), (all.right - 1, all.bottom - 1).into()],
+        }
+    }
+}
 /// All the canvas's pixels, which in a layer are the layer's.
 fn whole(c: &Canvas) -> IRect { c.device_clip_bounds().unwrap_or_else(IRect::new_empty) }
 /// The part of a clip that is in a rectangle too.
-fn narrowed(c: &Canvas, clip: IRect, by: Option<Rect>) -> IRect {
+fn narrowed(c: &Canvas, clip: Clip, by: Option<Rect>) -> Clip {
     let Some(b) = by else { return clip };
-    IRect::intersect(&clip, &c.local_to_device_as_3x3().map_rect(b).0.round()).unwrap_or_else(IRect::new_empty)
+    Clip { shown: IRect::intersect(&clip.shown, &c.local_to_device_as_3x3().map_rect(b).0.round()).unwrap_or_else(IRect::new_empty), ..clip }
 }
 /// The pixels that something drawn in b may change.
 fn reach(c: &Canvas, b: Rect) -> IRect { c.local_to_device_as_3x3().map_rect(b).0.with_outset((2.0, 2.0)).round_out() }
 
-/// What to go back to after a clip was laid: the canvas's saves, and what the corners held.
-struct Cut { saves: usize, corners: Vec<(IPoint, [u8; 4])> }
+/// What to go back to after a clip was laid: the canvas's saves, and what the pins held.
+struct Cut { saves: usize, pins: Vec<(IPoint, [u8; 4])> }
 /// Lays the clip round something that is drawn in b. None when nothing of that is inside it.
-fn cut(c: &Canvas, clip: Option<IRect>, b: Rect, smooth: bool) -> Option<Cut> {
-    let mut cut = Cut { saves: c.save_count(), corners: Vec::new() };
+fn cut(c: &Canvas, clip: Option<Clip>, b: Rect, smooth: bool) -> Option<Cut> {
+    let mut cut = Cut { saves: c.save_count(), pins: Vec::new() };
     let Some(clip) = clip else { return Some(cut) };
     let all = whole(c);
     let b = IRect::intersect(&reach(c, b), &all)?;
-    IRect::intersect(&clip, &b)?;
-    if clip.contains(b) { return Some(cut) }
-    let mut shown = Region::from_rect(clip);
+    IRect::intersect(&clip.shown, &b)?;
+    if clip.shown.contains(b) { return Some(cut) }
+    let mut shown = Region::from_rect(clip.shown);
     if smooth {
-        for p in [IPoint::new(all.left, all.top), IPoint::new(all.right - 1, all.bottom - 1)] {
-            if clip.contains(p) { continue }
+        for p in clip.pins(all) {
+            if clip.shown.contains(p) { continue }
             if let Some(held) = pixel(c, p, None) {
-                cut.corners.push((p, held));
+                cut.pins.push((p, held));
                 shown.op_rect(IRect::from_xywh(p.x, p.y, 1, 1), skia_safe::region::RegionOp::Union);
             }
         }
@@ -236,7 +426,7 @@ fn cut(c: &Canvas, clip: Option<IRect>, b: Rect, smooth: bool) -> Option<Cut> {
 }
 fn mend(c: &Canvas, cut: Cut) {
     c.restore_to_count(cut.saves);
-    for (p, held) in cut.corners { pixel(c, p, Some(held)); }
+    for (p, held) in cut.pins { pixel(c, p, Some(held)); }
 }
 /// What a pixel of the canvas, or of the layer being drawn, holds; and then it holds `new`.
 fn pixel(c: &Canvas, p: IPoint, new: Option<[u8; 4]>) -> Option<[u8; 4]> {
@@ -276,7 +466,7 @@ impl Snap {
 }
 
 /// What a group goes back to at its end. picture: whether it is a picture of its own. mask: what is laid on that then
-struct Open<'a> { edges: Edges, clip: Option<IRect>, cut: Cut, picture: bool, mask: Option<Mask<'a>> }
+struct Open<'a> { edges: Edges, clip: Option<Clip>, cut: Cut, picture: bool, mask: Option<Mask<'a>> }
 /// light: by its lightness, and not by its alpha alone
 #[derive(Clone, Copy)]
 pub struct Mask<'a> { pub light: bool, pub b: Rect, ops: &'a [f64] }
@@ -292,7 +482,7 @@ impl<'a> Mask<'a> {
     /// is cut at the box itself, for what is past the mask is not masked in a PDF
     fn layer(&self, on: On) -> Rect { if on == On::Paper { self.b.with_outset((2.0, 2.0)) } else { self.b } }
     /// Draws it on what is there, by p, with its lightness as alpha. A page is given it as a picture where that is asked for
-    fn draw(&self, c: &Canvas, s: &mut State, mut p: Paint, on: On, clip: Option<IRect>, edges: Edges) -> Option<()> {
+    fn draw(&self, c: &Canvas, s: &mut Held, mut p: Paint, on: On, clip: Option<Clip>, edges: Edges) -> Option<()> {
         if self.light { p.set_color_filter(luma_color_filter::new()); }
         c.save_layer(&SaveLayerRec::default().bounds(&self.layer(on)).paint(&p));
         if on == On::Paper { c.clip_rect(self.b, ClipOp::Intersect, true); }
@@ -302,6 +492,10 @@ impl<'a> Mask<'a> {
     }
     /// A picture of it, k pixels to a unit from the box's top left on, whose alpha is how much shows. None: it could not be read or made
     pub fn picture(&self, s: &mut State, k: f32) -> Option<Image> {
+        prepare(s, k as f64, self.ops, On::Paper);
+        self.pictured(&mut Held::own(s), k)
+    }
+    fn pictured(&self, s: &mut Held, k: f32) -> Option<Image> {
         let side = |v: f32| ((v * k).ceil() as i32).max(1);
         let mut own = surfaces::raster_n32_premul((side(self.b.width()), side(self.b.height())))?;
         let c = own.canvas();
@@ -310,13 +504,13 @@ impl<'a> Mask<'a> {
         Some(own.image_snapshot())
     }
     /// Leaves of the layer it is drawn on what it shows.
-    fn lay(&self, c: &Canvas, s: &mut State, on: On, clip: Option<IRect>, edges: Edges) -> Option<()> {
+    fn lay(&self, c: &Canvas, s: &mut Held, on: On, clip: Option<Clip>, edges: Edges) -> Option<()> {
         let mut p = Paint::default();
         p.set_blend_mode(BlendMode::DstIn);
         // a PDF of Skia's masks by alpha alone; it would make a picture itself, of 72 dots to the inch
         if on == On::Paper && self.light {
             let k = dots(size_of(&c.local_to_device_as_3x3()), self.b);
-            let im = self.picture(s, k)?;
+            let im = self.pictured(s, k)?;
             let to = Rect::from_xywh(self.b.left, self.b.top, im.width() as f32 / k, im.height() as f32 / k);
             c.draw_image_rect_with_sampling_options(&im, None, to, linear(), &p);
             return Some(())
@@ -333,13 +527,21 @@ pub fn dots(larger: f32, b: Rect) -> f32 { (DOTS / 72.0 * larger).min(MOST / b.w
 pub fn size_of(m: &Matrix) -> f32 { m.scale_x().hypot(m.skew_y()).max(m.skew_x().hypot(m.scale_y())).clamp(0.05, 50.0) }
 
 /// None when the list cannot be read; `start` is then the operation that was wrong.
-fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRect>, mut edges: Edges, start: &mut usize) -> Option<()> {
+fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>, mut edges: Edges, start: &mut usize) -> Option<()> {
     let mut open: Vec<Open> = Vec::new();
     // draws in a box, inside the clip
-    let within = |clip: Option<IRect>, b: Rect, smooth: bool, draw: &dyn Fn()| if let Some(held) = cut(c, clip, b, smooth) { draw(); mend(c, held); };
+    let within = |clip: Option<Clip>, b: Rect, smooth: bool, draw: &dyn Fn()| if let Some(held) = cut(c, clip, b, smooth) { draw(); mend(c, held); };
     while r.at < r.ops.len() {
         *start = r.at;
         match r.n()? as i32 {
+            // filled the plain way, as fast as pixels can be written: a whole pixel of one colour is that colour, whoever puts it there
+            1 if edges != Edges::Smooth && r.opaque().is_some() => {
+                let mut p = Paint::default();
+                p.set_color(r.opaque()?);
+                r.pass_paint()?;
+                let b = rect(r.take(4)?);
+                within(clip, b, false, &|| { c.draw_rect(b, &p); });
+            }
             1 => { let mut p = r.paint(c, on)?; let b = rect(r.take(4)?); p.set_anti_alias(edges == Edges::Smooth); within(clip, b, edges == Edges::Smooth, &|| { c.draw_rect(b, &p); }); }
             2 => { let mut p = r.paint(c, on)?; let b = rect(r.take(4)?); let q = r.f()?; p.set_anti_alias(edges != Edges::Hard); within(clip, b, true, &|| { c.draw_round_rect(b, q, q, &p); }); }
             op @ (3 | 21) => {
@@ -379,14 +581,14 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 within(clip, b, true, &|| { c.draw_path(&path, &p); });
             }
             19 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
                 c.save();
                 let path = read_path(r)?;
                 c.clip_path(&path, ClipOp::Intersect, true);
                 if let Some(all) = clip { clip = Some(narrowed(c, all, Some(*path.bounds()))); }
             }
             20 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
                 c.save();
                 let o = r.take(5)?;
                 c.translate(point(o[0], o[1]));
@@ -396,12 +598,12 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
             }
             7 => {
                 let o = r.take(5)?;
-                let t = s.texts.get_mut(&(o[0] as u32))?;
+                let t = s.texts.get(&(o[0] as u32))?;
                 let only = if o[1] < 0.0 { None } else { Some(o[1] as usize) };
                 let (x, y) = match only { None => (o[2], o[3]), Some(l) => { let (left, base) = t.origin(l)?; (o[2] - left, o[3] - base) } };
                 let mut p = Paint::default();
                 p.set_anti_alias(true);
-                for piece in t.pieces().iter().filter(|p| only.is_none_or(|l| p.line == l)) {
+                for piece in t.cut_pieces().iter().filter(|p| only.is_none_or(|l| p.line == l)) {
                     p.set_color(piece.ink.map(Color::new).unwrap_or(color(o[4])));
                     match &piece.mark {
                         Mark::Glyphs(b) => within(clip, b.bounds().with_offset(point(x, y)), false, &|| { c.draw_text_blob(b, point(x, y), &p); }),
@@ -427,7 +629,7 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 within(clip, b.with_outset((far, far)), true, &|| { c.draw_round_rect(b, q, q, &p); });
             }
             op @ (9 | 10) => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
                 c.save();
                 if op == 10 { let o = r.take(2)?; c.translate(point(o[0], o[1])); }
                 else {
@@ -443,18 +645,18 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 // where none of it shows, what is in it is read and passed over
                 let held = cut(c, clip, b, true);
                 let shows = held.is_some();
-                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), corners: Vec::new() }), picture: true, mask: None });
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), pins: Vec::new() }), picture: true, mask: None });
                 if shows { c.save_layer_alpha_f(b, a.clamp(0.0, 1.0)); }
-                clip = clip.map(|all| if shows { narrowed(c, all, Some(b)) } else { IRect::new_empty() });
+                clip = clip.map(|all| if shows { narrowed(c, all, Some(b)) } else { all.none() });
             }
             23 => {
                 let m = Mask::read(r)?;
                 let held = cut(c, clip, m.b, true);
                 let shows = held.is_some();
-                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), corners: Vec::new() }), picture: true, mask: shows.then_some(m) });
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), pins: Vec::new() }), picture: true, mask: shows.then_some(m) });
                 if shows { c.save_layer(&SaveLayerRec::default().bounds(&m.layer(on))); }
                 if shows && on == On::Paper { c.save(); c.clip_rect(m.b, ClipOp::Intersect, true); }
-                clip = clip.map(|all| if shows { narrowed(c, all, Some(m.b)) } else { IRect::new_empty() });
+                clip = clip.map(|all| if shows { narrowed(c, all, Some(m.b)) } else { all.none() });
             }
             12 => {
                 let g = open.pop()?;
@@ -469,7 +671,9 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 let o = r.take(9)?;
                 let im = s.images.get(&(o[0] as u32))?;
                 let to = rect(&o[1..5]);
-                within(clip, to, false, &|| { c.draw_image_rect_with_sampling_options(im, Some((&rect(&o[5..9]), SrcRectConstraint::Fast)), to, linear(), &Paint::default()); });
+                let of = rect(&o[5..9]);
+                let how = if on != On::Paper && small(&c.local_to_device_as_3x3(), &to, &of) { SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear) } else { linear() };
+                within(clip, to, false, &|| { c.draw_image_rect_with_sampling_options(im, Some((&of, SrcRectConstraint::Fast)), to, how, &Paint::default()); });
             }
             14 => {
                 let o = r.take(8)?;
@@ -514,7 +718,7 @@ fn filtered(filters: &[f64], k: f32) -> Option<ImageFilter> {
 }
 /// Operation 17. One that is neither kept nor moved is a layer of the canvas itself. Any other is drawn upright on a surface of
 /// its own, on the canvas's pixels, and that is laid through the matrix.
-fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64], on: On, clip: Option<IRect>) -> Option<()> {
+fn layer(c: &Canvas, s: &mut Held, o: &[f64], filters: &[f64], content: &[f64], on: On, clip: Option<Clip>) -> Option<()> {
     let mut inner = Reader { ops: content, at: 0 };
     let mut at = 0;
     let (id, b, t) = (o[0] as u32, rect(&o[2..6]), &o[6..12]);
@@ -528,7 +732,7 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
         c.save();
         c.concat(&matrix);
         c.save_layer(&SaveLayerRec::default().bounds(&b).paint(&p));
-        let read = play(c, s, &mut inner, if on == On::Pixels { On::Gpu } else { on }, clip.map(|_| whole(c)), on.edges(), &mut at);
+        let read = play(c, s, &mut inner, if on == On::Pixels { On::Gpu } else { on }, clip.map(|_| Clip::all(c)), on.edges(), &mut at);
         c.restore();
         c.restore();
         mend(c, held);
@@ -549,7 +753,7 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
     let fit = (8192.0 / (wide * sx).max(high * sy).max(1.0)).min(larger);
     let (kx, ky) = (sx * fit, sy * fit);
     let made = [o[1], left, top, wide, high, kx, ky];
-    let kept = s.layers.get(&id).filter(|l| id != 0 && l.made == made && l.image.is_texture_backed() == on_gpu(c)).map(|l| l.image.clone());
+    let kept = s.layers.as_ref()?.get(&id).filter(|l| id != 0 && l.made == made && l.image.is_texture_backed() == on_gpu(c)).map(|l| l.image.clone());
     let image = match kept {
         Some(image) => image,
         None => {
@@ -559,9 +763,9 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
             canvas.clear(Color::TRANSPARENT);
             canvas.scale((kx as f32, ky as f32));
             canvas.translate(point(-left, -top));
-            play(canvas, s, &mut inner, on, clip.map(|_| whole(canvas)), on.edges(), &mut at)?;
+            play(canvas, s, &mut inner, on, clip.map(|_| Clip::all(canvas)), on.edges(), &mut at)?;
             let image = own.image_snapshot();
-            if id != 0 { s.layers.insert(id, Layer { made, image: image.clone() }); }
+            if id != 0 { s.layers.as_mut()?.insert(id, Layer { made, image: image.clone() }); }
             image
         }
     };
@@ -579,10 +783,10 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
 }
 
 /// Glass. On::Gpu here means: let Skia blur what is there at its full size, which on the processor takes 5 to 10 times as long.
-fn glass(c: &Canvas, b: Rect, radius: f32, sigma: f32, saturation: f32, tint: Color, on: On, clip: Option<IRect>) {
+fn glass(c: &Canvas, b: Rect, radius: f32, sigma: f32, saturation: f32, tint: Color, on: On, clip: Option<Clip>) {
     c.save();
     c.clip_rrect(RRect::new_rect_xy(b, radius, radius), ClipOp::Intersect, true);
-    if let Some(clip) = clip { c.clip_region(&Region::from_rect(clip), ClipOp::Intersect); }     // after its round corners, which are then whole
+    if let Some(clip) = clip { c.clip_region(&Region::from_rect(clip.shown), ClipOp::Intersect); }     // after its round corners, which are then whole
     let stronger = |f: Option<ImageFilter>| {
         if (saturation - 1.0).abs() < 1e-3 { return f }
         let mut m = ColorMatrix::default();

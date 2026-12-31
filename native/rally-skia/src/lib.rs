@@ -161,8 +161,8 @@ pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize
     let (ops, rects) = (many(ops, len), many(rects, nrects.saturating_mul(4)));
     with(1, |s| {
         if px.is_null() || w <= 0 || h <= 0 || stride < 4 * w as usize { return Err(format!("a frame of {w} x {h} with rows of {stride} bytes")) }
-        let mut surface = surfaces::wrap_pixels(&info(w, h), slice::from_raw_parts_mut(px, stride * h as usize), stride, None).ok_or("Skia took no such frame")?;
-        Ok(frame::paint(surface.canvas(), s, scale, ops, rects, frame::On::Pixels))
+        let frame = frame::Frame { px, wide: w, high: h, stride };
+        frame::paint_pixels(frame, s, scale, ops, rects, frame::bands).ok_or("Skia took no such frame".into())
     })
 }
 /// A PDF, written a page at a time (pdf.rs). title: may be empty. -> its id, which rs_pdf_end ends

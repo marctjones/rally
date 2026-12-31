@@ -46,6 +46,9 @@ compile Skia, since none is published that way (rust-skia #616). One that `cargo
 
 ## What a caller has to know
 
+- `rs_paint` draws a list that changes 4 million pixels or more in up to four bands of rows, a thread each, unless it has glass, a layer, a clip by a path or by a turned box, or large groups with an opacity or a mask. The pixels are those that one thread
+  draws, but for a shade of 1 in 255 in some that an edge covers in part. It returns when all are done. With one core, or where no thread can be started, the caller's draws all of it.
+- A picture shown at less than half its size is drawn from smaller copies of it, which it is given the first time and keeps: a third more memory. Pages are given the picture as it is.
 - Justified lines are as wide as the width given, and wrap where the same text does at its start. The last line, one that a line break
   ends and one with no place to widen are not. The spaces a line starts with, and all up to its last tab, are as they were.
 - Text that is all of one colour is shaped without it, and each drawing names it. A run may have a colour of its own.
