@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What changed in an element: its flags and states, and what of the window that damages, cut by what clips.
-(require "../../base/geom.rkt" "type.rkt" "node.rkt" "base.rkt" "reading.rkt")
+(require "../../base/geom.rkt" "type.rkt" "node.rkt" "base.rkt" "slots.rkt" "reading.rkt")
 (provide refresh-type! set-style-map! has-state? add-state! remove-state! claim-press! set-state! flag? clear-flag! invalidate! damage!
          mark-repaint! mark-asked! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors
          mark-subtree! invalidate-subtree!)
@@ -9,7 +9,7 @@
 (define (refresh-type! el)
   (define now (type-of el))
   (and (not (eq? now (element-type el)))
-       (begin (set-element-type! el now) (invalidate! el all-kinds) #t)))
+       (begin (slots-retyped! el now) (invalidate! el all-kinds) #t)))
 
 ;; An element's style map, set by style.rkt: a style may give context too.
 (define (set-style-map! el m)

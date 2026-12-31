@@ -96,9 +96,9 @@
 ;;   marks.rkt      flags, states, damage and clips                 attached.rkt  what lives while it is in a root
 ;;   writing.rkt    a property set, bound, watched                  carrying.rkt  the person's state, to a new element
 ;;   children.rkt   children put in and taken out                   define.rkt    define-element and its constructor
-;;   inputs.rkt     what an element is made from, as a value
+;;   inputs.rkt     what an element is made from, as a value        slots.rkt     what it was given, by the properties' numbers
 (require (only-in "property.rkt" takes/c) "element/type.rkt" "element/node.rkt" "element/base.rkt" "element/reading.rkt" "element/marks.rkt" "element/attached.rkt"
-         "element/writing.rkt" "element/carrying.rkt" "element/children.rkt" "element/define.rkt" "element/inputs.rkt")
+         "element/slots.rkt" "element/writing.rkt" "element/carrying.rkt" "element/children.rkt" "element/define.rkt" "element/inputs.rkt")
 (provide define-element properties define-properties define-constructor (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -110,6 +110,7 @@
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
+         slot-property slot-index slot-ref slot-values check-slots! call-with-slot-checks property-name-number
          append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
          element-absolute-bounds element-descendants entries-within
          add-state! remove-state! has-state? set-state! claim-press!

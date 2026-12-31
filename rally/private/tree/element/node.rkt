@@ -27,6 +27,9 @@
 (struct element (id [type #:mutable] [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
                  ;; locals: the properties set on it, an immutable table: most elements set two or three
                  [locals #:mutable] [style-map #:mutable]
+                 ;; the same by the properties' numbers (slots.rkt, rally #797): which it was given, as bits of two fixnums, and
+                 ;; their values in the order of the numbers, a vector that is never changed, only replaced
+                 [set0 #:mutable] [set1 #:mutable] [own #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
                  ;; #f, or (cons constraints size): what it takes under other constraints than last-c (layout.rkt)
@@ -119,10 +122,20 @@
   (define el (new-element (latest c) key))
   (when made-hook (made-hook el))
   el)
+;; The struct's constructor by name, so that a field added later shifts nothing (rally #797).
+(define (element* #:id id #:type type #:key key #:parent parent #:kids kids #:appended appended #:locals locals #:style-map style-map
+                  #:set0 set0 #:set1 set1 #:own own #:states states #:flags flags #:size size #:bounds bounds #:last-c last-c
+                  #:intrinsic intrinsic #:other-size other-size #:host host #:owner owner #:data* data* #:context-cache context-cache
+                  #:boundary? boundary? #:painted painted #:controls controls #:site site)
+  (element id type key parent kids appended locals style-map set0 set1 own states flags size bounds last-c intrinsic other-size
+           host owner data* context-cache boundary? painted controls site))
 (define (new-element c key)
   (set! next-id (add1 next-id))
-  (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
-           no-size no-bounds #f #f #f #f (current-owner) #f #f #f #f '() (site-now)))
+  (element* #:id next-id #:type c #:key key #:parent #f #:kids '() #:appended '() #:locals (hasheq) #:style-map (hasheq)
+            #:set0 0 #:set1 0 #:own no-values #:states (seteq*) #:flags all-kinds #:size no-size #:bounds no-bounds #:last-c #f
+            #:intrinsic #f #:other-size #f #:host #f #:owner (current-owner) #:data* #f #:context-cache #f #:boundary? #f
+            #:painted #f #:controls '() #:site (site-now)))
+(define no-values (vector->immutable-vector (vector)))
 ;; Of an element that Rally made later, where what it is in was made
 (define (element-made-site el) (and el (or (element-site el) (element-made-site (element-parent el)))))
 (define (element-made-at el) (let ([s (element-made-site el)]) (and s (site->srcloc s))))

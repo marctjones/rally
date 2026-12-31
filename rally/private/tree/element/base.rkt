@@ -4,7 +4,7 @@
          (only-in "../drag.rkt" drag? drop-target?) (only-in "../../drawing/theme.rkt" theme?) (only-in "../../drawing/effect.rkt" filter-value?)
          (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" shortcut/c) (only-in "../command.rkt" command?) (only-in "../action.rkt" enabled/c) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
          "type.rkt" "node.rkt")
-(provide properties define-properties (for-syntax option-names) size/c base-properties inherited-names context-names base-type make-element-type)
+(provide properties define-properties (for-syntax option-names) size/c base-properties inherited-names context-names base-type base-count make-element-type)
 
 ;; (properties [name default affect ... option ...] ...): a list of properties. An affect is measure,
 ;; arrange, paint, accessibility or style; the options are #:inherits (it inherits), #:contract c (a flat
@@ -152,11 +152,38 @@
 (define (default-layout el c)
   ;; a leaf: its natural size pulled inside the constraints
   (constraints-clamp c ((element-type-intrinsic (type-of el)) el)))
+;; ---- the properties' numbers (type.rkt, rally #797) ----------------------------------------------------------------------
+;; Every element's properties, each with its number: its place in base-properties.
+(define base-specs (for/list ([p (in-list base-properties)] [i (in-naturals)]) (property-spec-at p i)))
+(define base-count (length base-specs))
+(define base-props (for/hasheq ([p (in-list base-specs)]) (values (property-spec-name p) p)))
+;; A type's properties by name and by number, and their defaults by number, of the type's own list. One of its own that has the name
+;; of one that every element has takes that one's number, and stands in its place.
+(define (number-properties who own)
+  (define-values (props count)
+    (for/fold ([props base-props] [count base-count]) ([p (in-list own)])
+      (define before (hash-ref props (property-spec-name p) #f))
+      (if before
+          (values (hash-set props (property-spec-name p) (property-spec-at p (property-spec-index before))) count)
+          (values (hash-set props (property-spec-name p) (property-spec-at p count)) (add1 count)))))
+  (when (> count slot-limit)
+    (placed (raise-arguments-error who (format "an element type has at most ~a properties, with the ~a that every element has" slot-limit base-count)
+                                   "properties" count)))
+  (define specs (make-vector count #f))
+  (for ([p (in-hash-values props)]) (vector-set! specs (property-spec-index p) p))
+  (values props (vector->immutable-vector specs)
+          (vector->immutable-vector (for/vector #:length count ([p (in-vector specs)]) (property-spec-default p)))))
+
 (define base-type
-  (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
-          default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '() #f))
+  (let-values ([(props specs defaults) (number-properties 'element '())])
+    (element-type** #:name 'element #:source #f #:props props #:specs specs #:defaults defaults #:content #f
+                    #:intrinsic default-intrinsic #:layout default-layout #:paint (lambda (el g w h) (void)) #:hit (lambda (el x y) #t)
+                    #:on-event (lambda (el ev) #f) #:focusable? #f #:states (lambda (el) '()) #:role 'generic-container #:semantics #f
+                    #:merge-children? #f #:exclude-children? #f #:rows #f #:row-texts #f #:active-row #f #:out-of-flow? #f
+                    #:relayout-boundary? #f #:repaint-boundary? #f #:child-boundaries? #f #:damage-differences? #f
+                    #:edits (lambda (el) (hasheq)) #:cursor (lambda (el x y) #f) #:drag (lambda (el x y) #f) #:drop (lambda (el) #f)
+                    #:min-content (lambda (el) #f) #:paint-over #f #:outline (lambda (el w h) (rect 0 0 w h)) #:overflow (lambda (el) 0)
+                    #:pans (lambda (el) '()) #:keeps '() #:outside? #f)))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -182,15 +209,19 @@
   (when (procedure? relayout-boundary?) (hook '#:relayout-boundary? relayout-boundary? 1))
   (unless (or (not role) (role/c role)) (placed (raise-argument-error name (format "one of ~a for #:role" roles) role)))
   (define base base-type)
-  (element-type* name source
-                 (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p))
-                 content
-                 (or intrinsic (element-type-intrinsic base)) (or layout (element-type-layout base))
-                 (or paint (element-type-paint base)) (or hit (element-type-hit base))
-                 (or on-event (element-type-on-event base))
-                 focusable? (or states (element-type-states base))
-                 (or role (element-type-role base)) semantics merge? exclude? rows row-texts active-row out-of-flow?
-                 (if (procedure? relayout-boundary?) relayout-boundary? (and relayout-boundary? #t)) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
-                 (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
-                 (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))
+  (define-values (props specs defaults) (number-properties name ps))
+  (element-type** #:name name #:source source #:props props #:specs specs #:defaults defaults #:content content
+                  #:intrinsic (or intrinsic (element-type-intrinsic base)) #:layout (or layout (element-type-layout base))
+                  #:paint (or paint (element-type-paint base)) #:hit (or hit (element-type-hit base))
+                  #:on-event (or on-event (element-type-on-event base))
+                  #:focusable? focusable? #:states (or states (element-type-states base))
+                  #:role (or role (element-type-role base)) #:semantics semantics #:merge-children? merge? #:exclude-children? exclude?
+                  #:rows rows #:row-texts row-texts #:active-row active-row #:out-of-flow? out-of-flow?
+                  #:relayout-boundary? (if (procedure? relayout-boundary?) relayout-boundary? (and relayout-boundary? #t))
+                  #:repaint-boundary? (and repaint-boundary? #t) #:child-boundaries? (and child-boundaries? #t)
+                  #:damage-differences? (and damage-differences? #t)
+                  #:edits (or edits (element-type-edits base)) #:cursor (or cursor (element-type-cursor base))
+                  #:drag (or drag (element-type-drag base)) #:drop (or drop (element-type-drop base))
+                  #:min-content (or min-content (element-type-min-content base)) #:paint-over paint-over
+                  #:outline (or outline (element-type-outline base)) #:overflow (or overflow (element-type-overflow base))
+                  #:pans (or pans (element-type-pans base)) #:keeps keeps #:outside? (and outside? #t)))

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; What an element's properties are, by the three sources and the context, and what follows from them: whether it is visible, enabled, in the flow,
 ;; can take the focus, and the states that its style goes by.
-(require (only-in "../action.rkt" enabled-value? off-because?) "../property.rkt" "type.rkt" "node.rkt" "base.rkt")
-(provide the-property property-source property (struct-out context) context-changed! context-name? element-shown? element-visible?
+(require (only-in "../action.rkt" enabled-value? off-because?) "../property.rkt" "type.rkt" "node.rkt" "base.rkt" "slots.rkt")
+(provide the-property property-source property slot-property check-slots! call-with-slot-checks (struct-out context) context-changed! context-name? element-shown? element-visible?
          element-in-flow? element-enabled? element-on-itself? element-off-because element-focusable? element-style-states)
 
 ;; ---- values -----------------------------------------------------------------------------------------
@@ -37,12 +37,45 @@
 (define (property el name)
   (define v (hash-ref (element-locals el) name none))
   (define styled (if (eq? v none) (hash-ref (element-style-map el) name none) v))
+  (define value
+    (cond
+      [(not (eq? styled none)) styled]
+      [else
+       (define p (the-property el name))
+       (define from-above (if (property-spec-inherits? p) (inherited el name) none))
+       (if (eq? from-above none) (property-spec-default p) from-above)]))
+  (when checking? (check-slot el name value))
+  value)
+
+;; ---- the same by the properties' numbers (slots.rkt, rally #797) -------------------------------------------------------------
+;;
+;; What `property` gives, read by number: what el was given, then its style, then for an inherited one the context, then the type's
+;; default. The reads go over to it in rally #799; until then a check holds the two to each other.
+(define (slot-property el name)
+  (define c (element-type el))
+  (define i (or (slot-index el name)
+                (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name c) name))))
+  (define v (own-value-at el i))
+  (define styled (if (eq? v none) (hash-ref (element-style-map el) name none) v))
   (cond
     [(not (eq? styled none)) styled]
     [else
-     (define p (the-property el name))
-     (define from-above (if (property-spec-inherits? p) (inherited el name) none))
-     (if (eq? from-above none) (property-spec-default p) from-above)]))
+     (define from-above (if (property-spec-inherits? (vector-ref (element-type-specs c) i)) (inherited el name) none))
+     (if (eq? from-above none) (vector-ref (element-type-defaults c) i) from-above)]))
+;; The check, for tests: every read of a property is compared with the read by number, and a difference is an error.
+;; RALLY_CHECK_SLOTS=1 turns it on for a whole run. A variable and no parameter: every read of a property looks at it.
+(define checking? (and (getenv "RALLY_CHECK_SLOTS") #t))
+(define (check-slots! on?) (set! checking? (and on? #t)))
+(define (call-with-slot-checks thunk)
+  (define before checking?)
+  (dynamic-wind (lambda () (set! checking? #t)) thunk (lambda () (set! checking? before))))
+(define (check-slot el name value)
+  ;; an element of a type that was defined again goes by its old numbers until it is brought up to date (marks.rkt's refresh-type!)
+  (when (eq? (type-of el) (element-type el))
+    (define by-number (slot-property el name))
+    (unless (eqv? value by-number)
+      (raise-arguments-error 'property "the read by number differs from the read by name (rally #797)"
+                             "element" el "property" name "by name" value "by number" by-number))))
 
 ;; ---- context: what a subtree is under (rally #132) -------------------------------------------------
 ;;

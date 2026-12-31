@@ -41,17 +41,22 @@
                                                #:comparable? boolean? #:required? boolean? #:default-source any/c
                                                #:described described/c)
                            property-spec?)]
+  [property-spec-at (-> property-spec? exact-nonnegative-integer? property-spec?)]
   [property-spec-affects-layout? (-> property-spec? boolean?)]
   [property-accepts? (-> property-spec? any/c boolean?)]
   [property-same? (-> property-spec? any/c any/c boolean?)]))
 
-(struct property-spec (name default inherits? affects contract comparable? required? default-source described) #:transparent
-  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean? boolean? any/c described/c))
+;; index: the property's number in the element type that has it (element/type.rkt), or #f for one that is in no type yet: a list of
+;; properties may serve several types, and each gets its own copy with its number there (property-spec-at).
+(struct property-spec (name default inherits? affects contract comparable? required? default-source described index) #:transparent
+  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean? boolean? any/c described/c
+                          (or/c #f exact-nonnegative-integer?)))
+(define (property-spec-at p index) (if (eqv? index (property-spec-index p)) p (struct-copy property-spec p [index index])))
 
 (define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c]
                             #:comparable? [comparable? #t] #:required? [required? #f] #:default-source [source #f]
                             #:described [described 'data])
-  (property-spec name default inherits? affects c comparable? required? source described))
+  (property-spec name default inherits? affects c comparable? required? source described #f))
 
 ;; (takes/c (-> argument ... result)): a flat contract on a callback. It checks that a procedure takes that many arguments,
 ;; which is all that can be told of it unwrapped, and its name, in an error and in the manual, says what they are.

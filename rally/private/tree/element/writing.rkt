@@ -1,13 +1,21 @@
 #lang racket/base
 ;; An element's own properties set, cleared, bound to a signal and watched, and what a callback property holds called.
 (require racket/contract/base "../property.rkt" "../fault.rkt" "../signal.rkt" "../invoker.rkt" "../action.rkt" "../change-hooks.rkt"
-         "type.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt")
+         "type.rkt" "node.rkt" "slots.rkt" "reading.rkt" "marks.rkt" "attached.rkt")
 (provide set-local! bind-property! check-bound-values? element-binding set-uncontrolled! changed! watch-properties! set-property!
          clear-property! run-callback!)
 
 ;; Whether el clips decides where all in it shows, past el's edge too, so that is painted again: both what shows before the
 ;; change and what shows after it.
-(define (set-local! el name v) (change-locals! el name (hash-set (element-locals el) name v)))
+;; Until the reads go by the numbers (rally #799), what an element was given is kept twice: in `locals` by name, and by number (slots.rkt).
+(define (set-local! el name v)
+  (change-locals! el name (hash-set (element-locals el) name v))
+  (define i (slot-index el name))
+  (when i (slot-set! el i v)))
+(define (clear-local! el name)
+  (change-locals! el name (hash-remove (element-locals el) name))
+  (define i (slot-index el name))
+  (when i (slot-clear! el i)))
 (define (change-locals! el name locals)
   (define host (and (eq? name 'clip-children?) (element-host (element-root el))))
   (when host ((tree-host-subtree host) el '(paint)))
@@ -101,7 +109,7 @@
     (define p (the-property el name))
     (when (hash-has-key? (element-locals el) name)
       (check-thread! 'clear-property! el)
-      (change-locals! el name (hash-remove (element-locals el) name))
+      (clear-local! el name)
       (changed! el p))))
 
 ;; What a callback property (or a key binding) holds, called through the invoker, exactly once: an
