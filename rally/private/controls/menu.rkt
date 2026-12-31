@@ -32,8 +32,8 @@
 ;; Escape closes (the root's).
 (require "../base/contract.rkt" (only-in racket/list flatten) "../tree/element.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed) "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
          (only-in "../mechanisms/menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
-                  submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? submenu*-on menu-entry-off-because
-                  menu-command*? menu-command*-label menu-command*-action menu-command*-on
+                  submenu* submenu? submenu*-label submenu*-items submenu*-enabled? submenu*-on menu-entry-off-because
+                  menu-command? menu-command*-label menu-command*-action menu-command*-on
                   menu-command-shortcut menu-command*-icon menu-command-check)
          "../base/geom.rkt" "../mechanisms/layout.rkt" "../elements/text.rkt" "../elements/button.rkt"
          "../mechanisms/style.rkt" "../elements/list-view.rkt" (only-in "../paint-kit/base.rkt" draw-style-ground!))
@@ -41,13 +41,15 @@
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
 (define (given-entry? v)
   (or (menu-item? v) (menu-entry? v)
-      (and (submenu*? v) (andmap given-entry? (submenu*-items v)))))
-(define entries/c (listof (or/c menu-item? 'separator submenu*?)))
-(define given/c (listof (or/c given-entry? (listof given-entry?))))
+      (and (submenu? v) (andmap given-entry? (submenu*-items v)))))
+(define entries/c (listof (or/c menu-item? 'separator submenu?)))
+(define given/c
+  (flat-named-contract '(listof (or/c menu-entry? (listof menu-entry?)))
+                       (lambda (v) (and (list? v) (andmap (lambda (e) (or (given-entry? e) (and (list? e) (andmap given-entry? e)))) v)))))
 (define keys/c (hash/c key-spec/c (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
-          [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
+          [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?) #:called (entries)]
           [menu? (-> any/c boolean?)]
           [menu-entries (-> menu? entries/c)]
           [menu-set-entries! (-> menu? given/c void?)]
@@ -65,12 +67,12 @@
          (define keys (action-keys-now e))
          (menu-item (action-title e) e #:enabled? (or (action-offered? e) (action-off-because e) #f) #:shortcut (and (pair? keys) (shortcut->string (car keys)))
                     #:check (action-check-now e) #:icon (action-icon e))]
-        [(menu-command*? e)
+        [(menu-command? e)
          (define s (menu-command-shortcut e))
          (menu-item (menu-command*-label e) (menu-command*-action e) #:enabled? (menu-command*-on e)
                     #:shortcut (and s (shortcut->string s)) #:check (menu-command-check e) #:icon (menu-command*-icon e))]
         ;; a submenu's entries are items too, so that new entries are compared as what they show
-        [(submenu*? e) (submenu* (submenu*-label e) (map as-item (submenu*-items e)) (submenu*-on e))]
+        [(submenu? e) (submenu* (submenu*-label e) (map as-item (submenu*-items e)) (submenu*-on e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -80,7 +82,7 @@
 ;; rtl?: whether the menu reads right to left now
 (define (entries-source entries [open-index (lambda () #f)] [rtl? (lambda () #f)])
   (define (command p) (and (menu-item? (cdr p)) (cdr p)))
-  (define (submenu p) (and (submenu*? (cdr p)) (cdr p)))
+  (define (submenu p) (and (submenu? (cdr p)) (cdr p)))
   (list-source (for/list ([e (in-list entries)] [i (in-naturals)]) (cons i e))
                #:key car
                #:presents cdr
@@ -112,7 +114,7 @@
 (define (submenu-at el i)
   (define entries (menu-entries el))
   (define e (and i (< i (length entries)) (list-ref entries i)))
-  (and (submenu*? e) (submenu*-enabled? e) e))
+  (and (submenu? e) (submenu*-enabled? e) e))
 
 (define (entry-off-because e) (if (menu-item? e) (menu-item-off-because e) (menu-entry-off-because e)))
 (define (entry-at-off el i) (let ([entries (menu-entries el)]) (and i (< i (length entries)) (entry-off-because (list-ref entries i)))))
@@ -287,7 +289,7 @@
   (define back (hash-ref (element-data el) 'menu-back #f))
   (define marks
     (for/fold ([h (hash)]) ([e (in-list entries)] [i (in-naturals)])
-      (define label (cond [(menu-item? e) (menu-item-label e)] [(submenu*? e) (submenu*-label e)] [else #f]))
+      (define label (cond [(menu-item? e) (menu-item-label e)] [(submenu? e) (submenu*-label e)] [else #f]))
       (define m (and label (menu-label-mnemonic label)))
       (if m (hash-set h m (lambda () (menu-activate! el i))) h)))
   (define (opener k)
@@ -298,11 +300,11 @@
       (define in (if (eq? (property el 'direction) 'rtl) 'left 'right))
       (define i (menu-highlight el))
       (cond [(and (eq? k in) (submenu-at el i)) (enter-submenu! el i)]
-            [(and (eq? k in) i (submenu*? (list-ref entries i)) (entry-at-off el i)) (explain-entry! el i)]
+            [(and (eq? k in) i (submenu? (list-ref entries i)) (entry-at-off el i)) (explain-entry! el i)]
             [(eq? k in) (opener k)]
             [back (back)]
             [else (opener k)])))
-  (define arrows? (or back (ormap submenu*? entries)))
+  (define arrows? (or back (ormap submenu? entries)))
   (define with-arrows
     (for/fold ([h (if back (hash-set given 'escape back) given)])
               ([k (in-list '(left right))] #:when (or arrows? (hash-ref given k #f)))
@@ -360,7 +362,7 @@
   (define (ready e)
     (define a (and (menu-item? e) (menu-item-action e)))
     (cond [(and (action? a) (action-edit a)) (menu-item-with-enabled e (or (action-ready? a edits) (action-off-because a edits) #f))]
-          [(submenu*? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-on e))]
+          [(submenu? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-on e))]
           [else e]))
   (define el (if (list? given) (menu given) given))
   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))

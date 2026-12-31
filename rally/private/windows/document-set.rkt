@@ -34,7 +34,7 @@
   [document-set-close! (->* (document-set? id/c) ((-> any) #:ask? any/c) void?)]
   [document-set-leave! (-> document-set? (-> any) void?)]
   [document-set-action (-> document-set? (or/c 'new 'open 'save 'save-as 'close) action?)]
-  [document-set-menu (->* (document-set?) (#:title string?) bar-menu*?)]
+  [document-set-menu (->* (document-set?) (#:title string?) bar-menu?)]
   [document-set-entries (-> document-set? (listof menu-entry?))]))
 
 ;; ids: a signal of the open ones, in the order they were opened. table: id -> document, also of one that is just being opened,

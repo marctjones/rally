@@ -39,7 +39,7 @@
 (define (move-to! hl m i) (define-values (x y) (row-center m i)) (headless-move! hl x y) (headless-frame! hl))
 (define (click-on! hl m i) (define-values (x y) (row-center m i)) (headless-click! hl x y) (headless-frame! hl))
 (define (labels m) (for/list ([e (in-list (menu-entries m))])
-                     (cond [(menu-item? e) (menu-item-label e)] [(submenu*? e) (list (submenu*-label e))] [else e])))
+                     (cond [(menu-item? e) (menu-item-label e)] [(submenu? e) (list (submenu*-label e))] [else e])))
 
 (test-case "the keyboard: Down to the submenu shows it, Right goes in, Left comes out, Return runs and closes all"
   (define-values (hl r m) (context))
@@ -150,7 +150,7 @@
   (define wrap (action 'wrap "Wrap" #:run (did 'wrap)))
   (define items (list wrap (submenu "&View" (menu-command "Zoom In" (did 'in) #:shortcut '(meta #\=)) wrap)
                       (submenu "Off" #:enabled? #f wrap)))
-  (check-true (menu-bar*? (menu-bar (bar-menu "Window" items))))
+  (check-true (menu-bar? (menu-bar (bar-menu "Window" items))))
   ;; the context menu
   (define target (button "Target" #:context-menu items))
   (define bar (toolbar items))

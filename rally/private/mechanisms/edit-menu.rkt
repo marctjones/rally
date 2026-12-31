@@ -13,10 +13,10 @@
 ;; Each entry is an action with an #:edit, so the element with the focus does it, or the one a context menu opens at, and
 ;; it shows whether that element has something for it to do now. #:run is given a command that no element with the focus
 ;; takes, as when it is on a button that was clicked; without it the command is then not enabled.
-(require "../base/contract.rkt" racket/list "../tree/action.rkt" (only-in "../tree/keys.rkt" current-key-os system-text-keymap) "../base/words.rkt" (only-in "menu-bar.rkt" bar-menu bar-menu*? menu-separator))
+(require "../base/contract.rkt" racket/list "../tree/action.rkt" (only-in "../tree/keys.rkt" current-key-os system-text-keymap) "../base/words.rkt" (only-in "menu-bar.rkt" bar-menu bar-menu? menu-separator))
 (provide (contract-out
           [edit-commands (listof edit/c)]
-          [edit-menu (->* () (#:title string? #:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) bar-menu*?)]
+          [edit-menu (->* () (#:title string? #:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) bar-menu?)]
           [edit-entries (->* () (#:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) (listof (or/c action? 'separator)))]))
 
 (define groups '((undo redo) (cut copy paste) (select-all)))

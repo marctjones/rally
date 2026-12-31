@@ -2,7 +2,7 @@
 ;; Why something is off, in the program's words, and the step that would allow it (rally #697; docs/DESIGN.md section 11): on a button, in
 ;; menus, at a shortcut, on things with commands, in lists, a toolbar, a dialog, the palette, the scripting prompt and at the door.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!) racket/file rally/door rally/door-client rally/description rackunit racket/list racket/string rally rally/objects rally-kit rally-kit/scripting
+(require "temp.rkt" racket/file rally/door rally/door-client rally/description rackunit racket/list racket/string rally rally/objects rally-kit rally-kit/scripting
          (only-in rally/draw rect-x rect-y rect-w rect-h) (except-in rally/test text-run) (except-in rally/element text-run))
 
 (define sent? (signal #t))

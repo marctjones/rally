@@ -7,6 +7,7 @@
 - **`edit-menu`, `document-menu` and `document-set-menu`** give a menu of the bar, not a list (#786). Write `(menu-bar (document-menu file) (edit-menu))` for `(menu-bar (bar-menu "&File" (document-menu file)) (bar-menu "&Edit" (edit-menu)))`. Where the list itself is used, in a menu with more entries, a toolbar or a `#:context-menu`, it is `(edit-entries)`, `(document-entries file)` and `(document-set-entries files)`.
 - **`signal-set!` and `signal-update!`** return `(void)` (#783). A program that used the result reads the signal after it: `(signal-peek s)`.
 - **No name is stable for now** (#818). Nothing has to change, but the 130 names that were promised may change like any other: read this page when you go to a new version.
+- The text of errors for wrong arguments is new (#785). An action, a command and a menu print as `#<action save "Save">`, and no longer with all that is in them.
 
 # From 0.80 to 0.81
 

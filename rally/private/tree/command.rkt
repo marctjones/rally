@@ -35,7 +35,8 @@
 (struct conversion (title from? to))
 ;; A command is an action (rally #706), so it goes wherever one goes. As one it works on the thing that the keyboard is on where it is run, and asks for
 ;; what else it takes. on?: its #:enabled? as it was given, since the action's is asked without a thing. run: the program's
-(struct command action* (takes press help on? start do gives recorded?))
+(struct command action* (takes press help on? start do gives recorded?)
+  #:property prop:custom-write (lambda (c out _mode) (fprintf out "#<command ~a ~s>" (action*-id c) (action*-title c))))
 (define command-id action*-id) (define command-title action*-title) (define command-keys action*-keys)
 (define command-icon action*-icon) (define command-owner action*-owner) (define command-enabled? command-on?)
 

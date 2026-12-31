@@ -167,7 +167,7 @@
 ;; what a position holds now, and what it is to hold
 (define (item-kind it)
   (cond [(tell #:type _BOOL it isSeparatorItem) 'separator] [(tell it submenu) 'submenu] [else 'command]))
-(define (kind-of c) (cond [(menu-separator? c) 'separator] [(submenu*? c) 'submenu] [else 'command]))
+(define (kind-of c) (cond [(menu-separator? c) 'separator] [(submenu? c) 'submenu] [else 'command]))
 
 ;; Sets an existing command item to show c, touching only what differs. off?: it is inside a submenu that
 ;; is not enabled.

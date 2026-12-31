@@ -15,7 +15,7 @@
 ;; Copies go to rally/platform/recovery's folders, never over the person's file unless #:autosave? says so. They are written
 ;; on a thread, from the content as it was, so typing goes on meanwhile.
 (require "../base/contract.rkt" racket/file racket/list racket/path
-         "window.rkt" "application.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt"
+         (except-in "window.rkt" open-window) (only-in (submod "window.rkt" checked) open-window) "application.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt"
          (only-in "../base/platform-lib.rkt" app-name? flush-to-disk! write-whole-file!
                   recoveries recovery? recovery-discard! recovery-file recovery-path recovery-slot recovery-stamp recovery-time
                   slot-delete! slot-moved! slot-release! slot-write! take-slot) (only-in "../tree/element-author.rkt" element?))
@@ -37,7 +37,7 @@
   [document-kept (-> document? signal?)]
   [document-not-kept (-> document? signal?)]
   [document-action (-> document? (or/c 'new 'open 'save 'save-as 'close) action?)]
-  [document-menu (->* (document?) (#:title string?) bar-menu*?)]
+  [document-menu (->* (document?) (#:title string?) bar-menu?)]
   [document-entries (-> document? (listof menu-entry?))]
   [document-new! (-> document? void?)]
   [document-open! (-> document? path-string? boolean?)]

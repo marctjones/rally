@@ -40,6 +40,7 @@
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
 (require (only-in "../base/site.rkt" with-place) "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "change-hooks.rkt" "../base/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
+(define settable/c (flat-named-contract "a signal made with signal, not a computed one," (lambda (v) (writable-signal? v))))
 (provide
  with-transaction
  (contract-out
@@ -48,12 +49,12 @@
   [writable-signal? (-> any/c boolean?)]
   [signal-ref (-> signal? any/c)]
   [signal-peek (-> signal? any/c)]
-  [signal-set! (-> writable-signal? any/c void?)]
-  [signal-update! (-> writable-signal? (-> any/c any/c) void?)]
+  [signal-set! (-> settable/c any/c void?) #:called (signal value)]
+  [signal-update! (-> settable/c (-> any/c any/c) void?) #:called (signal update)]
   [signal-post! (-> writable-signal? any/c void?)]
   [computed (->* ((-> any/c)) (#:name (or/c #f symbol? string?) #:equal? same/c) signal?)]
   [signal-map (->* ((unconstrained-domain-> any/c) signal?) (#:equal? same/c) #:rest (listof signal?) signal?)]
-  [signal-observe! (-> signal? (-> any/c any/c) (-> void?))]
+  [signal-observe! (-> signal? (-> any/c any/c) (-> void?)) #:called (signal observer)]
   [signal-observe-weakly! (-> signal? (-> any/c any/c) (-> void?))]
   [call-with-transaction (-> (-> any) any)]
   ;; for a host: run what other threads posted, and hear when something is posted

@@ -332,7 +332,7 @@
   (key! hl 'right)
   (check-true (ring?) "and a key again"))
 
-(define (shown-title e) (cond [(action? e) (action-title e)] [(menu-separator? e) '-] [(submenu*? e) (submenu*-label e)] [else (menu-command*-label e)]))
+(define (shown-title e) (cond [(action? e) (action-title e)] [(menu-separator? e) '-] [(submenu? e) (submenu*-label e)] [else (menu-command*-label e)]))
 (define (bar-shape mb) (for/list ([m (in-list (menu-bar*-menus mb))]) (cons (bar-menu*-label m) (map shown-title (bar-menu*-items m)))))
 (define usual '("Undo" "Redo" - "Cut" "Copy" "Paste" - "Select All"))
 

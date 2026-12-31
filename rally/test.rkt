@@ -28,7 +28,8 @@
  (only-in (submod "private/tree/signal.rkt" checked) signal-observer-count)
  (only-in (submod "private/windows/application.rkt" checked) headless-open-files!)
  (only-in "private/windows/print.rkt" current-print-answer)
- (only-in "private/windows/window.rkt" current-choice-answer current-file-choice current-host-loop headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)
+ (only-in "private/windows/window.rkt" current-choice-answer current-file-choice)
+ (only-in (submod "private/windows/window.rkt" checked) current-host-loop headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)
  "private/base/gone.rkt")
 (provide
  accessibility-element

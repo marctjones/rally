@@ -23,7 +23,7 @@
  (contract-out
   [app (->* (app-name? #:id app-name? #:view (-> opened? element?))
             (#:start (or/c #f (-> any/c)) #:keep (or/c #f store?) #:commands (or/c (listof command?) (-> opened? (listof command?)))
-             #:menus (or/c #f (-> opened? (or/c #f (listof bar-menu*?) menu-bar*?))) #:width (and/c real? positive?) #:height (and/c real? positive?))
+             #:menus (or/c #f (-> opened? (or/c #f (listof bar-menu?) menu-bar?))) #:width (and/c real? positive?) #:height (and/c real? positive?))
             app?)]
   [app? (-> any/c boolean?)]
   [app-open (->* (app?) ((or/c #f path-string?)) opened?)]
@@ -252,7 +252,7 @@
 (define (menus-of a o)
   (define-values (d state keep commands) (values (opened-document o) (opened-work o) (app*-keep a) (opened-commands o)))
   (define theirs (and (app*-menus a) ((app*-menus a) o)))
-  (if (menu-bar*? theirs) theirs (apply menu-bar (append
+  (if (menu-bar? theirs) theirs (apply menu-bar (append
    (if (and d (not (store-file keep)))
        (list (bar-menu (word 'file-menu)
                        (document-entries d)

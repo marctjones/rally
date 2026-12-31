@@ -26,7 +26,7 @@
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/tree/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
+                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar? menu-bar*-menus bar-menu* bar-menu? bar-menu*-label bar-menu*-items menu-command* menu-command? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
@@ -2071,7 +2071,7 @@ item runs, before its action; @racket[keys] are more key bindings, as an element
 @racket[menu-separator], or a @racket[submenu] of these. One list serves all three, and a @racket[toolbar] too.}
 @defproc[(submenu [label string?] [entry (or/c menu-entry? (listof menu-entry?))] ...
                   [#:enabled? enabled? any/c #t])
-         submenu*?]{A submenu (File, Open Recent), to any depth: a row that shows a menu of its own beside it. A @litchar{&} in
+         submenu?]{A submenu (File, Open Recent), to any depth: a row that shows a menu of its own beside it. A @litchar{&} in
 @racket[label] marks its mnemonic, as in an action's title. One that is not @racket[enabled?], or that has an @racket[off-because] there, shows and does not open, and its
 commands' shortcuts do not run.
 
@@ -2111,7 +2111,10 @@ a function, since it takes a direction.}
 (shortcut->string '(meta shift #\z) #:os 'windows)
 (shortcut->string '(meta shift #\z) #:os 'macosx)]
 
-@defproc[(menu-separator? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(menu-bar? [v any/c]) boolean?]{}
+              @defproc[(bar-menu? [v any/c]) boolean?]{}
+              @defproc[(submenu? [v any/c]) boolean?]{}
+              @defproc[(menu-separator? [v any/c]) boolean?]{})]{What @racket[menu-bar], @racket[bar-menu] and @racket[submenu] made, and a line between groups.}
 
 @subsection{Icon buttons}
 @declare-exporting[rally]
@@ -2122,7 +2125,7 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 
 @subsection{Toolbars}
 @declare-exporting[rally]
-@constructor-entry[(rally/private/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator submenu*? (listof any/c))] ...)
+@constructor-entry[(rally/private/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator submenu? (listof any/c))] ...)
                    element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The actions and submenus
@@ -2678,7 +2681,7 @@ element has the keys from now on, and loses the focus if the window's next frame
 @defproc[(window-set-fullscreen! [window window?] [on? boolean?] [#:screen screen exact-nonnegative-integer? 0])
          void?]{Has the window fill the display at the index @racket[screen] of @racket[(screens)], or leave full
 screen. Raises @racket[exn:fail:contract] when there is no such display.}
-@defproc[(set-menu-bar! [bar menu-bar*?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
+@defproc[(set-menu-bar! [bar menu-bar?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
 menu bar: the system's own on macOS, and one that Rally draws in each window elsewhere. The bar follows the
 @racket[enabled?] signals of its actions. Set another bar to change it.}
 @defproc[(set-app-name! [name string?]) void?]{The application's name: macOS shows it in the menu bar and the Dock, and
@@ -7286,11 +7289,11 @@ on the bar with the mnemonics underlined; Alt+letter opens a menu; Left, Right, 
 Escape move, open and leave; in an open menu Left and Right open its neighbours. Commands'
 shortcuts run before the focused element sees the key (@racket[root-add-key-hook!]). To assistive
 technology the strip is a menu bar whose titles are menu items.
-@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
+@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar?) #f]
                          [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
          element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.
 Titles that the window has no room for go on in a line below, as with a large text size or in a narrow window.}
-@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
+@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar?)]) void?]{New data;
 an open menu takes its new entries in place.}
 @defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
 @defproc[(menu-bar-frame-content [f menu-bar-frame?]) element?]{}
@@ -7966,7 +7969,7 @@ A bar holds actions, and a host shows commands: what each action is now.
                        [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
-         menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
+         menu-command?]{@racket[shortcut] lists modifiers and a key in Mod terms:
 @racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A list of these, as
 @racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
@@ -7976,11 +7979,11 @@ shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 system shows them in a menu of the application's, and @racket[bar] is without them. Otherwise each stays where @racket[bar] has it,
 or else Settings ends the first menu and About is in a Help menu at the end.}
 
-@defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
-@defproc[(menu-command-single-key [c menu-command*?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
-@defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(menu-command-shortcut [c menu-command?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-command-single-key [c menu-command?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
+@defproc[(menu-bar-command-for [bar menu-bar?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                                [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
-         (or/c #f menu-command*? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+         (or/c #f menu-command? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
 command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
 whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
 text, and runs nothing. A value for which @racket[more-keys?] is true says that the key begins a sequence of a command's.}
@@ -7989,33 +7992,33 @@ text, and runs nothing. A value for which @racket[more-keys?] is true says that 
 
 @defproc[(menu-label-mnemonic-index [label string?]) (or/c #f exact-nonnegative-integer?)]{Where the marked letter is in a label as it is shown.}
 
-@defproc[(bar-items-commands [items (listof menu-entry?)]) (listof menu-command*?)]{Every command among
+@defproc[(bar-items-commands [items (listof menu-entry?)]) (listof menu-command?)]{Every command among
 @racket[items], those inside enabled submenus too, in order: how a host finds the command a shortcut runs.}
 
 @defproc[(bar-items-flat [items (listof menu-entry?)]) (listof menu-entry?)]{@racket[items] with each enabled
 submenu's own items in its place, between separators, for a host that cannot show a submenu.}
 
-@defproc[(menu-bar-commands [bar menu-bar*?]) menu-bar*?]{The bar with each action as the command it
+@defproc[(menu-bar-commands [bar menu-bar?]) menu-bar?]{The bar with each action as the command it
 is now, for a host. Read inside a @racket[computed] signal, it follows the actions'
 @racket[enabled?] signals.}
 
-@defproc[(action->command [a action?]) menu-command*?]{}
+@defproc[(action->command [a action?]) menu-command?]{}
 
-@deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
-              @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
+@deftogether[(@defproc[(menu-command-ready? [c menu-command?] [edits edits/c]) boolean?]
+              @defproc[(menu-bar-ready [bar menu-bar?] [edits edits/c]) menu-bar?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
 
-@deftogether[(@defproc[(menu-command-on [c menu-command*?] [edits edits/c]) (or/c boolean? off-because?)]
-              @defproc[(menu-command*-enabled? [c menu-command*?]) boolean?]
-              @defproc[(submenu*-enabled? [s submenu*?]) boolean?]
+@deftogether[(@defproc[(menu-command-on [c menu-command?] [edits edits/c]) (or/c boolean? off-because?)]
+              @defproc[(menu-command*-enabled? [c menu-command?]) boolean?]
+              @defproc[(submenu*-enabled? [s submenu?]) boolean?]
               @defproc[(menu-entry-off-because [entry any/c]) (or/c #f off-because?)]
-              @defproc[(menu-bar-off-because-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)] [#:os os (or/c 'macosx 'unix 'windows) (current-os)]) (or/c #f off-because?)])]{
+              @defproc[(menu-bar-off-because-for [bar menu-bar?] [key (or/c char? symbol?)] [mods (listof symbol?)] [#:os os (or/c 'macosx 'unix 'windows) (current-os)]) (or/c #f off-because?)])]{
 The first says whether a command is on now, with why not where it says so, as @racket[action-off-because] does. The two after it say only whether an entry is on, and @racket[menu-entry-off-because] only why it is off.
 @racket[menu-bar-off-because-for] is for a key that no enabled command took: why the command with that shortcut is off.}
 
-@defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
+@defproc[(menu-command-check [c menu-command?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 
-@deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
+@deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof menu-entry?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
                                          [on (or/c boolean? off-because?)] [checked? boolean?] [checkable? boolean?]

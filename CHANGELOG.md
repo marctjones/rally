@@ -13,6 +13,7 @@ may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.
 - **`edit-menu`, `document-menu` and `document-set-menu` give a menu** (#786), which goes into a bar as it is: `(menu-bar (document-menu file) (edit-menu))`. `#:title` gives it another title. The lists that they gave before are `edit-entries`, `document-entries` and `document-set-entries`. `menu-bar` takes a list of menus among its menus, and `menu` a list of entries among its entries, as `bar-menu` and `submenu` did.
 - **`signal-set!` and `signal-update!` return nothing** (#783), as `set-box!` does. They returned the value, which a module and the prompt printed.
 - **The promise of stable names is suspended** while the names are redesigned (#818), and will be made again over the new names. Until then every name may change, each change has a line in [docs/MIGRATION.md](docs/MIGRATION.md), and a name that is gone says what to write instead.
+- **A wrong argument is told in a few lines** (#785), with the argument, what it takes and the line of the call, by `open-window`, `action`, `command`, `menu`, `submenu`, `bar-menu`, `menu-bar`, `signal-set!`, `signal-update!` and `signal-observe!`, as elements did already. It took up to 55 lines. An option that they have not is an error when the program is compiled, with the name that was probably meant. `bar-menu?`, `menu-bar?` and `submenu?` are new in `rally`.
 
 ## 0.81, beta (31 December 2026)
 

@@ -73,29 +73,33 @@
  menu-separator
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out submenu*)
  (contract-out
-  [menu-bar (-> (or/c bar-menu*? (listof bar-menu*?)) ... menu-bar*?)]
-  [bar-menu (-> string? (or/c menu-entry? (listof menu-entry?)) ... bar-menu*?)]
-  [submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c menu-entry? (listof menu-entry?))) submenu*?)]
-  [bar-items-commands (-> (listof menu-entry?) (listof menu-command*?))]
+  [menu-bar (-> (or/c bar-menu? (listof bar-menu?)) ... menu-bar?) #:called (menu)]
+  [bar-menu (-> string? (or/c menu-entry? (listof menu-entry?)) ... bar-menu?) #:called (title entry)]
+  [submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c menu-entry? (listof menu-entry?))) submenu?) #:called (title entry)]
+  [bar-items-commands (-> (listof menu-entry?) (listof menu-command?))]
   [bar-items-flat (-> (listof menu-entry?) (listof menu-entry?))]
   [menu-entry? (-> any/c boolean?)]
-  [menu-bar-commands (-> menu-bar*? menu-bar*?)]
-  [menu-bar-with-application (-> menu-bar*? (or/c #f action?) (or/c #f action?) boolean? menu-bar*?)]
-  [menu-command-ready? (-> menu-command*? edits/c boolean?)]
-  [menu-command-on (-> menu-command*? edits/c enabled/c)]
-  [menu-command*-enabled? (-> menu-command*? boolean?)]
-  [submenu*-enabled? (-> submenu*? boolean?)]
+  [menu-bar? (-> any/c boolean?)]
+  [bar-menu? (-> any/c boolean?)]
+  [menu-command? (-> any/c boolean?)]
+  [submenu? (-> any/c boolean?)]
+  [menu-bar-commands (-> menu-bar? menu-bar?)]
+  [menu-bar-with-application (-> menu-bar? (or/c #f action?) (or/c #f action?) boolean? menu-bar?)]
+  [menu-command-ready? (-> menu-command? edits/c boolean?)]
+  [menu-command-on (-> menu-command? edits/c enabled/c)]
+  [menu-command*-enabled? (-> menu-command? boolean?)]
+  [submenu*-enabled? (-> submenu? boolean?)]
   [menu-entry-off-because (-> any/c (or/c #f off-because?))]
-  [menu-bar-off-because-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c) (or/c #f off-because?))]
-  [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
-  [action->command (-> action? menu-command*?)]
+  [menu-bar-off-because-for (->* (menu-bar? (or/c char? symbol?) mods/c) (#:os os/c) (or/c #f off-because?))]
+  [menu-bar-ready (-> menu-bar? edits/c menu-bar?)]
+  [action->command (-> action? menu-command?)]
   [menu-command (->* (string? (-> any))
                      (#:shortcut shortcuts/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
-                     menu-command*?)]
-  [menu-command-shortcut (-> menu-command*? shortcut/c)]
-  [menu-command-single-key (-> menu-command*? shortcut/c)]
-  [menu-bar-command-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c #:hidden? any/c) (or/c #f menu-command*? more-keys?))]
-  [menu-command-check (-> menu-command*? (or/c #f 'off 'on))]
+                     menu-command?)]
+  [menu-command-shortcut (-> menu-command? shortcut/c)]
+  [menu-command-single-key (-> menu-command? shortcut/c)]
+  [menu-bar-command-for (->* (menu-bar? (or/c char? symbol?) mods/c) (#:os os/c #:hidden? any/c) (or/c #f menu-command? more-keys?))]
+  [menu-command-check (-> menu-command? (or/c #f 'off 'on))]
   [menu-separator? (-> any/c boolean?)]
   [shortcut-key (-> pair? key/c)]
   [shortcut-mods (-> pair? (listof symbol?))]
@@ -107,15 +111,21 @@
   [press->string (->* (press/c) (#:os os/c) string?)]
   [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
-(struct menu-bar* (menus) #:transparent)
-(struct bar-menu* (label items) #:transparent)
-(struct menu-command* (label action shortcuts on checked? checkable? icon) #:transparent)
-(struct submenu* (label items on) #:transparent)
+;; An error shows what it was given: the public name and the title say more than all that is in it (rally #785)
+(define ((shown name label) v out _mode) (fprintf out "#<~a~a>" name (if label (format " ~s" (label v)) "")))
+(struct menu-bar* (menus) #:transparent #:property prop:custom-write (shown 'menu-bar #f))
+(struct bar-menu* (label items) #:transparent #:property prop:custom-write (shown 'bar-menu (lambda (v) (bar-menu*-label v))))
+(struct menu-command* (label action shortcuts on checked? checkable? icon) #:transparent #:property prop:custom-write (shown 'menu-command (lambda (v) (menu-command*-label v))))
+(struct submenu* (label items on) #:transparent #:property prop:custom-write (shown 'submenu (lambda (v) (submenu*-label v))))
+(define (menu-bar? v) (menu-bar*? v))
+(define (bar-menu? v) (bar-menu*? v))
+(define (menu-command? v) (menu-command*? v))
+(define (submenu? v) (submenu*? v))
 ;; on: a boolean, or an off-because, which says why it is off
 (define (menu-command*-enabled? c) (enabled-value? (menu-command*-on c)))
 (define (submenu*-enabled? c) (enabled-value? (submenu*-on c)))
 (define (menu-entry-off-because e)
-  (define v (cond [(menu-command*? e) (menu-command*-on e)] [(submenu*? e) (submenu*-on e)] [else #f]))
+  (define v (cond [(menu-command? e) (menu-command*-on e)] [(submenu? e) (submenu*-on e)] [else #f]))
   (and (off-because? v) v))
 (define (on-value v) (if (off-because? v) v (and v #t)))
 (define menu-separator 'separator)
@@ -127,8 +137,8 @@
 ;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which
 ;; are not a bar's
 (define (menu-entry? v)
-  (or (action? v) (menu-command*? v) (menu-separator? v) (signal? v)
-      (and (submenu*? v) (andmap menu-entry? (submenu*-items v)))))
+  (or (action? v) (menu-command? v) (menu-separator? v) (signal? v)
+      (and (submenu? v) (andmap menu-entry? (submenu*-items v)))))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
   (define shortcuts (cond [(not shortcut) '()] [(and (pair? shortcut) (not (pair? (car shortcut)))) (list shortcut)] [else shortcut]))
@@ -155,14 +165,14 @@
   ;; the commands inside submenus too
   (define (ready items)
     (for/list ([c (in-list items)])
-      (cond [(menu-command*? c) (struct-copy menu-command* c [on (menu-command-on c edits)])]
-            [(submenu*? c) (struct-copy submenu* c [items (ready (submenu*-items c))])]
+      (cond [(menu-command? c) (struct-copy menu-command* c [on (menu-command-on c edits)])]
+            [(submenu? c) (struct-copy submenu* c [items (ready (submenu*-items c))])]
             [else c])))
   (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
                (bar-menu* (bar-menu*-label m) (ready (bar-menu*-items m))))))
 (define (menu-bar-commands mb)
   (define (has-action? items)
-    (for/or ([i (in-list items)]) (or (action? i) (signal? i) (and (submenu*? i) (has-action? (submenu*-items i))))))
+    (for/or ([i (in-list items)]) (or (action? i) (signal? i) (and (submenu? i) (has-action? (submenu*-items i))))))
   ;; a command that is no action has no id, so a profile only takes from it the keys that it uses itself
   (define system? (eq? (current-key-profile) system-key-profile))
   (define (now c)
@@ -172,9 +182,9 @@
   (define (as-commands items)
     (append* (for/list ([i (in-list items)])
                (cond [(action? i) (list (action->command i))]
-                     [(and (menu-command*? i) (not system?)) (list (now i))]
+                     [(and (menu-command? i) (not system?)) (list (now i))]
                      [(signal? i) (as-commands (signal-ref i))]
-                     [(submenu*? i) (list (struct-copy submenu* i [items (as-commands (submenu*-items i))]))]
+                     [(submenu? i) (list (struct-copy submenu* i [items (as-commands (submenu*-items i))]))]
                      [else (list i)]))))
   (if (or (not system?) (for/or ([m (in-list (menu-bar*-menus mb))]) (has-action? (bar-menu*-items m))))
       (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
@@ -207,10 +217,10 @@
 
 (define (bar-items-commands items)
   (append* (for/list ([i (in-list items)])
-             (cond [(menu-command*? i) (list i)]
+             (cond [(menu-command? i) (list i)]
                    [(signal? i) (bar-items-commands (signal-ref i))]
                    [(action? i) (list (action->command i))]
-                   [(submenu*? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
+                   [(submenu? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
                    [else '()]))))
 (define (all-commands mb) (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
 (define (menu-bar-off-because-for mb key mods #:os [os (this-os)])
@@ -232,7 +242,7 @@
 (define (bar-items-flat items)
   (define flat
     (append* (for/list ([i (in-list items)])
-               (if (submenu*? i)
+               (if (submenu? i)
                    (if (submenu*-enabled? i)
                        (append (list menu-separator) (bar-items-flat (submenu*-items i)) (list menu-separator))
                        '())
@@ -371,7 +381,7 @@
     (define now (menu-bar-commands bar))
     (define older (cadr (submenu*-items (cadr (bar-menu*-items (car (menu-bar*-menus now)))))))
     (check-equal? (submenu*-label older) "Older")
-    (check-true (menu-command*? (cadr (submenu*-items older))) "an action inside is the command it is now")
+    (check-true (menu-command? (cadr (submenu*-items older))) "an action inside is the command it is now")
     (check-equal? (map menu-command*-label (bar-items-commands (bar-menu*-items (car (menu-bar*-menus bar)))))
                   '("A" "A" "B" "&Save" "A"))
     (check-equal? (bar-items-commands (bar-menu*-items (cadr (menu-bar*-menus bar)))) '()
@@ -420,7 +430,7 @@
     (define bar (menu-bar (bar-menu "File" save close (menu-command "Cut" void #:shortcut '(control #\x)))))
     (define (run-by key mods before #:hidden? [hidden? #f])
       (define c (parameterize ([current-keys-before before]) (menu-bar-command-for bar key mods #:os 'macosx #:hidden? hidden?)))
-      (if (menu-command*? c) (menu-command*-label c) c))
+      (if (menu-command? c) (menu-command*-label c) c))
     (define x '(((control #\x))))
     (check-true (more-keys? (run-by #\x '(control) '())))
     (check-equal? (run-by #\k '() x) "Close")

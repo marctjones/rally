@@ -7,9 +7,10 @@
 ;;   (known-constructor variable names)   what a constructor is bound to. Applied, its literal keywords are checked, and it is a call
 ;;                                        of the variable, marked with its place where that is a program's (base/site.rkt); anywhere
 ;;                                        else it is the variable
+;;   (known-procedure variable names)     the same for a procedure that makes no element (base/called.rkt): it has no #:key
 ;;   (known-names id)                     the names of what id is bound to, or #f: they are not known
 (require (for-template racket/base "site.rkt") "nearest-name.rkt")
-(provide known-options known-constructor known-constructor? known-names)
+(provide known-options known-constructor known-procedure known-constructor? known-names)
 
 (struct known (variable its)
   #:property prop:procedure
@@ -19,15 +20,18 @@
       [(identifier? stx) variable]
       ;; the caller's own application, so that what it means there holds
       [else
-       (when (constructor? self) (check-keywords! stx (known-its self)))
+       (define checked? (or (constructor? self) (called? self)))
+       (when checked? (check-keywords! stx (if (constructor? self) (cons 'key (known-its self)) (known-its self))))
        (define plain-call (datum->syntax stx (cons variable (cdr (syntax-e stx))) stx stx))
        ;; for a language whose own application makes the arguments of a constructor follow state (private/language/syntax.rkt, rally #597)
        (define call (if (constructor? self) (syntax-property plain-call 'rally-constructor (cons (car (syntax-e stx)) (known-its self))) plain-call))
        (cond
-         [(and (constructor? self) (syntax-line stx) (syntax-column stx) (not (rally-own? (syntax-source stx))))
+         [(and checked? (syntax-line stx) (syntax-column stx) (not (rally-own? (syntax-source stx))))
           (with-syntax ([line (syntax-line stx)] [column (syntax-column stx)] [call call]) #'(at-site line column call))]
          [else call])])))
 (struct constructor known ())
+(struct called known ())
+(define known-procedure called)
 (define known-options known)
 (define (known-constructor? v) (constructor? v))
 ;; Whether a source is a part of Rally itself: a control that is made of others is called at one place by the program, and that is the one to tell.
@@ -52,8 +56,8 @@
       (define k (syntax-e (car parts)))
       (when (keyword? k)
         (define given (string->symbol (keyword->string k)))
-        (unless (or (eq? given 'key) (memq given names))
-          (define meant (nearest-name given (cons 'key names)))
+        (unless (memq given names)
+          (define meant (nearest-name given names))
           (raise-syntax-error (syntax-e name)
                               (if meant (format "no option ~s; did you mean #:~a?" k meant) (format "no option ~s" k))
                               stx (car parts))))

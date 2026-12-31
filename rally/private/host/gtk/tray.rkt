@@ -74,7 +74,7 @@ XML
   (define (node-of c)
     (cond
       [(menu-separator? c) (make! (list (cons "type" "'separator'")) '() #f)]
-      [(submenu*? c)
+      [(submenu? c)
        (make! (list* (label (submenu*-label c)) (cons "children-display" "'submenu'") (enabled (submenu*-enabled? c)))
               (map node-of (submenu*-items c)) #f)]
       [else

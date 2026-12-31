@@ -36,9 +36,9 @@
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-strip-style-names menu-bar-frame-type
          (contract-out
-          [menu-bar-frame (->* (element?) (#:bar (or/c #f menu-bar*?) #:os os/c) element?)]
+          [menu-bar-frame (->* (element?) (#:bar (or/c #f menu-bar?) #:os os/c) element?)]
           [menu-bar-frame? (-> any/c boolean?)]
-          [menu-bar-frame-set-bar! (-> menu-bar-frame? (or/c #f menu-bar*?) void?)]
+          [menu-bar-frame-set-bar! (-> menu-bar-frame? (or/c #f menu-bar?) void?)]
           [menu-bar-frame-strip (-> menu-bar-frame? menu-strip?)]
           [menu-bar-frame-content (-> menu-bar-frame? element?)]
           [menu-strip? (-> any/c boolean?)]
@@ -74,7 +74,7 @@
     (for/list ([c (in-list items)])
       (cond
         [(menu-separator? c) 'separator]
-        [(submenu*? c) (struct-copy submenu* c [items (entries (submenu*-items c))])]
+        [(submenu? c) (struct-copy submenu* c [items (entries (submenu*-items c))])]
         [else
          (menu-item (menu-command*-label c) (menu-command*-action c)
                     #:enabled? (menu-command-on c edits)
@@ -374,7 +374,7 @@
 (define-element menu-strip
   #:style-names (#:parts (title hover open))
   #:properties (append look-properties
-                       (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar*?)]
+                       (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar?)]
                                    [os (this-os) measure paint #:contract os/c]))
   #:intrinsic strip-intrinsic
   #:layout strip-layout

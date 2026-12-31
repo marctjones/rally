@@ -114,7 +114,7 @@
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests), and from another
 ;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
+(require racket/runtime-path "../base/contract.rkt" (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/late.rkt" load-late) (only-in "../base/interface-thread.rkt" check-interface-thread)
          (only-in "../tree/element.rkt" element-focusable? element-descendants element-data) (only-in "../tree/service.rkt" set-host-service-source! host-service program-name)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
@@ -149,11 +149,11 @@
   [open-window (->* (element?) (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?)
                                 #:width (or/c size/c 'content) #:height (or/c size/c 'content) #:theme (or/c #f theme/c)
                                 #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? can-close/c #:on-close (-> any)
-                                #:on-activate (-> boolean? any) #:menu-bar? boolean? #:menu-bar (or/c #f menu-bar*?)
+                                #:on-activate (-> boolean? any) #:menu-bar? boolean? #:menu-bar (or/c #f menu-bar?)
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width least/c #:min-height least/c #:resizable? boolean?
                                 #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f picture?))
-                    native-window?)]
+                    native-window?) #:called (content)]
   [window-placement (-> open/c placement?)]
   [window-width (-> open/c exact-positive-integer?)]
   [window-height (-> open/c exact-positive-integer?)]
@@ -170,7 +170,7 @@
   [root-window-title (-> root? (or/c #f string?))]
   [window-closed? (-> native-window? boolean?)]
   [window-run-frame! (-> open/c any)]
-  [set-menu-bar! (-> menu-bar*? any)]
+  [set-menu-bar! (-> menu-bar? any)]
   [set-application-actions! (-> (or/c #f action?) (or/c #f action?) any)]
   [front-window (-> (or/c #f native-window?))]
   [all-windows (-> (listof native-window?))]

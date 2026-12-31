@@ -20,7 +20,7 @@
   [editor? (-> any/c boolean?)]
   [editor-view (-> editor? element?)]
   [make-find-view (->* (editor?) (#:on-close (-> any)) element?)]
-  [editor-menu-bar (-> editor? menu-bar*?)]
+  [editor-menu-bar (-> editor? menu-bar?)]
   [editor-action (-> editor? symbol? action?)]
   [editor-open! (->* (editor?) (#:text string? #:path (or/c #f path-string?) #:recover (or/c #f recovery?)) any)]
   [editor-leave! (-> editor? (-> any) any)]

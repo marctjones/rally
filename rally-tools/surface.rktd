@@ -555,7 +555,7 @@
     grid-type stack-type wrap-row-type))
   ("rally/private/mechanisms/menu-bar.rkt"
    ((rally)
-    bar-menu menu-bar menu-separator? shortcut->string)
+    bar-menu bar-menu? menu-bar menu-bar? menu-separator? shortcut->string submenu?)
    ((rally/element)
     shortcut-matches?)
    ((rally/element)

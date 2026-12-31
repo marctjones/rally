@@ -22,7 +22,7 @@
  (contract-out
   [command (->* (symbol? string? #:run procedure?)
                 (#:takes (listof need?) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal? (procedure-arity-includes/c 1)) #:press (or/c #f press/c) #:icon (or/c #f icon-name?) #:help string? #:gives (or/c #f kind?) #:recorded? boolean?)
-                command?)]
+                command?) #:called (id title)]
   [need (->* ((or/c accepts/c kind?) (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?) #:name symbol?) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]
   [command-action (-> command? (-> root?) action?)]
