@@ -595,6 +595,7 @@
                                    [tab plain-tab #:contract (takes/c (-> any/c dock-tab?))]
                                    [on-edit #f #:contract (or/c #f (takes/c (-> dock-edit? any)))]
                                    [on-focus-pane #f #:contract (or/c #f (takes/c (-> any/c any)))]))
+  #:min-content (lambda (_) 0)          ; its strips scroll and its panes are cut
   #:intrinsic (lambda (d) (size 600 400))
   #:layout dock-layout!
   #:drop dock-target

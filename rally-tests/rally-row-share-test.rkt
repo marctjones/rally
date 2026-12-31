@@ -35,3 +35,13 @@
 (test-case "a wrap-row's line"
   (check-equal? (widths (laid wrap-row 100 (b 300 120 1) (b 60 #f 1))) '(120 100))
   (check-equal? (widths (laid wrap-row 100 (b 300 40 1) (b 60 #f 0))) '(100 60)))
+(test-case "a panel that grows is held by its words, and not by the natural width of what scrolls or grows in it"
+  (define words (text "Uncharacteristically long" #:wrap? #t))
+  (define (panel . more) (apply column #:grow 1 words more))
+  (define alone (panel))
+  (laid row 100 (b 60 #f 0) alone)
+  (define wide (rect-w (element-bounds alone)))
+  (check-true (> wide 60))
+  (for ([more (list (scroll-area (b 900 #f 0) #:scroll 'both) (list-view #:source (list-source '("a label that is long, and longer than any word of it"))) (row (b 900 #f 1)))])
+    (define p (column #:grow 1 (text "Uncharacteristically long" #:wrap? #t) more))
+    (check-equal? (second (widths (laid row 100 (b 60 #f 0) p))) wide)))

@@ -224,8 +224,13 @@
         ;; a leaf is cheap to ask again, and most are asked only once
         (when (pair? (element-children el)) (set-element-min-content! el v))
         v])]))
-;; The width el cannot go under: its minimum, or its natural width when it has none.
-(define (narrowest el) (or (min-content-width el) (size-w (intrinsic-size el))))
+;; The width el cannot go under: its minimum, or its natural width when it says none. What scrolls loses nothing in a narrower place.
+(define (narrowest el)
+  (cond [(min-content-width el)]
+        [(and (element-type-pans (element-type el)) (not (property el 'width))) (property el 'min-width)]
+        [else (size-w (intrinsic-size el))]))
+;; What a child that grows is never squeezed below in a row: the narrowest it says it can be, or its minimum where it says nothing.
+(define (least el) (or (min-content-width el) (property el 'min-width)))
 
 ;; Natural widths cut to fit avail together: each gives up in proportion to what it has above its
 ;; minimum, and none goes under it.
@@ -237,8 +242,6 @@
       (for/list ([n (in-list naturals)] [m (in-list minimums)])
         (- n (* (max 0 (- n m)) (min 1 (/ over slack)))))))
 
-;; What a child that grows is never squeezed below: the narrowest it says it can be, or its minimum where it says nothing.
-(define (least el) (or (min-content-width el) (property el 'min-width)))
 ;; What is left of a line, shared by weight among the children that grow: a list of widths. None gets less than its least: one whose
 ;; share is under that has its least, and the others share the rest again. Where not even these fit, the line is too long.
 (define (share-out growing left)
@@ -280,7 +283,7 @@
        (+ (* 2 pad)
           (if (eq? o 'vertical)
               (for/fold ([m 0]) ([k (in-list kids)]) (max m (narrowest k)))
-              (+ (for/sum ([k (in-list kids)]) (narrowest k)) (* gap (max 0 (sub1 (length kids)))))))))
+              (+ (for/sum ([k (in-list kids)]) (if (> (property k 'grow) 0) (least k) (narrowest k))) (* gap (max 0 (sub1 (length kids)))))))))
 
 (define (stack-layout el c0)
   (define-values (o gap pad align) (stack-properties el))
