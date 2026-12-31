@@ -4,7 +4,7 @@
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list racket/match racket/string "../rally/main.rkt" "../rally/draw.rkt" "../rally/print.rkt"
          (only-in "../rally/grid.rkt" grid-view grid-source) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" (only-in "../rally-text/table-text.rkt" styled-text-document)
-         (only-in "../rally/private/windows/pages.rkt" paginate-text) "../rally/private/mechanisms/page-layout.rkt" (only-in "../rally/private/drawing/print-page.rkt" marked-page-parts)
+         (only-in "../rally/private/windows/pages.rkt" paginate-text) "../rally/private/tree/floating.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/mechanisms/page-layout.rkt" (only-in "../rally/private/drawing/print-page.rkt" marked-page-parts)
          "../rally/private/drawing/page-structure.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (only-in "../rally/private/drawing/gfx.rkt" current-picture-decoder read-picture-apart)
          (only-in "../rally/private/drawing/shaped-text.rkt" shaped-text-runs))
 
@@ -37,6 +37,7 @@
   (values (map tree (inside #f)) (reverse aside)))
 (define (parts-of pages) (define-values (tree _aside) (told pages)) tree)
 
+(define (flatten-parts t) (cons t (append-map flatten-parts (filter (lambda (x) (and (pair? x) (not (eq? (car x) 'alt)))) (cdr t)))))
 (define red (render-picture 20 20 (lambda (g) (fill-rect! g "red" 0 0 20 20))))
 
 (test-case "a tree's titles, words, pictures and lists are what they are"
@@ -76,7 +77,20 @@
   (check-equal? (last (cadr tree)) '(TR (TD 2 (P "All"))))
   (check-not-false (member "Name" (map string-trim aside)) "the row that stands again is decoration"))
 
-(define (flatten-parts t) (cons t (append-map flatten-parts (filter (lambda (x) (and (pair? x) (not (eq? (car x) 'alt)))) (cdr t)))))
+(test-case "a note at a page's foot, a picture in the line and one beside the text"
+  (define noted (make-editor-state "Words\nMore\uFFFC\n" #:extensions (list (rich-text-extension))
+                                   #:properties (property-set-put (property-set-put empty-property-set 0 1 'foot 'one) 10 11 'floating 'side)))
+  (define pages
+    (paginate-text noted (page-setup #:paper '(300 . 300) #:margins 40 #:foot (lambda (_name) "The note"))
+                   #:floating (lambda (_name) (floating (inline-image red #:description "Beside") #:stands 'beside))
+                   #:decorations (list (decoration-set (list (replace-range 2 3 (inline-image red #:description "Inside")) (replace-range 7 8 (inline-image red #:description "")))))))
+  (define tree (parts-of pages))
+  (define all (append-map flatten-parts tree))
+  (check-not-false (member '(Figure (alt "Beside")) tree))
+  (check-match (findf (lambda (p) (eq? (car p) 'P)) tree) `(P ,_ ... (Figure (alt "Inside"))))
+  (check-equal? (count (lambda (p) (eq? (car p) 'Figure)) all) 2 "one without a description is decoration")
+  (check-not-false (member '(Note (P "The note")) tree)))
+
 (test-case "a grid is a table"
   (define tree (parts-of (paginate (grid-view #:source (grid-source #:rows (lambda () 2) #:columns (lambda () 2) #:cell (lambda (r c) (format "~a~a" r c))) #:height 120) #:paper '(400 . 300) #:margins 20)))
   (check-match tree `((Table . ,_)))
