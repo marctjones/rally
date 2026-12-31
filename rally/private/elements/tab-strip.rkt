@@ -276,8 +276,7 @@
 
 (define (shown-tabs s) (filter strip-tab? (element-children s)))
 (define (thickness s) (+ (look-ref (element-look s) 'control-height) (theme-metric (element-theme s) 'dock-strip-pad)))
-(define narrowest 96)              ; how short a tab gets before some go into the menu
-(define narrowest-scrolled 48)
+(define narrowest 120)             ; how short a tab gets before some go into the menu
 
 ;; Every tab's element, made once for its id and brought up to date, in the list's order.
 (define (elements-for! s)
@@ -333,14 +332,14 @@
                      (max (constraints-min-h c) (min (constraints-max-h c) th))))
   (define room (max 0 (- len tail)))
   (define scrolls? (eq? (property s 'overflow) 'scroll))
-  (define least (let ([m (if scrolls? narrowest-scrolled narrowest)]) (if up? natural (map (lambda (n) (min n m)) natural))))
+  (define least (let ([m narrowest]) (if up? natural (map (lambda (n) (min n m)) natural))))
   (define crowded? (> (sum least) room))
   (define chosen (index-in s (tab-strip-value s)))
   (define tabs-room (if (and crowded? (not scrolls?)) (max 0 (- room th)) room))
   (define-values (from to) (if (and crowded? (not scrolls?)) (window-of least tabs-room (data s 'from 0) chosen) (values 0 (length tabs))))
   (define (shown-of ls) (take (drop ls from) (- to from)))
   (define lengths
-    (let ([given (if up? (shown-of natural) (give-way (shown-of natural) tabs-room (if scrolls? narrowest-scrolled narrowest)))])
+    (let ([given (if up? (shown-of natural) (give-way (shown-of natural) tabs-room narrowest))])
       ;; a single tab that is wider than the strip is as wide as there is room
       (if (and crowded? (not scrolls?)) (map (lambda (l) (min l tabs-room)) given) given)))
   (define more (and crowded? (not scrolls?) (more-for s)))

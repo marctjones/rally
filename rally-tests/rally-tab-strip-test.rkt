@@ -219,3 +219,13 @@
     (check-equal? (mark (rally-theme #:scheme scheme)) '(#f #t) (format "~a, the line" scheme)))
   (for ([scheme '(light dark)])
     (check-equal? (mark (rally-theme #:scheme scheme #:tab-indicator 'pill)) '(#t #f) (format "~a, the ground" scheme))))
+
+(test-case "a tab keeps its × and its ground while its tooltip shows"
+  (define w (open (list (tab-item 'a "Letter") (tab-item 'b "Plan" #:tooltip "~/Plan.txt"))))
+  (define-values (x y) (middle (tab-of w 'b)))
+  (headless-move! (world-hl w) x y)
+  (check-true (has-state? (tab-of w 'b) 'hover))
+  (headless-tick! (world-hl w) 2000)
+  (check-true (has-state? (tab-of w 'b) 'hover))
+  (headless-move! (world-hl w) x 150)
+  (check-false (has-state? (tab-of w 'b) 'hover)))

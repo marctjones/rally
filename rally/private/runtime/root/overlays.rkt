@@ -77,7 +77,8 @@
   (mark-opener! r from)
   (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)
-  (set-hover! r #f)
+  ;; nothing is under the pointer in a tooltip, so what it is said of stays what the pointer is over
+  (unless (eq? kind 'tooltip) (set-hover! r #f))
   ;; nothing behind a modal one keeps the keys, also when nothing in it takes them
   (when (or focus (eq? kind 'modal)) (root-focus! r focus))
   ((root-request r)))
@@ -98,7 +99,7 @@
     (hash-remove! (element-data el) 'opened-for)
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
     (release-captures! r (lambda (cap) (within? cap el)))
-    (set-hover! r #f)
+    (unless ((of-kind? 'tooltip) o) (set-hover! r #f))
     (set-element-host! el #f)
     (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
     (set-root-accessibility-dirty?! r #t)
