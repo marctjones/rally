@@ -115,8 +115,8 @@ type Cluster = (usize, usize, f64, f64, bool);
 struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32>, raised: f32, under: Option<u32> }
 pub enum Mark<G> { Glyphs(G), Bar(Rect), Wave(Path, f32) }
 /// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's. G: what its glyphs are, a blob
-/// for a canvas, or the glyphs themselves (Glyphs) for what is written without one.
-pub struct Piece<G = TextBlob> { pub line: usize, pub ink: Option<u32>, pub mark: Mark<G> }
+/// for a canvas, or the glyphs themselves (Glyphs) for what is written without one. at: the byte of the text that it starts at.
+pub struct Piece<G = TextBlob> { pub line: usize, pub at: usize, pub ink: Option<u32>, pub mark: Mark<G> }
 /// Glyphs of one font and one colour, in the order they are drawn: each with its place in the paragraph and the byte of `text` that its
 /// cluster starts at. text: what they stand for.
 pub struct Glyphs { pub font: Font, pub ids: Vec<u16>, pub places: Vec<Point>, pub starts: Vec<usize>, pub text: String }
@@ -192,7 +192,7 @@ impl Shaped {
         let line = Line { from: 0, to: n, x: 0.0, top: 0.0, width: label.width as f64, height: look.height, baseline: look.baseline, spaces: Vec::new(), shift: 0.0 };
         Some(Shaped {
             parts: Vec::new(), text: text.to_string(), styles: vec![Style { bytes: 0..n, flags: runs[4] as u32, ink, raised: 0.0, under: None }], boxes: Vec::new(), rtl: false, lines: vec![line],
-            pieces: Some(glyphs.blob().map(|b| Piece { line: 0, ink, mark: Mark::Glyphs(b) }).into_iter().collect()), justified: None,
+            pieces: Some(glyphs.blob().map(|b| Piece { line: 0, at: 0, ink, mark: Mark::Glyphs(b) }).into_iter().collect()), justified: None,
             asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }),
         })
     }
@@ -628,7 +628,7 @@ fn cut<G>(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], just
                     font: i.font().clone(), ids: gs[from..to].to_vec(), text: text[first..end].to_string(), starts: starts[from..to].iter().map(|s| s - first).collect(),
                     places: (from..to).map(|g| Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y)).collect(),
                 };
-                if let Some(glyphs) = make(glyphs) { out.push(Piece { line, ink, mark: Mark::Glyphs(glyphs) }) }
+                if let Some(glyphs) = make(glyphs) { out.push(Piece { line, at: first, ink, mark: Mark::Glyphs(glyphs) }) }
                 if flags & 5 != 0 {
                     let (by, wider) = moved(to - 1);
                     let (left, right) = (o.x + ps[from].x + moved(from).0, by + wider + if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
@@ -640,9 +640,9 @@ fn cut<G>(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], just
                         // one that is lowered further than an index is has its own
                         let u = if raised != 0.0 && -raised < 0.3 * size { level.get(&line).copied().unwrap_or(own) } else { own };
                         let mark = if flags & 16 != 0 { wave(left, right, &u) } else { bar(u.middle, u.thick) };
-                        out.push(Piece { line, ink: under.or(ink), mark });
+                        out.push(Piece { line, at: first, ink: under.or(ink), mark });
                     }
-                    if flags & 4 != 0 { out.push(Piece { line, ink, mark: bar(o.y + m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), own.thick) }) }
+                    if flags & 4 != 0 { out.push(Piece { line, at: first, ink, mark: bar(o.y + m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), own.thick) }) }
                 }
                 from = to;
             }

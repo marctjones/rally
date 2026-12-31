@@ -17,7 +17,7 @@
 ;;
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
 (require "../base/contract.rkt" racket/list racket/match racket/math
-         "../drawing/print-page.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
+         "../drawing/print-page.rkt" "../drawing/page-structure.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
          "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../tree/floating.rkt" "../elements/text-view.rkt" (only-in "../elements/text/state.rkt" make-printed!)
@@ -47,7 +47,7 @@
   (define-values (room-w room-h) (values (exact-floor (- w (* 2 margin))) (- h (* 2 margin))))
   (unless (and (positive? room-w) (positive? room-h))
     (raise-arguments-error 'paginate "the margins leave no room on the paper" "margins" margin "width" w "height" h))
-  (define-values (ops high breaks) (tree-drawing view room-w theme))
+  (define-values (ops high breaks) (tree-drawing view room-w theme (make-marking)))
   (define lines (by-line ops))
   (define slices
     (let ([all (for/list ([s (in-list (page-spans (unbroken lines 0 room-h) high room-h breaks))])
@@ -63,12 +63,15 @@
           [else #f]))
   (for/list ([s (in-list slices)] [n (in-naturals 1)])
     (define edges (filter values (list (edge header n 0) (edge footer n (- h margin)))))
-    (print-page w h
-                (lambda (g)
-                  (for ([e (in-list edges)]) (draw-list! g (car e) margin (cadr e)))
-                  ;; as wide as the paper, so a shadow or a slanted letter at the side is whole
-                  (call-with-clip g 0 margin w room-h
-                    (lambda () (draw-list! g (cdr s) margin (- margin (car s)))))))))
+    (marked-page w h
+                 (lambda (g)
+                   (draw-decoration! g
+                     (lambda ()
+                       (for ([e (in-list edges)]) (draw-list! g (car e) margin (cadr e)))
+                       ;; as wide as the paper, so a shadow or a slanted letter at the side is whole
+                       (call-with-clip g 0 margin w room-h
+                         (lambda () (draw-list! g (cdr s) margin (- margin (car s))))))))
+                 (parts-drawn (cdr s)))))
 
 ;; By a text view on a surface of one sheet, scrolled from page to page.
 (define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:paragraph-space [space 'both]
@@ -85,6 +88,7 @@
   (make-printed! view)
   (when font (set-property! view 'font font))
   (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))
+  (define marking (make-marking))      ; one for all pages: a paragraph that goes over the end of one is one part
   (define begun? #f)
   (define laid-out 0)    ; how much of the text is on pages: all of it before the first is drawn, so that a footer can say how many there are
   (define drawn '())     ; the last page first
@@ -96,12 +100,14 @@
     (unless (and (= w (root-width r)) (= h (root-height r))) (root-resize! r w h) (void (root-frame! r)))
     (text-view-scroll-to-page! view n)
     (void (root-frame! r))
-    (define g (make-gfx (root-width r) (root-height r) print-scale))
+    (define g (make-gfx (root-width r) (root-height r) print-scale #:marking marking))
     (root-draw-tree! r g)
     (define ops (recorded g))
-    (print-page (page-setup-width on) (page-setup-height on)
-                (lambda (g)
-                  (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
+    (marked-page (page-setup-width on) (page-setup-height on)
+                 (lambda (g)
+                   (draw-decoration! g
+                     (lambda () (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
+                 (parts-drawn ops)))
   (define (go! done?)
     ;; a page at least, also when the time was up before the work began, as after a garbage collection
     (define asked? #f)
@@ -126,7 +132,7 @@
 ;; Places go by quarters of a point, finer than a screen's.
 (define print-scale 4)
 ;; What el draws at this width, how high it is then, and where the elements with #:page-break-before? are.
-(define (tree-drawing el width theme)
+(define (tree-drawing el width theme [marking #f])
   (define r (make-root el #:width width #:height 1 #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind
    void
@@ -134,7 +140,7 @@
      (define-values (_ high) (root-natural-size r width))
      (root-resize! r width (max 1 (exact-ceiling high)))
      (void (root-frame! r))
-     (define g (make-gfx width (root-height r) print-scale))
+     (define g (make-gfx width (root-height r) print-scale #:marking marking))
      (root-draw-tree! r g)
      (define tree (root-element r))
      (define breaks
@@ -171,6 +177,7 @@
        [(vector 'clip-path path dx dy inner) (list (vector 'clip-path path dx dy (by-line inner)))]
        [(vector 'transform x y degrees sx sy inner) (list (vector 'transform x y degrees sx sy (by-line inner)))]
        [(vector 'opacity alpha x y w h inner) (list (vector 'opacity alpha x y w h (by-line inner)))]
+       [(vector (and kind (or 'part 'letters)) what inner) (list (vector kind what (by-line inner)))]
        [(vector 'mask by x y w h mask inner) (list (vector 'mask by x y w h mask (by-line inner)))]
        [_ (list op)]))
    ops))
@@ -202,6 +209,7 @@
     [(vector 'opacity _ _ y _ h _) (cons y (+ y h))]
     [(vector 'mask _ _ y _ h _ _) (cons y (+ y h))]
     [(vector 'layer _ _ _ _ _ y _ h _) (cons y (+ y h))]
+    [(vector 'link _ y _ h _) (cons y (+ y h))]
     [(vector 'smoothing _) #f]))
 (define (every-other l) (if (null? l) '() (cons (car l) (if (null? (cdr l)) '() (every-other (cddr l))))))
 
@@ -216,7 +224,7 @@
          [_ '()]))
      (match op
        [(vector 'translate _ by inner) (unbroken inner (+ dy by) page)]
-       [(vector (or 'opacity 'mask) _ ... inner) (unbroken inner dy page)]
+       [(vector (or 'opacity 'mask 'part 'letters) _ ... inner) (unbroken inner dy page)]
        [(vector 'clip-path _ _ dy0 inner) (unbroken inner (+ dy dy0) page)]
        [(vector 'transform _ _ _ _ _ inner) (unbroken inner dy page)]
        [(vector 'clip _ y _ h inner)
@@ -224,7 +232,7 @@
                     [top (in-value (max (car s) (+ y dy)))] [bottom (in-value (min (cdr s) (+ y dy h)))] #:when (< top bottom))
           (cons top bottom))]
        [(vector (or 'line 'image 'image-scaled 'layer) _ ...) (whole page)]
-       [(vector (or 'shadow 'glass 'smoothing) _ ...) '()]
+       [(vector (or 'shadow 'glass 'smoothing 'link) _ ...) '()]
        [_ (whole (/ page 4))]))
    ops))
 
@@ -263,6 +271,8 @@
          [(vector 'smoothing _) op]
          [(vector 'translate dx dy inner) (group inner (- from dy) (- to dy) (lambda (l) (vector 'translate dx dy l)))]
          [(vector 'transform x y degrees sx sy inner) (group inner from to (lambda (l) (vector 'transform x y degrees sx sy l)))]
+         [(vector 'part _ '()) op]     ; that a part is read before others
+         [(vector (and kind (or 'part 'letters)) what inner) (group inner from to (lambda (l) (vector kind what l)))]
          [(vector 'clip-path path dx dy inner) (group inner (- from dy) (- to dy) (lambda (l) (vector 'clip-path path dx dy l)))]
          [_ #:when (not (shows? (span op))) #f]
          [(vector 'clip x y w h inner) (group inner from to (lambda (l) (vector 'clip x y w h l)))]
@@ -271,7 +281,8 @@
          [(vector 'line _ _ text) text]
          [_ op]))
      ops))
-  (if (andmap (lambda (op) (eq? (vector-ref op 0) 'smoothing)) shown) '() shown))
+  (define (nothing? op) (or (eq? (vector-ref op 0) 'smoothing) (and (eq? (vector-ref op 0) 'part) (null? (vector-ref op 2)))))
+  (if (andmap nothing? shown) '() shown))
 
 ;; A dialog in which a person chooses the paper and the margins, in points. on-choose is given the paper and the margin.
 (define papers '(default a5 a4 a3 letter legal))

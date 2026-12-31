@@ -18,7 +18,7 @@
 ;;                                thunk. The pages are drawn in the settings of whoever calls this
 ;;   (page-paper page)            what paper the page is for: its name, as rally/platform/paper.rkt has them, or 'custom, and
 ;;                                whether it lies on its side, as two values
-(require racket/contract/base racket/file "service.rkt" "../drawing/print-page.rkt" "../drawing/gfx.rkt" "../base/platform-lib.rkt")
+(require racket/contract/base racket/file "service.rkt" "../drawing/print-page.rkt" (only-in "../drawing/page-structure.rkt" titled) "../drawing/gfx.rkt" "../base/platform-lib.rkt")
 (define pages/c (and/c (listof print-page?) pair?))
 (provide
  (contract-out
@@ -52,7 +52,7 @@
 (define (page-turned page w h)
   (define-values (page-w page-h) (values (print-page-width page) (print-page-height page)))
   (if (or (and (> page-w page-h) (< w h)) (and (< page-w page-h) (> w h)))
-      (print-page page-h page-w (lambda (g) (call-with-transform g (/ page-w 2) (/ page-w 2) #:rotate -90 (lambda () ((print-page-draw page) g)))))
+      (page-as page page-h page-w (lambda (g) (call-with-transform g (/ page-w 2) (/ page-w 2) #:rotate -90 (lambda () ((print-page-draw page) g)))))
       page))
 (define (pdf-file-soon pages title post! on-progress then)
   (define in-settings (host-callback (lambda (thunk) (thunk))))
@@ -64,7 +64,7 @@
   ;; a program that ends before the file is whole leaves nothing of it
   (define at-exit (plumber-add-flush! (current-plumber) (lambda (_) (stop!) (delete!))))
   (define stop!
-    (write-pdf-soon pages out #:title title #:on-progress on-progress
+    (write-pdf-soon pages out #:info (titled title) #:on-progress on-progress
                     (lambda (thunk) (post! (lambda () (in-settings thunk))))
                     (lambda (wrong)
                       (plumber-flush-handle-remove! at-exit)

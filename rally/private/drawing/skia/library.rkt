@@ -90,7 +90,7 @@
 
 ;; A PDF, a page at a time: its id, and the bytes of its file that come with each page, which may be none, and with its end
 (define pdf (find "rs_pdf" (_fun (t : _bytes) (_size = (bytes-length t)) f:-> _uint32)))
-(define (rs-pdf title) (or-fail "start a PDF" (pdf title)))
+(define (rs-pdf told) (or-fail "start a PDF" (pdf told)))
 (define pdf-page (find "rs_pdf_page" (_fun _uint32 _double _double _f64vector _size (p : (_ptr o _pointer)) (n : (_ptr o _size)) f:-> (ok : _int) f:-> (and (= ok 1) (copied p n)))))
 (define-keeping (rs-pdf-page* id width height words n) pdf-page)
 (define (rs-pdf-page id width height words n) (or (rs-pdf-page* id width height words n) (fail "write a page of a PDF")))

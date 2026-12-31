@@ -4,7 +4,7 @@
 ;;
 ;;   (open-skia)   -> the backend, or a string that says why there is none
 (require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc void/reference-sink) ffi/vector
-         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
+         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../page-structure.rkt" "library.rkt" "paint.rkt" "text.rkt")
 (lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
@@ -64,14 +64,31 @@
 (define (on-gpu? f) (eq? (frame-kind f) 'metal))
 
 ;; A document written a page at a time. write-page: id, width, height, words and their count -> the bytes that come next
-(define ((page-writer id write-page) p)
-  (define ws (make-words))
+(define ((page-writer id write-page [numbers #f]) p)
+  (define ws (make-words numbers))
   (put-list! ws (pdf-page-ops p))
   (begin0 (write-page id (real->double-flonum (pdf-page-width p)) (real->double-flonum (pdf-page-height p)) (words-data ws) (words-count ws))
           (void/reference-sink p)))
-(define (start-pdf title)
-  (define id (rs-pdf (string->bytes/utf-8 title)))
-  (values (page-writer id rs-pdf-page) (lambda () (rs-pdf-end id))))
+(define (start-pdf info parts)
+  (define structure (parts-numbered parts))
+  (define id (rs-pdf (string->bytes/utf-8 (told info structure))))
+  (define numbers (for/hasheq ([p (in-list structure)] [n (in-naturals 1)]) (values (car p) n)))
+  (values (page-writer id rs-pdf-page (and (pair? structure) numbers)) (lambda () (rs-pdf-end id))))
+;; What a PDF is made with, as native/rally-skia/src/pdf.rs reads it: records of fields, the document's own first and then one for each part.
+(define (told info structure)
+  ;; the two bytes that end a field and a record, and line breaks, are in no name
+  (define (record . fields) (string-append* (append (for/list ([f (in-list fields)]) (string-append (regexp-replace* #rx"[\u1-\u1F]+" f " ") "\u1F")) '("\u1E"))))
+  (define (date d)
+    (if d
+        (string-join (map number->string (list (date-year d) (date-month d) (date-day d) (date-hour d) (date-minute d) (min 59 (date-second d)) (quotient (date-time-zone-offset d) 60))) " ")
+        ""))
+  (string-append*
+   (record (document-info-title info) (document-info-author info) (document-info-subject info) (document-info-language info)
+           (date (document-info-created info)) (date (document-info-modified info)))
+   (for/list ([p+depth (in-list structure)])
+     (define p (car p+depth))
+     (record (number->string (cdr p+depth)) (symbol->string (part-kind p)) (or (part-alt p) "") (number->string (part-columns p)) (number->string (part-rows p))
+             (case (part-scope p) [(column) "Column"] [(row) "Row"] [else ""])))))
 (define (start-xps)
   (define id (rs-xps))
   (values (page-writer id rs-xps-page) (lambda (title) (rs-xps-end id (string->bytes/utf-8 title)))))

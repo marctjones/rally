@@ -1,7 +1,9 @@
 #lang racket/base
 ;; A long text drawn (layer 3; rally #600): the rows of a flow (mechanisms/text-flow.rkt) at a place. A text view says which, and what is under
 ;; them and over them.
-;;   (draw-flow-row! g f row x y #:under)          a line's letters, with what its marks draw under and over them
+;;   (draw-flow-row! g f row x y #:under #:part #:letters)    a line's letters, with what its marks draw under and over them. On a page (rally #766)
+;;       part is called with 'marker or 'text, and a thunk that draws that; letters gives, while the text is drawn, what in it is a part of its own, as
+;;       (list from to part) of the text
 ;;   (draw-flow-box! g f row x y #:zoom)           what of its paragraph's box is behind a line
 ;;   (draw-flow-cells! g f row x y #:line #:guide #:closed #:over #:zoom)  a table's row: its cells' fills and the lines around them. line: the color of those that say
 ;;       none; guide: of a faint line where the table has none, for who edits it, or #f. closed: how far below the row's top a page that it goes over starts and ends, each
@@ -10,14 +12,15 @@
 ;;       otherwise the same line would be wide in one place and thin in another, or lost
 ;;   (draw-flow-text! g f s style x baseline #:right?)   a short text of the view's own
 (require "../base/contract.rkt" racket/match racket/math racket/string "../base/geom.rkt" "../base/rich-text.rkt"
-         (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt"
+         (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) (only-in racket/list append*)
+         (only-in "../mechanisms/text-flow/shown.rkt" text->shown)
          "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../mechanisms/text-flow/flow.rkt"
          "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt" (only-in "base.rkt" draw-wave! draw-dots!))
 (provide
  (contract-out
   [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any) #:zoom (and/c rational? positive?)) void?)]
   [draw-flow-box! (->* (gfx? text-flow? flow-line? real? real?) (#:zoom (and/c rational? positive?)) void?)]
-  [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
+  [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any) #:part (or/c #f (-> symbol? (-> any) any)) #:letters (-> list?)) void?)]
   [draw-flow-text! (-> gfx? text-flow? string? (or/c #f symbol? text-style?) real? real? #:right? boolean? void?)]))
 
 ;; A table's row at x, y: each cell's fill, then what over draws in the cell's part of the row, then the lines around them.
@@ -162,7 +165,8 @@
 
 ;; The row's text at x, y (its top left corner), its marks' backgrounds under it and lines over it.
 ;; under: called between the two, to draw what lies under the text and over the backgrounds: the selection.
-(define (draw-flow-row! g f r x y #:under [under void])
+(define (draw-flow-row! g f r x y #:under [under void] #:part [part #f] #:letters [letters (lambda () '())])
+  (define (as what thunk) (if part (part what thunk) (thunk)))
   (define p (flow-row-piece r)) (define ln (text-row-line r))
   (define h (flow-row-line-height r)) (define line-y (+ y (flow-row-space-before r)))
   (define top (+ y (text-row-above r)))
@@ -179,15 +183,28 @@
   (define prefix (flow-row-prefix r))
   ;; it goes with the letters it stands before
   (when prefix
-    (draw-flow-text! g f prefix (piece-prefix-style p) (+ x (piece-prefix-x p) (text-row-aligned r)) baseline
-                     #:right? (and (flow-row-rtl? r) (text-flow-width f) #t)))
-  (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (row-shift r)) top)
+    (as 'marker
+        (lambda ()
+          (draw-flow-text! g f prefix (piece-prefix-style p) (+ x (piece-prefix-x p) (text-row-aligned r)) baseline
+                           #:right? (and (flow-row-rtl? r) (text-flow-width f) #t)))))
+  (define (text!) (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (row-shift r)) top))
+  (as 'text
+      (lambda ()
+        (define own (if part (letters) '()))
+        (if (null? own) (text!)
+            (draw-in-parts! g (append* (for/list ([l (in-list own)]) (list (cons (text->shown (piece-segs p) (block-start p) (car l) 'after) (caddr l))
+                                                                            (cons (text->shown (piece-segs p) (block-start p) (cadr l) 'before) #f))))
+                            text!))))
   (for* ([t (in-list (piece-tabs p))] [s (in-list (shown-spans p r (vector-ref t 0) (add1 (vector-ref t 0))))])
     (draw-leader! g f (vector-ref t 1) (vector-ref t 2) x (car s) (cdr s) baseline))
   (for ([b (in-list (flow-row-shown r))])
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)
-      (draw-image! g (inline-image-picture c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
+      (define (image!) (draw-image! g (inline-image-picture c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at))))
+      (define about (inline-image-description c))
+      (cond [(not part) (image!)]
+            [(equal? about "") (draw-decoration! g image!)]
+            [else (part 'text (lambda () (draw-marked! g (list 'image (flow-shown-from b)) 'Figure image! #:alt about #:leaf? #t)))])))
   (define ((line-ink kind) pt)
     (define st (paint-style pt))
     (and (eq? (text-style-underline st) kind)

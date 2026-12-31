@@ -91,6 +91,9 @@
 ;; The cells in view, and the lines beside the frozen rows and columns.
 (define (paint-cells el g pl looks range e)
   (define-values (frozen-rows body-rows) (frozen-and-body el))
+  (when (headings? el)
+    (as-row g 'headings void)
+    (for ([placed (in-list (append frozen-rows body-rows))]) (as-heading g (placed-row-index placed) 'number 'row void)))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
   (define styled? (styles? el))                ; without styles no text can go on over other cells
@@ -98,7 +101,7 @@
   (define (mark! m x y w) (set! marks (cons (vector m x y w) marks)))
   ;; The rows as they were painted last. One whose cells are the same is not painted again (rally #644), but drawn from its list, wherever it is
   ;; now. What all rows go by is told once; where it is another, as when the grid is scrolled sideways, nothing is looked up or kept, which has its cost.
-  (define shared (list looks (element-theme el) (gfx-backing-scale g) (plan-w pl)
+  (define shared (list (gfx-marking g) looks (element-theme el) (gfx-backing-scale g) (plan-w pl)
                        (for/list ([p (in-list (append (plan-frozen-columns pl) (plan-columns pl)))]) (cons p (col-w el (car p))))))
   (define before (or (grid-state-painted-rows (state el)) '(#f)))
   (define keeps? (equal? (car before) shared))
@@ -218,13 +221,13 @@
   (define st (style-at el r c new?))
   (paint-cell-ground el g looks in? kl st x y cw rh)
   (define d (drawing-at el r c new?))
-  (define drawn? (and d (paint-drawing el g d (hash-set (hash-ref looks 'look) 'foreground (cell-ink el looks in? kl st)) x y cw rh)))
+  (define drawn? (and d (as-cell g el r c (lambda () (paint-drawing el g d (hash-set (hash-ref looks 'look) 'foreground (cell-ink el looks in? kl st)) x y cw rh)))))
   (define mark (and st (cell-style-mark st)))
   (when mark (mark! mark x y cw))
   (unless (or (and drawn? (not (cell-drawing-text? d)))
               (and e (= r (draft-row e)) (= c (draft-column e)))
               (and (pair? runs) (for/or ([one (in-list runs)]) (= c (run-column one)))))
-    (paint-cell-text el g looks r c x y cw rh (align-at el r c new?) in? kl st new?)
+    (as-cell g el r c (lambda () (paint-cell-text el g looks r c x y cw rh (align-at el r c new?) in? kl st new?)))
     ;; the line for a new row says what it is, until it is typed in
     (when (and new? (zero? c) (not in?))
       (paint-text g (word 'new-row) x y cw rh (font-of looks) (heading-ink looks) 'start)))
@@ -275,7 +278,21 @@
       (paint-text g t x y w h (look-ref (or kl (hash-ref looks 'look)) 'font (font-of looks)) ink align)))
 (define (paint-run el g looks range one r y h)
   (define c (run-column one))
-  (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) #f))
+  (as-cell g el r c
+    (lambda () (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) #f))))
+;; On a page (rally #766): a cell of a table, in its row. What is drawn last, the headings, is read first.
+(define (as-row g r draw) (draw-marked! g (list 'row r) 'TR draw))
+(define (as-cell g el r c draw)
+  (cond
+    [(gfx-marking g)
+     (define kind (kind-at el r c (new-row? el r)))
+     (define head (case kind [(header) 'column] [(row-header) 'row] [else #f]))
+     (define m (merged el r c))
+     (as-row g r (lambda ()
+                   (draw-marked! g (list 'cell c) (if head 'TH 'TD) draw #:scope head
+                                 #:rows (if m (add1 (- (grid-range-bottom m) (grid-range-top m))) 1) #:columns (if m (add1 (- (grid-range-right m) (grid-range-left m))) 1))))]
+    [else (draw)]))
+(define (as-heading g r key scope draw) (as-row g r (lambda () (draw-marked! g key 'TH draw #:scope scope))))
 (define (kind-look looks kind) (case kind [(header row-header section) (hash-ref looks kind)] [else #f]))
 
 ;; The active cell's ring.
@@ -311,7 +328,7 @@
       (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
       (define mark (sorted-mark el c))
       (define mark-w (if mark (+ sort-mark-size 6) 0))
-      (paint-text g (grid-source-column-label (src el) c) x 0 (max 0 (- cw mark-w)) hh font (ink-if on?) 'center)
+      (as-heading g 'headings (list 'heading c) 'column (lambda () (paint-text g (grid-source-column-label (src el) c) x 0 (max 0 (- cw mark-w)) hh font (ink-if on?) 'center)))
       (when mark (draw-icon! g mark (+ x (- cw sort-mark-size 6)) (floor (/ (- hh sort-mark-size) 2)) sort-mark-size (ink-if on?)))
       (when (and (focused? el) (eqv? c (heading-on el))) (draw-ring! g el (+ x 2) 2 (- cw 5) (- hh 5) (hash-ref looks 'look)))
       (when line (fill-rect! g line (+ x cw -1) 0 1 hh))))
@@ -319,7 +336,7 @@
     (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
     (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
     (when on? (draw-look! g 0 y gw rh heading-sel (fill-ground #f)))
-    (paint-text g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)
+    (as-heading g r 'number 'row (lambda () (paint-text g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)))
     (when line (fill-rect! g line 0 (+ y rh -1) gw 1)))
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define left (plan-left pl))
