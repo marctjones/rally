@@ -1267,3 +1267,17 @@ Four cores of a cloud machine, Racket 9.3, headless, a window of 1440 x 900 unit
 
 The first two columns are frames of 5.2 million pixels, which 0.78 draws on four cores (#759). At 2.6 and 3.7 million pixels several cores took 0 to 25 % less time for some 40 % more processor time, and at 0.7 and 1.3 million mostly more time, so frames below 4 million pixels
 stay on one. The most memory that this used was 373 MB with 0.77 and 343 with 0.78 in the dense window, 290 and 292 in the other.
+
+## Scrolling Chinese text, 0.78 and 0.79, Linux, 2026-12-31
+
+Four cores of a cloud machine, Racket 9.3, headless, a text view of 1280 x 800 units at two pixels to a unit, 1,500 lines of 60 to 180 characters out of 3,000, the common ones most often. Milliseconds for a turn of the wheel with its frame, 200 down, 200 back and
+200 down again; the 95th in a hundred. With 0.78 one frame in twenty drew its letters again, for want of room to keep them (#760).
+
+| | 0.78 | 0.79 |
+|---|---|---|
+| Chinese, down | 57.0 | 4.6 |
+| Chinese, back | 49.7 | 2.1 |
+| Chinese, down again | 50.0 | 2.1 |
+| English, down | 2.1 | 2.2 |
+
+The most memory used was 298 and 296 MB. The frames of the table above took as long as with 0.78.

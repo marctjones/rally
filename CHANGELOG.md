@@ -5,9 +5,20 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.79, beta (31 December 2026)
+
+**Chinese text scrolls smoothly, photographs have their own colours, and a divided word has its hyphen.** No program has to change; [docs/MIGRATION.md](docs/MIGRATION.md) says what may look different.
+
 - **Chinese and Japanese text scrolls without stopping** (#760). Skia had room for 2 MB of drawn letters, which a window of Chinese text on a dense screen fills, so one frame in twenty took 50 ms or more; with 32 MB that is 2 to 4 ms, measured on Linux. A program that shows many different letters may take up to 30 MB more memory.
 - **Photographs show their own colours** (#761). `read-picture` goes by the colour profile in a file, such as the Display P3 of phones, and gives the picture in sRGB. Before, it left the profile out, and such photographs looked dull. Files without a profile are read as before.
 - **A word divided at a soft hyphen (U+00AD) has a hyphen there** (#762), in labels, the editor, PDFs and XPS documents, in text of either direction. The caret and the selection count it, and a justified line ends with it. Before, the row just ended in the middle of the word. Rally does not divide words by itself.
+
+The native libraries are new, set 23, in the release `rally-native-0.79`. Their interface is the same, so a program that builds them from the submodule works with its old ones, and gets these three once it builds them again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.79"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.79"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
 
 ## 0.78, beta (31 December 2026)
 

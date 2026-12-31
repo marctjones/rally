@@ -2,15 +2,15 @@
 ;; What rally/platform/search needs besides Rally: SQLite with FTS5 (#737). The modules are the package rally's; a program that uses them names this
 ;; package in its dependencies, by this folder's address. rally-tests/rally-native-packages-test.rkt compares the addresses with the published set.
 (define collection 'multi)
-(define version "0.78")
+(define version "0.79")
 (define deps '("base"
-               ("https://github.com/marctjones/rally.git#v0.78" #:version "0.78")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-aarch64-macosx-22.zip" #:platform "aarch64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-x86_64-macosx-22.zip" #:platform "x86_64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-x86_64-linux-22.zip" #:platform "x86_64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-aarch64-linux-22.zip" #:platform "aarch64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-win32-x86_64-22.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.78/rally-platform-sqlite-win32-arm64-22.zip" #:platform "win32\\arm64")))
+               ("https://github.com/marctjones/rally.git#v0.79" #:version "0.79")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-aarch64-macosx-23.zip" #:platform "aarch64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-x86_64-macosx-23.zip" #:platform "x86_64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-x86_64-linux-23.zip" #:platform "x86_64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-aarch64-linux-23.zip" #:platform "aarch64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-win32-x86_64-23.zip" #:platform "win32\\x86_64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.79/rally-platform-sqlite-win32-arm64-23.zip" #:platform "win32\\arm64")))
 (define pkg-desc "SQLite with full-text search, for rally/platform/search")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
