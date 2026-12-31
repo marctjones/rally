@@ -5,7 +5,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
-- **PDFs that a screen reader can read** (#766): the pages of `paginate` and `paginate-text` say in a PDF what is a heading, a paragraph, a list, a table with its headings or a note, what a picture shows, and in which order all of it is read. Links can be followed, and headings are bookmarks. Headers, footers and pictures without a description are decoration.
+- **PDFs that a screen reader can read** (#766): the pages of `paginate` and `paginate-text` say in a PDF what is a heading, a paragraph, a list, a table with its headings or a note, what a picture shows, and in which order all of it is read. Links can be followed, and headings are bookmarks. Headers, footers and pictures without a description are decoration. What is said takes room: a text of 300 pages makes a PDF of 510 KB, where it was 304.
 - `pages->pdf`, `pages->pdf-soon` and `write-pdf` take `#:author`, `#:subject`, `#:language`, `#:created` and `#:modified` beside `#:title` (#766). Say the language: a screen reader chooses its voice by it.
 - **Photos no longer make PDFs large** (#763): a picture read from a JPEG file is in a PDF as that file, and not as pixels: a photo of 77 KB took 752 KB, and takes 79 now.
 
