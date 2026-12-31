@@ -16,7 +16,7 @@
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
-                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-seen host-seen? host-seen-window host-seen-seen? host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-pixels! backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-set-dark! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-pixels! popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
+                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-seen host-seen? host-seen-window host-seen-seen? host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-pixels! backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-set-dark! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-pixels! popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! backend-window-metrics host-metrics host-metrics? host-metrics-safe host-metrics-keyboard host-metrics-gestures insets insets? insets-left insets-top insets-right insets-bottom host-metrics-changed host-metrics-changed? host-metrics-changed-window host-life host-life? host-life-state host-memory-low host-memory-low? host-pointer-time host-wheel-time host-gesture-time host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend? test-backend-control)
@@ -32,7 +32,7 @@
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
-                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
+                     (only-in rally/private/runtime/root root-cancel-pointers! element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/private/tree/keys rally/private/tree/key-profile rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
@@ -6168,17 +6168,20 @@ holds it: its natural width, or @racket[width], and its height at that width, so
               @defproc[(root-paint! [r root?] [frame frame?] [damage (or/c #f (listof rect?)) #f]) boolean?])]{Whether anything waits for
 @racket[root-frame!], and painting the tree on a frame: inside the rectangles that @racket[root-frame!] gave, or all of it.
 Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory can be. Paint all of the tree on another then.}
-@defproc[(root-pointer! [r root?] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel)]
+@defproc[(root-pointer! [r root?] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel 'wheel)]
                         [x real?] [y real?] [#:button button (or/c 'left 'right 'middle) 'left]
                         [#:clicks clicks exact-positive-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                         [#:dx dx real? 0] [#:dy dy real? 0] [#:device device device/c 'mouse]
                         [#:id id exact-nonnegative-integer? 0] [#:pressure pressure pressure/c #f]
-                        [#:phase phase wheel-phase/c #f]) any]{The pointer did something. A move and a release go to the
+                        [#:phase phase wheel-phase/c #f]
+                        [#:time time real? (current-inexact-milliseconds)]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
+@defproc[(root-cancel-pointers! [r root?]) void?]{A @racket['pointer-cancel] for every pointer that is down: the window is to hear no more of them.}
 @defproc[(root-gesture! [r root?] [type gesture-type/c] [x real?] [y real?] [#:phase phase gesture-phase/c #f]
                         [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
                         [#:direction direction swipe-direction/c #f]
-                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
+                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                        [#:time time real? (current-inexact-milliseconds)]) any]{A gesture at a place, to the element there
 and up from it, as a @racket[gesture-event].}
 @defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                     [#:unshifted unshifted (or/c #f char?) #f]) any]{A
@@ -7451,6 +7454,7 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-dark! (-> any/c boolean? any)]
                      [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+                     [window-metrics (or/c #f (-> any/c host-metrics?))]
                      [services list?]
                      [capabilities host-capabilities?])]{
 The fields, in order:
@@ -7548,6 +7552,7 @@ default only on macOS.}
                        [#:window-set-dark! window-set-dark! (-> any/c boolean? any)]
                        [#:window-resize! window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                        [#:window-set-secure-input! window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+                       [#:window-metrics window-metrics (or/c #f (-> any/c host-metrics?)) #f]
                        [#:services services list?]
                        [#:capabilities capabilities host-capabilities?])
          backend?]{A backend from its fields, each given by the keyword of the same name.}
@@ -7630,6 +7635,16 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
 elsewhere, or is maximized or full screen or no longer so, whether or not its size changed; a
 frame that was asked for may be drawn; the person wants the window closed, which it is not yet; the keyboard goes to the window
 or no longer does; and what the desktop says of looks changed, in any part.}
+@deftogether[(@defstruct*[host-metrics ([safe insets?] [keyboard (and/c rational? (>=/c 0))] [gestures insets?]) #:transparent]
+              @defstruct*[insets ([left (and/c rational? (>=/c 0))] [top (and/c rational? (>=/c 0))]
+                                  [right (and/c rational? (>=/c 0))] [bottom (and/c rational? (>=/c 0))]) #:transparent]
+              @defstruct*[host-metrics-changed ([window any/c]) #:transparent]
+              @defstruct*[host-life ([state (or/c 'active 'inactive 'background 'ending)]) #:transparent]
+              @defstruct*[host-memory-low () #:transparent])]{For a system that covers part of a window's content, as a phone's does. What
+@racket[backend-window-metrics] answers, in points in from the window's edges: @racket[safe] keeps clear of a camera, round corners and the system's
+bars; @racket[keyboard] is how much of the bottom the keyboard on the screen covers; and within @racket[gestures] the system takes a finger for
+itself. The driver keeps the window's elements clear of the first two, and @racket[host-metrics-changed] makes it ask again. The last two events are the
+program's and no window's: whether it is in front, out of sight or about to be ended, and that memory is short. This is for trials: no host of Rally's has it yet.}
 @deftogether[(@defstruct*[host-menu ([window any/c] [id any/c]) #:transparent]
               @defstruct*[host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c]) #:transparent]
               @defstruct*[host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))]) #:transparent]
@@ -7841,7 +7856,8 @@ gets it by @racket[dynamic-require] does not load what expands them.}
                             [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f]
                             [#:services services list? _in-memory]
                             [#:os os (or/c 'macos 'windows 'linux 'ios 'android)]
-                            [#:native-menu-bar? native-menu-bar? boolean? #f])
+                            [#:native-menu-bar? native-menu-bar? boolean? #f]
+                            [#:metrics metrics (or/c #f host-metrics?) #f])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test. @racket[os] is the system it
 stands in for, this machine's by default. @racket[native-menu-bar?] is whether it has a native menu bar; by default it has none,
 so a drawn bar is used. The control takes one of these, with a
@@ -7851,6 +7867,8 @@ so a drawn bar is used. The control takes one of these, with a
 @item{@racket['windows]: the open windows, the oldest first.}
 @item{@racket['resize!], a window, a width, a height and perhaps a scale: the person resizes it.}
 @item{@racket['close!] and a window: the person closes it.}
+@item{@racket['metrics!], a window and a @racket[host-metrics]: the system covers other parts of it, when @racket[metrics] is given, which every
+window opens with.}
 @item{@racket['appearance!] and a @racket[system-look]: the desktop changes.}
 @item{@racket['move!], a window, x, y and perhaps a display's index, and @racket['maximize!], a window and whether it is: the
 person does so.}
