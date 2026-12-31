@@ -199,8 +199,9 @@
     (format #<<PAGE
 <!doctype html><title>Rally's own window</title><h1>A page that tries</h1><a id=d download="x.txt" href="/file">file</a>
 <script>
-const say = (k, v) => fetch('/report?' + encodeURIComponent(k + '=' + v)).catch(() => 0);
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// said again when the connection is lost, or a report would be missing that nobody could tell from one that was never made
+const say = async (k, v) => { for (let n = 0; n < 20; n++) { try { return await fetch('/report?' + encodeURIComponent(k + '=' + v)) } catch (e) { await wait(100) } } };
 const put = (kind, more) => { const e = Object.assign(document.createElement(kind), more); document.body.append(e); return e };
 const within = p => Promise.race([p.then(() => 'yes', e => 'no'), wait(3000).then(() => 'no')]);
 (async () => {
@@ -242,7 +243,7 @@ PAGE
            [(shown? p)
             (wait-for (format "the page's end: ~s" reports) (lambda () (reported "end")) #:seconds 40)
             (check-equal? (reported "end") "/" "it is where it was")
-            (check-equal? (reported "a way into the program") "undefined none")
+            (check-equal? (reported "a way into the program") "undefined none" (format "of ~s" reports))
             (check-equal? (reported "kept") "null")
             (unless (eq? os 'windows) (check-equal? (reported "full screen") "false"))      ; there a page fills its window at most
             (check-equal? (reported "goes on without a password") "yes" "no question in the system's look")
