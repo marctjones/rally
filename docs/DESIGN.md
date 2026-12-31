@@ -23,7 +23,7 @@ The items in section 12 stayed open at the sign-off.
 
 Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
 Section 12 lists what is still open.
-Section 13 is the next expansion: designs Marc approved on 2026-12-22, none of them built. A paragraph in an
+Section 13 is the next expansion: designs Marc approved on 2026-12-22, parts of them built since. A paragraph in an
 earlier section that begins **Planned** says what section 13 will change there; the text around it stays true until then.
 
 ## 1. What Rally is
@@ -34,12 +34,13 @@ headless host for tests. It has signals for state, function views, layout, theme
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-Drawing goes through a replaceable backend (13.3), of which there is one: Skia's.
+Drawing is kept as a display list, which one backend draws, Skia's (section 6, "Drawing").
 
 Three facts bound everything else:
 
 1. **Rally knows nothing of Rackmac.** No Rally module requires a Rackmac module or a Rackmac concept. Rackmac's
-   kernel has values, transactions and `gen:presentable`; Rally has none of them and requires none of them.
+   kernel has values, transactions and `gen:presentable`; Rally requires none of them. It has its own `work` and
+   `with-transaction`, and each call through the invoker is a transaction.
    Rally offers hooks that carry an application's values opaquely, and Rackmac fills them.
 2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
    anywhere, no fallback). The old `host/gui/` is deleted (#77), and the layering test holds the whole repository to it.
@@ -80,8 +81,10 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    presented value, comes from a hook in the descriptor that returns an immutable struct for that element
    (`#:semantics`, section 7). The descriptor holds the hook, not the per-element data.
 4. **State flows one way.** Signals in, elements out. An element shows a value and reports a change by calling an
-   action with the new value; it never writes into the signal it was given. No element reaches into another.
-5. **Rally has no transactions of its own and borrows none.** A change Rally proposes, such as a person dragging a
+   action with the new value; it writes a signal only where that was handed to it for writing, as the action that
+   `#lang rally` gives a control that shows a state does. No element reaches into another.
+5. **Rally borrows no transactions.** Its own are `with-transaction` and the one that each call through the invoker
+   is (section 5). A change Rally proposes, such as a person dragging a
    dock splitter, is reported as an edit value, and a pure function applies it. The application decides how to
    store it (section 11, the dock).
 6. **Contracts, documentation and tests are exit criteria.** Every public binding is provided through
@@ -91,6 +94,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    **Contracts** (#490, #612, Marc's choice of 2026-12-28) are for a program's calls. A module of `rally/private/` requires
    `base/contract.rkt` in place of `racket/contract/base`: its `contract-out` gives the rest of Rally the plain names, and the module's
    submodule `checked` the same names under contract, which is where the public modules take them from (`rally-tools/surface.rkt`).
+   For the procedures called most an item says `#:called`, and `checked` gives the name with the checks of
+   `base/called.rkt` in place of the contract: they test the arguments by the same contract and tell a mistake in a few lines.
    `rally-tests/rally-surface-test.rkt` holds how many public names have one. Two kinds of module keep `racket/contract/base` for Rally's own
    calls too, since a wrong value there does harm that an error later doesn't undo:
    - those that pass on to native code: the hosts and their driver (`host/`), the windows and printing (`windows/window.rkt`, `print.rkt`), so that no call reaches a window that has
@@ -212,7 +217,7 @@ layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.r
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, the mapping policy for those words, which system the look and the keys are for, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, the mapping policy for those words, which system the look and the keys are for, structs that may get more fields, work on other threads, what a word is, the checks of the most called procedures, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
@@ -261,7 +266,8 @@ An element type is an immutable descriptor, made by `define-element`:
 ```
 
 The options are `#:properties`, `#:content` (the property a first positional argument sets), `#:intrinsic`
-(natural size, side-effect free), `#:layout` (size under constraints; a panel places its children here),
+(natural size, with no side effect; `signal-view`'s alone makes a child, calling `#:make` through the invoker when
+the value has changed), `#:layout` (size under constraints; a panel places its children here),
 `#:paint`, `#:hit`, `#:on-event` (the type's own handling of a routed event, `#t` when consumed), `#:focusable?`,
 `#:role`, `#:states` (states the type adds, such as `checked`), `#:semantics` and the options beside it (section
 7), and `#:out-of-flow?` (a popup: its panel gives it no room). It
@@ -362,8 +368,10 @@ properties given signals follow them. There is no view value and no general reco
 2026-12-20). Elements are created and discarded only by:
 
 - `signal-view`: the child is made again from the signal's value; `#:keep?` keeps each child by value.
-- `keyed-view`, over `keyed-children!` in `view.rkt`: a child whose key stays keeps its
-  element and state (focus, caret, scroll); new keys build, missing keys discard; duplicate keys are an error.
+- `keyed-view`, over `keyed-children!` in `view.rkt`: a child whose key stays, with an item `equal?` to the last, keeps
+  its element and state (focus, caret, scroll). One whose item changed is made again, and the new element takes over the
+  focus, what was typed and how far it was scrolled; where `make` gives inputs, the element stays and takes what differs.
+  New keys build, missing keys discard; duplicate keys are an error.
 
 ```racket
 (define (file-list files)
@@ -445,11 +453,13 @@ Which of the clipboard, files and notifications an owner's code may use is not d
 ## 6. Layout, styles, input and the frame
 
 **Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
-size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
-`intrinsic-size` serves auto tracks and leaves. Height for a width is what `layout-child!` answers under a
+size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached
+`intrinsic-size` serves auto tracks and leaves; it has no side effect, but in `signal-view`, the one type that makes a
+child while it is measured (section 4). Height for a width is what `layout-child!` answers under a
 bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
 `min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
-children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label has a
+children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A child that grows in a row or
+a `wrap-row` is not made narrower than that either; where the row is too narrow, it runs over. A wrapping label has a
 minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). `size-under` asks what
 `layout-child!` would answer and lays out and moves nothing for it: a scroll area that has a bar asks whether its content would fit
 without, and lays it out once, beside the bar. An element keeps the size it had under the constraints before these, so in a list where one row changed the question
@@ -536,9 +546,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   what is inside a path is the path's own, so a fill and a clip cannot differ.
 - `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
   a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
-- A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
-  the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
-  that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
+- A shadow is a rounded box in the shadow's colour, drawn through Skia's Gaussian blur mask filter, whose sigma is half
+  the blur (`native/rally-skia/src/frame.rs`). Rally keeps no image of it.
 - `opacity` is of a group: the subtree is drawn on an image of its own and laid down once, so what overlaps in it does not
   show through. That costs an image as large as what is repainted, about 5 ms for 220 by 300 at 2x and 60 for a window:
   it is for a part of a window, not for all of one.
@@ -554,7 +563,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   boxes. What `#:overflow` allows also shows past a container that clips, on each side where the control's own box ends inside
   it (#319): the outermost such container draws that part once its content is painted, and hits, layout and the content's
   clip stay as they are. The window's edge still cuts a ring, so controls there need a padding of `focus-margin`.
-- A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
+- A recorded list has both as operations (`shadow` and `opacity`), so each writer of a list draws them in its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a
   popup's shadow off. A popup on a native window of its own has it too: that window is larger than the popup by the
@@ -657,8 +666,9 @@ with the content of each by its number, as a stream, a storage or memory (`host/
 file has it, and no path among them leads out of the folder. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
-nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
-(`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
+nothing: each is kept as an operation of a display list, plain data. The list is the contract between what draws and what
+shows: the screen, the PDF writer and the XPS writer read the same one. One value, a `drawing-backend`
+(`drawing/drawing-backend.rkt`), an inner seam with one implementation, does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
 pictures, and writes a PDF or an XPS document. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
 library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
@@ -863,8 +873,8 @@ Built (#146) in `tree/element.rkt`:
   its type and key are the same, sets the arguments that differ, clears those no longer given, and continues each
   child by key, or by order for a child without one.
 - `signal-view` and `keyed-view` take inputs from `make` in place of an element. The child is then updated in
-  place, and in a keyed view so is a kept child whose item changed. A `make` that gives an element works as it did:
-  a constructor has already done the work, so there is nothing left to skip.
+  place, and in a keyed view so is a kept child whose item changed. Where `make` gives an element, a constructor has
+  already done the work, so there is nothing to skip: a keyed view puts it in the place of the changed item's old one.
 - An argument the element changed itself, such as the text typed into a field nobody bound, stays until the
   argument given changes.
 - `rally-tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes about 30 ms (700 ms
@@ -1858,12 +1868,13 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
 ### C1. One callback invoker (#117)
 
 Every call Rally makes into application code (actions, value callbacks, observers, timers, deferred calls,
-dialog completions) goes through one invoker, held in a parameter. The default catches every raise, not only
+dialog completions, and what makes, chooses, formats, checks or draws for an element) goes through one invoker, held in a
+parameter. The default catches every raise, not only
 `exn:fail`, logs it to Rally's logger and returns a default, so one failing callback never stops a frame or
 another observer. Since 0.16 the invoker is also given an `invocation`: the kind of call, the property's or hook's name, the element and
 the owner (section 5, "Views from other code"), so a program can report by owner and apply limits of its own. Inside the hosts, one callback-defining form wraps every foreign callback the same
 way, and `rally-tests/rally-host-callbacks-test.rkt` forbids a raw `function-ptr` or Objective-C block outside it.
-Procedures that compute a value for Rally (a computed signal, an item source) are not callbacks: they raise to
+A computed signal's thunk and an item source's labels are not called through it: they raise to
 whoever asked for the value.
 
 ### C1. The host interface and the public element module (#118), lazy signals (#119)
@@ -2427,8 +2438,9 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 A program that is being written takes a changed file while it runs, and shows the change at the next frame with what the
 person typed, chose and scrolled kept. `racket -l- rally/live app.rkt` runs an application so and reloads it at
 each save (`live.rkt`); `rally-reload!` (`reload.rkt`) is the entry point for a program that offers it itself, such as
-Rackmac's "reload this extension". An application that is started as usual has none of it: dispatch, views and elements
-are as sections 4 and 5 say, and `rally-tools/engine-bench.rkt` gives the same times and bytes for each element as before.
+Rackmac's "reload this extension". An application that is started as usual pays one field read for it at each `type-of`
+(`tree/element/node.rkt`), which asks whether the type was defined again; dispatch, views and elements are as sections 4
+and 5 say.
 
 - **Modules are redefined in place** (`tree/live-loader.rkt`). The modules under the application's directory are
   compiled from source without constants, so that declaring one again gives its variables new values, which the running
@@ -2564,9 +2576,9 @@ It signs nothing and takes no identity; the manual says how to. A program that w
 Open from section 13: the shape of the picture value (13.3); whether to
 ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
 
-## 13. Planned: the next expansion (approved 2026-12-22; not built)
+## 13. Planned: the next expansion (approved 2026-12-22; built in part)
 
-Nothing in this section exists yet, except where it says so. Each design is a document of its own, with the reasons and
+Parts of this section are built. Each design is a document of its own, with the reasons and
 the alternatives; this section is what they decide.
 
 - [Implementation plan](https://claude.ai/artifact/XW4SvifbNvXMGbEx2UsF7Q): the releases, the promises, the tracker.
@@ -2688,10 +2700,10 @@ There is no phone work; input events, frames and host services are shaped so tha
 The promise of stable names (#699) is suspended until the subtraction is done, then made again over the new names (#866): until then breaking
 changes are fine, each gets a line in `docs/MIGRATION.md`, and a name that goes is listed under `gone` in `rally-tools/surface.rktd`, so a program that uses it is told what to write.
 
-### 13.3 Drawing: a replaceable backend
+### 13.3 Drawing: the display list and its backend
 
-A backend is one immutable struct of functions, chosen once before the first window (`current-drawing-backend`; built, see
-section 6 "Drawing").
+The contract is the display list. A backend is one immutable struct of functions behind it, an inner seam with one
+implementation, Skia's (`current-drawing-backend`; built, see section 6 "Drawing").
 
 - Text is data like everything else. Shaped text holds measurements any code may read and a private handle only its
   backend draws.
@@ -2699,7 +2711,7 @@ section 6 "Drawing").
   areas. It can be a GPU texture instead, which Skia makes on macOS.
 - No drawing call takes or returns another library's object. `racket/draw` is
   not loaded, which `rally-tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
-- One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
+- One test suite judges the backend: measured sizes, caret positions, right-to-left order, clipping and sampled
   pixels. No screenshots are compared.
 
 Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
@@ -2754,7 +2766,7 @@ A theme may then hold functions, so it is no longer only data.
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
 (#38); input events have room for device and phase, which is built (section 6), and hosts
 that say them (#360). Composed controls and the command palette go to the kit (#362; begun, in `rally-kit/`), which
-uses only promised names; services with no window go to `rally/platform`; rich text with tables is designed in #363.
+uses only public names; services with no window go to `rally/platform`; rich text with tables is designed in #363.
 
 **Glass** (#262) is a material: a paint of filters, which always carries a plain fallback paint. The system draws the
 glass behind a window (macOS, Windows 11, some Wayland compositors), where Rally leaves pixels transparent and tells
