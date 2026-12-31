@@ -26,7 +26,7 @@
         (cons dock (lambda (f) (f #:pane text))) (cons dock-tab (lambda (f) (f "a")))
         (cons checkbox (lambda (f) (f "a" #:checked? #t))) (cons choice (lambda (f) (f '("a" "b") #:selected "b")))
         (cons icon-button (lambda (f) (f 'folder #:name "Open"))) (cons toolbar (lambda (f) (f (button "a") 'separator)))
-        (cons tabs (lambda (f) (f (list (tab "a" (text "a"))) #:name "Pages"))) (cons tree (lambda (f) (f '(1) (lambda (v) '()))))
+        (cons tabs (lambda (f) (f (list (tab 'a "a" (text "a"))) #:name "Pages"))) (cons tree (lambda (f) (f '(1) (lambda (v) '()))))
         (cons data-grid (lambda (f) (f #:cell-bar? #f #:grow 1))) (cons description-view (lambda (f) (f (text/data "a"))))
         (cons task-view (lambda (f) (f (signal 1) add1 #:pending (lambda () (text "")) #:done (lambda (v) (text "")) #:failed (lambda (e) (text "")))))))
 
@@ -55,7 +55,7 @@
   (check-exn #rx"dial: contract violation.*[(]real-in 0 1[)] for #:value" (lambda () (dial #:value 2)))
   (check-exn #rx"dial: contract violation.*for #:value" (lambda () (dial #:value (signal 2))))
   (check-exn #rx"[(]-> real[?] any[)][)] for #:on-change" (lambda () (dial #:on-change (lambda () 1))))
-  (check-exn #rx"tabs: contract violation.*for #:selected" (lambda () (tabs '() #:selected 'first)))
+  (check-exn #rx"tabs: contract violation.*for #:placement" (lambda () (tabs '() #:placement 'first)))
   (check-exn #rx"grid: contract violation.*for #:columns" (lambda () (grid #:columns '(wide))))
   (check-exn #rx"#:colour" (lambda () (keyword-apply dial '(#:colour) '("red") '())))
   (check-exn #rx"#:done" (lambda () (keyword-apply task-view '(#:failed #:pending) (list void void) (list (signal 1) add1)))))

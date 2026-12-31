@@ -66,7 +66,7 @@
    ;; what a screen reader says of a dock's tab with something to save
    'unsaved "Unsaved changes"
    ;; the button for the tabs that a dock's strip has no room for
-   'all-tabs "All tabs"
+   'all-tabs "All tabs" 'more-tabs "More tabs"
    ;; and what a screen reader calls such a strip
    'open-tabs "Open tabs"
    ;; what it says of a line of a text that the caret comes to

@@ -42,7 +42,7 @@
 ;; Two motions, each by a transition that names it (rally #275): the list's own style says how long a notch of a wheel takes, 'scroll
 ;; (a trackpad's scrolling is followed as it comes), and the part 'indicator how the mark goes to the row selected next, 'place.
 ;;
-;; Element style parts ('list-view by default; menus use 'menu, tab strips 'tab-list): 'selected,
+;; Element style parts ('list-view by default; menus use 'menu): 'selected,
 ;; 'scroll-bar (its background is the thumb), 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require "../base/contract.rkt" racket/list racket/set "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt"
@@ -55,7 +55,7 @@
          (only-in "list/drag.rkt" place/c row-drop row-drop? make-row-drop drag-at drop-of paint-drop-mark) (only-in "list/pointer.rkt" on-event off-row-at)
          (only-in "list/semantics.rkt" a11y-rows))
 
-(provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
+(provide list-view list-view-type list-view-style-names popup-list-style-names list-view?
          column/c
          (contract-out [list-view-rows (-> list-view? rows?)]
                        [list-view-role (-> list-view? symbol?)]
@@ -141,4 +141,3 @@
 ;; The element styles of a list in a popup and of a strip of tabs name the same parts.
 (define-style-names popup-list #:from list-view)
 
-(define-style-names tab-list #:from list-view)

@@ -12,7 +12,7 @@
 
 (define code-font (text-style #:family 'code #:size 6/7))
 (define (example-tab id name about made)
-  (tab name
+  (tab id name
        (lambda ()
          (column #:key id #:gap 10 #:padding 10 #:grow 1
                  (text about #:style-class 'secondary)

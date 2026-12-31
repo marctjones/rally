@@ -5,10 +5,10 @@
 ;; A sample is used at random (clicks, drags, the wheel, keys), left alone, and made again as a reload makes it. The new
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
-(require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
+(require (only-in "../rally/private/elements/tab-strip.rkt" tab-item) rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
-(require (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect) (only-in "../rally/private/base/record.rkt" define-record text-value number-value))
+(require (only-in "../rally/private/elements/tab-strip.rkt" tab-item) (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect) (only-in "../rally/private/base/record.rkt" define-record text-value number-value))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))
@@ -52,6 +52,7 @@
           'signal-view (lambda (f) (f (signal "a") text-field))
           'keyed-view (lambda (f) (f (signal '("a" "b")) text-field #:key values))
           'dock (lambda (f) (f #:layout layout-1 #:pane (lambda (p) (text-field (symbol->string p)))))
+          'tab-strip (lambda (f) (f #:tabs (list (tab-item 'a "One") (tab-item 'b "Two"))))
           'dock-tab (lambda (f) ((hash-ref constructors 'dock) #:layout layout-1 #:tab (lambda (p) (f (symbol->string p))) #:pane (lambda (p) (text "a"))))
           'reveal (lambda (f) (f #:open? #t (text-field "a")))
           'slider (lambda (f) (f #:value 20 #:min 0 #:max 100))
@@ -63,7 +64,7 @@
           'combo-box (lambda (f) (f "" (list "one" "two" "three")))
           'number-field (lambda (f) (f 5 #:min 0 #:max 90))
           'icon-button (lambda (f) (f 'folder #:name "Open"))
-          'tabs (lambda (f) (f (for/list ([n '("One" "Two")]) (tab n (lambda () (text-field n)))) #:name "Pages"))
+          'tabs (lambda (f) (f (for/list ([n '("One" "Two")]) (tab n n (lambda () (text-field n)))) #:name "Pages"))
           'tree (lambda (f) (f '(1 2 3) (lambda (v) (if (< v 100) (for/list ([i 6]) (+ (* v 10) i)) '()))))
           'owned-view (lambda (f) (f notes (lambda () (column (text-field "a") (button "b")))))
           'icon (lambda (f) (f 'folder))

@@ -57,7 +57,7 @@
   (check-equal? (names (switch "On")) '(switch))
   (check-equal? (names (button "OK")) '(button))
   (check-false (checkbox? (switch "On")))
-  (define strip (tabs (list (tab "One" (lambda () (text "1"))))))
+  (define strip (tabs (list (tab 1 "One" (lambda () (text "1"))))))
   (check-equal? (car (names strip)) 'tabs)
   (check-pred tabs? strip)
   (check-equal? (names (text "plain")) '(text) "an element that is no control: its type"))

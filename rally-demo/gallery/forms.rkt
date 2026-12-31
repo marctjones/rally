@@ -40,9 +40,9 @@
                         (submenu "More" (action 'ten "Add ten" #:run (lambda () (signal-update! presses (lambda (n) (+ n 10))))) zero)))
       (section "Tabs"
                (tabs #:key 'tabs #:name "Example" #:min-width 420 #:min-height 90
-                     (list (tab "First" (lambda () (column #:padding 8 (text "Each page is made when it is first shown."))) #:icon 'document)
-                           (tab "Second" (lambda () (column #:padding 8 (text-field "" #:name "Kept" #:placeholder "Kept while you look at another"))) #:icon 'edit)
-                           (tab "Third" (lambda () (column #:padding 8 (text "Left and Right move between tabs."))))))))))
+                     (list (tab 'first "First" (lambda () (column #:padding 8 (text "Each page is made when it is first shown."))) #:icon 'document)
+                           (tab 'second "Second" (lambda () (column #:padding 8 (text-field "" #:name "Kept" #:placeholder "Kept while you look at another"))) #:icon 'edit)
+                           (tab 'third "Third" (lambda () (column #:padding 8 (text "Left and Right move between tabs."))))))))))
 
 (define controls
   (page 'controls "Controls" #:icon 'settings #:about "Buttons, check boxes, a choice, a toolbar and tabs."

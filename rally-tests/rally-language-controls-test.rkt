@@ -25,7 +25,7 @@
       (choice '("Small" "Large") #:selected size #:name "Size")
       (slider #:value speed #:min 0 #:max 100 #:step 10 #:name "Speed")
       (row (stepper #:on-step (lambda (n) (set! steps (+ steps n)))) (text (format "~a steps" steps)))
-      (tabs (list (tab "First" (text (format "First ~a" steps))) (tab "Second" (text "On the second"))) #:selected page #:name "Pages")
+      (tabs (list (tab 0 "First" (text (format "First ~a" steps))) (tab 1 "Second" (text "On the second"))) #:value page #:name "Pages")
       (button "More" #:action (lambda () (set! more? (not more?))))
       (reveal #:open? more? (text "There is more"))
       (list-view #:name "Rows" #:height 60 #:source (list-source (list "r1" "r2" name)) #:selected row-chosen)

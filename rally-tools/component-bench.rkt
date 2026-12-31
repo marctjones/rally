@@ -101,7 +101,7 @@
    (changed 'scroll-area
             (lambda () (scroll-area (apply column (for/list ([r (in-list (take rows 30))]) (text r))) #:width 150 #:height 100))
             (lambda (el i) (scroll-area-scroll-to! el (if (even? i) 40 0))))
-   (shows 'tabs 0 1 (lambda (s) (tabs (list (tab "One" (text "First")) (tab "Two" (text "Second"))) #:name "Pages" #:selected s #:width 150 #:height 80)))
+   (shows 'tabs 0 1 (lambda (s) (tabs (list (tab 0 "One" (text "First")) (tab 1 "Two" (text "Second"))) #:name "Pages" #:value s #:width 150 #:height 80)))
    (shows 'toolbar #t #f
           (lambda (s)
             (define (act id title icon) (action id title #:run void #:icon icon #:enabled? s))

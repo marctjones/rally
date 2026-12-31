@@ -8,9 +8,9 @@
 (define sidebar
   (example
    (define (page-of heading) (lambda () (column #:gap 8 #:padding 10 (text heading #:style-class 'heading) (checkbox "Show advice"))))
-   (nav-sidebar (list (tab "General" (page-of "General") #:icon 'settings)
-                      (tab "Documents" (page-of "Documents") #:icon 'document)
-                      (tab "About" (page-of "About") #:icon 'info))
+   (nav-sidebar (list (tab 'general "General" (page-of "General") #:icon 'settings)
+                      (tab 'documents "Documents" (page-of "Documents") #:icon 'document)
+                      (tab 'about "About" (page-of "About") #:icon 'info))
                 #:key 'sidebar #:sidebar-width 160 #:height 220)))
 
 (define turning

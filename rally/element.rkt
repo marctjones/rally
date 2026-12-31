@@ -30,6 +30,7 @@
  (only-in "private/elements/split-pane.rkt" split-pane-type)
  (only-in (submod "private/elements/split-pane.rkt" checked) draw-split-pane!)
  (only-in "private/elements/stepper.rkt" stepper-type)
+ (only-in "private/elements/tab-strip.rkt" tab-strip-type)
  (only-in "private/elements/text-field.rkt" text-field-type)
  (only-in "private/elements/text-view.rkt" text-view-type)
  (only-in (submod "private/elements/text.rkt" checked) draw-text!)
@@ -560,6 +561,7 @@
  style-rule?
  swipe-direction/c
  system-text-keymap
+ tab-strip-type
  takes/c
  text-content
  text-content-anchor

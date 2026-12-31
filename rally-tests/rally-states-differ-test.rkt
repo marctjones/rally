@@ -61,7 +61,7 @@
 (define names '("Documents" "Pictures" "Projects"))
 (define ((a-list selected)) (list-view #:source (list-source names) #:selected selected #:name "Folders" #:grow 1))
 (define ((a-tree selected)) (tree names (lambda (_) '()) #:leaf? (lambda (_) #t) #:selected selected #:name "Folders" #:grow 1))
-(define (strip) (tabs (for/list ([n (in-list '("Library" "Outline"))]) (tab n (lambda () (text ""))))))
+(define (strip) (tabs (for/list ([n (in-list '("Library" "Outline"))]) (tab n n (lambda () (text ""))))))
 (define ((a-button class [enabled? #t])) (row (button "Open file" #:style-class class #:enabled? enabled?)))
 (define ((a-toggle class on?)) (row (button "Open file" #:style-class class #:toggle? #t #:checked? on?)))
 (define ((an-icon [enabled? #t])) (row (icon-button 'save #:name "Save" #:enabled? enabled?)))

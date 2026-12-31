@@ -36,7 +36,7 @@
 (require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
-         (only-in "../drawing/theme.rkt" theme-metric)
+         (only-in "../drawing/theme.rkt" theme-axis theme-metric)
          (only-in "split-pane.rkt" draw-split-pane!)
          (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word)
          (only-in "../mechanisms/accessibility.rkt" vnode))
@@ -112,7 +112,9 @@
   (define look (part-look t (cond [selected? 'selected] [hover? 'hover] [else #f])))
   (define radius (look-ref look 'radius 0))
   (define ink (look-ref look 'foreground))
-  (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius))
+  ;; one mark for the selected tab, as the theme says for every strip of tabs: its ground or the line under it
+  (define pill? (eq? (theme-axis (element-theme t) 'tab-indicator) 'pill))
+  (when (or (not selected?) pill? (look-ref look 'draw)) (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius)))
   (define icon (property t 'icon))
   (define icon-size (icon-size-of t))
   (define before (+ pad (if icon (+ icon-size gap) 0)))
@@ -126,7 +128,7 @@
     (when (data t 'over-close?)
       (draw-look! g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (element-look t 'close-hover) (fill-ground radius)))
     (draw-icon! g 'dismiss (+ (rect-x c) 2) (+ (rect-y c) 2) (- close-size 4) ink))
-  (when selected? (draw-look! g pad (- h 3) (max 0 (- w (* 2 pad))) 3 (element-look t 'indicator) (fill-ground 1.5)))
+  (when (and selected? (not pill?)) (draw-look! g pad (- h 3) (max 0 (- w (* 2 pad))) 3 (element-look t 'indicator) (fill-ground 1.5)))
   (when (focused? t) (draw-ring! g t 4 4 (- w 8) (- h 8) look)))
 
 (define (strip-tabs t) (element-children (element-parent t)))

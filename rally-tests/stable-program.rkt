@@ -65,7 +65,7 @@
   (open-window #:title "Tasks" #:width 480 #:height 420 #:min-width 300 #:min-height 200
                #:follow-appearance (lambda (_look) (if (eq? (signal-ref scheme) 'dark) dark-theme light-theme))
                (tabs #:name "Pages" #:grow 1
-                     (list (tab "Tasks" (lambda () tasks-page)) (tab "Names" (lambda () names-page)) (tab "Look" (lambda () look-page))))))
+                     (list (tab 'tasks "Tasks" (lambda () tasks-page)) (tab 'names "Names" (lambda () names-page)) (tab 'look "Look" (lambda () look-page))))))
 
 (module+ main
   (void (open-tasks))

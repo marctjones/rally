@@ -210,7 +210,7 @@
     text-type))
   ("rally/private/controls/tabs.rkt"
    ((rally)
-    tab tab-icon tab-label tab-page tab? tabs tabs-current-page tabs-selected tabs-strip tabs?))
+    tab tab-icon tab-id tab-label tab-page tab? tabs tabs-current-page tabs-strip tabs-value tabs?))
   ("rally/private/controls/task-view.rkt"
    ((rally)
     task-view))
@@ -361,7 +361,7 @@
   ("rally/private/elements/list-view.rkt"
    ((rally)
     column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select!
-    list-view-style-names list-view-top list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
+    list-view-style-names list-view-top list-view-visible-rows list-view? popup-list-style-names row-drop row-drop?)
    ((rally/element)
     list-view-role)
    ((rally rally/element)
@@ -415,6 +415,12 @@
     draw-split-pane!)
    ((rally rally/element)
     split-pane-type))
+  ("rally/private/elements/tab-strip.rkt"
+   ((rally)
+    strip-tab-style-names tab-item tab-item-closable? tab-item-edited? tab-item-icon tab-item-id tab-item-title tab-item? tab-strip tab-strip-more-button
+    tab-strip-style-names tab-strip-tab tab-strip-value tab-strip?)
+   ((rally rally/element)
+    tab-strip-type))
   ("rally/private/elements/stepper.rkt"
    ((rally)
     stepper stepper-style-names stepper?)
@@ -835,7 +841,7 @@
     (number-field min max step decimals placeholder validate on-change on-enter)
     (text-field placeholder obscured? parse format validate on-change on-enter on-problem) text-field-text text-field-value
     (text-area on-change wrap? read-only? lines) text-area-text (combo-box placeholder format parse validate on-change)
-    (tabs selected on-change) (tab icon) toolbar (image size) (icon size) (canvas on-pointer on-key))
+    (tabs value on-change) (tab icon) toolbar (image size) (icon size) (canvas on-pointer on-key))
   ("Lists and data" rally
     (list-source label key icon detail cells enabled? separator?)
     (list-view source row row-height columns selected selection selected-keys on-select on-select-keys on-activate activate-on empty sorted on-sort)

@@ -65,7 +65,7 @@
     (number-field count #:name "Copies" #:min 1 #:max 9 #:on-change (lambda (v) (signal-set! count v)))
     (text-field "" #:name "Address" #:validate (lambda (s) (if (regexp-match? #rx"@" s) #f "An address has an @")))
     (combo-box part '("Bell" "Saddle" "Wheel") #:name "Part" #:on-change (lambda (v) (signal-set! part v)))
-    (tabs (list (tab "Letters" (text "Two letters")) (tab "Orders" (button "New order"))) #:selected tab-at #:on-change (lambda (i) (signal-set! tab-at i)) #:height 80)
+    (tabs (list (tab 0 "Letters" (text "Two letters")) (tab 1 "Orders" (button "New order"))) #:value tab-at #:on-change (lambda (i) (signal-set! tab-at i)) #:height 80)
     (list-view (list-source '(("Ada" . "London") ("Grace" . "New York")) #:label car #:cells (lambda (p) (list (cdr p))))
                #:name "People" #:columns '(("Name" 120) ("Town" 120)) #:height 90
                #:on-select (lambda (p) (eprintf "chosen: ~s\n" p)))

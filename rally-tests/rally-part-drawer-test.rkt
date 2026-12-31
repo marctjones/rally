@@ -6,7 +6,7 @@
          "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/toolbar.rkt"
          "../rally/private/elements/slider.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
-         "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt"
+         "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/tab-strip.rkt"
          "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/dialog.rkt"
          "../rally/private/theme/default.rkt" (only-in "../rally/private/mechanisms/page-layout.rkt" page-setup) (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
@@ -78,6 +78,10 @@
    (list 'scroll-area 'scroll-bar (lambda () (scroll-area (tall))) nothing)
    (list 'split-pane 'focus-ring (lambda () (split-pane (column) (column) #:position 100)) keyboard!)
    (list 'toolbar 'band (lambda () (toolbar (button "Save"))) nothing)
+   (list 'strip-tab 'selected (lambda () (two-tabs)) nothing)
+   (list 'strip-tab 'hover (lambda () (two-tabs)) (lambda (hl el) (hover-tab! hl el 'b 20)))
+   (list 'strip-tab 'close-hover (lambda () (two-tabs)) (lambda (hl el) (hover-tab! hl el 'a #f)))
+   (list 'tab-strip 'indicator (lambda () (two-tabs)) nothing)
    (list 'dock-tab 'selected (lambda () (dock #:layout tabs #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) nothing)
    (list 'dock-tab 'indicator (lambda () (dock #:layout tabs #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) nothing)
    (list 'dock-tab 'hover (lambda () (dock #:layout (dock-layout (dock-tabs '(a b))) #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) over-second-tab)
@@ -91,6 +95,11 @@
    (list 'dialog-layer 'scrim (lambda () (dialog #:title "New" #:open? #t)) nothing)
    (list 'dialog-layer 'box (lambda () (dialog #:title "New" #:open? #t)) nothing)))
 
+(define (two-tabs) (tab-strip #:tabs (list (tab-item 'a "A") (tab-item 'b "B")) #:value 'a #:on-close void))
+;; from: how far from the tab's start, or #f for its button
+(define (hover-tab! hl el id from)
+  (define b (element-absolute-bounds (tab-strip-tab el id)))
+  (headless-move! hl (if from (+ (rect-x b) from) (- (rect-right b) 14)) (+ (rect-y b) (/ (rect-h b) 2))))
 (define (shown theme make prepare)
   (define el (make))
   (define hl (make-headless el #:width 300 #:height 200 #:theme theme))

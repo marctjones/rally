@@ -10,12 +10,12 @@
 (define (rows-of strip) (map accessibility-node-bounds (accessibility-node-children (accessibility-root strip))))
 
 (test-case "tabs are measured again when the text size changes, so that no name lies over the next (#719)"
-  (define t (tabs (list (tab "Library" (text "a")) (tab "Outline" (text "b") #:icon 'folder))))
+  (define t (tabs (list (tab 1 "Library" (text "a")) (tab 2 "Outline" (text "b") #:icon 'folder))))
   (define hl (make-headless t #:width 500 #:height 100 #:theme light-theme))
   (define before (rows-of (tabs-strip t)))
   (grow! hl)
   (define after (rows-of (tabs-strip t)))
-  (define fresh (tabs (list (tab "Library" (text "a")) (tab "Outline" (text "b") #:icon 'folder))))
+  (define fresh (tabs (list (tab 1 "Library" (text "a")) (tab 2 "Outline" (text "b") #:icon 'folder))))
   (make-headless fresh #:width 500 #:height 100 #:theme large)
   (check-equal? after (rows-of (tabs-strip fresh)))
   (check-true (> (rect-w (first after)) (* 1.5 (rect-w (first before))))))

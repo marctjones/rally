@@ -148,14 +148,14 @@
           (split-pane #:grow 1 #:position 340 #:min 160
                       (element-tree i)
                       (tabs #:key 'details
-                            (list (tab (word 'properties) (lambda () (fact-list i 'properties property-facts)))
-                                  (tab (word 'layout) (lambda () (fact-list i 'layout layout-facts)))
-                                  (tab (word 'accessibility) (lambda () (fact-list i 'accessibility accessibility-facts)))
-                                  (tab (word 'source) (lambda () (source-list i)))
-                                  (tab (word 'why) (lambda () (why-list i)))
-                                  (tab (word 'changes) (lambda () (changes-view i)))
-                                  (tab (word 'events) (lambda () (event-list i)))
-                                  (tab (word 'frames) (lambda () (frame-list i))))))))
+                            (list (tab 'properties (word 'properties) (lambda () (fact-list i 'properties property-facts)))
+                                  (tab 'layout (word 'layout) (lambda () (fact-list i 'layout layout-facts)))
+                                  (tab 'accessibility (word 'accessibility) (lambda () (fact-list i 'accessibility accessibility-facts)))
+                                  (tab 'source (word 'source) (lambda () (source-list i)))
+                                  (tab 'why (word 'why) (lambda () (why-list i)))
+                                  (tab 'changes (word 'changes) (lambda () (changes-view i)))
+                                  (tab 'events (word 'events) (lambda () (event-list i)))
+                                  (tab 'frames (word 'frames) (lambda () (frame-list i))))))))
 
 (define (element-tree i)
   (define r (window-inspector-root i))

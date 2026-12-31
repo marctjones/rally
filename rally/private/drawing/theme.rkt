@@ -124,6 +124,7 @@
   (hasheq 'scheme 'light 'density 'compact 'os os 'desktop #f
           'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
           'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
+          'tab-indicator 'underline      ; how a chosen tab is marked: 'underline or 'pill
           'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (eq? os 'macos)))
 (define default-axes (axes-of (current-host-os)))
 

@@ -201,12 +201,12 @@
           (lambda (rs) (failures (append* (for/list ([p (in-list (gallery-pages-of g))]) (hash-ref rs (page-id p) '())))))))
   (tabs #:key 'details #:name "About this page" #:min-height 160 #:max-height 160
         ;; on the overview: the checks that failed, and all that is missing
-        (list (tab "Checks" (lambda ()
+        (list (tab 'checks "Checks" (lambda ()
                               (table "Checks" checks
                                      (lambda (r) (if (string? (result-failure r)) (string-append (result-what r) ": " (string-replace (result-failure r) "\n" " ")) (result-what r)))
                                      (lambda (r) (case (result-failure r) [(#f) 'checkmark-circle] [(not-run) 'question-circle] [else 'error-circle]))
                                      "No check has failed")))
-              (tab "What is missing" (lambda ()
+              (tab 'missing "What is missing" (lambda ()
                                        (table "What is missing" (rows (lambda (p rs) (page-gaps p)) (lambda (rs) (all-gaps (gallery-pages-of g))))
                                               (lambda (x) (format "~a (Rally issue ~a)" (gap-what x) (gap-issue x))) (lambda (x) 'warning) "Nothing known"))))))
 

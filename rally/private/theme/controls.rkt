@@ -17,9 +17,10 @@
          (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
          (only-in "../elements/dialog.rkt" dialog-layer-style-names)
          (only-in "../elements/dock.rkt" dock-tab-style-names)
+         (only-in "../elements/tab-strip.rkt" strip-tab-style-names tab-strip-style-names)
          (only-in "../elements/grid-view.rkt" grid-view-style-names)
          (only-in "../elements/diagram/style-names.rkt" diagram-style-names)   ; not the diagram: few programs have one
-         (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
+         (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names)
          (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
          (only-in "../controls/menu.rkt" menu-style-names)
          (only-in "../elements/button.rkt" button-style-names)
@@ -241,20 +242,22 @@
                  [#:part detail foreground 'text-2]
                  [#:part disabled foreground 'text-disabled]))
 
-;; a stack, which draws nothing: the strip in it is a list
+;; a stack, which draws nothing
 (define tabs-theme
   (element-style))
 
-(define tab-list-theme
-  (element-style #:for tab-list
+;; the chosen tab has one mark (rally #1016): the strip's line beside it, or, in a theme whose axis 'tab-indicator is 'pill, a ground of its own
+(define tab-strip-theme
+  (element-style #:for tab-strip
+                 [background #f border #f]
+                 [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]))
+(define strip-tab-theme
+  (element-style #:for strip-tab
                  [background #f border #f foreground 'text-2 radius 'radius-md]
                  [#:states (disabled) foreground 'text-disabled]
                  [#:part hover background 'subtle-hover foreground 'text]
-                 ;; the chosen one lies on the window as a card
                  [#:part selected background 'surface foreground 'text font 'body-strong]
-                 [#:part selected-hover background 'surface foreground 'text font 'body-strong]
-                 [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
-                 [#:part disabled foreground 'text-disabled]))
+                 [#:part close-hover background 'subtle-pressed foreground 'text]))
 
 ;; a diagram: parts on the surface, lines between them
 (define diagram-theme
@@ -369,7 +372,8 @@
    'diagram diagram-theme
    'list-view list-view-theme
    'tabs tabs-theme
-   'tab-list tab-list-theme
+   'tab-strip tab-strip-theme
+   'strip-tab strip-tab-theme
    'grid-view grid-view-theme
    'reveal reveal-theme
    'scroll-area scroll-area-theme
@@ -388,4 +392,5 @@
   (hasheq
    'progress (element-style #:for progress [#:part track background 'control border 'stroke-strong])
    'dock-strip (element-style [border 'strip-line])
-   'tab-list (element-style #:for tab-list [border 'strip-line])))
+   'tab-strip (element-style #:for tab-strip [border 'strip-line])
+   'strip-tab (element-style #:for strip-tab [#:part selected border 'stroke-strong])))

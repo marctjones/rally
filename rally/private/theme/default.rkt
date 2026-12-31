@@ -4,11 +4,12 @@
 ;; declare that a style may use (style.rkt), and names their types by symbol.
 ;;
 ;;   (rally-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
-;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1 #:family rally-family)
+;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1 #:family rally-family #:tab-indicator 'underline)
 ;;       scheme: light, dark, high-contrast or high-contrast-light; accent: a colour, or #f for the family's
 ;;       own; density: compact (24 px controls, 28 on macOS), normal (32) or touch (40); font-face: #f for
 ;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered;
-;;       text-scale: all text, and the controls that hold it, so many times as large; family: its colours and shapes (families.rkt)
+;;       text-scale: all text, and the controls that hold it, so many times as large; family: its colours and shapes (families.rkt);
+;;       tab-indicator: the chosen tab's one mark, 'underline or 'pill
 ;;   (system-theme look #:density 'compact #:family rally-family #:accent #f)
 ;;                                                that theme as the desktop asks for it (system-look.rkt)
 ;;   light-theme  dark-theme  high-contrast-theme     the default accent, compact, this system
@@ -80,9 +81,11 @@
 (define (ring-metrics os scheme) (if (and (eq? os 'macos) (memq scheme '(light dark))) (hasheq 'focus-width 3 'focus-gap 0) (hasheq)))
 
 (define (rally-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1] #:family [family rally-family])
+                      #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1] #:family [family rally-family]
+                      #:tab-indicator [tab-indicator 'underline])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'rally-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
+  (unless (memq tab-indicator '(underline pill)) (raise-argument-error 'rally-theme "(or/c 'underline 'pill)" tab-indicator))
   (unless (hash-ref density-metrics density #f)
     (raise-argument-error 'rally-theme "(or/c 'compact 'normal 'touch)" density))
   (unless (memq desktop '(gnome kde)) (raise-argument-error 'rally-theme "(or/c 'gnome 'kde)" desktop))
@@ -110,7 +113,7 @@
                                      (hasheq 'radius-mark (min 5 (hash-ref shape 'radius-sm))) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale) (if own (theme-family-metrics own) (hasheq))
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
-   #:axes (hasheq 'scheme scheme 'family (theme-family-id family) 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
+   #:axes (hasheq 'scheme scheme 'tab-indicator tab-indicator 'family (theme-family-id family) 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
                   'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
                   'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (and (eq? os 'macos) (not reduced-motion?)))

@@ -894,8 +894,8 @@
   rally
   element
   (arguments "#(struct:arity-at-least 0)")
-  (selected "(or/c #f natural?)" "0")
-  (on-change "(or/c #f (-> exact-nonnegative-integer? any))" "#f")
+  (value "any/c" "#f")
+  (on-change "(or/c #f (-> any/c any))" "#f")
   (name "(or/c #f string?)" "#f")
   (role "(or/c #f role/c)" "#f")
   (grow "(>=/c 0)" "0")
@@ -922,11 +922,11 @@
  (tab
   rally
   procedure
-  (arguments "2")
+  (arguments "3")
   (required)
   (options icon)
   (contract
-   "(->* (string? (or/c element? (-> element?))) (#:icon (or/c #f symbol?)) tab?)"))
+   "(->* (any/c string? (or/c element? (-> element?))) (#:closable? any/c #:context-menu (or/c #f (listof any/c) (procedure-arity-includes/c 0) (procedure-arity-includes/c 1)) #:edited? any/c #:icon (or/c #f icon-name?) #:tooltip (or/c #f string?)) tab?)"))
  (toolbar
   rally
   element

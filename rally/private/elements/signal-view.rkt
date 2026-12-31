@@ -27,7 +27,8 @@
 (provide signal-view-type
          (rename-out [make-signal-view signal-view]) keyed-view   ; constructors, which carry their contracts
          (contract-out [signal-view? (-> any/c boolean?)]
-                       [signal-view-child (-> signal-view? element?)]))
+                       [signal-view-child (-> signal-view? element?)]
+                       [signal-view-keep-only! (-> signal-view? (-> any/c any/c) void?)]))
 
 (define (check-arguments who v make)
   (unless (signal? v) (placed (raise-argument-error who "signal?" 0 v make)))
@@ -89,6 +90,12 @@
               (when was (carry-state! (cdr was) k))
               (hash-set! keep v (cons el k))
               k]))
+
+;; Lets go of what #:keep? kept for the values that wanted? does not want. What shows now shows on until the value changes.
+(define (signal-view-keep-only! el wanted?)
+  (define keep (hash-ref (element-data el) 'kept #f))
+  (when keep
+    (for ([v (in-list (hash-keys keep))] #:unless (wanted? v)) (hash-remove! keep v))))
 
 ;; The element made for the value now, made on first need.
 (define (signal-view-child el)

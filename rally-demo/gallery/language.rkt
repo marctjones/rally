@@ -14,9 +14,9 @@
     (row #:gap 16 #:grow 1
       (column #:width 230 (loan))
       (tabs #:name "Notation" #:grow 1
-        (list (tab "#lang rally" (code racket-text "The program in s-expressions"))
-              (tab "#lang rally/rhombus" (code rhombus-text "The program in Rhombus's notation"))
-              (tab "With undo and files"
+        (list (tab 'rally "#lang rally" (code racket-text "The program in s-expressions"))
+              (tab 'rhombus "#lang rally/rhombus" (code rhombus-text "The program in Rhombus's notation"))
+              (tab 'files "With undo and files"
                    (column #:gap 8 #:grow 1
                      (row #:gap 10 #:align 'center
                        (button "Open this program" #:key 'open #:action matters:open-main-window)

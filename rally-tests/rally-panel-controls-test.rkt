@@ -3,7 +3,7 @@
 (require rackunit "pixels.rkt" racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/drawing/icon.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/icon-button.rkt"
-         "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
+         "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/tab-strip.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
          "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/drag.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
 
 (define (center el)
@@ -99,44 +99,44 @@
 (test-case "tabs: one page at a time, made when first shown and kept; arrows switch"
   (define made 0)
   (define lib (text "Library page"))
-  (define t (tabs (list (tab "Library" lib #:icon 'folder)
-                        (tab "Outline" (lambda () (set! made (add1 made)) (text "Outline page")))
-                        (tab "Search" (text "Search page")))))
+  (define t (tabs (list (tab 'library "Library" lib #:icon 'folder)
+                        (tab 'outline "Outline" (lambda () (set! made (add1 made)) (text "Outline page")))
+                        (tab 'search "Search" (text "Search page")))))
   (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-eq? (tabs-current-page t) lib)
   (check-equal? made 0 "the outline is not made until shown")
   (root-focus! (headless-root hl) (tabs-strip t))
   (headless-key! hl 'right)
-  (check-equal? (tabs-selected t) 1)
+  (check-equal? (tabs-value t) 'outline)
   (check-equal? made 1)
   (check-equal? (property (tabs-current-page t) 'text) "Outline page")
   (define outline (tabs-current-page t))
   (headless-key! hl 'left) (headless-key! hl 'right)
   (check-eq? (tabs-current-page t) outline "kept")
   (check-equal? made 1)
-  (headless-key! hl 'end) (check-equal? (tabs-selected t) 2)
-  (headless-key! hl 'right) (check-equal? (tabs-selected t) 0 "wraps")
+  (headless-key! hl 'end) (check-equal? (tabs-value t) 'search)
+  (headless-key! hl 'right) (check-equal? (tabs-value t) 'library "wraps")
   ;; the page sits below the strip and fills the rest
   (check-true (>= (rect-y (element-absolute-bounds lib)) (rect-bottom (element-absolute-bounds (tabs-strip t)))) "below the strip")
   (check-equal? (rect-w (element-bounds lib)) 400))
 
 (test-case "tabs: the strip has its own style, and choosing a tab moves no other (#378)"
-  (define t (tabs (list (tab "Illustrations" (text "1")) (tab "Mmmmmmmmmm" (text "2")))))
+  (define t (tabs (list (tab 1 "Illustrations" (text "1")) (tab 2 "Mmmmmmmmmm" (text "2")))))
   (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (define strip (tabs-strip t))
-  (check-eq? (property strip 'style) 'tab-list)
+  (check-true (tab-strip? strip))
   (define before (size-w (intrinsic-size strip)))
   (root-focus! (headless-root hl) strip)
   (headless-key! hl 'right)
-  (check-equal? (tabs-selected t) 1)
+  (check-equal? (tabs-value t) 2)
   (check-equal? (size-w (intrinsic-size strip)) before))
 
 (test-case "tabs: a click on a label chooses it; a page's controls take the pointer below"
   (define clicked #f)
-  (define t (tabs (list (tab "One" (column (button "Inside" #:action (lambda () (set! clicked #t)))))
-                        (tab "Two" (text "two")))))
+  (define t (tabs (list (tab 1 "One" (column (button "Inside" #:action (lambda () (set! clicked #t)))))
+                        (tab 2 "Two" (text "two")))))
   (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (define tabs-node (accessibility-tree* (tabs-strip t)))
@@ -144,9 +144,9 @@
                 '((tab "One" (selected)) (tab "Two" ())))
   (define two-x (+ 4 (* 2 12) 30))
   (headless-click! hl 90 14)
-  (check-equal? (tabs-selected t) 1)
+  (check-equal? (tabs-value t) 2)
   (headless-click! hl 20 14)
-  (check-equal? (tabs-selected t) 0)
+  (check-equal? (tabs-value t) 1)
   (define inside (car (element-children (tabs-current-page t))))
   (click-on! hl inside)
   (check-true clicked))
@@ -242,7 +242,7 @@
 
 (test-case "every theme draws every panel control"
   (for ([th (list light-theme dark-theme high-contrast-theme)])
-    (define t (tabs (list (tab "One" (text "1")) (tab "Two" (text "2")))))
+    (define t (tabs (list (tab 1 "One" (text "1")) (tab 2 "Two" (text "2")))))
     (define tree (column (toolbar (icon-button 'save #:name "Save") (toolbar-separator)
                                  (icon-button 'text-bold #:name "Bold" #:toggle? #t #:checked? #t))
                         t
@@ -254,7 +254,7 @@
     (check-true #t)))
 
 (test-case "tabs: the strip, which has the focus, has the name given to the tabs"
-  (define t (tabs #:name "Views" (list (tab "One" (lambda () (column))))))
+  (define t (tabs #:name "Views" (list (tab 1 "One" (lambda () (column))))))
   (make-headless t #:width 200 #:height 100 #:theme light-theme)
   (check-equal? (semantics-name (element-semantics (tabs-strip t))) "Views"))
 (test-case "a tree needs only its roots and their children"

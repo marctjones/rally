@@ -123,7 +123,7 @@
     (define (body title)
       (list "(provide body)" (format "(define (body) (column #:align 'stretch (text ~s)" title)
             "  (checkbox \"On\") (choice '(\"one\" \"two\"))"
-            "  (tabs (list (tab \"First\" (lambda () (text \"page 1\"))) (tab \"Second\" (lambda () (column (text-field \"\" #:name \"In page\"))))))"
+            "  (tabs (list (tab 'first \"First\" (lambda () (text \"page 1\"))) (tab 'second \"Second\" (lambda () (column (text-field \"\" #:name \"In page\"))))))"
             "  (scroll-area #:height 30 (column (text \"x\" #:height 400)))"
             "  (list-view #:height 40 #:source (list-source '(a b c d) #:label symbol->string))))"))
     (apply write-file! dir "body.rkt" (body "Old"))
@@ -134,7 +134,7 @@
     (root-focus! (headless-root hl) (get choice?)) (headless-key! hl 'down)
     (root-focus! (headless-root hl) (tabs-strip (get tabs?))) (headless-key! hl 'right) (headless-frame! hl)
     (scroll-area-scroll-to! (get scroll-area?) 50)
-    (list-view-select! (get (lambda (e) (and (list-view? e) (not (eq? (property e 'role) 'tab-list))))) 'c)
+    (list-view-select! (get list-view?) 'c)
     (root-focus! (headless-root hl) (get text-field?))
     (for ([c "hey"]) (headless-key! hl c))
     (apply write-file! dir "body.rkt" (body "New"))
@@ -142,9 +142,9 @@
     (check-not-false (member "New" (all-texts el)))
     (check-true (property (get checkbox?) 'checked?))
     (check-equal? (choice-selected (get choice?)) "two")
-    (check-equal? (tabs-selected (get tabs?)) 1)
+    (check-equal? (tabs-value (get tabs?)) 'second)
     (check-equal? (scroll-area-offset (get scroll-area?)) 50)
-    (check-equal? (property (get (lambda (e) (and (list-view? e) (not (eq? (property e 'role) 'tab-list))))) 'selected) 'c)
+    (check-equal? (property (get list-view?) 'selected) 'c)
     (check-equal? (text-field-text (get text-field?)) "hey")
     (check-eq? (root-focused (headless-root hl)) (get text-field?))))
 

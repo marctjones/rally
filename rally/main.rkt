@@ -20,7 +20,7 @@
  (only-in "private/controls/simple.rkt" button checkbox checkbox-style-names radio-button-style-names radio-group switch switch-style-names text text-type)
  (only-in (submod "private/controls/simple.rkt" checked) checkbox? radio-group-selected radio-group? switch?)
  (only-in "private/controls/tabs.rkt" tabs)
- (only-in (submod "private/controls/tabs.rkt" checked) tab tab-icon tab-label tab-page tab? tabs-current-page tabs-selected tabs-strip tabs?)
+ (only-in (submod "private/controls/tabs.rkt" checked) tab tab-icon tab-id tab-label tab-page tab? tabs-current-page tabs-strip tabs-value tabs?)
  (only-in "private/controls/task-view.rkt" task-view)
  (only-in "private/controls/text-area.rkt" text-area)
  (only-in (submod "private/controls/text-area.rkt" checked) text-area-text)
@@ -36,7 +36,7 @@
  (only-in (submod "private/elements/dialog.rkt" checked) dialog-shown? dialog?)
  (only-in "private/elements/image.rkt" canvas canvas-type image image-type)
  (only-in (submod "private/elements/image.rkt" checked) canvas? image?)
- (only-in "private/elements/list-view.rkt" column/c list-view list-view-style-names list-view-type list-view? popup-list-style-names tab-list-style-names)
+ (only-in "private/elements/list-view.rkt" column/c list-view list-view-style-names list-view-type list-view? popup-list-style-names)
  (only-in (submod "private/elements/list-view.rkt" checked) list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-top list-view-visible-rows row-drop row-drop?)
  (only-in "private/elements/menu-strip.rkt" menu-strip-style-names)
  (only-in "private/elements/popup.rkt" popup popup-type)
@@ -55,6 +55,8 @@
  (only-in (submod "private/elements/split-pane.rkt" checked) split-pane-position split-pane?)
  (only-in "private/elements/stepper.rkt" stepper stepper-style-names stepper-type)
  (only-in (submod "private/elements/stepper.rkt" checked) stepper?)
+ (only-in "private/elements/tab-strip.rkt" strip-tab-style-names tab-strip tab-strip-style-names tab-strip-type)
+ (only-in (submod "private/elements/tab-strip.rkt" checked) tab-item tab-item-closable? tab-item-edited? tab-item-icon tab-item-id tab-item-title tab-item? tab-strip-more-button tab-strip-tab tab-strip-value tab-strip?)
  (only-in "private/elements/text-field.rkt" text-field text-field-style-names text-field-type text-field?)
  (only-in (submod "private/elements/text-field.rkt" checked) set-text-field-value! text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-text text-field-value)
  (only-in (submod "private/elements/text.rkt" checked) text?)
@@ -385,6 +387,7 @@
  stepper-style-names
  stepper-type
  stepper?
+ strip-tab-style-names
  submenu
  subscribe!
  switch
@@ -395,14 +398,28 @@
  system-theme
  tab
  tab-icon
+ tab-id
+ tab-item
+ tab-item-closable?
+ tab-item-edited?
+ tab-item-icon
+ tab-item-id
+ tab-item-title
+ tab-item?
  tab-label
- tab-list-style-names
  tab-page
+ tab-strip
+ tab-strip-more-button
+ tab-strip-style-names
+ tab-strip-tab
+ tab-strip-type
+ tab-strip-value
+ tab-strip?
  tab?
  tabs
  tabs-current-page
- tabs-selected
  tabs-strip
+ tabs-value
  tabs?
  task-view
  text

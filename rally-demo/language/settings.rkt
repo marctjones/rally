@@ -54,7 +54,7 @@
       (when copies?
         (setting-row "Every" (row #:gap 6 #:align 'center (number-field every #:min 1 #:max 60 #:name "Minutes" #:width 70) (text (if (= every 1) "minute" "minutes")))))))
   (column
-    (tabs (list (tab "Look" looks-page) (tab "Files" files-page)) #:name "Pages" #:grow 1)
+    (tabs (list (tab 'look "Look" looks-page) (tab 'files "Files" files-page)) #:name "Pages" #:grow 1)
     (row #:padding 12 #:gap 8
       (button "Reset" #:enabled? changed? #:action reset!)
       (text (if changed? "Changed from what comes with it" "") #:grow 1)
