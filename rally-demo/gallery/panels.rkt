@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of arrangement: the layout panels, and the dock.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! make-headless root-focus!) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide (contract-out [panel-pages (listof page?)]))
 
 ;; ---- layout -----------------------------------------------------------------------------------------
@@ -23,7 +23,11 @@
                   (tile "Below" #:grid-row 1) (tile "Over both" #:key 'span #:grid-row 1 #:grid-column 1 #:column-span 2))
             (text "A label that wraps" #:style-class 'heading)
             (text "Drag the divider: this paragraph takes as many lines as the width left to it needs, and what is below it moves down."
-                  #:key 'note #:wrap? #t)))
+                  #:key 'note #:wrap? #t)
+            (text "One that grows, in a row too narrow for it" #:style-class 'heading)
+            (column #:align 'start
+                    (row #:gap 4 #:width 190 (tile "As wide as this")
+                         (text "It is never narrower than its longest word, uncharacteristically" #:key 'grows #:wrap? #t #:grow 1)))))
   (define wide
     (scroll-area #:key 'scroll #:grow 1 #:scroll 'both
                  (apply column #:gap 4 #:padding 8
@@ -69,6 +73,11 @@
                   (define before (tall))
                   (focus-on! hl (part el 'split)) (for ([_ 18]) (headless-key! hl 'left))
                   (expect "taller" (> (tall) before) #t)))
+         (check "a label that grows keeps its longest word beside what does not give way"
+                (lambda (hl el)
+                  (define word (text "uncharacteristically"))
+                  (headless-frame! (make-headless (column #:align 'start word)))
+                  (expect "wide enough" (>= (w-of el 'grows) (rect-w (element-bounds word))) #t)))
          (check "the focus scrolls to what is out of sight, both ways"
                 (lambda (hl el)
                   (define a (part el 'scroll))

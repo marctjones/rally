@@ -3,6 +3,7 @@
 - **`keyed-view` calls `make` again** for an item that is not `equal?` to the last one with its key, and puts the new element in the place of the old one (#776). A program that kept the element itself in a variable asks the view for it now. Where a control in the element is dragged, or items change often, let `make` return inputs or give the element signals: the element stays then.
 - **`work-undo`, `work-redo` and `work-take-back`** give the same work back where they gave an `off-because` (#777). Ask `(work-undo-off w)`, `(work-redo-off w)` or `(work-take-back-off w id)` whether it can be done: `#f`, or the reason why not.
 - **A procedure that fails while a window is laid out or drawn** is reported and given an answer of Rally's own, where the error came out of the frame (#779): `signal-view` keeps the last element, a dock's tab shows its key, a pane or a row is empty, a field shows the value as `~a` writes it. A test that expected the error from `headless-frame!` reads it from the invoker.
+- **A growing child in a row that is too narrow** is no longer squeezed below its longest word or its `#:min-width` (#784): the others that grow give way first, and then the row runs over. A child that should rather be cut takes a `#:max-width`.
 
 # From 0.80 to 0.81
 

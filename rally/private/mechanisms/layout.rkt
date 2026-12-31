@@ -237,6 +237,20 @@
       (for/list ([n (in-list naturals)] [m (in-list minimums)])
         (- n (* (max 0 (- n m)) (min 1 (/ over slack)))))))
 
+;; What a child that grows is never squeezed below: the narrowest it says it can be, or its minimum where it says nothing.
+(define (least el) (or (min-content-width el) (property el 'min-width)))
+;; What is left of a line, shared by weight among the children that grow: a list of widths. None gets less than its least: one whose
+;; share is under that has its least, and the others share the rest again. Where not even these fit, the line is too long.
+(define (share-out growing left)
+  (define leasts (map least growing))
+  (let again ([fixed (map (lambda (_) #f) growing)])      ; each one's width, where that is settled
+    (define rest (max 0 (- left (for/sum ([f (in-list fixed)]) (or f 0)))))
+    (define weight (for/sum ([k (in-list growing)] [f (in-list fixed)] #:unless f) (property k 'grow)))
+    (define widths (for/list ([k (in-list growing)] [f (in-list fixed)]) (or f (* rest (/ (property k 'grow) weight)))))
+    (if (andmap >= widths leasts)
+        widths
+        (again (for/list ([f (in-list fixed)] [w (in-list widths)] [m (in-list leasts)]) (or f (and (< w m) m)))))))
+
 ;; ---- stack ------------------------------------------------------------------------------------------
 
 ;; orientation: 'vertical or 'horizontal; gap between children; padding around them;
@@ -285,31 +299,35 @@
   (define (main-of s) (if v? (size-h s) (size-w s)))
   (define (cross-of s) (if v? (size-w s) (size-h s)))
   (define gaps (* gap (max 0 (sub1 (length kids)))))
-  (define growing (filter (lambda (k) (> (property k 'grow) 0)) kids))
   (define sizes (make-hasheq))     ; child -> what it was laid out to
   (define (lay! k c) (hash-set! sizes k (layout-child! k c)))
   (define (sum-of ks) (for/sum ([k (in-list ks)]) (main-of (hash-ref sizes k))))
   ;; in a row of a given width, the children that can go narrower than natural are sized after the rest
-  (define narrowable
-    (if (and (not v?) (< main-max +inf.0))
-        (for/list ([k (in-list kids)] #:unless (memq k growing) #:when (min-content-width k)) k)
-        '()))
+  (define bounded-row? (and (not v?) (< main-max +inf.0)))
+  (define-values (growing narrowable rigid)
+    (for/fold ([growing '()] [narrowable '()] [rigid '()]) ([k (in-list (reverse kids))])
+      (cond [(> (property k 'grow) 0) (values (cons k growing) narrowable rigid)]
+            [(and bounded-row? (min-content-width k)) (values growing (cons k narrowable) rigid)]
+            [else (values growing narrowable (cons k rigid))])))
   ;; first the other children that do not grow, at their natural main size
-  (define rigid (for/list ([k (in-list kids)] #:unless (or (memq k growing) (memq k narrowable))) k))
   (for ([k (in-list rigid)]) (lay! k (child-c k 0 +inf.0)))
   (unless (null? narrowable)
-    (define room (- main-max gaps (sum-of rigid) (for/sum ([k (in-list growing)]) (or (min-content-width k) 0))))
+    (define room (- main-max gaps (sum-of rigid) (for/sum ([k (in-list growing)]) (least k))))
     (define naturals (for/list ([k (in-list narrowable)]) (size-w (intrinsic-size k))))
     (define widths (shrink naturals (map min-content-width narrowable) (max 0 room)))
     (for ([k (in-list narrowable)] [n (in-list naturals)] [w (in-list widths)])
       (lay! k (if (= w n) (child-c k 0 +inf.0) (child-c k w w)))))
   (define used (+ gaps (sum-of rigid) (sum-of narrowable)))
-  ;; then the growing ones share what is left, by weight (natural size when nothing bounds the stack)
-  (define total-weight (for/sum ([k (in-list growing)]) (property k 'grow)))
-  (define left (if (< main-max +inf.0) (max 0 (- main-max used)) #f))
-  (for ([k (in-list growing)])
-    (define m (and left (* left (/ (property k 'grow) total-weight))))
-    (lay! k (if m (child-c k m m) (child-c k 0 +inf.0))))
+  ;; then the growing ones share what is left, by weight (natural size when nothing bounds the stack); in a row none goes under its
+  ;; longest word
+  (cond
+    [(null? growing) (void)]
+    [(= main-max +inf.0) (for ([k (in-list growing)]) (lay! k (child-c k 0 +inf.0)))]
+    [else
+     (define left (max 0 (- main-max used)))
+     (define weight (for/sum ([k (in-list growing)]) (property k 'grow)))
+     (define mains (if v? (for/list ([k (in-list growing)]) (* left (/ (property k 'grow) weight))) (share-out growing left)))
+     (for ([k (in-list growing)] [m (in-list mains)]) (lay! k (child-c k m m)))])
   (define main-total (+ gaps (sum-of kids)))
   (define cross-total (for/fold ([m (if (< cross-max +inf.0) (if (constraints-tight? c) cross-max 0) 0)]) ([k (in-list kids)])
                         (max m (cross-of (hash-ref sizes k)))))
@@ -358,7 +376,7 @@
 
 ;; Children beside each other at their natural widths, on as many lines as the width needs (rally #216). gap is between
 ;; the children of a line, line-gap between lines; align says where a child is in the height of its line. A child
-;; that is wider than a whole line gets that line's width. Those that grow share what is left of their own line.
+;; that is wider than a whole line gets that line's width, or what its longest word takes. Those that grow share what is left of their own line.
 (define (wrap-intrinsic el)
   (define gap (property el 'gap)) (define pad (property el 'padding))
   (define sizes (map intrinsic-size (in-flow-children el)))
@@ -382,7 +400,7 @@
   (define gap (property el 'gap)) (define pad (property el 'padding))
   (define c (constraints-deflate c0 (* 2 pad) (* 2 pad)))
   (define avail (constraints-max-w c))
-  (define widths (for/hasheq ([k (in-list (shown el))]) (values k (min avail (size-w (intrinsic-size k))))))
+  (define widths (for/hasheq ([k (in-list (shown el))]) (let ([w (size-w (intrinsic-size k))]) (values k (if (<= w avail) w (min w (max avail (least k))))))))
   (define (natural k) (hash-ref widths k))
   (define lines (break-lines (in-flow-children el) natural gap avail))
   (define (line-width line width-of) (+ (for/sum ([k (in-list line)]) (width-of k)) (* gap (sub1 (length line)))))
