@@ -5,6 +5,12 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **More of what Skia can do, for programs** (#774), in `rally/draw`:
+  - `path-union`, `path-intersect` and `path-subtract` make one path of several. `path-contains?` says whether a place is inside one, and `path-length` and `path-point` how long it is and what is where along it.
+  - `draw-points!` draws a hundred thousand dots with one call, and `draw-triangles!` triangles whose colours run from corner to corner.
+  - `call-with-blend` lays a drawing on what is under it by the blend modes of CSS, such as multiply. A page printed on Windows leaves the mode out.
+  - `call-with-corners` shows a drawing as it is seen from the side.
+  - `sweep-gradient` goes round a point, and `#:mix 'oklab` lets any gradient mix its colours as they look.
 - **A packaged program that runs in a namespace of its own can start extensions and decode pictures apart** (#768). Rally there took it for a program without a Racket. It now finds what `raco rally-bundle` left beside the program, so a program has to be packaged again.
   The private `startable-again!` does nothing now and will go in a later version: a program that calls it can drop the call.
 - **A picture that is drawn turned has a smooth edge** (#770), where it had a jagged one. With `gfx-set-smoothing!` at `'unsmoothed` it stays as it was. It needs the native libraries of this version.

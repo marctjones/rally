@@ -536,6 +536,14 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   what is inside a path is the path's own, so a fill and a clip cannot differ.
 - `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
   a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
+- A gradient may also go round a point, and each may mix its colours in Oklab, where halfway looks halfway (#774). `oklab.rkt` puts 15 stops between two
+  for that, and the library mixes plainly: Skia's own way is lost in a PDF without a word, and XPS has none.
+- `call-with-blend` lays a group on what is under it by one of CSS's modes, and `call-with-corners` shows a box as it is seen from the side (#774). The first draws
+  on a layer, like `opacity`; the second gives the canvas a clip of its own, so a frame with one is drawn on one thread. In a PDF both are what they are; in XPS the
+  second is a picture, and the first covers what is under it.
+- `draw-points!` and `draw-triangles!` are one operation for any number (#774), with their places in an flvector, which goes to the library as it is. Round points are copies of one small picture, 3 to 7
+  times faster than circles. Skia leaves triangles out of a PDF without a word, so the library puts a picture there.
+- Paths are joined, measured and asked by the drawing backend (`path-shapes.rkt`, #774); `path.rkt`, the value, stays pure.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.

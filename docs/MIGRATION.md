@@ -1,3 +1,8 @@
+# From 0.81 to 0.82
+
+- **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 9, and Rally does not load one of number 8.
+- **A program with names of its own like the new ones:** `rally/draw` has `path-union`, `path-intersect`, `path-subtract`, `path-contains?`, `path-length`, `path-point`, `draw-points!`, `draw-triangles!`, `call-with-blend`, `call-with-corners` and `sweep-gradient` (#774). A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+
 # From 0.80 to 0.81
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.
