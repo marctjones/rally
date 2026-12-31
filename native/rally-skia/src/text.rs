@@ -16,6 +16,7 @@
 //! tab for a space, and tells only some of its callers where the letters went.
 use skia_safe::{font_style, textlayout::*, Data, Font, FontMgr, FontStyle, Path, PathBuilder, Point, Rect, TextBlob, TextBlobBuilder};
 use skia_safe::shaper::{run_handler::{Buffer, RunInfo}, Feature, RunHandler, Shaper};
+use crate::stops::{Row, Stop, Stops};
 use std::{cell::RefCell, collections::HashMap, ops::Range, panic, rc::Rc};
 
 pub const RUN: usize = 11;
@@ -141,7 +142,7 @@ impl Glyphs {
 /// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
 /// in it, the first of its lines, and where it is.
 struct Part { para: Paragraph, from: usize, to: usize, line: usize, lines: usize, x: f64, y: f64 }
-pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified>, asked: Option<Asked> }
+pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified>, asked: Option<Asked>, stops: Option<Stops> }
 /// What a paragraph was made from, for laying it out again. Skia's takes many times the room of the glyphs drawn from it (8 KB for a label), and a caller
 /// that sees only an id cannot know that. So the parts go as soon as the pieces are cut, and come back while clusters are read.
 struct Asked { runs: Vec<f64>, families: String, width: f64, indent: f64, direction: i32 }
@@ -177,8 +178,8 @@ impl Shaped {
             None => Shaped::long(fonts, bytes, runs, families, width, indent, direction, justify),
         }
     }
-    /// -> None for a text that takes a paragraph
-    fn label(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32) -> Option<Shaped> {
+    /// The glyphs of a text that is a label, with what it is shaped with. -> None for a text that takes a paragraph
+    fn label_glyphs<'a>(fonts: &Fonts, bytes: &'a [u8], runs: &[f64], families: &'a [u8], width: f64, indent: f64, direction: i32) -> Option<(Label, Rc<Look>, &'a str, &'a str)> {
         let simple = runs.len() == RUN && runs[0] as usize == bytes.len() && (runs[4] as u32) & !2 == 0 && runs[9] == 0.0
             && width < 0.0 && indent == 0.0 && direction != 1
             && bytes.last().is_some_and(|b| *b != b' ') && bytes.len() <= MOST_GLYPHS / 2 && bytes.iter().all(|b| (b' '..=b'~').contains(b));
@@ -191,6 +192,35 @@ impl Shaped {
             text, &mut Shaper::new_trivial_font_run_iterator(&look.font, n), &mut skia_safe::shapers::primitive::trivial_bidi_run_iterator(0, n),
             &mut Shaper::new_hb_icu_script_run_iterator(text), &mut Shaper::new_trivial_language_run_iterator("en", n), &look.features, f32::INFINITY, &mut label);
         if label.runs != 1 { return None }
+        Some((label, look, text, families))
+    }
+    /// The clusters of a label, as a paragraph of the same text has them: asked of the shaper again, which costs a third of laying
+    /// the paragraph out. -> None for a text that is no label
+    fn label_clusters(&self, fonts: &Fonts) -> Option<Vec<(usize, Stop)>> {
+        let a = self.asked.as_ref().filter(|_| self.parts.is_empty() && self.justified.is_none())?;
+        let (label, ..) = Shaped::label_glyphs(fonts, self.text.as_bytes(), &a.runs, a.families.as_bytes(), a.width, a.indent, a.direction)?;
+        let end = self.lines.first()?.to;
+        let mut all: Vec<Stop> = Vec::with_capacity(label.ids.len());
+        for g in 0..label.ids.len() {
+            let pen = label.places[g].x;
+            let next = label.places.get(g + 1).map_or(label.width, |p| p.x);
+            let (from, w) = (label.starts[g] as usize, (next - pen) as f64);
+            match all.last_mut() {
+                Some(c) if c.from == from => c.w += w,      // a letter and its mark
+                _ => all.push(Stop { from, to: end, x: pen as f64, w, rtl: false }),
+            }
+        }
+        let mut starts: Vec<usize> = all.iter().map(|c| c.from).collect();
+        starts.sort_unstable();
+        for c in &mut all { c.to = starts.get(starts.partition_point(|s| *s <= c.from)).copied().unwrap_or(usize::MAX).min(end).max(c.from) }
+        let place = |c: &Stop| (c.x * 64.0).round() as i64;
+        all.sort_by(|a, b| place(a).cmp(&place(b)).then(a.from.cmp(&b.from)));
+        Some(all.into_iter().map(|c| (0, c)).collect())
+    }
+    /// -> None for a text that takes a paragraph
+    fn label(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32) -> Option<Shaped> {
+        let (mut label, look, text, families) = Shaped::label_glyphs(fonts, bytes, runs, families, width, indent, direction)?;
+        let n = text.len();
         let ink = (runs[5] >= 0.0).then_some(runs[5] as u32);
         for p in &mut label.places { p.y += look.drawn }
         let glyphs = Glyphs { font: look.font.clone(), ids: label.ids, places: label.places, starts: label.starts.iter().map(|s| *s as usize).collect(), text: text.to_string() };
@@ -198,7 +228,7 @@ impl Shaped {
         Some(Shaped {
             parts: Vec::new(), text: text.to_string(), styles: vec![Style { bytes: 0..n, flags: runs[4] as u32, ink, raised: 0.0, under: None }], boxes: Vec::new(), rtl: false, lines: vec![line],
             pieces: Some(glyphs.blob().map(|b| Piece { line: 0, at: 0, ink, mark: Mark::Glyphs(b) }).into_iter().collect()), justified: None,
-            asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }),
+            asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }), stops: None,
         })
     }
     fn long(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32, justify: bool) -> Result<Shaped, String> {
@@ -307,7 +337,7 @@ impl Shaped {
             lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0, hyphen: None }).collect();
         }
         let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None,
-                                  asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }) };
+                                  asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }), stops: None };
         if justify && width >= 0.0 && shaped.lines.len() > 1 { shaped.justify(|line| within(if line == 0 { first } else { others })) }
         Ok(shaped)
     }
@@ -393,6 +423,14 @@ impl Shaped {
         Ok(words)
     }
     fn read_clusters(&mut self, out: &mut [f64]) -> usize {
+        let all = self.clusters_by_character();
+        for ((line, c), to) in all.iter().zip(out.chunks_exact_mut(6)) {
+            to.copy_from_slice(&[*line as f64, c.from as f64, c.to as f64, c.x, c.w, c.rtl as u8 as f64]);
+        }
+        6 * all.len()
+    }
+    /// The clusters with the characters they start and end at, each with its line, in the order they are drawn.
+    fn clusters_by_character(&mut self) -> Vec<(usize, Stop)> {
         let read;
         let all = match &self.justified {
             Some(j) => &j.clusters,
@@ -408,14 +446,36 @@ impl Shaped {
             at
         });
         let char_at = |byte: usize| chars.as_ref().map_or(byte, |at| at[byte] as usize);
-        for (c, to) in all.iter().zip(out.chunks_exact_mut(6)) {
+        all.iter().map(|c| {
             let from = char_at(c.1);
             let next = starts.partition_point(|s| *s <= c.1);
-            let end = starts.get(next).map(|b| char_at(*b)).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
-            to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, c.4 as u8 as f64]);
-        }
-        6 * all.len()
+            let to = starts.get(next).map(|b| char_at(*b)).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
+            (c.0, Stop { from, to, x: c.2, w: c.3, rtl: c.4 })
+        }).collect()
     }
+    /// Where a caret can stand (stops.rs), worked out when it is first asked for and kept. -> them, and how many were made now
+    pub fn stops(&mut self, fonts: &Fonts) -> Result<(&Stops, usize), String> {
+        let mut made = 0;
+        if self.stops.is_none() {
+            let all = match self.label_clusters(fonts) {
+                Some(all) => all,
+                None => {
+                    if self.justified.is_none() { self.lay_again(fonts)? }     // it keeps its clusters
+                    let all = self.clusters_by_character();
+                    self.let_go();
+                    all
+                }
+            };
+            let rows = self.lines.iter().map(|l| Row::new(l.from, l.to, l.x, l.top, l.height.max(0.0))).collect();
+            // a width below 0 is none, as the caller of rs_clusters reads it
+            let stops = Stops::new(&self.text, self.rtl, rows, all.into_iter().map(|(line, c)| (line, Stop { w: c.w.max(0.0), ..c })))?;
+            made = stops.count();
+            self.stops = Some(stops);
+        }
+        Ok((self.stops.as_ref().ok_or("no stops")?, made))
+    }
+    /// Lets go of the stops, which are made again when asked for.
+    pub fn forget_stops(&mut self) { self.stops = None }
 
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {

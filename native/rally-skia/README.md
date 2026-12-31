@@ -22,6 +22,9 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_shape` | shapes a paragraph of runs, wrapped or not, its first line or its others set in; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's. Justified or not |
 | `rs_lines` | the lines again, for more than there was room for |
 | `rs_clusters` | the glyph clusters, for carets and selections. Only when asked: once a text was drawn it is laid out again for them, since Skia's paragraph is let go of |
+| `rs_caret`, `rs_hit`, `rs_range_rects`, `rs_step` | where the caret for a position is, which position is at a point, the rectangles of a range, and the caret one step left or right as drawn. Asked of the paragraph's caret stops (`src/stops.rs`): its clusters cut by the characters a reader sees, worked out at the first question and kept with it. A label is shaped again for them, not laid out as a paragraph |
+| `rs_stops` | those stops, as `rs_clusters` tells clusters |
+| `rs_breaks` | where words, sentences, lines or characters as the reader sees them begin and end in a text, from the ICU that Skia carries (`src/breaks.rs`). Chinese, Japanese and Thai words are found by its dictionaries. The rules are Chrome's: `foo.bar` is two words. Skia's data has no sentence rules, so ICU's own are compiled from their text |
 | `rs_forget` | lets go of shaped text, a picture or a kept layer |
 | `rs_layer` | an id for a layer that the paint functions keep from frame to frame (operation 17) |
 | `rs_image` | copies pixels in as a picture |

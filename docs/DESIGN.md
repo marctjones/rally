@@ -768,6 +768,13 @@ keys are pure functions over that data, so they are right in any script and agre
   pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
 - A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
   the text model does not.
+- The Skia library can answer the same four questions itself (`rs_caret`, `rs_hit`, `rs_range_rects`, `rs_step`;
+  `native/rally-skia/src/stops.rs`, Redesign T1, #874): the rules for cutting clusters by grapheme, joining an accent to its letter
+  and a joined pair's second letter to the first, and for the two places of one position, are written there a second time, worked
+  out once for a paragraph at the first question and kept with it. `rally-tests/rally-text-geometry-compare-test.rkt` holds the
+  two to the same answers on paragraphs drawn by lot. The library's grapheme boundaries are ICU's, and the same test holds them
+  to `rally-text`'s. One caret in a fresh paragraph of 1,000 letters takes a fifth of the time and allocates nothing in Racket
+  (700 KB before). `rs_breaks` gives word, sentence and line boundaries from the same ICU (#877).
 - The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
   (`current-caret-order`).
 - Every control draws its text with it (#164): labels, buttons, list rows, menus, menu titles, tabs, grid cells and

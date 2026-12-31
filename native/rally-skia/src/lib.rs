@@ -4,24 +4,39 @@
 use skia_safe::{graphics, images, surfaces, AlphaType, Codec, Color, ColorSpace, ColorType, Data, EncodedImageFormat, EncodedOrigin, Image, ImageInfo};
 use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{LazyLock, Mutex, PoisonError}};
 
+mod breaks;
 mod frame;
 #[cfg(target_os = "macos")]
 mod gpu;
 mod pdf;
 mod shapes;
+mod stops;
 #[cfg(test)]
 mod tests;
 mod text;
 mod xps;
 
-struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, pdfs: HashMap<u32, pdf::Pdf>, next: u32 }
+struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, pdfs: HashMap<u32, pdf::Pdf>, next: u32, stops: usize }
 /// How many bytes of drawn letters Skia keeps. Its own limit is 2 MB: a window of Chinese text at two pixels to a unit takes more, and was drawn
 /// letter by letter again every few frames, for 40 to 50 ms (rally #760).
 const LETTERS: usize = 32 << 20;
 impl State {
-    fn new() -> State { graphics::set_font_cache_limit(LETTERS); State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), pdfs: HashMap::new(), next: 1 } }
+    fn new() -> State { graphics::set_font_cache_limit(LETTERS); State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), pdfs: HashMap::new(), next: 1, stops: 0 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
+    /// Where a caret can stand in a shaped paragraph. They are kept with it, and only the paragraphs that hold a caret, a selection or
+    /// the pointer are asked: when more than MOST_STOPS were made, the others' go, and are made again if they are asked for.
+    fn stops(&mut self, id: u32) -> Result<&stops::Stops, String> {
+        let made = self.texts.get_mut(&id).ok_or("no such text")?.stops(&self.fonts)?.1;
+        self.stops += made;
+        if made > 0 && self.stops > MOST_STOPS {
+            for (other, t) in self.texts.iter_mut() { if *other != id { t.forget_stops() } }
+            self.stops = made;
+        }
+        Ok(self.texts.get_mut(&id).ok_or("no such text")?.stops(&self.fonts)?.0)
+    }
 }
+/// So many caret stops are kept (32 bytes each) before those of other paragraphs than the one asked go.
+const MOST_STOPS: usize = 200_000;
 /// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
 struct Shared(State);
 unsafe impl Send for Shared {}
@@ -95,6 +110,83 @@ pub unsafe extern "C" fn rs_lines(id: u32, out: *mut f64, room: usize) -> usize 
 pub unsafe extern "C" fn rs_clusters(id: u32, out: *mut f64, room: usize) -> usize {
     let out = many_mut(out, room);
     with(0, |s| s.texts.get_mut(&id).ok_or("no such text")?.tell_clusters(&s.fonts, out))
+}
+/// Where the caret for a position of a shaped paragraph is (src/stops.rs). affinity: 0 before, 1 after. out gets x, top, height, the
+/// line's index, and 1 when the character it stands by reads from the right. -> 1, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_caret(id: u32, pos: usize, affinity: c_int, out: *mut f64) -> c_int {
+    let out = many_mut(out, 5);
+    with(0, |s| {
+        let (x, top, height, line, rtl) = s.stops(id)?.caret(pos, affinity != 0);
+        out.copy_from_slice(&[x, top, height, line as f64, rtl as u8 as f64]);
+        Ok(1)
+    })
+}
+/// The position of a shaped paragraph that is nearest a point. out gets the position and its affinity. -> 1, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_hit(id: u32, x: f64, y: f64, out: *mut f64) -> c_int {
+    let out = many_mut(out, 2);
+    with(0, |s| {
+        let (pos, after) = s.stops(id)?.hit(x, y);
+        out.copy_from_slice(&[pos as f64, after as u8 as f64]);
+        Ok(1)
+    })
+}
+/// The rectangles that a range of a shaped paragraph covers, four words each (x, top, width, height): line by line, each line's
+/// from the left, those that touch joined. -> the words that takes, more than `room` when they did not fit; or -1
+#[no_mangle]
+pub unsafe extern "C" fn rs_range_rects(id: u32, from: usize, to: usize, out: *mut f64, room: usize) -> isize {
+    let out = many_mut(out, room);
+    with(-1, |s| {
+        let rects = s.stops(id)?.range_rects(from, to);
+        for (to, r) in out.chunks_exact_mut(4).zip(&rects) { to.copy_from_slice(r) }
+        Ok(4 * rects.len() as isize)
+    })
+}
+/// The caret of a shaped paragraph one step over what is drawn beside it. direction: 0 left, 1 right. n: 1, or more for the nth
+/// such step, for a caller that takes only some places. out gets the position and its affinity; where there is no such step, the
+/// place the caret stays at. -> 1 when it stepped, 0 when not, -1 when it could not be asked
+#[no_mangle]
+pub unsafe extern "C" fn rs_step(id: u32, pos: usize, affinity: c_int, direction: c_int, n: usize, out: *mut f64) -> c_int {
+    let out = many_mut(out, 2);
+    with(-1, |s| {
+        let stops = s.stops(id)?;
+        let (stepped, (pos, after)) = match stops.step(pos, affinity != 0, direction != 0, n) {
+            Some(to) => (1, to),
+            None => (0, stops.stay(pos, affinity != 0)),
+        };
+        out.copy_from_slice(&[pos as f64, after as u8 as f64]);
+        Ok(stepped)
+    })
+}
+/// The caret stops of a shaped paragraph: its clusters cut by the characters a reader sees, six words each as rs_clusters has
+/// them (line, from, to, x, width, right to left), each line's from the left. -> the words that takes, more than `room` when they did not fit
+#[no_mangle]
+pub unsafe extern "C" fn rs_stops(id: u32, out: *mut f64, room: usize) -> usize {
+    let out = many_mut(out, room);
+    with(0, |s| {
+        let stops = s.stops(id)?;
+        for ((line, c), to) in stops.all().zip(out.chunks_exact_mut(6)) { to.copy_from_slice(&[line as f64, c.from as f64, c.to as f64, c.x, c.w, c.rtl as u8 as f64]) }
+        Ok(6 * stops.count())
+    })
+}
+/// Where words (kind 0), sentences (1), lines (2) or characters as the reader sees them (3) begin and end in a text, as ICU finds
+/// them (src/breaks.rs). locale: as ICU names it, or none. out gets the boundaries as characters, rising, 0 and the length among
+/// them; for kind 0 each is followed by 1 when the stretch that ends there is a word, and by 0 for space and punctuation.
+/// -> the count of boundaries, of which only those that fit in `room` words are written; or -1
+#[no_mangle]
+pub unsafe extern "C" fn rs_breaks(kind: c_int, text: *const u8, len: usize, locale: *const u8, locale_len: usize, out: *mut u32, room: usize) -> isize {
+    let (text, locale, out) = (many(text, len), many(locale, locale_len), many_mut(out, room));
+    with(-1, |_| {
+        let kind = breaks::Kind::of(kind).ok_or("no such kind of boundary")?;
+        let found = breaks::breaks(kind, std::str::from_utf8(text).map_err(|e| e.to_string())?, std::str::from_utf8(locale).map_err(|e| e.to_string())?)?;
+        if kind == breaks::Kind::Word {
+            for (to, b) in out.chunks_exact_mut(2).zip(&found) { to.copy_from_slice(&[b.0, b.1 as u32]) }
+        } else {
+            for (to, b) in out.iter_mut().zip(&found) { *to = b.0 }
+        }
+        Ok(found.len() as isize)
+    })
 }
 /// Lets go of a shaped paragraph or a picture. An id that is not one is passed over.
 #[no_mangle]

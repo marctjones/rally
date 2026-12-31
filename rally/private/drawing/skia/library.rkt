@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-path-join rs-path-contains rs-path-along rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-caret rs-hit rs-range-rects rs-step rs-stops rs-breaks rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-path-join rs-path-contains rs-path-along rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-built-file built
@@ -66,6 +66,21 @@
 (define (rs-shape text runs n families width indent direction justify? out) (or-fail "shape" (shape text runs n families width indent direction justify? out)))
 (define rs-lines (find "rs_lines" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-clusters (find "rs_clusters" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
+;; Where a caret can stand in a shaped paragraph, answered by the library (native/rally-skia/src/stops.rs). Positions are characters; an
+;; affinity is 0 for before and 1 for after.
+;; out gets x, top, height, the line's index, and 1.0 when the character the caret stands by reads from the right. -> 1, or 0
+(define rs-caret (find "rs_caret" (_fun _uint32 _size _int _f64vector f:-> _int)))
+;; out gets the position nearest x, y and its affinity. -> 1, or 0
+(define rs-hit (find "rs_hit" (_fun _uint32 _double _double _f64vector f:-> _int)))
+;; out gets the rectangles of a range, four words each. -> the words that takes, more than there was room for when they did not fit; or -1
+(define rs-range-rects (find "rs_range_rects" (_fun _uint32 _size _size (o : _f64vector) (_size = (f64vector-length o)) f:-> _intptr)))
+;; direction: 0 left, 1 right; n: which step that way, from 1. out gets the position and its affinity. -> 1 when it stepped, 0 when it stays, or -1
+(define rs-step (find "rs_step" (_fun _uint32 _size _int _int _size _f64vector f:-> _int)))
+;; the clusters cut by the characters a reader sees, as rs-clusters gives them
+(define rs-stops (find "rs_stops" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
+;; kind: 0 words, 1 sentences, 2 lines, 3 characters as the reader sees them. out gets the boundaries, as characters, and for words each is
+;; followed by 1 when a word ends there. -> how many boundaries there are, or -1
+(define rs-breaks (find "rs_breaks" (_fun _int (t : _bytes) (_size = (bytes-length t)) (l : _bytes) (_size = (bytes-length l)) (o : _u32vector) (_size = (u32vector-length o)) f:-> _intptr)))
 (define rs-forget (find "rs_forget" (_fun _uint32 f:-> _void)))
 
 ;; an id for a picture that is kept from frame to frame (operation 17)

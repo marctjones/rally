@@ -1395,3 +1395,212 @@ fn pages_have_points_triangles_corners_and_blends() {
     for y in 0..H { for x in 0..W { let (b, g, r) = ours.at(x, y); out.extend([r, g, b]) } }
     std::fs::write(dir.join("shapes.ppm"), out).unwrap();
 }
+
+// ---- boundaries (breaks.rs) ----
+fn breaks_of(kind: i32, text: &str) -> Vec<u32> {
+    let mut out = vec![0u32; 4 * text.len() + 4];
+    let n = unsafe { rs_breaks(kind, text.as_ptr(), text.len(), null(), 0, out.as_mut_ptr(), out.len()) };
+    assert!(n >= 0, "{}", why());
+    out.truncate(n as usize * if kind == 0 { 2 } else { 1 });
+    out
+}
+/// The words of a text: the stretches between boundaries that are flagged as words.
+fn words_of(text: &str) -> Vec<String> {
+    let (b, chars) = (breaks_of(0, text), text.chars().collect::<Vec<_>>());
+    b.chunks(2).zip(b.chunks(2).skip(1)).filter(|(_, to)| to[1] == 1).map(|(from, to)| chars[from[0] as usize..to[0] as usize].iter().collect()).collect()
+}
+#[test]
+fn words_are_found_where_no_spaces_are_written() {
+    assert_eq!(words_of("我们今天去图书馆看书。"), ["我们", "今天", "去", "图书", "馆", "看书"]);
+    assert_eq!(words_of("สวัสดีครับผม"), ["สวัสดี", "ครับ", "ผม"]);
+    assert_eq!(words_of("私は図書館で本を読みます"), ["私", "は", "図書館", "で", "本", "を", "読み", "ます"]);
+}
+#[test]
+fn words_in_text_with_spaces() {
+    assert_eq!(words_of("don't stop, snake_case 1,234.5 a-b foo.bar"), ["don't", "stop", "snake_case", "1,234.5", "a", "b", "foo", "bar"]);
+    assert_eq!(breaks_of(0, ""), [0, 0]);
+    assert_eq!(breaks_of(0, "a 😀b"), [0, 0, 1, 1, 2, 0, 3, 0, 4, 1]);     // a place counts a character past U+FFFF once
+}
+#[test]
+fn sentences_lines_and_characters() {
+    assert_eq!(breaks_of(1, "He came. He left."), [0, 9, 17]);
+    // Unicode's rules know no abbreviations: a full stop before a capital ends a sentence
+    assert_eq!(breaks_of(1, "Dr. No came at 3.5 p.m. today. He left."), [0, 4, 31, 39]);
+    assert_eq!(breaks_of(2, "one two-three four"), [0, 4, 8, 14, 18]);
+    assert_eq!(breaks_of(3, "ab"), [0, 1, 2]);
+    assert_eq!(breaks_of(3, "e\u{301}a\r\n👨\u{200D}👩\u{200D}👧x🇫🇷"), [0, 2, 3, 5, 10, 11, 13]);
+    assert_eq!(unsafe { rs_breaks(7, null(), 0, null(), 0, std::ptr::null_mut(), 0) }, -1);
+}
+
+// ---- where a caret can stand (stops.rs). The expected places are orders and joins, never numbers that follow a font. ----
+fn caret(id: u32, pos: usize, after: bool) -> [f64; 5] {
+    let mut out = [0.0; 5];
+    assert_eq!(unsafe { rs_caret(id, pos, after as i32, out.as_mut_ptr()) }, 1, "{}", why());
+    out
+}
+fn caret_x(id: u32, pos: usize) -> f64 { caret(id, pos, true)[0] }
+fn hit(id: u32, x: f64, y: f64) -> (usize, bool) {
+    let mut out = [0.0; 2];
+    assert_eq!(unsafe { rs_hit(id, x, y, out.as_mut_ptr()) }, 1, "{}", why());
+    (out[0] as usize, out[1] == 1.0)
+}
+fn range(id: u32, from: usize, to: usize) -> Vec<[f64; 4]> {
+    let mut out = vec![0.0; 400];
+    let n = unsafe { rs_range_rects(id, from, to, out.as_mut_ptr(), out.len()) };
+    assert!(n >= 0, "{}", why());
+    out[..n as usize].chunks(4).map(|r| [r[0], r[1], r[2], r[3]]).collect()
+}
+/// -> the place after the nth step, or None when the caret stays
+fn step(id: u32, pos: usize, after: bool, right: bool, n: usize) -> Option<(usize, bool)> {
+    let mut out = [0.0; 2];
+    let stepped = unsafe { rs_step(id, pos, after as i32, right as i32, n, out.as_mut_ptr()) };
+    assert!(stepped >= 0, "{}", why());
+    (stepped == 1).then_some((out[0] as usize, out[1] == 1.0))
+}
+/// The positions a caret passes, stepping one way until it stays.
+fn walk(id: u32, pos: usize, after: bool, right: bool) -> Vec<usize> {
+    let (mut at, mut out) = ((pos, after), Vec::new());
+    while let Some(to) = step(id, at.0, at.1, right, 1) { out.push(to.0); at = to; assert!(out.len() < 200) }
+    out
+}
+fn stops(id: u32) -> Vec<Vec<f64>> {
+    let mut out = vec![0.0; 600];
+    let n = unsafe { rs_stops(id, out.as_mut_ptr(), out.len()) };
+    out[..n].chunks(6).map(|c| c.to_vec()).collect()
+}
+fn rising(xs: &[f64]) -> bool { xs.windows(2).all(|w| w[0] < w[1]) }
+
+#[test]
+fn carets_in_plain_text_and_in_a_label_rise_with_the_position() {
+    for (text, width) in [("plain text", -1.0), ("plain text", 500.0)] {     // a label, shaped with no paragraph, and a paragraph
+        let (id, _) = shape(&[plain(text)], width, 0);
+        let xs: Vec<f64> = (0..=10).map(|p| caret_x(id, p)).collect();
+        assert!(xs[0] == 0.0 && rising(&xs), "{xs:?}");
+        assert_eq!(caret(id, 4, false), caret(id, 4, true));
+        assert_eq!(hit(id, xs[3] + 0.5, 5.0), (3, true));
+        assert_eq!(hit(id, xs[4] - 0.5, 5.0), (4, false), "the right half of a letter is the place after it");
+        assert_eq!(hit(id, 9999.0, 5.0).0, 10);
+        assert_eq!(range(id, 2, 5).iter().map(|r| (r[0], r[0] + r[2])).collect::<Vec<_>>(), [(xs[2], xs[5])]);
+        assert_eq!(range(id, 5, 2), range(id, 2, 5));
+        assert!(range(id, 3, 3).is_empty());
+        assert_eq!(walk(id, 0, true, true), (1..=10).collect::<Vec<_>>());
+        assert_eq!(walk(id, 10, true, false), (0..10).rev().collect::<Vec<_>>());
+        assert_eq!(step(id, 0, true, true, 3).map(|s| s.0), Some(3));
+        assert_eq!(step(id, 8, true, true, 3), None);
+    }
+    // the two are placed alike
+    let (label, para) = (shape(&[plain("office waffle AV To")], -1.0, 0).0, shape(&[plain("office waffle AV To")], 5000.0, 0).0);
+    for p in 0..=19 { assert!((caret_x(label, p) - caret_x(para, p)).abs() < 1e-6, "position {p}") }
+}
+#[test]
+fn a_ligature_is_shared_out_and_an_accent_joins_its_letter() {
+    // Inter has no ffi ligature in every build; where the shaper joins letters, each still has a caret place of its own
+    let (id, _) = shape(&[plain("office fi")], 500.0, 0);
+    assert!(rising(&(0..=9).map(|p| caret_x(id, p)).collect::<Vec<_>>()));
+    assert_eq!(stops(id).len(), 9);
+    // a letter and a combining accent, then two accents on one letter: one stop each, and no caret inside
+    let (id, _) = shape(&[plain("e\u{301}xa\u{301}\u{302}b")], 500.0, 0);
+    assert_eq!(stops(id).iter().map(|c| (c[1], c[2])).collect::<Vec<_>>(), [(0.0, 2.0), (2.0, 3.0), (3.0, 6.0), (6.0, 7.0)]);
+    assert_eq!(caret_x(id, 1), caret_x(id, 0), "inside a character the caret stands at its start");
+    assert_eq!(walk(id, 0, true, true), [2, 3, 6, 7]);
+    // an emoji of several characters and a flag
+    let (id, _) = shape(&[plain("a👨\u{200D}👩\u{200D}👧b🇫🇷c")], 500.0, 0);
+    assert_eq!(walk(id, 0, true, true), [1, 6, 7, 9, 10]);
+    assert_eq!(range(id, 2, 3).len(), 1, "a range inside a character covers it");
+}
+#[test]
+fn lam_and_alef_are_one_shape_with_two_stops() {
+    let (id, _) = shape(&[plain("\u{633}\u{644}\u{627}\u{645}")], 500.0, -1);
+    let cs = stops(id);
+    assert_eq!(cs.len(), 4, "{cs:?}");
+    assert!(cs.iter().all(|c| c[4] > 0.0 && c[5] == 1.0), "each letter has room of its own, and reads from the right: {cs:?}");
+    // drawn from the right: the first letter is the rightmost
+    let xs: Vec<f64> = (0..=4).map(|p| caret_x(id, p)).collect();
+    assert!(rising(&xs.iter().rev().copied().collect::<Vec<_>>()), "{xs:?}");
+    assert_eq!(walk(id, 0, true, false), [1, 2, 3, 4], "the left arrow goes on in the text");
+}
+#[test]
+fn where_two_directions_meet_a_position_has_two_places() {
+    let (id, _) = shape(&[plain("abc \u{5E9}\u{5DC}\u{5D5}\u{5DD} def")], 500.0, 0);     // abc, four Hebrew letters, def
+    let (before, after) = (caret(id, 4, false), caret(id, 4, true));
+    assert!(before[0] < after[0], "after the space, and at the right of the Hebrew word: {before:?} {after:?}");
+    assert_eq!((before[4], after[4]), (0.0, 1.0), "the character it stands by reads from the left, or from the right");
+    let (before, after) = (caret(id, 8, false), caret(id, 8, true));
+    assert!(before[0] < after[0], "at the left of the Hebrew word, and before the space after it");
+    assert_eq!(caret(id, 4, false)[0], caret(id, 8, false)[0], "the two places between the runs are each the other run's too");
+    // every drawn place is passed once, from the left to the right
+    let mut at = (0, true);
+    let mut xs = vec![caret(id, 0, true)[0]];
+    while let Some(to) = step(id, at.0, at.1, true, 1) { xs.push(caret(id, to.0, to.1)[0]); at = to }
+    assert_eq!(xs.len(), 13);
+    assert!(xs.windows(2).all(|w| w[0] <= w[1]), "{xs:?}");
+    // a range over the meeting point is two rectangles, or one where they touch
+    let r = range(id, 2, 6);
+    assert!((1..=2).contains(&r.len()), "{r:?}");
+    // a click on a Hebrew letter's right half is the position before it in the text
+    let c = stops(id).into_iter().find(|c| c[1] == 5.0).unwrap();
+    assert_eq!(hit(id, c[3] + 0.75 * c[4], 5.0), (5, true));
+    assert_eq!(hit(id, c[3] + 0.25 * c[4], 5.0), (6, false));
+}
+#[test]
+fn a_wrapped_lines_end_and_the_next_lines_start_are_one_position() {
+    let (id, lines) = shape(&[plain("one two three four five six")], 90.0, 0);
+    assert!(lines[0] >= 2.0);
+    let next = lines[2 + 7] as usize;     // where the second line starts
+    let (before, after) = (caret(id, next, false), caret(id, next, true));
+    assert_eq!((before[3], after[3]), (0.0, 1.0), "the first line's end, or the second line's start");
+    assert!(before[0] > 0.0 && after[0] == 0.0 && before[1] < after[1]);
+    // stepping right off the first line arrives at the start of the second, drawn there
+    assert_eq!(step(id, next - 1, true, true, 1), Some((next, true)));
+    assert_eq!(step(id, next, true, false, 1).map(|s| s.0), Some(next - 1));
+    // a range over both lines is a rectangle in each
+    let r = range(id, next - 2, next + 2);
+    assert_eq!(r.len(), 2);
+    assert!(r[0][1] < r[1][1] && r[1][0] == 0.0);
+    // a point below the last line is on it, and one above the first on that
+    let last = lines[0] as usize - 1;
+    assert_eq!(caret(id, hit(id, 0.0, 9999.0).0, true)[3], last as f64);
+    assert_eq!(hit(id, 0.0, -50.0), (0, true));
+}
+#[test]
+fn tabs_boxes_and_justified_lines_keep_their_places() {
+    // a tab is as wide as to the next stop, and one stop
+    let (id, _) = shape(&[plain("a\tb")], 500.0, 0);
+    let xs: Vec<f64> = (0..=3).map(|p| caret_x(id, p)).collect();
+    assert!(rising(&xs) && xs[2] - xs[1] > 3.0 * (xs[1] - xs[0]), "{xs:?}");
+    // a box is room of the width it asks for
+    let (id, _) = shape(&[plain("a"), Run("\u{FFFC}", 8.0, -1.0, [33.0, 10.0, 3.0]), plain("b")], 500.0, 0);
+    assert!((caret_x(id, 2) - caret_x(id, 1) - 33.0).abs() < 0.01);
+    assert_eq!(hit(id, caret_x(id, 1) + 5.0, 5.0), (1, true));
+    // a justified line's last letter ends at the width, and its stops are where its clusters are
+    let (id, _) = shape_as(&[plain("one two three four five six seven")], 120.0, 0.0, 0, 1);
+    let first: Vec<Vec<f64>> = stops(id).into_iter().filter(|c| c[0] == 0.0).collect();
+    let end = first.iter().map(|c| c[3] + c[4]).fold(0.0, f64::max);
+    assert!((end - 120.0).abs() < 0.01, "{end}");
+    assert_eq!(stops(id), clusters(id), "plain letters are cut no further");
+    let r = range(id, 0, 3);
+    assert_eq!(r.len(), 1);
+}
+#[test]
+fn an_empty_paragraph_has_one_place_and_no_step() {
+    for width in [-1.0, 80.0] {
+        let (id, _) = shape(&[plain("")], width, 0);
+        let c = caret(id, 0, true);
+        assert!(c[0] == 0.0 && c[2] > 0.0 && c[3] == 0.0);
+        assert_eq!(hit(id, 40.0, 3.0), (0, true));
+        assert!(range(id, 0, 0).is_empty());
+        assert_eq!(step(id, 0, true, true, 1), None);
+        assert!(stops(id).is_empty());
+    }
+    assert_eq!(unsafe { rs_caret(987_654, 0, 1, [0.0; 5].as_mut_ptr()) }, 0);
+    assert_eq!(unsafe { rs_step(987_654, 0, 1, 1, 1, [0.0; 2].as_mut_ptr()) }, -1);
+}
+#[test]
+fn stops_of_many_paragraphs_are_let_go_of_and_made_again() {
+    let text = "a".repeat(2_000) + " b";
+    let ids: Vec<u32> = (0..120).map(|_| shape(&[plain(&text)], 5000.0, 0).0).collect();
+    let first = caret_x(ids[0], 1500);
+    for id in &ids { assert_eq!(caret_x(*id, 1500), first) }     // 240,000 stops: the first ones go
+    assert_eq!(caret_x(ids[0], 1500), first);
+    for id in ids { rs_forget(id) }
+}

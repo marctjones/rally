@@ -55,6 +55,9 @@
                          (values [new exact-nonnegative-integer?] [side affinity/c]))]
   [current-caret-order (parameter/c (or/c 'visual 'logical))]))
 
+;; what the drawing backend made of a layout, for the test that compares the library's answers with these
+(module+ shaped (provide text-layout-shaped))
+
 ;; A line of a text-layout. in-order?*: a promise of whether its clusters, from left to right, are in the text's order.
 (struct cut-line (in-order?*) #:super struct:layout-line)
 ;; shaped: what the drawing backend made, as a display list holds it (drawing/shaped-text.rkt). ink: the rgba all its runs share, or #f.
