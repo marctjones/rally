@@ -124,23 +124,33 @@
 
 ;; Into a library for Windows zig links its own runtime, whole (MIT, and parts of it from musl, MIT too), and the start of a program or a
 ;; library from mingw-w64: nearly all of that is in the public domain, and the rest under the ZPL, which asks for its text beside a binary.
-;; LLVM's libunwind, there and on Linux, and what glibc has for linking ask for nothing: their licences except what is linked in so.
+;; Into one for Linux goes only what is called of the runtime: AccessKit has its division of 128-bit numbers.
+;; LLVM's libunwind and what glibc has for linking ask for nothing: their licences except what is linked in so.
 ;; The texts are those of the zig that is used.
 (define (add-zig-notices! p folder)
-  (when (eq? (platform-os p) 'windows)
+  (define windows? (eq? (platform-os p) 'windows))
+  (unless (eq? (platform-os p) 'macosx)
     (define zig
       (string-trim (with-output-to-string
                      (lambda () (run! (program "python3") "-c" "import os, ziglang; print(os.path.dirname(ziglang.__file__))")))))
     (define to (build-path folder "zig-runtime"))
     (make-directory* to)
-    (for ([(name file) (in-hash zig-notices)]) (copy-file (build-path zig file) (build-path to name)))
+    (define (keep! name . file) (copy-file (apply build-path zig file) (build-path to name)))
+    (keep! "LICENSE.zig" "LICENSE")
+    (when windows?
+      (keep! "LICENSE.musl" "lib" "libc" "musl" "COPYRIGHT")
+      (keep! "LICENSE.mingw-w64" "lib" "libc" "mingw" "COPYING"))
     (with-output-to-file (build-path folder "README.txt") #:exists 'append
       (lambda ()
-        (printf "The runtime of the Zig compiler, in the folder zig-runtime\n    MIT, and parts of it from musl, MIT\n")
-        (printf "The start-up code of mingw-w64, in the folder zig-runtime\n    Public domain, and parts of it ZPL-2.1\n")))))
-(define zig-notices (hash "LICENSE.zig" "LICENSE" "LICENSE.musl" "lib/libc/musl/COPYRIGHT" "LICENSE.mingw-w64" "lib/libc/mingw/COPYING"))
+        (printf "The runtime of the Zig compiler, in the folder zig-runtime\n    MIT~a\n" (if windows? ", and parts of it from musl, MIT" ""))
+        (when windows?
+          (printf "The start-up code of mingw-w64, in the folder zig-runtime\n    Public domain, and parts of it ZPL-2.1\n"))))))
 ;; license, and what zig adds to it
-(define (with-zig p license) (if (eq? (platform-os p) 'windows) `(,license AND (MIT AND ZPL-2.1)) license))
+(define (with-zig p license)
+  (case (platform-os p)
+    [(windows) `(,license AND (MIT AND ZPL-2.1))]
+    [(macosx) license]
+    [else `(,license AND MIT)]))
 
 ;; ---- a package -------------------------------------------------------------------------------------------
 

@@ -19,7 +19,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A packaged program that runs in a namespace of its own can start extensions and decode pictures apart** (#768). Rally there took it for a program without a Racket. It now finds what `raco rally-bundle` left beside the program, so a program has to be packaged again.
   The private `startable-again!` does nothing now and will go in a later version: a program that calls it can drop the call.
 - **A picture that is drawn turned has a smooth edge** (#770), where it had a jagged one. With `gfx-set-smoothing!` at `'unsmoothed` it stays as it was.
-- **The Windows packages of AccessKit, the sandbox and SQLite carry all licence texts** (#1043). Those of the Zig compiler's runtime, which is linked into them, were missing, in earlier versions too: Zig's and musl's, both MIT, and mingw-w64's. A program for Windows that was packaged with an earlier version lacks them as well, and gets them when it is packaged again.
+- **The Windows and Linux packages of AccessKit, the sandbox and SQLite carry all licence texts** (#1043). Those of the Zig compiler's runtime, which is linked into them, were missing, in earlier versions too: on Windows Zig's and musl's, both MIT, and mingw-w64's, and on Linux Zig's. A program that was packaged with an earlier version lacks them as well, and gets them when it is packaged again.
 
 The native libraries are new, set 25, in the release `rally-native-0.82`. The interface of the drawing library is number 9, so a program that builds it from the submodule has to build it again.
 
