@@ -23,7 +23,7 @@
 ;;   (strip-points scale)               how many points high a strip is
 (require ffi/unsafe ffi/unsafe/alloc ffi/unsafe/atomic racket/list racket/math "ffi.rkt" "../native/callback.rkt" "../../base/geom.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
-         (only-in "../../drawing/card.rkt" card-texture offered-card card-own texture-name texture-fence texture-done texture-held))
+         (only-in "../../drawing/card.rkt" card-texture changed-pixels offered-card card-own texture-name texture-fence texture-done texture-held))
 (provide new-strips strips? strips-area strips-pixels! show-frame! drop-strips! strips-wide strips-high strips-scale strips-draw-times strips-nodes strip-points)
 
 ;; opaque?: whether nothing shows through, which Cairo then need not mix. memory: what frames are drawn on, a pointer, or #f, and room: its bytes. surface: Cairo's name for
@@ -96,11 +96,7 @@
   (define old (and (= wide (strips-wide st)) (= high (strips-high st)) (= s (strips-scale st)) (strips-texture st)))
   (define rects
     (if old
-        (for*/list ([d (in-list damage)]
-                    [r (in-value (vector (max 0 (exact-floor (* s (rect-x d)))) (max 0 (exact-floor (* s (rect-y d))))
-                                         (min wide (exact-ceiling (* s (rect-right d)))) (min high (exact-ceiling (* s (rect-bottom d))))))]
-                    #:when (and (< (vector-ref r 0) (vector-ref r 2)) (< (vector-ref r 1) (vector-ref r 3))))
-          r)
+        (changed-pixels f damage)
         (list (vector 0 0 wide high))))
   (call-as-atomic
    (lambda ()

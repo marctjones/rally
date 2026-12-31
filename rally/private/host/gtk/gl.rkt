@@ -1,9 +1,7 @@
 #lang racket/base
 ;; The graphics card on Linux (layer 3, Linux only): OpenGL, in a context that GTK makes and that only Rally's drawing backend uses. It is a
-;; trial, and off unless RALLY_GPU says on.
+;; trial, and off unless RALLY_GPU says on (card-wanted). GTK has to be told before it starts whether it may load OpenGL.
 ;;
-;;   (gl-wanted)     #f, 'card, or 'any: also a driver that draws on the processor, for tests. By RALLY_GPU: on or any. GTK has to be told before
-;;                   it starts whether it may load OpenGL, so this is asked then
 ;;   (start-gl!)     once GTK has started: offers the card to the drawing backend (drawing/card.rkt), unless GTK is older than 4.14, whose
 ;;                   renderer this was made with, or has no OpenGL. -> whether it did
 ;;
@@ -11,13 +9,7 @@
 ;; before the first window: GTK picks what it draws windows with at that one, and without a card that is to be Cairo.
 (require ffi/unsafe ffi/unsafe/atomic "ffi.rkt" "../../drawing/card.rkt" "../../drawing/current-backend.rkt" "../../drawing/drawing-backend.rkt"
          "../../../platform/private/system-library.rkt")
-(provide gl-wanted start-gl!)
-
-(define (gl-wanted)
-  (case (getenv "RALLY_GPU")
-    [("on") 'card]
-    [("any") 'any]
-    [else #f]))
+(provide start-gl!)
 
 (define (say fmt . args) (log-message (current-logger) 'info 'rally (apply format fmt args) #f))
 
@@ -41,7 +33,7 @@
        (gdk_gl_context_make_current context)
        (define now (gdk_gl_context_get_current))
        (and now (= address (cast now _pointer _intptr))))
-     (offer-card! (card 'gl current! load (eq? (gl-wanted) 'any) context))
+     (offer-card! (card 'gl current! load (eq? (card-wanted) 'any) context))
      ;; a small frame has the backend open the card, or take the offer away
      ((drawing-backend-make-frame (current-drawing-backend)) 16 16 1 #t '(gl))
      (and (offered-card) #t)]

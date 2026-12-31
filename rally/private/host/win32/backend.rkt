@@ -44,7 +44,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt"
-         "ffi.rkt" (only-in "look.rkt" read-look) (only-in "service-window.rkt" registered-message) (only-in "../../tree/app-progress.rkt" app-progress-again!) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "keep-awake.rkt" win32-keeper) (only-in "../../base/interface-thread.rkt" host-custodian))
+         "ffi.rkt" (only-in "look.rkt" read-look) (only-in "service-window.rkt" registered-message) (only-in "../../tree/app-progress.rkt" app-progress-again!) "displays.rkt" (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-stride) (only-in "../../drawing/card.rkt" card card-wanted offer-card! card-present! card-unpresent! changed-pixels) "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "keep-awake.rkt" win32-keeper) (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide win32-backend      ; loaded late, so a plain name (base/late.rkt)
          (contract-out [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -132,6 +132,8 @@
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
        (start-drags!)
+       ;; the first frame finds out whether there is a graphics card (drawing/skia/card.rkt)
+       (when (card-wanted) (offer-card! (card 'd3d (lambda () #t) #f (eq? (card-wanted) 'any) #f)))
        (set! look (read-look))))
     (start-refresh-thread! message-window)
     (start-pump!)
@@ -164,6 +166,7 @@
               [icon #:mutable]               ; its HICON, or #f
               [waits #:mutable]              ; how many modal windows it waits for, disabled meanwhile
               [secure? #:auto #:mutable]     ; a password field has the focus: no input method then
+              [on-card #:auto #:mutable]     ; #f, or the size in pixels, as (cons wide high), of the frame on the graphics card that it shows
               [next #:auto #:mutable])       ; the surface that the driver has for a frame of another size, until that is presented, or #f
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
@@ -317,8 +320,26 @@
 ;; Has Windows repaint the damaged part from the surface that the frame is on.
 (define (present! w f damage)
   (unless (wwin-closed? w)
+    (if (frame-stride f) (present-pixels! w f damage) (present-card! w f damage))))
+;; A frame on the graphics card is laid over all that the window has of its own (native/rally-skia/src/card_d3d.rs). -> #f when the card was lost
+(define (present-card! w f damage)
+  (call-as-atomic
+   (lambda ()
+     (when (wwin-next w) (let-go-of-surface! (wwin-next w)) (set-wwin-next! w #f))
+     (define shown? (card-present! (wwin-hwnd w) f (changed-pixels f damage)))
+     (when shown?
+       (set-wwin-on-card! w (cons (frame-wide f) (frame-high f)))
+       (when (wwin-surface w) (let-go-of-surface! (wwin-surface w)) (set-wwin-surface! w #f))
+       (show! w))
+     shown?)))
+(define (leave-card! w)
+  (when (wwin-on-card w)
+    (set-wwin-on-card! w #f)
+    (card-unpresent! (wwin-hwnd w))))
+(define (present-pixels! w f damage)
     (call-as-atomic
      (lambda ()
+       (leave-card! w)
        (define old (wwin-surface w))
        (define s (surface-for old (wwin-next w) f))
        (set-wwin-surface! w s)
@@ -326,8 +347,10 @@
        (define rects (surface-show! s f (and (eq? s old) damage)))
        (show! w)
        (for ([r (in-list rects)]) (InvalidateRect (wwin-hwnd w) r 0))
-       (UpdateWindow (wwin-hwnd w))))))
+       (UpdateWindow (wwin-hwnd w)))))
 (define (presented? w pw ph)
+  (or (equal? (wwin-on-card w) (cons pw ph)) (presented-pixels? w pw ph)))
+(define (presented-pixels? w pw ph)
   (define s (wwin-surface w))
   (and s (= pw (surface-wide s)) (= ph (surface-high s))))
 
@@ -367,6 +390,7 @@
          (define o (window-options-owner (wwin-options w)))
          (set-wwin-waits! o (sub1 (wwin-waits o)))
          (when (and (zero? (wwin-waits o)) (not (wwin-closed? o))) (EnableWindow (wwin-hwnd o) 1)))
+       (leave-card! w)
        (DestroyWindow hwnd)
        (when (wwin-icon w) (DestroyIcon (wwin-icon w)) (set-wwin-icon! w #f))
        (for ([s (in-list (list (wwin-surface w) (wwin-next w)))] #:when s) (let-go-of-surface! s))
@@ -796,7 +820,7 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (make-backend
-   #:name 'win32 #:frame-kinds '() #:start! start!
+   #:name 'win32 #:frame-kinds '(d3d) #:popup-frame-kinds '() #:start! start!
    #:event-evt (lambda () (event-queue-evt queue))
    #:pump! (lambda () (call-as-atomic free-what-was-let-go!) (event-take! queue))
    #:open-window open-window #:window-pixels! window-pixels! #:window-present! present! #:window-size window-size #:window-scale scale-of

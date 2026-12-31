@@ -84,7 +84,8 @@
 ;; points, and 'pointer-leave only when it has left the window and every popup of it.
 ;; Process-wide.
 ;;   frame-kinds                         what window-present! and present! can show besides a frame of pixels in memory, the best
-;;                                       first, by the names of frame-kind (drawing/drawing-backend.rkt)
+;;                                       first, by the names of frame-kind (drawing/drawing-backend.rkt). popup-frame-kinds: the same for
+;;                                       popups, where it is another
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   the clipboard is a service: a clipboard.rkt clipboard in services (rally #43, #61)
 ;;   (choose-file! h mode title directory name filters multiple? add-ending? token)
@@ -246,9 +247,10 @@
                  window-set-edited! window-set-file! window-set-dark! window-resize!
                  window-set-secure-input!
                  services
-                 capabilities)
+                 capabilities
+                 popup-frame-kinds)
   #:constructor-name unchecked-backend)
-(define (make-backend #:name name #:frame-kinds frame-kinds #:start! start! #:event-evt event-evt #:pump! pump!
+(define (make-backend #:name name #:frame-kinds frame-kinds #:popup-frame-kinds [popup-frame-kinds frame-kinds] #:start! start! #:event-evt event-evt #:pump! pump!
                       #:open-window open-window #:window-pixels! [window-pixels! #f] #:window-present! window-present! #:window-size window-size
                       #:window-scale window-scale #:window-set-title! window-set-title! #:window-close! window-close!
                       #:window-request-frame! window-request-frame! #:window-set-input-rect! window-set-input-rect!
@@ -272,7 +274,7 @@
            window-placement window-to-front!
            window-begin-drag! window-answer-drag!
            popups window-set-edited! window-set-file! window-set-dark! window-resize!
-           window-set-secure-input! services capabilities))
+           window-set-secure-input! services capabilities popup-frame-kinds))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
 ;; make-backend is the only way to make one, and it puts the contracts on what the backend holds. So every call through a field is checked, and the fields need no
@@ -368,5 +370,5 @@
          #:window-set-secure-input! (or/c #f (-> any/c boolean? any))
          #:services (listof host-service?)
          #:capabilities host-capabilities?)
-        (#:window-pixels! pixels/c)
+        (#:window-pixels! pixels/c #:popup-frame-kinds (listof symbol?))
         backend?)]))

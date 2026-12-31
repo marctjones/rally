@@ -22,6 +22,11 @@ skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "metal"]
 [target.'cfg(target_os = "linux")'.dependencies]
 skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "gl"] }
 
+# Windows's with Direct3D 12. windows: the version that skia-safe has
+[target.'cfg(windows)'.dependencies]
+skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "d3d"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+
 [profile.release]
 opt-level = 3
 lto = true

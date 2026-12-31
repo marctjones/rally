@@ -66,7 +66,7 @@
     (define all (rect 0 0 w h))
     (define damage (if old? (for/list ([c (in-list (cdr d))]) (rect-translate c (- x) (- y))) (list all)))
     (set-shown-frame! p
-      (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-frame-kinds backend) #:transparent? #t #:pixels (pixels-from (popup-surfaces-pixels! (backend-popups backend)) (shown-handle p)))) damage all
+      (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-popup-frame-kinds backend) #:transparent? #t #:pixels (pixels-from (popup-surfaces-pixels! (backend-popups backend)) (shown-handle p)))) damage all
                          (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c x y))))
                          (lambda (f rects) ((popup-surfaces-present! (backend-popups backend)) (shown-handle p) f rects))))))
 

@@ -18,7 +18,7 @@
   (define c (offered-card))
   (when (and c (eq? ready 'not-yet))
     (define problem
-      (cond [(not ((card-current! c))) "its OpenGL context cannot be used"]
+      (cond [(not ((card-current! c))) "the OpenGL context cannot be used"]
             [(rs-card-open (card-load c) (card-any? c)) #f]
             [else (rs-problem)]))
     (set! ready (not problem))
@@ -26,7 +26,7 @@
            (lose-card!)
            (say 'info "Rally draws on the processor: ~a" problem)]
           [else
-           (set-card-shower! show)
+           (set-card-functions! show present unpresent)
            (say 'info "Rally draws on the graphics card")]))
   (eq? ready #t))
 (define (lost! why)
@@ -77,3 +77,8 @@
     (let-values ([(name fence held) (rs-card-show (id-of f) rects)])
       (cond [name (texture name fence rs-card-shown held)]
             [else (lost! (rs-problem)) #f]))))
+(define (present window f rects)
+  (on-card #f
+    (or (rs-card-present window (id-of f) rects)
+        (begin (lost! (rs-problem)) #f))))
+(define (unpresent window) (on-card #f (rs-card-unpresent window)))
