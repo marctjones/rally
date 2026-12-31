@@ -2,7 +2,9 @@
 ;; The graphics card as a host other than the Mac's offers it to the drawing backend (layer 0). The host has the system's side of it, the
 ;; backend draws, and what is here is all that one knows of the other.
 ;;
-;;   (card-wanted)              #f, 'card, or 'any: also a driver that draws on the processor, for tests. By RALLY_GPU: on or any. It is a trial, and off otherwise
+;;   (card-wanted)              by RALLY_GPU. 'card: a graphics card where there is one, unless the variable says otherwise. on, 'asked: the driver is asked even where no
+;;                              card is seen. any, 'any: also a driver that draws on the processor, for tests. off, #f
+;;   (no-card why)              tells the log that windows are drawn on the processor. -> #f
 ;;   (offer-card! c)            the host has one, and its windows can show frames of the kind (card-kind c). Before the first frame
 ;;   (offered-card)             that one, or #f: none was offered, or it was lost
 ;;   (lose-card!)               from now on there is none: what draws goes on in memory
@@ -24,7 +26,8 @@
 (provide
  (contract-out
   [struct card ([kind (or/c 'gl 'd3d)] [current! (-> boolean?)] [load (or/c #f cpointer?)] [any? boolean?] [own any/c])]
-  [card-wanted (-> (or/c #f 'card 'any))]
+  [card-wanted (-> (or/c #f 'card 'asked 'any))]
+  [no-card (-> string? #f)]
   [offer-card! (-> card? void?)]
   [offered-card (-> (or/c #f card?))]
   [lose-card! (-> void?)]
@@ -39,9 +42,13 @@
 (struct texture (name fence done held))
 (define (card-wanted)
   (case (getenv "RALLY_GPU")
-    [("on") 'card]
+    [("off") #f]
+    [("on") 'asked]
     [("any") 'any]
-    [else #f]))
+    [else 'card]))
+(define (no-card why)
+  (log-message (current-logger) 'info 'rally (format "Rally draws on the processor: ~a" why) #f)
+  #f)
 (define offered #f)
 (define (offered-card) offered)
 (define (offer-card! c) (set! offered c))

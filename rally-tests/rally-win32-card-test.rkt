@@ -1,5 +1,5 @@
 #lang racket/base
-;; Windows' windows drawn with Direct3D 12, which only RALLY_GPU turns on: windows/win32-card-checks.rkt, in a process of its own. Elsewhere this checks nothing.
+;; Windows' windows drawn with Direct3D 12, with the software driver that RALLY_GPU=any allows: windows/win32-card-checks.rkt, in a process of its own. Elsewhere this checks nothing.
 (require rackunit racket/system racket/runtime-path compiler/find-exe)
 (define-runtime-path checks "windows/win32-card-checks.rkt")
 (when (and (eq? (system-type 'os) 'windows) (getenv "RALLY_ON_SCREEN"))

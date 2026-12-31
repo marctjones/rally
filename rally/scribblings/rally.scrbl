@@ -4286,9 +4286,9 @@ later, or Windows, each on Intel, AMD or ARM. One that @exec{cargo build --relea
 On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
 variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.
 
-On Linux and Windows drawing on the graphics card is a trial, and off: its speed on real cards has not been measured yet. Set @envvar{RALLY_GPU} to
-@tt{on} to try it, with OpenGL on Linux (GTK 4.14 or later) and Direct3D 12 on Windows. The log says what draws, and where there is no card Rally draws on the processor as before. With
-@tt{any} it also takes a driver that draws on the processor itself, which is slower and only of use in tests.
+On Linux and Windows it does the same where the computer has a graphics card, with OpenGL on Linux (GTK 4.14 or later) and Direct3D 12 on Windows. That it is faster there is
+assumed and has not been measured on real cards yet. @tt{off} turns it off here too. With @tt{on} Rally asks the driver even where it sees no card, and with @tt{any} it also takes a
+driver that draws on the processor itself, which is slower and only of use in tests.
 
 @subsection{Memory}
 

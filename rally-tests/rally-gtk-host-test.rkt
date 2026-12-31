@@ -4,7 +4,7 @@
 ;; Linux with a display this runs linux/gtk-host-checks.rkt in a child process; elsewhere it checks
 ;; nothing. The child skips what its machine cannot do (see that file). linux/gtk-menu-bar-checks.rkt
 ;; drives the drawn menu bar (rally #37) the same way, through windows/window.rkt with RALLY_HOST=gtk.
-;; linux/gtk-card-checks.rkt draws with OpenGL, which only RALLY_GPU turns on.
+;; linux/gtk-card-checks.rkt draws with OpenGL, with the software driver that RALLY_GPU=any allows.
 ;; The first two press real keys and buttons, so on X11 each gets a screen of its own: on the suite's, the window of a test that runs beside them
 ;; lies over theirs or takes the keyboard, and a menu never hears its Escape (rally #754).
 (require rackunit racket/system racket/runtime-path compiler/find-exe "missing.rkt")

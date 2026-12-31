@@ -53,7 +53,8 @@ impl System {
             SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, AlphaMode: DXGI_ALPHA_MODE_IGNORE, ..Default::default()
         };
         let chain: IDXGISwapChain3 = self.factory.CreateSwapChainForComposition(&self.queue, &kind, None)?.cast()?;
-        let target = self.composition.CreateTargetForHwnd(hwnd, true)?;
+        // over the window's own pixels, and under a window that lies in it
+        let target = self.composition.CreateTargetForHwnd(hwnd, false)?;
         let visual = self.composition.CreateVisual()?;
         visual.SetContent(&chain)?;
         target.SetRoot(&visual)?;

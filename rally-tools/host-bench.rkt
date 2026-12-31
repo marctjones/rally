@@ -10,7 +10,7 @@
 ;;       --windows n    no scenarios: what the process holds with n windows at rest
 ;;       --accessible   the headless host's window tells a screen reader of each frame, as a window on a Mac does once it was asked
 ;;       --list-memory  no scenarios: what a list, a tree and a grid hold beside their data, of 1,000 rows to 1,000,000
-;;   RALLY_GPU=off keeps the Mac's drawing on the processor, and PLTSTDERR="info@rally" says which it was.
+;;   RALLY_GPU=off keeps the drawing on the processor, and PLTSTDERR="info@rally" says which it was.
 ;;
 ;; The window is a form of 24 rows (a label, a text field, a checkbox each) beside a list. Each scenario runs its frames
 ;; after 20 to warm up:

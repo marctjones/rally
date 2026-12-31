@@ -30,7 +30,7 @@
 ;;   dialogs.rkt      file dialogs and alerts           accessibility.rkt AT-SPI
 ;;   window.rkt       a window opened and closed        pointer.rkt       the mouse, pens, fingers, the touchpad
 (require (rename-in racket/contract/base [-> c:->]) ffi/unsafe ffi/unsafe/atomic
-         "../native/backend.rkt" "../native/event-queue.rkt" "../../drawing/system-look.rkt" "ffi.rkt" "gl.rkt" (only-in "../../drawing/card.rkt" card-wanted)
+         "../native/backend.rkt" "../native/event-queue.rkt" "../../drawing/system-look.rkt" "ffi.rkt" "gl.rkt" 
          "loop.rkt" "look.rkt" "gwin.rkt" "displays.rkt" "text-input.rkt" "clipboard.rkt" "drops.rkt" "popups.rkt" "dialogs.rkt" "accessibility.rkt" "window.rkt"
          "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray)
          (only-in "app-progress.rkt" gtk-app-progress) (only-in "keep-awake.rkt" gtk-keeper))
@@ -71,7 +71,8 @@
     (define no-gl (if (>= (gtk_get_minor_version) 16) '("GDK_DISABLE" . "gl") '("GDK_DEBUG" . "gl-disable")))
     ;; Where Rally itself draws with OpenGL (gl.rkt), GTK shows its textures with OpenGL too
     (define theirs? (getenv "GSK_RENDERER"))
-    (define no-gl? (not (or (card-wanted) theirs? (getenv (car no-gl)))))
+    (define card? (gl-worth-trying? theirs?))
+    (define no-gl? (not (or card? theirs? (getenv (car no-gl)))))
     (unless theirs? (putenv "GSK_RENDERER" "cairo"))
     (when no-gl? (putenv (car no-gl) (cdr no-gl)))
     ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
@@ -84,7 +85,7 @@
     (when no-gl? (environment-variables-set! (current-environment-variables) (string->bytes/utf-8 (car no-gl)) #f))
     (unless ready? (error 'gtk-backend "gtk_init_check failed"))
     ;; GTK reads this when it makes the first window
-    (when (and (card-wanted) (start-gl!) (not theirs?)) (putenv "GSK_RENDERER" "ngl"))
+    (when (and card? (start-gl!) (not theirs?)) (putenv "GSK_RENDERER" "ngl"))
     ;; the name GTK files recent documents under: set-app-name!'s, else RALLY_APP_NAME. Set unasked, since
     ;; g_get_application_name answers with the program name when none is set.
     (g_set_application_name (or app-name (getenv "RALLY_APP_NAME") "Rally"))

@@ -1308,9 +1308,9 @@ A text of 1,500 paragraphs, 300 pages of A4, on a cloud machine, headless; the l
 
 A photograph of 512 x 512 in a JPEG of 77 KB makes a PDF of 79 KB, for 752 KB as pixels (#763).
 
-## Drawing on the graphics card, Linux and Windows, the trial, 2026-12-31
+## Drawing on the graphics card, Linux and Windows, 2026-12-31
 
-What the trial costs, off and on (`RALLY_GPU`), on machines without a graphics card. **How fast a real card is has not been measured.** With `any` a software driver plays the card (llvmpipe, and Microsoft's
+What it costs, off and on (`RALLY_GPU`), on machines without a graphics card. **How fast a real card is has not been measured**; it is assumed to be faster, and used where there is one. With `any` a software driver plays the card (llvmpipe, and Microsoft's
 Basic Render Driver), which shows only that it works. The library is 14.3 MB on Linux, where it was 12.3, and 14.7 MB on Windows, where 0.81's published one is 12.0. That one was compiled in
 another way, so a part of the difference may be from there.
 
@@ -1332,6 +1332,8 @@ With `off` Windows loads none of Direct3D's DLLs. A frame at the median, by `ral
 | full | 5.48 | 9.27 | 5.06 | 9.89 |
 
 With two buffers in the swap chain and not three, typing took 15.8 ms on Windows: each frame waited for the display's refresh.
+
+Without the variable Linux does not look for OpenGL where it sees no card, so such a computer has the figures of `off`.
 
 On a computer with a card, about a minute and a half, windows open meanwhile:
 

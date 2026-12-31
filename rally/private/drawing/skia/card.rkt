@@ -24,7 +24,7 @@
     (set! ready (not problem))
     (cond [problem
            (lose-card!)
-           (say 'info "Rally draws on the processor: ~a" problem)]
+           (no-card problem)]
           [else
            (set-card-functions! show present unpresent)
            (say 'info "Rally draws on the graphics card: ~a" (rs-card-name))]))

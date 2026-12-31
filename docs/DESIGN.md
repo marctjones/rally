@@ -734,15 +734,18 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
-**On Linux and Windows drawing on the graphics card is a trial**, off unless `RALLY_GPU` is `on`; its speed on a real card has not been measured. `any` also takes a driver that itself draws on the
-processor, for tests. A host that has a card offers it before the first frame (`offer-card!`, `drawing/card.rkt`), and `drawing/skia/card.rkt` opens it. Skia draws each frame on a texture that stays from frame to frame, as on the Mac. The log says at the level
-`info` what draws, or why the card does not. Pictures, PDF and the headless host stay on the processor.
+**On Linux and Windows windows are drawn on the graphics card too, where there is one** (Marc, 2026-12-31). That this is faster there is assumed: no real card has been measured, and `rally-tools/card-trial.rkt` does it in about a minute and a half.
+A host that may have a card offers it before the first frame (`offer-card!`, `drawing/card.rkt`), and `drawing/skia/card.rkt` opens it. Skia draws each frame on a texture that stays from frame to frame, as on the Mac. The log says at the level
+`info` what draws, or why the card does not. `RALLY_GPU=off` keeps to the processor, `on` asks the driver even where no card is seen, and `any` also takes a driver that itself draws on the processor, for tests. Pictures, PDF and the headless host stay on the processor.
 
+- Before a card is used it draws a small picture and a copy of it, which are read back. One that gets them wrong is not used, and neither is a driver that draws on the processor: llvmpipe and its like on Linux, on Windows what is marked as software
+  and Microsoft's Basic Render Driver, which is not always marked.
 - On Linux the kind is `gl`. GTK makes an OpenGL context for Rally alone (`host/gtk/gl.rkt`, GTK 4.14 or later), and is given each frame as a texture with what changed in it and a fence to wait for
-  (`host/gtk/strips.rkt`), so nothing is read back. GTK may still read the last texture while the next frame is drawn, so it gets a copy: each frame has a few, and only what is out of date in one is copied. GTK then draws with OpenGL too, and not with Cairo.
+  (`host/gtk/strips.rkt`), so nothing is read back. GTK may still read the last texture while the next frame is drawn, so it gets a copy: each frame has a few, and only what is out of date in one is copied. GTK then draws with OpenGL too, and not with Cairo. Where the kernel has no
+  node of a card (`/dev/dri/renderD*`, or NVIDIA's own), OpenGL is not even loaded, since that alone takes 40 ms and 25 MB. A person who sets `GSK_RENDERER` to one without OpenGL has the processor.
 - On Windows the kind is `d3d`, Direct3D 12. The library makes the swap chain and shows the frame by DirectComposition over the window's own pixels, so that these are there again when the card is lost. Popups are layered windows
   and stay in memory (`#:popup-frame-kinds`). Direct3D's DLLs are loaded when they are first called, so a program that leaves the card alone does not load them.
-- When a card is lost, every window goes on in memory, and the card is not tried again. A lost context can't be told from one that Skia gave up after a failed call.
+- When a card is lost, or can't do something that a window needs, every window goes on in memory, and the card is not tried again. A frame larger than the card allows is in memory by itself.
 - The card's pixels are not the processor's to the last shade: edges differ a little, as on the Mac.
 
 It is Skia's Ganesh and not Graphite, which has no OpenGL or Direct3D of its own.

@@ -33,9 +33,10 @@
 (cond
   [(not (eq? ok? #t)) (missing! ok?)]
   [else
-   (test-case "a driver that draws on the processor is not taken for a graphics card, and nothing is tried unasked"
+   (test-case "a driver that draws on the processor is not taken for a graphics card, and without a card nothing is tried"
      (check-regexp-match #rx"draws on the processor: OpenGL has no graphics card here" (said "on"))
-     (check-false (regexp-match? #rx"graphics card" (said #f)))
+     (check-regexp-match #rx"draws on the processor: " (said #f))
+     (check-regexp-match #rx"draws on the processor: RALLY_GPU is off" (said "off"))
      (check-regexp-match #rx"draws on the graphics card" (said "any")))
 
    (define rows (list-view #:source (list-source (for/list ([i 3000]) (format "Row ~a: the tenant shall keep the premises" i))) #:name "Rows" #:grow 1))

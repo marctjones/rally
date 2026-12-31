@@ -81,10 +81,10 @@
 (cond
   [(not (eq? ok? #t)) (missing! ok?)]
   [else
-   (test-case "GTK loads no OpenGL unless a person asks for it, and the programs this one starts are not told"
-     (check-equal? (window-with) '(#f "cairo" #f #f))
+   (test-case "GTK loads no OpenGL where Rally does not draw with it, and the programs this one starts are not told"
+     (check-equal? (window-with '("RALLY_GPU" . "off")) '(#f "cairo" #f #f))
      (check-equal? (cdr (window-with '("GSK_RENDERER" . "gl"))) '("gl" #f #f))
-     (check-equal? (cdr (window-with '("GDK_DEBUG" . "frames") '("GDK_DISABLE" . "vulkan"))) '("cairo" "frames" "vulkan")))
+     (check-equal? (cdr (window-with '("RALLY_GPU" . "off") '("GDK_DEBUG" . "frames") '("GDK_DISABLE" . "vulkan"))) '("cairo" "frames" "vulkan")))
    (check-host-contract gtk-backend #:clipboard? #t #:maximizes? (not x11?))
    ;; here, while no other window is open: it takes every event there is
    (test-case "a window that has been still gets its frame at once, and one in motion at the frame clock's tick (#677)"

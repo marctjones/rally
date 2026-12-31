@@ -60,7 +60,7 @@ impl System {
 }
 fn software(renderer: &str) -> bool {
     let r = renderer.to_lowercase();
-    ["llvmpipe", "softpipe", "swrast", "swiftshader", "software"].iter().any(|n| r.contains(n))
+    ["llvmpipe", "softpipe", "swrast", "swiftshader", "software", "basic render"].iter().any(|n| r.contains(n))
 }
 
 /// A texture with what the frame holds, for the host to show. rects: what has changed since the last call for this frame, 4 whole pixels
@@ -99,6 +99,7 @@ fn copy(ctx: &mut DirectContext, gl: &Gl, f: &mut Frame, changed: &[IRect]) -> R
     unsafe {
         if !c.fence.is_null() { (gl.delete)(c.fence) }
         c.fence = (gl.fence)(COMMANDS_COMPLETE, 0);
+        if c.fence.is_null() { return Err("the graphics card gave no fence".into()) }
         (gl.flush)();
     }
     c.held.store(true, SeqCst);

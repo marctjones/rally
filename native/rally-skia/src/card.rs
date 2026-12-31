@@ -5,7 +5,7 @@
 //! A frame is a texture that stays, drawn on by damage. What the host shows of it is a copy, since what the system has may not change: there are a
 //! few, and one that comes free is brought up to date by what changed since it was last shown.
 use crate::{frame, info, keep, many, with};
-use skia_safe::{canvas::SrcRectConstraint, gpu::{self, DirectContext}, BlendMode, IRect, Image, Paint, Rect, Surface};
+use skia_safe::{canvas::SrcRectConstraint, gpu::{self, DirectContext}, BlendMode, Color, Color4f, IRect, Image, Paint, Rect, Surface};
 use std::{mem::ManuallyDrop, cell::RefCell, collections::HashMap, ffi::{c_int, c_void}, slice};
 #[cfg(target_os = "linux")]
 #[path = "card_gl.rs"]
@@ -37,6 +37,19 @@ fn surface(ctx: &mut DirectContext, w: c_int, h: c_int) -> Option<Surface> {
     gpu::surfaces::render_target(ctx, gpu::Budgeted::No, &kind, None, gpu::SurfaceOrigin::TopLeft, None, false, false)
 }
 
+/// Whether the card draws at all, and right: a rectangle on another colour and a copy of it, read back. Drivers are of every age, and this comes before a window shows anything
+fn draws(ctx: &mut DirectContext) -> bool {
+    let (Some(mut frame), Some(mut shown)) = (surface(ctx, 16, 16), surface(ctx, 16, 16)) else { return false };
+    let mut red = Paint::new(Color4f::new(1.0, 0.0, 0.0, 1.0), None);
+    red.set_anti_alias(true);
+    frame.canvas().clear(Color::BLUE).draw_rect(Rect::new(4.0, 4.0, 12.0, 12.0), &red);
+    Stale::all(IRect::from_wh(16, 16)).copy(&frame.image_snapshot(), &mut shown, IRect::from_wh(16, 16));
+    let mut px = [0u8; 16 * 16 * 4];
+    if !shown.read_pixels(&info(16, 16), &mut px, 64, (0, 0)) || ctx.abandoned() { return false }
+    let at = |x: usize, y: usize| { let i = 4 * (16 * y + x); [px[i], px[i + 1], px[i + 2], px[i + 3]] };   // blue, green, red, alpha
+    at(8, 8) == [0, 0, 255, 255] && at(5, 10) == [0, 0, 255, 255] && at(1, 8) == [255, 0, 0, 255] && at(8, 14) == [255, 0, 0, 255]
+}
+
 /// What of a frame has changed since it was copied to a surface that is shown
 struct Stale(Vec<IRect>);
 impl Stale {
@@ -65,7 +78,8 @@ unsafe fn boxes(rects: *const i32, n: usize) -> Vec<IRect> { many(rects, n.satur
 #[no_mangle]
 pub unsafe extern "C" fn rs_card_open(load: *const c_void, any: c_int) -> c_int {
     with(0, |_| {
-        let (system, ctx, name) = system::System::open(load, any != 0)?;
+        let (system, mut ctx, name) = system::System::open(load, any != 0)?;
+        if !draws(&mut ctx) { return Err(format!("{name} does not draw what it is told to")) }
         set_card(Some(Card { ctx, name, system, frames: Frames::default() }));
         Ok(1)
     })
