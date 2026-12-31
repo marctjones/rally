@@ -16,7 +16,7 @@
 ;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
 ;;
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
-(require "../base/contract.rkt" racket/list racket/match racket/math
+(require "../base/contract.rkt" racket/flonum racket/list racket/match racket/math
          "../drawing/print-page.rkt" "../drawing/page-structure.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
@@ -177,6 +177,7 @@
        [(vector 'clip-path path dx dy inner) (list (vector 'clip-path path dx dy (by-line inner)))]
        [(vector 'transform x y degrees sx sy inner) (list (vector 'transform x y degrees sx sy (by-line inner)))]
        [(vector 'opacity alpha x y w h inner) (list (vector 'opacity alpha x y w h (by-line inner)))]
+       [(vector 'blend mode x y w h inner) (list (vector 'blend mode x y w h (by-line inner)))]
        [(vector (and kind (or 'part 'letters)) what inner) (list (vector kind what (by-line inner)))]
        [(vector 'mask by x y w h mask inner) (list (vector 'mask by x y w h mask (by-line inner)))]
        [_ (list op)]))
@@ -206,11 +207,18 @@
     [(vector 'shadow _ _ y _ h _) (cons y (+ y h))]
     [(vector 'glass _ y _ h _ ...) (cons y (+ y h))]
     [(vector 'clip _ y _ h _) (cons y (+ y h))]
-    [(vector 'opacity _ _ y _ h _) (cons y (+ y h))]
+    [(vector (or 'opacity 'blend) _ _ y _ h _) (cons y (+ y h))]
     [(vector 'mask _ _ y _ h _ _) (cons y (+ y h))]
     [(vector 'layer _ _ _ _ _ y _ h _) (cons y (+ y h))]
     [(vector 'link _ y _ h _) (cons y (+ y h))]
+    [(vector 'corners _ _ _ _ a b c d _) (define ys (map cdr (list a b c d))) (cons (apply min ys) (apply max ys))]
+    [(vector 'points _ size _ places) (tall places (/ size 2))]
+    [(vector 'triangles places _ _) (tall places 0)]
     [(vector 'smoothing _) #f]))
+;; from the highest to the lowest of places, x and y in turn, and as far again on both sides; #f for none
+(define (tall places far)
+  (for/fold ([s #f]) ([y (in-flvector places 1 #f 2)])
+    (if s (cons (min (car s) (- y far)) (max (cdr s) (+ y far))) (cons (- y far) (+ y far)))))
 (define (every-other l) (if (null? l) '() (cons (car l) (if (null? (cdr l)) '() (every-other (cddr l))))))
 
 ;; The spans no page should end in, dy further down: of lines, pictures and layers up to a page high, and of shapes up to a
@@ -224,14 +232,14 @@
          [_ '()]))
      (match op
        [(vector 'translate _ by inner) (unbroken inner (+ dy by) page)]
-       [(vector (or 'opacity 'mask 'part 'letters) _ ... inner) (unbroken inner dy page)]
+       [(vector (or 'opacity 'blend 'mask 'part 'letters) _ ... inner) (unbroken inner dy page)]
        [(vector 'clip-path _ _ dy0 inner) (unbroken inner (+ dy dy0) page)]
        [(vector 'transform _ _ _ _ _ inner) (unbroken inner dy page)]
        [(vector 'clip _ y _ h inner)
         (for*/list ([s (in-list (unbroken inner dy page))]
                     [top (in-value (max (car s) (+ y dy)))] [bottom (in-value (min (cdr s) (+ y dy h)))] #:when (< top bottom))
           (cons top bottom))]
-       [(vector (or 'line 'image 'image-scaled 'layer) _ ...) (whole page)]
+       [(vector (or 'line 'image 'image-scaled 'layer 'corners) _ ...) (whole page)]
        [(vector (or 'shadow 'glass 'smoothing 'link) _ ...) '()]
        [_ (whole (/ page 4))]))
    ops))
@@ -277,6 +285,7 @@
          [_ #:when (not (shows? (span op))) #f]
          [(vector 'clip x y w h inner) (group inner from to (lambda (l) (vector 'clip x y w h l)))]
          [(vector 'opacity alpha x y w h inner) (group inner from to (lambda (l) (vector 'opacity alpha x y w h l)))]
+         [(vector 'blend mode x y w h inner) (group inner from to (lambda (l) (vector 'blend mode x y w h l)))]
          [(vector 'mask by x y w h mask inner) (group inner from to (lambda (l) (vector 'mask by x y w h mask l)))]
          [(vector 'line _ _ text) text]
          [_ op]))

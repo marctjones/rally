@@ -11,7 +11,8 @@
 ;;   pictures   draw-image!  draw-image-scaled!
 ;;   shadows    draw-shadow!
 ;;   clipping   call-with-clip  call-with-clip-path  call-with-translation  call-with-transform
-;;   groups     call-with-opacity  call-with-mask
+;;   many       draw-points!  draw-triangles!
+;;   groups     call-with-opacity  call-with-mask  call-with-blend  call-with-corners
 ;;   text       text-layout.rkt draws it
 ;;   results    render-picture  read-picture  write-picture  write-pdf
 ;;   limit      current-picture-limit
@@ -42,16 +43,23 @@
 ;;   #(clear x y w h)                       see draw-clear!
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
+;;   #(points shape size color places)      places: an flvector, x and y of the middle of each
+;;   #(triangles places colors order)       colors: an flvector with a number for each place, as the library has colours. order: #f, or an flvector
+;;   #(blend mode x y w h list)             what list draws, as one picture whose colours meet those under it
+;;   #(corners x y w h a b c d list)        what list draws in the box, seen with the box's corners at a to d, with the clock from the top left
 ;;   #(mask by x y w h mask list)            what list draws, as one picture, as far as what mask draws lets it show
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
 ;;   #(part part list)                       what list draws belongs to the part (page-structure.rkt), or, for 'decoration, says nothing to a reader
 ;;   #(letters parts list)                   see draw-in-parts!
 ;;   #(link x y w h address)                 see draw-link!
 ;;       these three are there only on a surface that has a marking, and say something only in a PDF
-(require "../base/contract.rkt" racket/list racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
+(require "../base/contract.rkt" racket/flonum racket/list racket/port (only-in "color.rkt" color/c color-word rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
          (only-in (submod "picture.rkt" stored) from-file picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt" "page-structure.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
+;; x and y of each place in turn
+(define places/c (flat-named-contract '(flvectorof x y ...) (lambda (v) (and (flvector? v) (even? (flvector-length v)) (for/and ([x (in-flvector v)]) (rational? x))))))
+(define place/c (cons/c rational? rational?))
 (provide current-picture-decoder)     ; checked by itself: with a contract no other parameter could be made from it (windows/picture-worker.rkt)
 (provide
  (contract-out
@@ -79,6 +87,10 @@
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
   [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
   [call-with-mask (->* (gfx? (-> any) real? real? real? real? (-> any)) (#:by (or/c 'alpha 'lightness)) any)]
+  [draw-points! (->* (gfx? color/c dim/c places/c) (#:shape (or/c 'round 'square)) void?)]
+  [draw-triangles! (->* (gfx? places/c (vectorof color/c)) ((or/c #f (vectorof exact-nonnegative-integer?))) void?)]
+  [call-with-blend (-> gfx? (apply or/c blend-modes) real? real? real? real? (-> any) any)]
+  [call-with-corners (-> gfx? real? real? size/c size/c place/c place/c place/c place/c (-> any) any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
   [call-with-clip-path (-> gfx? drawing-path? real? real? (-> any) any)]
   [call-with-translation (-> gfx? real? real? (-> any) any)]
@@ -156,6 +168,27 @@
   (set-gfx-ops! g '())
   (define mask (dynamic-wind void (lambda () (draw-mask) (reverse (gfx-ops g))) (lambda () (set-gfx-ops! g outer))))
   (record-group! g (lambda (inner) (vector 'mask by x y w h mask inner)) thunk))
+
+;; What thunk draws, as one picture whose colours meet those under it by a mode, a name of CSS's mix-blend-mode. The rectangle must hold all of it.
+(define (call-with-blend g mode x y w h thunk)
+  (record-group! g (lambda (inner) (vector 'blend mode x y w h inner)) thunk))
+;; What thunk draws in the rectangle x y w h, as a picture of it that is seen from the side: its corners go to the four places, each (cons x y).
+;; Outside it nothing shows, nor at all when the places make no such picture, as four on a line do.
+(define (call-with-corners g x y w h top-left top-right bottom-right bottom-left thunk)
+  (record-group! g (lambda (inner) (vector 'corners x y w h top-left top-right bottom-right bottom-left inner)) thunk))
+
+;; A dot of a size, in one colour, round each place: x and y in turn in an flvector, which is copied.
+(define (draw-points! g color size places #:shape [shape 'round]) (record! g (vector 'points shape size color (flvector-copy places))))
+;; Triangles whose places have a colour each, and between them what is between those. order: which places make each triangle, by their
+;; numbers from 0 on, three for each; with #f they are taken as they come.
+(define (draw-triangles! g places colors [order #f])
+  (define n (quotient (flvector-length places) 2))
+  (define (refuse message . more) (apply raise-arguments-error 'draw-triangles! message more))
+  (unless (= n (vector-length colors)) (refuse "each place needs a colour" "places" n "colours" (vector-length colors)))
+  (unless (zero? (remainder (if order (vector-length order) n) 3)) (refuse "a triangle has three places" "count" (if order (vector-length order) n)))
+  (when order (for ([i (in-vector order)] #:unless (< i n)) (refuse "there is no such place" "number" i "places" n)))
+  (record! g (vector 'triangles (flvector-copy places) (for/flvector #:length n ([c (in-vector colors)]) (color-word c))
+                     (and order (for/flvector #:length (vector-length order) ([i (in-vector order)]) (->fl i))))))
 
 ;; ---- pictures and pages -----------------------------------------------------------------------
 
@@ -278,14 +311,14 @@
   ;; Whether nothing is drawn by a list, though it may tell of parts that stand elsewhere too, or are empty.
   (define (blank? ops)
     (for/and ([op (in-list ops)])
-      (case (vector-ref op 0) [(smoothing) #t] [(text) (andmap (lambda (r) (string=? (styled-run-text r) "")) (shaped-text-runs (vector-ref op 1)))] [(clip translate transform clip-path opacity mask part letters) (blank? (inside op))] [else #f])))
+      (case (vector-ref op 0) [(smoothing) #t] [(text) (andmap (lambda (r) (string=? (styled-run-text r) "")) (shaped-text-runs (vector-ref op 1)))] [(clip translate transform clip-path opacity mask blend corners part letters) (blank? (inside op))] [else #f])))
   ;; Whether a list draws text and has no part.
   (define (bare-text? ops) (and (draws-text? ops) (null? (parts-drawn ops))))
   (define (draws-text? ops) (for/or ([op (in-list ops)]) (or (eq? (vector-ref op 0) 'text) (draws-text? (inside op)))))
   ;; the list in an operation that groups others
   (define (inside op)
     (case (vector-ref op 0)
-      [(clip translate transform clip-path opacity mask layer part letters) (vector-ref op (sub1 (vector-length op)))]
+      [(clip translate transform clip-path opacity mask blend corners layer part letters) (vector-ref op (sub1 (vector-length op)))]
       [else '()]))
   ;; Draws a list again with its origin at x, y. The list is shared, not copied.
   (define (draw-list! g ops x y) (record! g (vector 'translate x y ops)))

@@ -10,6 +10,7 @@ mod frame;
 #[cfg(target_os = "macos")]
 mod gpu;
 mod pdf;
+mod shapes;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -52,7 +53,7 @@ unsafe fn many_mut<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { if n == 0 || p.i
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
 #[no_mangle]
-pub extern "C" fn rs_interface() -> c_int { 8 }
+pub extern "C" fn rs_interface() -> c_int { 10 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
@@ -136,6 +137,28 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size
         size.copy_from_slice(&[w, h]);
         Ok(keep(px, out))
     })
+}
+
+/// What two paths have together: how 0 all that is in either, 1 what is in both, 2 what is in the first alone. The words of each are a path's steps
+/// (frame.rs, operation 6). out: gets the steps, as bytes of f64 words kept as rs_pdf_page's are. -> the count of the bytes, or the largest value
+/// when it could not be worked out
+#[no_mangle]
+pub unsafe extern "C" fn rs_path_join(a: *const f64, na: usize, b: *const f64, nb: usize, how: c_int, out: *mut *const u8) -> usize {
+    let (a, b) = (many(a, na), many(b, nb));
+    with(usize::MAX, |_| Ok(keep(shapes::joined(a, b, how)?.iter().flat_map(|w| w.to_ne_bytes()).collect(), out)))
+}
+/// Whether x y is inside a path, by its own rule -> 1 or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_path_contains(a: *const f64, na: usize, x: f64, y: f64) -> c_int {
+    let a = many(a, na);
+    with(0, |_| Ok(frame::read_steps(a, 0.0, 0.0).ok_or("no path")?.contains(frame::point(x, y)) as c_int))
+}
+/// How long a path is. out: gets 4 words: the place `far` along it, or its end, and which way it goes there; all 0 when it has no length
+#[no_mangle]
+pub unsafe extern "C" fn rs_path_along(a: *const f64, na: usize, far: f64, out: *mut f64) -> f64 {
+    let (a, out) = (many(a, na), many_mut(out, 4));
+    out.fill(0.0);
+    with(-1.0, |_| { let (long, at) = shapes::along(a, far)?; out.copy_from_slice(&at); Ok(long) })
 }
 
 /// An id for a picture that rs_paint and rs_gpu_paint keep from one frame to the next (operation 17), until rs_forget. -> 0 when it cannot

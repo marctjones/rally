@@ -5,6 +5,54 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.84, beta (31 December 2026)
+
+**Windows on Linux and Windows are drawn on the graphics card, where the computer has one.** It has not run on a real card yet: the machines that test Rally have none, so it was tested with drivers that play a card on the processor. That it is faster is assumed and not measured.
+No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
+
+- **Skia draws windows on the graphics card on Linux and Windows too** (#1044), as it has on macOS: with OpenGL on Linux, where that needs GTK 4.14 or later, and with Direct3D 12 on Windows. Popups on Windows, pictures and PDFs are drawn on the processor as before.
+  - A card is used only after it has drawn a small test picture right. When one fails later, or goes away, all windows of the program go on on the processor.
+  - **With the environment variable `RALLY_GPU` at `off` everything is drawn on the processor**, as in 0.83. Try that first if a window looks wrong, and please report it. The log says at the level `info` which of the two draws.
+  - A computer without a graphics card starts as fast as before and needs no more memory. The drawing library is 2 MB larger on Linux, and up to 3 MB on Windows.
+  - `racket rally-tools/card-trial.rkt`, in a copy of Rally's repository, compares the processor and the card on a computer that has one. It opens windows for two to three minutes. Its figures are welcome.
+
+The native libraries are new, set 26, in the release `rally-native-0.84`. The interface of the drawing library is number 10, so a program that builds it from the submodule has to build it again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.84"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.84"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+## 0.83, beta (31 December 2026)
+
+**Typing on from the moment a long document opens no longer freezes.** No program has to change, and the native libraries are those of 0.82.
+
+- **No freeze any more when somebody types on from the moment a long document opens** (#745). While somebody types, Rally collects no garbage that would take long, and took any part of memory over 32 MB for that. So garbage
+  piled up there, until all of it was collected at once. Now it goes by how much of a part is probably in use. In Rackmac with a Word file of 141 pages, on Linux, three runs of 400 letters each: the longest letter took 485 to 548 ms
+  before, and 33 to 44 now. The program held up to 965 MB before, and 656 now.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.83"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.83"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+## 0.82, beta (31 December 2026)
+
+**Programs can draw more of what Skia can.** No program has to change, but one that builds the native libraries itself builds them again, and a packaged one is packaged again to get #768; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
+
+- **More of what Skia can do, for programs** (#774), in `rally/draw`:
+  - `path-union`, `path-intersect` and `path-subtract` make one path of several. `path-contains?` says whether a place is inside one, and `path-length` and `path-point` how long it is and what is where along it.
+  - `draw-points!` draws many dots with one call: 100,000 of them took 70 ms on one Linux machine, and 377 with a call for each.
+  - `draw-triangles!` draws triangles whose colours run from corner to corner.
+  - `call-with-blend` lays a drawing on what is under it by the blend modes of CSS, such as multiply. A page printed on Windows leaves the mode out.
+  - `call-with-corners` shows a drawing as it is seen from the side.
+  - `sweep-gradient` goes round a point, and `#:mix 'oklab` lets any gradient mix its colours as they look.
+- **A packaged program that runs in a namespace of its own can start extensions and decode pictures apart** (#768). Rally there took it for a program without a Racket. It now finds what `raco rally-bundle` left beside the program, so a program has to be packaged again.
+  The private `startable-again!` does nothing now and will go in a later version: a program that calls it can drop the call.
+- **A picture that is drawn turned has a smooth edge** (#770), where it had a jagged one. With `gfx-set-smoothing!` at `'unsmoothed` it stays as it was.
+- **The Windows and Linux packages of AccessKit, the sandbox and SQLite carry all licence texts** (#1043). Those of the Zig compiler's runtime, which is linked into them, were missing, in earlier versions too: on Windows Zig's and musl's, both MIT, and mingw-w64's, and on Linux Zig's. A program that was packaged with an earlier version lacks them as well, and gets them when it is packaged again.
+
+The native libraries are new, set 25, in the release `rally-native-0.82`. The interface of the drawing library is number 9, so a program that builds it from the submodule has to build it again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.82"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.82"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
 ## 0.81, beta (31 December 2026)
 
 **A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.

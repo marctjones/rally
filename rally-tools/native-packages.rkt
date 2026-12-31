@@ -120,6 +120,38 @@
     (apply run! (compile-command (check-source! source) out compiler #:os os)))
   out)
 
+;; ---- what zig links in ---------------------------------------------------------------------------------
+
+;; Into a library for Windows zig links its own runtime, whole (MIT, and parts of it from musl, MIT too), and the start of a program or a
+;; library from mingw-w64: nearly all of that is in the public domain, and the rest under the ZPL, which asks for its text beside a binary.
+;; Into one for Linux goes only what is called of the runtime: AccessKit has its division of 128-bit numbers.
+;; LLVM's libunwind and what glibc has for linking ask for nothing: their licences except what is linked in so.
+;; The texts are those of the zig that is used.
+(define (add-zig-notices! p folder)
+  (define windows? (eq? (platform-os p) 'windows))
+  (unless (eq? (platform-os p) 'macosx)
+    (define zig
+      (string-trim (with-output-to-string
+                     (lambda () (run! (program "python3") "-c" "import os, ziglang; print(os.path.dirname(ziglang.__file__))")))))
+    (define to (build-path folder "zig-runtime"))
+    (make-directory* to)
+    (define (keep! name . file) (copy-file (apply build-path zig file) (build-path to name)))
+    (keep! "LICENSE.zig" "LICENSE")
+    (when windows?
+      (keep! "LICENSE.musl" "lib" "libc" "musl" "COPYRIGHT")
+      (keep! "LICENSE.mingw-w64" "lib" "libc" "mingw" "COPYING"))
+    (with-output-to-file (build-path folder "README.txt") #:exists 'append
+      (lambda ()
+        (printf "The runtime of the Zig compiler, in the folder zig-runtime\n    MIT~a\n" (if windows? ", and parts of it from musl, MIT" ""))
+        (when windows?
+          (printf "The start-up code of mingw-w64, in the folder zig-runtime\n    Public domain, and parts of it ZPL-2.1\n"))))))
+;; license, and what zig adds to it
+(define (with-zig p license)
+  (case (platform-os p)
+    [(windows) `(,license AND (MIT AND ZPL-2.1))]
+    [(macosx) license]
+    [else `(,license AND MIT)]))
+
 ;; ---- a package -------------------------------------------------------------------------------------------
 
 ;; The info.rkt's definitions for the package name with the library file, whose licence is license, an SPDX expression as
@@ -156,13 +188,17 @@
     (make-package! dest "rally-accesskit" p (build-accesskit p work)
                    (format "Rally's screen reader library (AccessKit) for ~a" (platform-name p))
                    ;; Rally's, AccessKit's (whose parts from Chromium are BSD's), and what the crates below it add: licenses/README.txt
-                   '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib))))
-                   (lambda (folder) (write-library-notices! 'accesskit folder #:target (platform-rust p)))))
+                   (with-zig p '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib)))))
+                   (lambda (folder)
+                     (write-library-notices! 'accesskit folder #:target (platform-rust p))
+                     (add-zig-notices! p folder))))
   (when (and (memq 'sandbox libraries) (platform-rust p))
     (make-package! dest "rally-sandbox" p (build-sandbox p work)
                    (format "Rally's program that holds a sandboxed worker, for ~a" (platform-name p))
-                   '(MIT AND (Apache-2.0 OR MIT))
-                   (lambda (folder) (write-library-notices! 'sandbox folder #:target (platform-rust p)))))
+                   (with-zig p '(MIT AND (Apache-2.0 OR MIT)))
+                   (lambda (folder)
+                     (write-library-notices! 'sandbox folder #:target (platform-rust p))
+                     (add-zig-notices! p folder))))
   (when (and (memq 'skia libraries) (skia-here? p))
     (make-package! dest "rally-skia" p (build-skia p work)
                    (format "Rally's drawing library (Skia) for ~a" (platform-name p))
@@ -180,11 +216,12 @@
   (when (and (memq 'sqlite libraries) sqlite-source)
     (make-package! dest "rally-platform-sqlite" p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))
-                   'blessing
+                   (with-zig p 'blessing)
                    (lambda (folder)
                      (make-directory* folder)
                      (with-output-to-file (build-path folder "README.txt")
-                       (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))))))
+                       (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))
+                     (add-zig-notices! p folder)))))
 
 (module+ main
   (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sandbox sqlite skia webpage))

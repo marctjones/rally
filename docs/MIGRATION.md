@@ -1,3 +1,14 @@
+# From 0.83 to 0.84
+
+- **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 10, and Rally does not load one of number 9.
+- **On Linux and Windows windows are drawn on the graphics card** where there is one (#1044). Shades at edges may differ a little from those that the processor draws, so a program that compares pixels of a real window with saved ones sets `RALLY_GPU` to `off`. The headless host and pictures are as before.
+- **A program that sets `GSK_RENDERER`** keeps to that. Rally draws on the card only with `gl` or `ngl`, or where it isn't set.
+
+# From 0.81 to 0.82
+
+- **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 9, and Rally does not load one of number 8.
+- **A program with names of its own like the new ones:** `rally/draw` has `path-union`, `path-intersect`, `path-subtract`, `path-contains?`, `path-length`, `path-point`, `draw-points!`, `draw-triangles!`, `call-with-blend`, `call-with-corners` and `sweep-gradient` (#774). A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+
 # From 0.80 to 0.81
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.

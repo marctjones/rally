@@ -1,6 +1,6 @@
 #lang racket/base
-;; The gallery's pages of looks: themes, effects, fills and masks (rally #658), and right-to-left text.
-(require racket/contract/base racket/list (only-in racket/math exact-floor pi)
+;; The gallery's pages of looks: themes, effects, fills and masks (rally #658), shapes and colours (rally #774), and right-to-left text.
+(require racket/contract/base racket/list racket/flonum (only-in racket/math exact-floor exact-round pi)
          "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" (only-in "../../rally/test.rkt" element-theme rally-theme window-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../rally/editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
@@ -230,6 +230,98 @@
                   (define (apart x) (for/sum ([a (in-list (at 'masked x 11))] [b (in-list ground)]) (abs (- a b))))
                   (expect "weaker to the right" (> (apart 40) (apart 150) (apart 200) 0) #t))))))
 
+;; ---- shapes and colours ------------------------------------------------------------------------------
+
+(define (disc x y r)
+  (define k (* r 0.5523))
+  (path `((move ,(- x r) ,y) (curve ,(- x r) ,(- y k) ,(- x k) ,(- y r) ,x ,(- y r)) (curve ,(+ x k) ,(- y r) ,(+ x r) ,(- y k) ,(+ x r) ,y)
+          (curve ,(+ x r) ,(+ y k) ,(+ x k) ,(+ y r) ,x ,(+ y r)) (curve ,(- x k) ,(+ y r) ,(- x r) ,(+ y k) ,(- x r) ,y) (close))))
+(define strong "#3B82F6")     ; shows on a light ground and on a dark one
+(define-values (left-disc right-disc) (values (disc 24 30 22) (disc 46 30 22)))
+(define joined (list (cons 'union (path-union left-disc right-disc)) (cons 'intersect (path-intersect left-disc right-disc)) (cons 'subtract (path-subtract left-disc right-disc))))
+(define (smooth draw) (lambda (g w h look) (gfx-set-smoothing! g 'smoothed) (draw g w h look)))
+(define (joined-shape key)
+  (canvas (smooth (lambda (g w h look)
+                    (fill-path! g strong (cdr (assq key joined)) 0 0)
+                    (for ([d (list left-disc right-disc)]) (stroke-path! g (hash-ref look 'foreground) 1 d 0 0 #:dash '(3 3)))))
+          #:key key #:width 70 #:height 60))
+(define wave (path '((move 6 50) (curve 40 -30 80 100 124 10))))
+(define (arrows g w h look)
+  (stroke-path! g (hash-ref look 'foreground) 1.5 wave 0 0)
+  (for ([part (in-list '(1/5 1/2 4/5))])
+    (define-values (x y degrees) (path-point wave (* part (path-length wave))))
+    (call-with-transform g x y #:rotate degrees (lambda () (fill-path! g strong (path '((move -6 -5) (line 7 0) (line -6 5) (close))) x y)))))
+;; twenty thousand places in a spiral of two arms
+(define cloud
+  (let ([made (make-pseudo-random-generator)])
+    (parameterize ([current-pseudo-random-generator made])
+      (random-seed 82)
+      (for*/flvector ([i (in-range 20000)] [p (in-value (let ([far (* 62 (sqrt (random)))] [off (* 0.9 (- (random) (random)))])
+                                                         (define a (+ (/ far 14) off (if (even? i) 0 pi)))
+                                                         (list (+ 90 (* 1.35 far (cos a))) (+ 65 (* far (sin a))))))]
+                                               [v (in-list p)])
+        (exact->inexact v)))))
+(define (dots g w h look) (draw-points! g (color-with-alpha strong 0.35) 1.6 cloud))
+;; a hill as a net of triangles, coloured by its height
+(define-values (net-places net-colours net-order)
+  (let ()
+    (define n 24)
+    (define (height i j) (define-values (x y) (values (- (/ i n) 0.4) (- (/ j n) 0.5))) (exp (* -9.0 (+ (* x x) (* y y)))))
+    (define low (parse-color "#2B3A8C")) (define high (parse-color "#FFD35C"))
+    (define (between t) (define (mix f) (exact-round (+ (* (- 1 t) (f low)) (* t (f high))))) (rgba (mix rgba-red) (mix rgba-green) (mix rgba-blue)))
+    (values
+     (for*/flvector ([j (in-range (add1 n))] [i (in-range (add1 n))] [v (in-list (list (+ 8 (* 5.2 i) (* 2.0 j)) (- (+ 44 (* 3.2 j)) (* 38 (height i j)))))]) (exact->inexact v))
+     (for*/vector ([j (in-range (add1 n))] [i (in-range (add1 n))]) (between (height i j)))
+     (for*/vector ([j (in-range n)] [i (in-range n)] [k (in-list '(0 1 26 0 26 25))]) (+ (* j 25) i k)))))
+(define (hill g w h look) (draw-triangles! g net-places net-colours net-order))
+(define (marked g w h look)
+  (fill-rounded-rect! g "white" 0 0 w h 6)
+  (draw-text-layout! g (lay-out-text (list (styled-run "Marked text" (font #:size 20 #:weight 'bold) "black"))) 12 14)
+  (call-with-blend g 'multiply 8 13 128 28 (lambda () (fill-rounded-rect! g "#FFE94A" 8 13 128 28 4))))
+(define inks (for/list ([c (in-list '("#FFFF00" "#FF00FF" "#00FFFF"))] [d (in-list (list (disc 28 40 22) (disc 52 40 22) (disc 40 22 20)))]) (cons c d)))
+(define (three-inks g w h look)
+  (fill-rounded-rect! g "white" 0 0 w h 6)
+  (for ([i (in-list inks)]) (call-with-blend g 'multiply 0 0 w h (lambda () (fill-path! g (car i) (cdr i) 0 0)))))
+(define (card-turned g w h look)
+  (call-with-corners g 0 0 120 80 '(8 . 4) '(112 . 16) '(112 . 56) '(8 . 68)
+    (lambda ()
+      (fill-rounded-rect! g strong 0 0 120 80 8)
+      (for ([line (in-list '("Seen from" "the side"))] [y (in-list '(14 40))])
+        (draw-text-layout! g (lay-out-text (list (styled-run line (font #:size 20 #:weight 'bold) "white"))) 12 y)))))
+(define wheel (for/list ([c (in-list '("#FF3B30" "#FFCC00" "#34C759" "#00B8D4" "#5856D6" "#FF2D95" "#FF3B30"))] [i (in-naturals)]) (cons (/ i 6) c)))
+(define (round-gradient g w h look) (stroke-path! g (sweep-gradient wheel #:mix 'oklab) 14 (disc 36 36 26) 0 0))
+(define blue-yellow '((0 . "#0033FF") (1 . "#FFE600")))
+(define (two-mixes g w h look)
+  (fill-rect! g (linear-gradient blue-yellow #:from 'left) 0 2 w 30)
+  (fill-rect! g (linear-gradient blue-yellow #:from 'left #:mix 'oklab) 0 38 w 30))
+
+(define (labelled label key draw w h) (column #:gap 6 (canvas (smooth draw) #:key key #:width w #:height h) (text label)))
+(define (shapes-view)
+  (column #:gap 14 #:padding 12 #:grow 1
+          (section "One shape of two: joined, what both have, cut out; and arrows placed along a curve"
+                   (row #:gap 24 #:padding 4 (joined-shape 'union) (joined-shape 'intersect) (joined-shape 'subtract) (canvas (smooth arrows) #:key 'along #:width 130 #:height 60)))
+          (section "Much at once"
+                   (row #:gap 24 #:padding 4 (labelled "20,000 points" 'points dots 180 130) (labelled "1,152 triangles" 'triangles hill 190 130)))
+          (section "Colours that meet, a picture seen from the side, and gradients"
+                   (row #:gap 20 #:padding 4
+                        (labelled "A marker" 'marked marked 150 72) (labelled "Three inks" 'inks three-inks 80 72) (labelled "Corners elsewhere" 'corners card-turned 120 72)
+                        (labelled "Round a point" 'round round-gradient 72 72) (labelled "Mixed plainly, and by eye" 'mixes two-mixes 160 72)))))
+
+(define shapes
+  (page 'shapes "Shapes and colours" #:icon 'grid #:about "Paths joined, cut and followed, thousands of points and triangles in one call, blend modes, a picture seen from the side, and gradients round a point or mixed as colours look."
+        #:view shapes-view
+        #:checks
+        (list
+         (check "a marker leaves black letters black, and two inks make a third"
+                (lambda (hl el)
+                  (define (at key x y) (colour-at hl (part el key) x y))
+                  (expect "yellow on white" (at 'marked 10 20) '(255 233 74))
+                  (expect "yellow and magenta" (at 'inks 40 46) '(255 0 0))))
+         (check "what is cut out shows the ground"
+                (lambda (hl el)
+                  (define (at key x y) (colour-at hl (part el key) x y))
+                  (expect "in the right disc" (list (equal? (at 'union 55 30) (at 'union 1 1)) (equal? (at 'subtract 55 30) (at 'subtract 1 1))) '(#f #t)))))))
+
 ;; ---- right to left ----------------------------------------------------------------------------------
 
 ;; Hebrew and Arabic by code point, so the source reads the same in any editor.
@@ -280,4 +372,4 @@
                   (define seen (for/list ([_ (in-range 60)]) (headless-key! hl 'left) (let-values ([(a c) (text-view-selection v)]) c)))
                   (expect "the next line" (> (apply max seen) (string-length mixed)) #t))))))
 
-(define look-pages (list themes effects fills rtl))
+(define look-pages (list themes effects fills shapes rtl))

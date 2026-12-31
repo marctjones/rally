@@ -537,6 +537,14 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   what is inside a path is the path's own, so a fill and a clip cannot differ.
 - `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
   a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
+- A gradient may also go round a point, and each may mix its colours in Oklab, where halfway looks halfway (#774). `oklab.rkt` puts 15 stops between two
+  for that, and the library mixes plainly: Skia's own way is lost in a PDF without a word, and XPS has none.
+- `call-with-blend` lays a group on what is under it by one of CSS's modes, and `call-with-corners` shows a box as it is seen from the side (#774). The first draws
+  on a layer, like `opacity`; the second gives the canvas a clip of its own, so a frame with one is drawn on one thread. In a PDF both are what they are; in XPS the
+  second is a picture, and the first covers what is under it.
+- `draw-points!` and `draw-triangles!` are one operation for any number (#774), with their places in an flvector, which goes to the library as it is. A dot is drawn once for each of 16
+  places in a pixel, and those small pictures are laid on whole pixels, 3 to 6 times faster than circles (30 to 60 ms for 100,000 on one core) and an eighth of a pixel off at the most; on a GPU it is one picture that all are drawn from in one go. Skia leaves triangles out of a PDF without a word, so the library puts a picture there.
+- Paths are joined, measured and asked by the drawing backend (`path-shapes.rkt`, #774); `path.rkt`, the value, stays pure.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
@@ -1571,7 +1579,7 @@ their folders' format and where answers are kept are the application's. Things o
 `rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
 
 - **It is the program's choice.** It takes a second Racket: about 0.4 s for the first picture on a cloud machine with Linux, and memory. An application of `raco rally-bundle`
-  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`); one of `raco exe` alone needs a second
+  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`). That it can is told by a file that the bundler leaves beside it, so that it holds in every namespace (#768); one of `raco exe` alone needs a second
   executable beside it. On Windows the access lists of Racket's folders are written to. A default would do all that in programs that show their own icons only.
 - **No quiet way back.** Where there is no sandbox a picture can't be read. `picture-worker-problem` says so beforehand, and the program decides.
 - **One worker for many pictures**, ended after 30 idle seconds. A new one for each would hold a bad picture apart from the next, and cost 0.4 s each time. With the kept one a photograph of 12 megapixels took 126 ms, against 62 in the program.
@@ -1613,7 +1621,9 @@ their folders' format and where answers are kept are the application's. Things o
   - `collect-garbage` can ask for what is new or for everything, and not for what lies between. What is new alone let 1 MB a letter pile up in a large program. So for the
     next three generations, every 4th, 16th and 64th time as Racket does it, the handler calls Chez Scheme's own `collect`, with the arguments that Racket's handler gives it: `(collect g 1 g+1)`, but for the third as said above: `(collect 3 1 3)`, as Racket has it for its incremental mode.
   - Not a generation that has a lot in it, though (#745). What opening a long document leaves may all be in the third, and going over 350 MB takes 0.4 s, a freeze like the one that is put off. So while somebody is at
-    the program, with an input in the last 2 s, only generations are collected that together hold less than 32 MB, and one that is smaller than 8 MB below a large one stays what it is, `(collect g 1 g)`, since garbage moved into the large one would lie there. While the
+    the program, with an input in the last 2 s, only generations are collected that together hold less than 32 MB, or that are probably garbage for the larger part. A collection takes as long as what is in use there, not as what it
+    frees. What a generation held when typing began, or after its last collection, is taken to be in use, and a quarter of what came since. From 0.72 to 0.81 the size alone decided: once the youngest generation
+    was past 32 MB, which a long document or a program's copy of unsaved work makes it, nothing was collected in it, up to the bound, and the full collection there took 0.5 s. And one that is smaller than 8 MB below a large one stays what it is, `(collect g 1 g)`, since garbage moved into the large one would lie there. While the
     program works, as when it opens the document, they are all collected, whatever they hold, which moves the document out of the way. After something large was opened (in use grew by half and by 64 MB between two inputs) the bound is counted from there, once until the next full collection.
   - Racket's log shows none of these collections, so the test times each letter instead of counting what is logged.
   - What the opening leaves is as much again as the document. It is collected once the program has rested for a second, without the longer pause, unless somebody has typed since: whoever waited for a document looks at it first. The same goes for what the start leaves.
@@ -2682,6 +2692,7 @@ Change first what is expensive to change later.
 | 0.79 | Skia keeps 32 MB of drawn letters (#760), a picture file is read into sRGB by its profile (#761), and a line that ends at a soft hyphen shows one (#762); native set 23 | Nothing |
 | 0.80 | A frame is drawn into the memory that the window is shown from, on Linux and Windows (#765) | `popup-surfaces` has a field more, for a window backend of a program's own |
 | 0.81 | PDFs that say what is on their pages (#766), photographs in them as their files (#763), `#:on-problem` where pages are made in turns (#769); native set 24 | The drawing library's interface is 8 |
+| 0.84 | Windows on Linux and Windows are drawn on the graphics card where there is one (#1044); native set 26 | The drawing library's interface is 10; pixels at edges differ a little |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

@@ -18,7 +18,7 @@
 ;;       colour and no shadow, so either comes out of nothing. What cannot be mixed (a font, two gradients that run
 ;;       different ways) is b at once. A struct of a package's own mixes when it has prop:interpolate, (a b t) -> what is between
 ;;   A transition covers 'place, 'arrive and 'leave (root.rkt: where an element is, its coming and its going) only by name
-(require racket/list racket/math "../base/contract.rkt" "color.rkt" "effect.rkt" "paint.rkt")
+(require racket/list racket/math "../base/contract.rkt" "color.rkt" "effect.rkt" "oklab.rkt" "paint.rkt")
 (define fraction/c (real-in 0 1))
 (provide
  (contract-out
@@ -139,16 +139,17 @@
 (define (same-course? a b)
   (and (eq? (gradient-units a) (gradient-units b))
        (eq? (gradient-spread a) (gradient-spread b))
+       (eq? (gradient-mix a) (gradient-mix b))
        (cond [(and (linear-gradient? a) (linear-gradient? b))
               (or (and (linear-gradient-to a) (linear-gradient-to b) #t)
                   (and (eq? (linear-gradient-from a) (linear-gradient-from b))
                        (eq? (not (linear-gradient-length a)) (not (linear-gradient-length b)))))]
-             [else (and (radial-gradient? a) (radial-gradient? b))])))
+             [else (or (and (radial-gradient? a) (radial-gradient? b)) (and (sweep-gradient? a) (sweep-gradient? b)))])))
 ;; At least one is a gradient. A colour, or none, beside it is that all along it.
 (define (mix-gradients a b t)
   (define ga (if (gradient? a) a b)) (define gb (if (gradient? b) b a))
   (define (places v) (if (gradient? v) (map car (gradient-stops v)) '()))
-  (define (at v p) (if (gradient? v) (colour-at (gradient-stops v) p) v))
+  (define (at v p) (if (gradient? v) (colour-at v p) v))
   (define stops
     (cond
       [(and (gradient? a) (gradient? b) (= (length (places a)) (length (places b))))
@@ -163,7 +164,10 @@
      (define to (linear-gradient-to ga))
      (linear-gradient stops #:from (if to (mix-pairs (linear-gradient-from ga) (linear-gradient-from gb) t) (linear-gradient-from ga))
                       #:to (and to (mix-pairs to (linear-gradient-to gb) t))
-                      #:length (and n (mix n (linear-gradient-length gb) t)) #:units (gradient-units ga) #:spread (gradient-spread ga))]
+                      #:length (and n (mix n (linear-gradient-length gb) t)) #:units (gradient-units ga) #:spread (gradient-spread ga) #:mix (gradient-mix ga))]
+    [(sweep-gradient? ga)
+     (sweep-gradient stops #:center (mix-pairs (sweep-gradient-center ga) (sweep-gradient-center gb) t)
+                     #:rotate (mix (sweep-gradient-rotation ga) (sweep-gradient-rotation gb) t) #:units (gradient-units ga) #:mix (gradient-mix ga))]
     [else
      (define r (radial-gradient-radius ga)) (define s (radial-gradient-radius gb))
      (define (focus g) (or (radial-gradient-focus g) (radial-gradient-center g)))
@@ -172,14 +176,16 @@
                       #:radius (cond [(and (pair? r) (pair? s)) (mix-pairs r s t)] [(or (pair? r) (pair? s)) s] [else (mix r s t)])
                       #:focus (and (or (radial-gradient-focus ga) (radial-gradient-focus gb)) (mix-pairs (focus ga) (focus gb) t))
                       #:rotate (mix (radial-gradient-rotation ga) (radial-gradient-rotation gb) t)
-                      #:units (gradient-units ga) #:spread (gradient-spread ga))]))
+                      #:units (gradient-units ga) #:spread (gradient-spread ga) #:mix (gradient-mix ga))]))
 (define (mix-pairs p q t) (cons (mix (car p) (car q) t) (mix (cdr p) (cdr q) t)))
-(define (colour-at stops p)
+(define (colour-at g p)
+  (define stops (gradient-stops g))
+  (define between (if (eq? (gradient-mix g) 'oklab) oklab-between mix-colours))
   (define after (memf (lambda (s) (>= (car s) p)) stops))
   (define before (for/last ([s (in-list stops)] #:when (<= (car s) p)) s))
   (cond [(not after) (cdr before)]
         [(or (not before) (= (caar after) p)) (cdar after)]
-        [else (mix-colours (cdr before) (cdar after) (/ (- p (car before)) (- (caar after) (car before))))]))
+        [else (between (cdr before) (cdar after) (/ (- p (car before)) (- (caar after) (car before))))]))
 
 ;; Shadow by shadow, the nearest first; one that the other list has no fellow for fades where it is.
 (define (mix-shadows as bs t)

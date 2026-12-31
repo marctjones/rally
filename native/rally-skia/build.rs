@@ -1,4 +1,4 @@
-//! Windows loads Direct3D, which few programs use yet, only when something first calls it.
+//! Windows loads Direct3D only when something first calls it: a program that draws on the processor needs none.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

@@ -4,8 +4,8 @@
 ;; and otherwise pixels in memory.
 ;;
 ;;   (open-skia)   -> the backend, or a string that says why there is none
-(require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc void/reference-sink) ffi/vector
-         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../page-structure.rkt" (only-in "../card.rkt" offered-card card-kind) "library.rkt" "paint.rkt" "text.rkt")
+(require racket/file racket/math racket/lazy-require racket/string (only-in ffi/unsafe malloc void/reference-sink) ffi/vector
+         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../page-structure.rkt" "../path.rkt" (only-in "../card.rkt" offered-card card-kind) "library.rkt" "paint.rkt" "text.rkt")
 (lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)] ["card.rkt" (make-card-frame paint-card-frame read-card-frame)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
@@ -101,6 +101,21 @@
   (define id (rs-xps))
   (values (page-writer id rs-xps-page) (lambda (title) (rs-xps-end id (string->bytes/utf-8 title)))))
 
+;; ---- paths ---------------------------------------------------------------------------------------------
+
+(define (join-paths p q how)
+  (define steps (rs-path-join (path-words p) (path-words q) (case how [(union) 0] [(intersect) 1] [else 2])))
+  (define (word i) (floating-point-bytes->real steps (system-big-endian?) (* 8 i) (* 8 (add1 i))))
+  (define n (quotient (bytes-length steps) 8))
+  (define evenodd? (and (> n 0) (= (word 0) 4.0)))
+  (path #:rule (if evenodd? 'evenodd 'nonzero)
+        (let loop ([i (if evenodd? 1 0)])
+          (define (step name size) (cons (cons name (for/list ([k (in-range (add1 i) (+ i 1 size))]) (word k))) (loop (+ i 1 size))))
+          (cond [(>= i n) '()]
+                [else (case (exact-truncate (word i)) [(0) (step 'move 2)] [(1) (step 'line 2)] [(2) (step 'curve 6)] [else (step 'close 0)])]))))
+(define (in-path? p x y) (rs-path-contains (path-words p) (real->double-flonum x) (real->double-flonum y)))
+(define (along-path p far) (rs-path-along (path-words p) (real->double-flonum far)))
+
 (define skia-backend
-  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame start-pdf start-xps))
+  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
 (define (open-skia) (or library-problem skia-backend))

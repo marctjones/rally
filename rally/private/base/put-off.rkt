@@ -27,8 +27,10 @@
 ;; What is collected while a full collection is put off. collect-garbage takes only what is new, or everything. What is new alone is not enough: what outlives
 ;; one collection and is garbage soon after piled up, by 1 MB a letter in a large program. So Chez Scheme's collect is asked for the next three generations, every 4th,
 ;; 16th and 64th time as Racket does it, with the arguments that Racket gives it. Not one that has a lot in it, though: once a large document was opened, the third
-;; holds all of it, and going over that took 0.4 s, as long as a full collection. While somebody types, only those are collected that together hold less than 32 MB,
-;; and the large one waits for the pause. While a program works on its own, as when it opens the document, they are all collected, so that it is moved out of the way. What Racket does beside collecting (its hash tables' sizes, finalizers, its
+;; holds all of it, and going over that took 0.4 s, as long as a full collection. A collection takes as long as what is in use there, not as what it frees. So while somebody
+;; types, those are collected that together hold less than 32 MB, or that are probably garbage for the larger part: of what was there when typing began, or outlived the last such
+;; collection, all is taken to be in use, and of what came since a quarter. Going by the size alone, a generation once past 32 MB was never collected again, and garbage piled up in it to
+;; the bound (rally #745). While a program works on its own, as when it opens the document, they are all collected, so that it is moved out of the way. What Racket does beside collecting (its hash tables' sizes, finalizers, its
 ;; log) it does in the collection of what is new, right after. docs/DESIGN.md, section 10, says why this is sound.
 ;;
 ;; The collector is the process's, so the first instance of this module serves those of places and other namespaces, as in start-collector.rkt.
@@ -62,21 +64,29 @@
        (define until 0.0)
        (define at-it 0.0)                              ; when somebody last was
        (define in-a-row 2000.0)                        ; ms: who was at it so lately types or scrolls, and doesn't wait for what the program does
-       ;; The oldest generation, from g on down, that takes no time worth speaking of: some 30 ms at most for all that is collected. #f where not even the first does.
+       ;; What each of the three was when typing began or after its last collection, which is taken to be in use still
+       (define there (make-vector 4 0))
+       (define (there! g) (for ([k (in-range 1 (add1 g))]) (vector-set! there k (in-use k))))
+       ;; The oldest generation, from g on down, that is worth collecting while somebody types: with those before it it holds little, or twice as much as is probably in use.
+       ;; #f where not even the first is.
        (define (worth-it g)
-         (let up ([k 1] [all 0])
-           (define more (+ all (in-use k)))
-           (cond [(>= more little) (and (> k 1) (sub1 k))] [(= k g) g] [else (up (add1 k) more)])))
+         (for/fold ([found #f] [all 0] [live 0] #:result found) ([k (in-range 1 (add1 g))])
+           (define size (in-use k))
+           (define was (min size (vector-ref there k)))
+           (define-values (all* live*) (values (+ all size) (+ live was (quotient (- size was) 4))))
+           (values (if (or (< all* little) (> all* (* 2 live*))) k found) all* live*)))
        (define times 0)                                ; that the full collection was put off since the last one
        ;; What the bound is counted from: those two, or what there was when somebody was at it first after much came. in-use-last: at the last input
        (define-values (in-use-from held-from in-use-last came?) (values 0 0 0 #f))
        (define (note!)
          (set! in-use-then (in-use)) (set! held-then (held)) (set! times 0)
-         (set! in-use-from in-use-then) (set! held-from held-then) (set! in-use-last in-use-then) (set! came? #f))
+         (set! in-use-from in-use-then) (set! held-from held-then) (set! in-use-last in-use-then) (set! came? #f)
+         (there! 3))
        (define (more-came?) (>= (- (in-use) in-use-last) (max much (quotient in-use-then 2))))
        (define (note-input! typed?)
          (define more? (more-came?))
          (when (and more? (= in-use-from in-use-then)) (set! in-use-from (in-use)) (set! held-from (held)))
+         (when more? (there! 3))
          (set! came? (and (not typed?) (or came? more?)))
          (set! in-use-last (in-use)))
        (define (past? now then part) (>= (- now then) (* part 8192 (sqrt then))))
@@ -101,6 +111,7 @@
               (define stays?
                 (if (= older 3) (< (in-use 3) little) (and in-a-row? (not (eqv? (worth-it (add1 older)) (add1 older))) (< (in-use older) (quotient little 4)))))
               (collect older 1 (if stays? older (add1 older)))
+              (there! older)
               (when release (release usually)))
             ;; collect-garbage calls the handler, so for this one it is Racket's. When the program has asked for everything meanwhile, that is what it does
             (collect-request-handler racket-collect!)

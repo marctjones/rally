@@ -29,6 +29,11 @@
 ;;                  first; then the list is laid over what the frame holds. When it returns, a frame of pixels can be
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
 ;;   read-frame     frame -> its pixels, copied, as a picture; every kind can be read, though not always fast
+;;   join-paths     two paths and 'union, 'intersect or 'subtract -> what is in either, in both, or in the first alone, as a path; an error when
+;;                  it cannot be worked out
+;;   in-path?       path, x, y -> whether the place is inside
+;;   along-path     path, a distance -> how long the path is, and x, y, dx, dy: the place so far along it, or its nearest end, and the way it goes
+;;                  there, 1 long, or 0 for a path of no length
 ;;   start-pdf      what the document says of itself, the parts of its pages (page-structure.rkt) -> two procedures that write a PDF, a page at a time: page -> the next bytes of its file, and -> the last. Once a page
 ;;                  is written nothing holds its pictures. The second is called once, also for a document that is given up
 ;;   start-xps      -> two procedures that write an XPS document, which is what Windows prints, a page at a time: page -> the next bytes of its
@@ -40,7 +45,7 @@
 ;; pointer names in that system's own way, and stride is #f: for 'metal, on macOS, a MTLTexture of the device in
 ;; drawing/metal.rkt, drawn on through the queue there; for 'gl the backend's own number, and drawing/card.rkt gives the host a texture of it. The backend made it, and lets go of it when nothing holds
 ;; the frame any more. own: the backend's, for nobody else to read.
-(require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt" "page-structure.rkt")
+(require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "path.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt" "page-structure.rkt")
 (define count/c exact-positive-integer?)
 (define scale/c (and/c rational? (>/c 0)))
 (provide
@@ -56,6 +61,9 @@
      [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?) (or/c #f (-> (or/c #f (cons/c cpointer? count/c))))) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
+     [join-paths (-> drawing-path? drawing-path? (or/c 'union 'intersect 'subtract) drawing-path?)]
+     [in-path? (-> drawing-path? rational? rational? boolean?)]
+     [along-path (-> drawing-path? rational? (values rational? rational? rational? rational? rational?))]
      [start-pdf (-> document-info? (listof part?) (values (-> pdf-page? bytes?) (-> bytes?)))]
      [start-xps (-> (values (-> pdf-page? bytes?) (-> string? bytes?)))])]
   [struct frame ([backend drawing-backend?] [wide count/c] [high count/c] [scale scale/c] [transparent? boolean?]
@@ -65,7 +73,7 @@
   [pdf-bytes (-> drawing-backend? document-info? (listof part?) (listof (-> pdf-page?)) bytes?)]
   [pixel-frame->picture (-> (and/c frame? frame-stride) picture?)]))
 
-(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame start-pdf start-xps))
+(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
 (struct frame (backend wide high scale transparent? kind pointer stride own))
 ;; width and height are in points, 72 to the inch, and a unit of the list is one point
 (struct pdf-page (width height ops))
