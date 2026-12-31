@@ -9,7 +9,7 @@
 ;;   (say-startable! folder)    raco rally-bundle leaves word, in own-program's folder, that this program knows the argument
 ;;   (own-program)              -> the executable, with no link in its path, and the folder that has all it reads; #f and #f in any other program
 ;;   (extension-racket folder)  -> of own-program's folder: the program that an extension runs in; extension-racket-folder: the folder of that and its libraries
-(provide picture-worker-argument say-startable! own-program extension-racket extension-racket-folder)
+(provide picture-worker-argument startable-again! say-startable! own-program extension-racket extension-racket-folder)
 
 (define picture-worker-argument "--rally-picture-worker")
 (define (extension-racket-folder folder) (build-path folder (if (eq? (system-type 'os) 'macosx) "Resources" "lib") "rally-extensions"))
@@ -20,6 +20,8 @@
 ;; It is a file and not a variable, which would be another in each namespace that has these modules (#768): a program may run in one of its own.
 ;; It is looked for from the executable alone. The Racket for extensions is an executable too, and has none beside it.
 (define (word folder) (build-path folder (if (eq? (system-type 'os) 'macosx) "Resources" "lib") "startable-again"))
+;; Does nothing, and goes in a later version: it set the variable that the file took the place of, and a program outside Rally still calls it
+(define (startable-again!) (void))
 (define (say-startable! folder) (call-with-output-file (word folder) #:exists 'truncate void))
 
 (define (own-program)
