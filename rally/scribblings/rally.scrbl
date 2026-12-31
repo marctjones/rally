@@ -7732,9 +7732,10 @@ backend; what it is drawn on; how many frames it has had, and what the last one 
 @racket[w] taken at once, as a turn of the loop takes it, with what it did as the result.}
 
 @deftogether[(@defproc[(native-host-run! [b backend?] [#:until done? (-> boolean?) (lambda () (null? (open-windows b)))]) void?]
-              @defproc[(native-host-step! [b backend?] [#:timeout timeout (or/c #f (>=/c 0)) #f]) void?]
+              @defproc[(native-host-step! [b backend?] [#:timeout timeout (or/c #f (>=/c 0)) #f] [#:also also evt? never-evt]) void?]
               @defproc[(native-host-wait [b backend?] [start (-> (-> any/c void?) any)]) any/c])]{Runs the loop until
-@racket[done?]; runs one turn of it, which waits for something to happen for as many seconds as @racket[timeout], or without end;
+@racket[done?]; runs one turn of it, which waits for something to happen for as many seconds as @racket[timeout], or without end,
+and ends as well when @racket[also] is ready;
 and runs it until the procedure that @racket[start] is given is called, whose argument is the result. The last may be used in a
 callback, to wait for an answer. Where the loop has a thread of its own, the first and the last wait when another thread calls them.}
 @deftogether[(@defproc[(native-host-own-loop! [b backend?]) void?]

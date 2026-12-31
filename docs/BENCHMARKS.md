@@ -79,7 +79,7 @@ start (#986): Rally puts Racket's full collections off until the first pause aft
 
 **What a program at rest wakes for** (#986, the gallery on Linux, X11, 45 s from 8 s after its launch): no thread of Racket's wakes at all. One thread does twice a second, for 0.09 ms of
 processor time a second in all: that of the `blocking` library in AccessKit's connection to assistive technology, which looks every 500 ms whether to end and never does. A program whose desktop has no
-accessibility bus does not have it. On Windows the check "a window at rest sleeps" (`rally-tests/windows/win32-host-checks.rkt`) says the figure and holds a limit.
+accessibility bus does not have it. On Windows the check "a window at rest sleeps" (`rally-tests/windows/win32-host-checks.rkt`) says the figure and holds a limit: 0 ms of processor time and 2 to 6 turns of the loop in 10 s, on GitHub's machine.
 
 ## 0.66's corrections beside 0.64, 30 December 2026
 
