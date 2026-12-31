@@ -2662,6 +2662,7 @@ Change first what is expensive to change later.
 | 0.78 | Pictures shown small are drawn from smaller copies, and a repaint of 4 million pixels or more in bands on several cores (#759, native set 22); the language says where a mistake is, and refuses `define-values` and `match-define` that read state once (#756) | Only for a program of the language with such definitions |
 | 0.79 | Skia keeps 32 MB of drawn letters (#760), a picture file is read into sRGB by its profile (#761), and a line that ends at a soft hyphen shows one (#762); native set 23 | Nothing |
 | 0.80 | A frame is drawn into the memory that the window is shown from, on Linux and Windows (#765) | `popup-surfaces` has a field more, for a window backend of a program's own |
+| 0.81 | PDFs that say what is on their pages (#766), photographs in them as their files (#763), `#:on-problem` where pages are made in turns (#769); native set 24 | The drawing library's interface is 8 |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

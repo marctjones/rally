@@ -17,13 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.80
+## After 0.81
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Next are **accessible PDFs** (#766), which Marc chose on 2026-12-31 after a review of how Rally uses Skia: headings, the reading order, descriptions of pictures, links and the language, which screen readers and archives need. With them bookmarks, an author and dates, and photographs that keep the size of their files (#763).
-
-After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
+What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
 
@@ -539,3 +537,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 ## 0.80: drawing into the window's own memory (released)
 
 - **A window on Linux is redrawn in about half the time, and is held once in memory**, on Windows too (#765).
+
+## 0.81: accessible PDFs (released)
+
+- **A PDF says what is on its pages**: headings, which are its bookmarks too, paragraphs, lists, tables, notes, links and what pictures show, with a language, an author and dates (#766).
+- **A photograph is in a PDF as its own file** (#763), and a program hears when a page of one fails (#769).
