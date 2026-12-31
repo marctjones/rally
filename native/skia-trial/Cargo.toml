@@ -1,0 +1,11 @@
+[package]
+name = "toolkit-trial"
+version = "0.1.0"
+edition = "2021"
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+skia-safe = { version = "=0.159.0", features = ["textlayout"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+skia-safe = { version = "=0.159.0", features = ["textlayout", "ganesh", "metal"] }
+[profile.release]
+opt-level = 3
+[workspace]
