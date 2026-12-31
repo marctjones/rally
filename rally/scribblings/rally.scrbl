@@ -785,6 +785,7 @@ a menu of the editing commands (@racket[edit-menu]), of which a password's field
 @racket[#:context-menu] gives another, and @racket[#f] none.
 
 A second click selects the word there and a third all of the text; in a password's field a second click selects all.
+What a word is, for the clicks and for the keys that go or delete by word, @racket[#:words] says as in a text view (@secref["text-view"]).
 The selection can be dragged, within the field and out of it, and text dropped on the field goes in where the pointer is, as one
 step for Undo (@secref["drag"]). A password's field takes text and gives none. A drag with files in it is left to what the field is
 in, and the field's own @racket[#:drag] and @racket[#:drop], when given, come first.
@@ -856,12 +857,14 @@ heard
 
 @defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
-@defproc[(text-input-key [state any/c] [e key-event?] [#:obscured? obscured? any/c #f]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
+@defproc[(text-input-key [state any/c] [e key-event?] [#:obscured? obscured? any/c #f]
+                         [#:words words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), @racket['paste] when the element should insert what @racket[request-clipboard-text] gives it, or
 @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
 
-@defproc[(text-input-edit [state any/c] [edit edit/c] [#:obscured? obscured? any/c #f]) any/c]{The same for an editing command: the next state,
+@defproc[(text-input-edit [state any/c] [edit edit/c] [#:obscured? obscured? any/c #f]
+                          [#:words words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode]) any/c]{The same for an editing command: the next state,
 @racket[#t] when there is nothing to change, or @racket['paste].}
 
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
@@ -875,12 +878,13 @@ Which way it goes in right-to-left text is @racket[current-caret-order]'s to say
 long for @racket[width] to hide at its left so that the caret shows, moving as little as it can from @racket[scroll].
 It is @racket[#f] when the whole line fits.}
 @deftogether[(@defproc[(text-input-press [state any/c] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))] [width (>=/c 0)]
-                                         [x real?] [clicks exact-positive-integer?] [#:obscured? obscured? any/c #f])
+                                         [x real?] [clicks exact-positive-integer?] [#:obscured? obscured? any/c #f]
+                                         [#:words words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode])
                        (values any/c list? affinity/c)]
               @defproc[(text-input-drag [state any/c] [press list?] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))]
                                         [width (>=/c 0)] [x real?]) (values any/c affinity/c)])]{The pointer on such a line, drawn as
 @racket[shown] with this @racket[scroll] in a room @racket[width] wide, @racket[x] from where the room starts. A press
-puts the caret there; the second click in a row selects the word and the third all of the text. It gives the next state, the
+puts the caret there; the second click in a row selects the word, which is what @racket[words] says as in a @racket[text-view], and the third all of the text. It gives the next state, the
 press, and the caret's @tech{affinity}. Until the button is let go, @racket[text-input-drag] takes that press and gives the
 state whose selection reaches to @racket[x].}
 
@@ -1623,7 +1627,7 @@ The selection is a rectangle with an active cell. Arrows move and Shift-arrows e
 shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab
 and the shortcut modifier with A select as in a spreadsheet. Return edits the active cell keeping
 its text, and typing (or an input method) edits it replacing its text, in an editor over the cell.
-While editing, Return and Tab commit and move, the shortcut modifier with Return commits to every
+While editing, words are what @racket[words] says, as in a @racket[text-view]; Return and Tab commit and move, the shortcut modifier with Return commits to every
 selected cell, Alt-Return breaks the line and Escape cancels. The editor's selected text can be dragged to another
 place in it, or out of it, and text dropped on the editor goes in there; a cell that is not being edited takes none. Delete reports the selection to
 @racket[on-clear].
@@ -3599,6 +3603,20 @@ A program's own text properties cover the text they were put on. What is typed i
 it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
 with bold, also in a view that is not @racket[styled?].
 
+@racket[words] says what a word is to a double click, to the keys that go or delete by word, and to the commands (rally #877). With @racket['unicode], the
+default, words are Unicode's (UAX 29), found with dictionaries where a language writes no spaces, as Chinese, Japanese and Thai: @tt{don't},
+@tt{snake_case} and @tt{1,234.5} are one word each, and @tt{foo.bar} and @tt{a-b} two. With @racket['programmer] a word is a run of letters, digits,
+@litchar{_} and @litchar{'} in any script: for an editor of code. A procedure says of a character whether it is of a word.
+
+@examples[#:eval ev #:label "The same place, by either rule:"
+(define (word-at-start words)
+  (define view (text-view (text-document "foo.bar") #:words words))
+  (text-view-run! view 'text-start)
+  (text-view-run! view 'delete-word-forward)
+  (editor-state-string (text-view-document view)))
+(word-at-start 'unicode)
+(word-at-start (lambda (c) (not (char-whitespace? c))))]
+
 Undo and Redo go through the document's own history. A program that keeps one history of this text and other things gives @racket[on-undo]: it is called with
 @racket['undo] or @racket['redo] for the key, the view's menu and a menu bar, and the document's history is not used. @racket[can-undo?] and @racket[can-redo?] then
 say whether there is anything to undo or redo.
@@ -3898,6 +3916,7 @@ its own.
 @defthing[text-commands (hash/c symbol? procedure?)]{The commands by name: @racket['left], @racket['right],
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
+@racket['select-sentence], which takes the caret's sentence, or those of what is selected, and has no key of its own,
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], for the Emacs profile (@secref["key-profiles"]) @racket['set-mark], @racket['swap-ends], @racket['cancel], @racket['cut-to-line-end],
@@ -3911,9 +3930,11 @@ its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. 
 returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The style commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                          [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
+                          [extend? boolean?] [time real?] [styled? boolean?] [typed list?]
+                          [words (or/c 'unicode 'programmer (-> char? any/c))])
                           #:omit-constructor]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties], for a command that puts in text of its own. A command returns a
+text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], its @racket[#:typed-properties], for a command that puts in text of its own, and its @racket[#:words], for one that
+asks @racket[word-range]. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
@@ -3933,8 +3954,12 @@ the main caret at @racket[pos], its selection's other end left behind when @rack
 program's own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
-@defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
-The word at a position, or the run of spaces or other signs there.}
+@defproc[(word-range [text rope?] [pos exact-nonnegative-integer?] [words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode])
+         (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
+The word at a position, or the run of spaces or other signs there. @racket[words] is as a @racket[text-view]'s.}
+@defproc[(sentence-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
+The sentence at a position with the spaces after it, within its line. The rules are Unicode's and know no abbreviations: one ends after
+@litchar{Dr. }.}
 @deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [part any/c] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
@@ -4596,9 +4621,9 @@ drawn in another colour. Nothing is laid out again. All the runs of @racket[layo
               @defproc[(layout-line-height [line layout-line?]) (>=/c 0)]
               @defproc[(layout-line-baseline [line layout-line?]) real?]
               @defproc[(layout-line-clusters [line layout-line?]) (vectorof cluster?)])]{One line: the positions it holds,
-its place in the layout, and its @racket[cluster]s from left to right as drawn. They
-are read when a caret, a click or a cut first needs them, and a label that is only measured and drawn
-never pays for them.}
+its place in the layout, and its @racket[cluster]s from left to right as drawn, a
+ligature shared out among its characters and an accent one with its letter. They are read when they are asked for, a structure for each character: for a
+caret, a click or a selection ask @racket[text-layout-caret], @racket[text-layout-hit] or @racket[text-layout-selection], which read none of them.}
 @defstruct*[cluster ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [w (>=/c 0)]
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
 
@@ -7230,13 +7255,15 @@ key does.}
               @defproc[(field-edits [st editor-state?]) (hash/c symbol? boolean?)])]{Undo and redo, which leave the state as it is
 when there is nothing to do, and which editing commands have something to do now.}
 @defproc[(field-key [st editor-state?] [e key-event?] [#:affinity affinity affinity/c 'after]
-                    [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f])
+                    [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f]
+                    [#:words words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode])
          (values (or/c editor-state? #t 'paste #f) affinity/c)]{What a key does: the next state, @racket[#t] when it was used with no change of
 state, @racket['paste] when the clipboard's text is asked for, or @racket[#f] when it is not a line's; and the caret's @tech{affinity}. It is the
 same as in a text view. @racket[layout] gives the text as it is laid out, a character for each of the state's, for the arrows to follow; without it they
 go in reading order. @racket[text-input-arrow] and @racket[text-input-key] are made of this.}
 @defproc[(field-command [st editor-state?] [name symbol?] [#:extend? extend? any/c #f] [#:time time (or/c #f real?) #f]
-                        [#:affinity affinity affinity/c 'after] [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f])
+                        [#:affinity affinity affinity/c 'after] [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f]
+                        [#:words words (or/c 'unicode 'programmer (-> char? any/c)) 'unicode])
          (values (or/c editor-state? #t 'paste #f) affinity/c)]{The same for a command of @racket[text-commands] by its name; @racket[#f] for one
 that a line does not have, as @racket['caret-below].}
 @defproc[(field-composed [st editor-state?] [composition preedit?])

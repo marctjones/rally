@@ -72,7 +72,7 @@
 ;; The child. What it does by itself is as in the view that it is in.
 (define (make-view el v)
   (define (now) (let ([m (text-state-margin (state el))]) (if m (open-margin-said m) v)))
-  (define same '(styled? typed-properties keymap on-undo can-undo? can-redo?))
+  (define same '(styled? typed-properties words keymap on-undo can-undo? can-redo?))
   (define view
     (inputs->element
      (checked-inputs (element-type el) #f

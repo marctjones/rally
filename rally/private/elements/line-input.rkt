@@ -6,7 +6,7 @@
 ;;   s is always the text as it is drawn, a character for each of the state's: line-break-symbols, or a password's dots; font is what it is drawn in.
 ;;   scroll is how much of a line too long for its room is hidden at its left, or #f; affinity the caret's side (text-layout.rkt).
 (require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/text-layout.rkt" "../mechanisms/input.rkt" "../mechanisms/line-editing.rkt"
-         (only-in "../mechanisms/text-editing.rkt" units-selected) (only-in "../base/text-lib.rkt" editor-state-text editor-state-length) (only-in "../base/text-words.rkt" word-range)
+         (only-in "../mechanisms/text-editing.rkt" units-selected) (only-in "../base/text-lib.rkt" editor-state-text editor-state-length) (only-in "../base/text-words.rkt" word-range word-rule/c)
          (only-in "../tree/action.rkt" edit/c) (only-in "../drawing/look.rkt" box-pad-x box-top text-pad-y) "../paint-kit/base.rkt")
 (provide lay origin
          (contract-out
@@ -26,13 +26,13 @@
            (-> string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? (values exact-nonnegative-integer? affinity/c))]
           [text-input-on-selection? (-> any/c string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? boolean?)]
           [text-input-press
-           (->* (any/c string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? exact-positive-integer?) (#:obscured? any/c)
+           (->* (any/c string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? exact-positive-integer?) (#:obscured? any/c #:words word-rule/c)
                 (values any/c list? affinity/c))]
           [text-input-drag
            (-> any/c list? string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? (values any/c affinity/c))]
           [line-break-symbols (-> string? string?)]
-          [text-input-edit (->* (any/c edit/c) (#:obscured? any/c) any)]
-          [text-input-key (->* (any/c key-event?) (#:obscured? any/c) any/c)]))
+          [text-input-edit (->* (any/c edit/c) (#:obscured? any/c #:words word-rule/c) any)]
+          [text-input-key (->* (any/c key-event?) (#:obscured? any/c #:words word-rule/c) any/c)]))
 
 ;; ---- the painter ----------------------------------------------------------------------------------
 
@@ -118,8 +118,8 @@
   (if (and (memq (key-event-key e) '(left right)) (not (shortcut? e)) (not (mod? e 'alt)) (not (mod? e 'control)) (not (mod? e 'meta)))
       (field-key st e #:affinity affinity #:layout (lambda () (lay s font)))
       (values #f affinity)))
-(define (text-input-key st e #:obscured? [obscured? #f]) (let-values ([(r _side) (field-key st e #:obscured? obscured?)]) r))
-(define (text-input-edit st edit #:obscured? [obscured? #f]) (let-values ([(r _side) (field-command st edit #:obscured? obscured?)]) r))
+(define (text-input-key st e #:obscured? [obscured? #f] #:words [words 'unicode]) (let-values ([(r _side) (field-key st e #:obscured? obscured? #:words words)]) r))
+(define (text-input-edit st edit #:obscured? [obscured? #f] #:words [words 'unicode]) (let-values ([(r _side) (field-command st edit #:obscured? obscured? #:words words)]) r))
 
 ;; The place in s, a line drawn in font in inner-w with this scroll, nearest x from where that room starts; and which side
 ;; of the place.
@@ -134,22 +134,22 @@
   (and (< from to) (for/or ([span (in-list (text-layout-selection l from to))]) (<= (rect-x span) tx (rect-right span)))))
 ;; What a click at p selects, the first, the second or a later one: nothing, the word, all of the text. The words of a
 ;; password are not shown by what is selected either.
-(define (unit-at st p n obscured?)
+(define (unit-at st p n obscured? words)
   (cond [(= n 1) (values p p)]
         [(or (>= n 3) obscured?) (values 0 (editor-state-length st))]
-        [else (word-range (editor-state-text st) p)]))
+        [else (word-range (editor-state-text st) p words)]))
 ;; The pointer on a line of text, for any element that edits one. s is the state's text as it is drawn, the rest as in
 ;; text-input-hit. A press, the clicks-th in a row, puts the caret there or selects such a unit: the next state, the press,
 ;; and the caret's affinity. A drag extends the selection from that press's unit to the one at x.
-(define (text-input-press st s font scroll inner-w x clicks #:obscured? [obscured? #f])
+(define (text-input-press st s font scroll inner-w x clicks #:obscured? [obscured? #f] #:words [words 'unicode])
   (define n (min 3 clicks))
   (define-values (p side) (text-input-hit s font scroll inner-w x))
-  (define-values (from to) (unit-at st p n obscured?))
-  (values (selecting st from to) (list n from to obscured?) (if (= n 1) side 'before)))
+  (define-values (from to) (unit-at st p n obscured? words))
+  (values (selecting st from to) (list n from to obscured? words) (if (= n 1) side 'before)))
 (define (text-input-drag st press s font scroll inner-w x)
-  (define-values (n a b obscured?) (apply values press))
+  (define-values (n a b obscured? words) (apply values press))
   (define-values (p side) (text-input-hit s font scroll inner-w x))
-  (define-values (from to) (unit-at st p n obscured?))
+  (define-values (from to) (unit-at st p n obscured? words))
   (define-values (anchor caret) (units-selected a b from to))
   ;; a press with Shift began where the selection did, which this keeps
   (values (selecting (if (= n 1) st (field-place st anchor)) (if (= n 1) (field-anchor st) anchor) caret) (if (= n 1) side 'before)))

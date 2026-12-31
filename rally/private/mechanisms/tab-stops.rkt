@@ -14,7 +14,7 @@
 ;; - Text that has no room before its stop goes on where it is, and a stop outside the row is at the row's end.
 ;; - What stands at a stop is all of the text up to the next tab. Its decimal sign is the last period or comma, but for a comma before three digits, which groups them.
 ;; - A row's spaces before a tab, and any that end at a stop, are not widened: such text is not justified.
-(require "../base/contract.rkt" racket/list racket/string "../drawing/text-layout.rkt" (only-in "../drawing/shaped-text.rkt" run-with-text))
+(require "../base/contract.rkt" racket/list racket/string (only-in "../base/geom.rkt" rect-w) "../drawing/text-layout.rkt" (only-in "../drawing/shaped-text.rkt" run-with-text))
 (define place/c exact-nonnegative-integer?)
 (define stop/c (list/c (>/c 0) (or/c 'start 'center 'end 'decimal) (or/c #f 'dots 'line)))
 (provide
@@ -45,7 +45,7 @@
     (define lines (text-layout-lines so-far))
     (define row (last lines))
     (define pen (+ (if (null? (cdr lines)) first-at others-at)
-                   (for/sum ([c (in-vector (layout-line-clusters row))] #:when (< (cluster-from c) place)) (cluster-w c))))
+                   (for/sum ([r (in-list (text-layout-selection so-far (layout-line-from row) place))]) (rect-w r))))
     (define stop (next-stop stops pen (and (null? (cdr lines)) (< first-at others-at) others-at) apart))
     (define at (if end (min (car stop) end) (car stop)))
     (define align (cadr stop))

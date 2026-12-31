@@ -67,7 +67,7 @@ END
   (define all
    (column #:grow 1 #:gap 8
      (row #:grow 1 #:gap 16
-          (text-view document #:key 'program #:name "Program" #:grow 1 #:font (text-style-font (theme-font light-theme) (text-style #:family 'code))
+          (text-view document #:key 'program #:name "Program" #:grow 1 #:words 'programmer #:font (text-style-font (theme-font light-theme) (text-style #:family 'code))
                      #:on-change (lambda (new _) (signal-set! document new)))
           (column #:width 240 #:gap 8 (text "The program, running" #:style-class 'subtitle) running))
      (row #:gap 8 #:align 'center

@@ -7,7 +7,7 @@
 (define-runtime-path rhombus-text "../rhombus/loan.rhm")
 
 (define code-font (text-style #:family 'code #:size 6/7))
-(define (code file name) (text-view (text-document (file->string file)) #:name name #:read-only? #t #:font code-font #:grow 1))
+(define (code file name) (text-view (text-document (file->string file)) #:name name #:read-only? #t #:words 'programmer #:font code-font #:grow 1))
 (define (view)
   (column #:gap 10 #:grow 1 #:padding 4
     (text "A program keeps state and says what is shown for it. Fields write to their state, and what reads it follows." #:style-class 'secondary)

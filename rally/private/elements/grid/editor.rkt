@@ -53,9 +53,10 @@
   (in-editor el x
     (lambda (st s font scroll w x)
       (cond
-        [extend? (drag-in! el st (list 1 0 0 #f) s font scroll w x)
-                 (set-grid-state-drag! (state el) (vector 'text (list 1 0 0 #f)))]
-        [else (define-values (new press side) (text-input-press st s font scroll w x clicks))
+        [extend? (define press (list 1 0 0 #f (property el 'words)))
+                 (drag-in! el st press s font scroll w x)
+                 (set-grid-state-drag! (state el) (vector 'text press))]
+        [else (define-values (new press side) (text-input-press st s font scroll w x clicks #:words (property el 'words)))
               (set-grid-state-drag! (state el) (vector 'text press))
               (update-draft! el new side)]))))
 (define (drag-editor! el x press)

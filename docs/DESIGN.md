@@ -750,12 +750,13 @@ The surface on the layer stays, so that Mission Control and the first moment aft
 a wrong text stays as the draft, with what is wrong, through a press elsewhere and a loss of the focus. `#:choices` opens a menu in place of the editor. `controls/record-table.rkt` puts `base/record.rkt`'s declaration under them, one way as `record-form` does.
 Its order is a list of keys: an edit never moves its row, since a person who types down a column would lose the next cell; a heading orders the rows anew, and so do records that come or go.
 
-**Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
-place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
-keys are pure functions over that data, so they are right in any script and agree with one another.
+**Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines, as an immutable value. The caret, a click, a selection's
+rectangles and a step of the arrow keys are answers of the drawing backend that shaped it, by one set of rules, so they are right in any
+script and agree with one another.
 
-- What needs a font engine is the drawing backend's `shape`: it gives the glyph clusters of each line, and a handle that only
-  that backend draws. Skia's is `drawing/skia/text.rkt`.
+- What needs a font engine is the drawing backend's `shape`: it gives the lines, and a handle that only
+  that backend draws and answers about. Four more of its fields take the handle: `caret`, `hit`, `range-rects` and `step`
+  (`drawing/drawing-backend.rkt` says what each gives). Skia's are in `drawing/skia/text.rkt`.
 - In a display list a text is one operation: the shaped text, a line's number or `#f`, a place and an ink. Shaped text
   (`drawing/shaped-text.rkt`) is equal to another made from the same runs, width, direction and indent, so lists are
   compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
@@ -764,17 +765,18 @@ keys are pure functions over that data, so they are right in any script and agre
   has no first-line indent, so its library lays out such a paragraph as two, its first line and the rest (#377).
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
-- Grapheme boundaries come from `rally-text` everywhere, not from the drawing backend, whose rules may differ, as Pango's did in Indic scripts: the
-  pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
+- The pure models and the drawn caret stop at the same places: the boundaries of graphemes are `rally-text`'s in the models and ICU's in the
+  Skia library, and a test holds the two together. A backend whose rules differ, as Pango's did in Indic scripts, must cut by `rally-text`'s. A ligature's width is shared among its characters.
 - A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
   the text model does not.
-- The Skia library can answer the same four questions itself (`rs_caret`, `rs_hit`, `rs_range_rects`, `rs_step`;
-  `native/rally-skia/src/stops.rs`, Redesign T1, #874): the rules for cutting clusters by grapheme, joining an accent to its letter
-  and a joined pair's second letter to the first, and for the two places of one position, are written there a second time, worked
-  out once for a paragraph at the first question and kept with it. `rally-tests/rally-text-geometry-compare-test.rkt` holds the
-  two to the same answers on paragraphs drawn by lot. The library's grapheme boundaries are ICU's, and the same test holds them
-  to `rally-text`'s. One caret in a fresh paragraph of 1,000 letters takes a fifth of the time and allocates nothing in Racket
-  (700 KB before). `rs_breaks` gives word, sentence and line boundaries from the same ICU (#877).
+- The rules are in the Skia library (`native/rally-skia/src/stops.rs`, Redesign T1, #874 and #875): cutting clusters by grapheme, joining an
+  accent to its letter and a joined pair's second letter to the first, and the two places of one position. They are worked out once for a
+  paragraph, at the first question, and kept with it (`rs_caret`, `rs_hit`, `rs_range_rects`, `rs_step`). Racket asks and copies no
+  clusters: one caret in a fresh paragraph of 1,000 letters takes a quarter of the time it took, and allocates 0.5 KB instead of 700.
+  `rally-tests/rally-text-geometry-compare-test.rkt` has the same rules in Racket, and holds the library to them on paragraphs drawn by lot.
+  `rs_breaks` gives word, sentence and line boundaries from the same ICU (#877).
+- `layout-line-clusters` is for a program that wants the places of glyphs, and for cutting a label that is too wide. It reads the library's stops (`rs_stops`), which are cut by
+  grapheme already, each time it is asked and nothing holds what it read last. No way of editing asks for it.
 - The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
   (`current-caret-order`).
 - Every control draws its text with it (#164): labels, buttons, list rows, menus, menu titles, tabs, grid cells and
@@ -782,8 +784,7 @@ keys are pure functions over that data, so they are right in any script and agre
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
 - A layout cost about 15 µs for a short label with Pango (#173); Skia's takes 17 µs as a paragraph and 5 as one line of plain ASCII, which the library shapes without one (#748). A
-  line has its width from the backend, and its clusters are read when a caret, a click or a cut first asks for them, which a
-  label seldom does. Those asked for lately are held, some 20,000 letters, since each key asks for the rows in sight again; others only while something uses them. The library lets go of Skia's paragraph once its glyphs are cut (#651): a store
+  line has its width from the backend, and its clusters are read only when they are asked for, and held only while something uses them. The library lets go of Skia's paragraph once its glyphs are cut (#651): a store
   that counts layouts cannot see that one holds 20 KB. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout
   serves a label in every colour. `look.rkt` keeps layouts by text and font, and the places a text may be cut at, in a
   bounded store. A label is laid out once, when it is measured; a list drawn again, a theme switch and a column
@@ -1943,6 +1944,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   layout: one step as drawn or in reading order, the place some rows away at an x, the ends of a row, what is hidden, a table's cells. A `text-flow`
   answers for a wrapped text; one line answers with itself, so `Up` there goes nowhere. So a field and a cell have the undo, words, bidirectional
   caret and composition of the text view, and a password's dots are a line whose places are the letters behind them. What a word is, `base/text-words.rkt` says for all.
+- **Words, sentences and line ends are Unicode's** (#877, #764), from the ICU that Skia carries, with its dictionaries for scripts that write no
+  spaces. A view, a field and a grid choose with `#:words`: `'unicode`, the default; `'programmer`, a run of letters, digits, `_` and `'`, for code;
+  or a procedure. The commands read it from their `view-context`. `base/text-words.rkt` asks for one line at a time and keeps the answers for the last
+  eight. It is under `drawing/`, so `drawing/current-backend.rkt` hands it what asks the library (`drawing/skia/breaks.rkt`), which is opened at the first
+  question; with no library a word is the programmer's, and a sentence its line. The rules are for no language in particular, and know no abbreviations.
+  A text cut in pieces for Skia is cut where a line could end.
   The composition itself is a preedit on `text-view-state` (`view-compose` in `text-editing.rkt`) for the text view, the text field and a grid's cell.
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a

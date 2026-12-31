@@ -19,6 +19,7 @@
 ;;              #:copy #t, #f or (lambda (range) ...)     what Copy copies (copy-rows.rkt): the cells selected, a tab between two and
 ;;                                                        a line for each row; the procedure's string or clip; #f: the application's
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
+;;              #:words 'unicode                          what a word is while a cell is edited, as a text view's
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
 ;;              #:on-column-move (lambda (first last before) ...)   selected columns were dragged by a heading; #f refuses
@@ -77,7 +78,7 @@
 ;; Accessibility: role 'grid with its row and column counts; the rows in view are 'row nodes holding
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
-(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
+(require "../base/contract.rkt" racket/list "../base/geom.rkt" (only-in "../base/text-words.rkt" word-rule/c) "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
          "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../mechanisms/line-editing.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
          (only-in "grid/state.rkt" kept draft-field)
          (only-in "grid/table.rkt" index/c nrows grid-view-text-at grid-view-edit-text-at grid-view-row-label grid-view-takes-text? ncols headings? grid-view-column-width)
@@ -148,6 +149,7 @@
                               [on-row-add #f measure paint accessibility #:contract (or/c #f (takes/c (-> index/c string? any)))]
                               [on-scroll #f #:contract (or/c #f (takes/c (-> (or/c #f grid-range?) any)))]
                               [copy #t #:undescribed #:contract copy/c]
+                              [words 'unicode #:contract word-rule/c]
                               [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
                               [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]
                               [drag-cells #f #:contract (or/c #f (takes/c (-> (or/c 'cells 'rows 'columns) grid-range? (or/c #f drag?))))]

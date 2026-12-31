@@ -12,7 +12,7 @@
   (define t (editor-state-text (text-view-document el)))
   (case n
     [(1) (values p p)]
-    [(2) (word-range t p)]
+    [(2) (word-range t p (property el 'words))]
     [else (define line (rope-offset->line t p)) (define cell (flow-cell-range (flow-of el) p))
           (values (rope-line->offset t line) (min (if cell (cdr cell) (rope-length t)) (add1 (rope-line-end t line))))]))
 

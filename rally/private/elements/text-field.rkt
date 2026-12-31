@@ -23,6 +23,8 @@
 ;; #:problem is for a program that knows by itself what is wrong, and when to say so: the field shows it as it shows its own, whatever is typed.
 ;; #:on-leave is called when the field is left, after its own check, also when nothing was typed (rally #597).
 ;;
+;; #:words says what a word is to the keys and to the second click (base/text-words.rkt): 'unicode, 'programmer or a procedure (rally #877).
+;;
 ;; #:obscured? #t is for a password: a dot is drawn for each character, Copy and Cut do nothing, the keys that go by word
 ;; do not stop at its words, and assistive technology is given the dots.
 ;;
@@ -43,7 +45,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/invalid.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/invalid.rkt" (only-in "../base/text-words.rkt" word-rule/c) racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
          "line-input.rkt" "../drawing/text-layout.rkt"
@@ -219,7 +221,7 @@
 (define (press-at! el x clicks)
   (define-values (st press side)
     (text-input-press (state el) (shown-text el (text-field-text el)) (font el) (scroll-of el) (inner-w el) (- x box-pad-x) clicks
-                      #:obscured? (property el 'obscured?)))
+                      #:obscured? (property el 'obscured?) #:words (property el 'words)))
   (hash-set! (element-data el) 'press press)
   (update! el st side))
 (define (extend-to! el x)
@@ -265,7 +267,7 @@
 (define (edit-by-key! el e)
   (define st (state el))
   (define-values (r side)
-    (field-key st e #:affinity (affinity-of el) #:layout (lambda () (lay (shown-text el (field-text st)) (font el))) #:obscured? (property el 'obscured?)))
+    (field-key st e #:affinity (affinity-of el) #:layout (lambda () (lay (shown-text el (field-text st)) (font el))) #:obscured? (property el 'obscured?) #:words (property el 'words)))
   (take! el r side))
 ;; What Return does, and the action 'submit of a field with #:on-enter. With none, a right value leaves the key to what the
 ;; field is in: a dialog's default button (rally #215).
@@ -274,7 +276,7 @@
         [(property el 'on-enter) (run-callback! el 'on-enter (read-value el (text-field-text el))) #t]
         [else #f]))
 (define (on-edit el e)
-  (define-values (r side) (field-command (state el) (event-type e) #:time (event-time e) #:affinity (affinity-of el) #:obscured? (property el 'obscured?)))
+  (define-values (r side) (field-command (state el) (event-type e) #:time (event-time e) #:affinity (affinity-of el) #:obscured? (property el 'obscured?) #:words (property el 'words)))
   (take! el r side))
 ;; What came of a key or a command (line-editing.rkt): the field's new state, 'paste, #t for used, #f for not.
 (define (take! el r side)
@@ -396,7 +398,7 @@
   #:style-names (#:parts (selection placeholder) #:states (invalid))
   #:keeps '(state for edited? problem scroll affinity)
   #:properties (append look-properties
-                  (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
+                  (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [words 'unicode #:contract word-rule/c] [placeholder "" paint accessibility #:contract string?]
                               [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]
                               [parse #f #:contract (or/c #f (takes/c (-> string? (or/c any/c invalid?))))]
                               [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]

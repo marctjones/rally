@@ -23,7 +23,7 @@
     [else
      (define st (draft-field (edit el)))
      (define-values (r side)
-       (field-key st e #:affinity (grid-state-affinity (state el)) #:layout (lambda () (lay (display-text (field-text st)) (editor-font el)))))
+       (field-key st e #:words (property el 'words) #:affinity (grid-state-affinity (state el)) #:layout (lambda () (lay (display-text (field-text st)) (editor-font el)))))
      (cond [(eq? r 'paste) (paste-draft! el) #t]
            [(eq? r #t) #t]
            [r (update-draft! el r side) #t]
@@ -36,7 +36,7 @@
   (define edit* (event-type e))
   (cond
     [(grid-view-editing? el)
-     (define-values (r side) (field-command (draft-field (edit el)) edit* #:time (event-time e) #:affinity (grid-state-affinity (state el))))
+     (define-values (r side) (field-command (draft-field (edit el)) edit* #:words (property el 'words) #:time (event-time e) #:affinity (grid-state-affinity (state el))))
      (cond [(eq? r 'paste) (paste-draft! el)]
            [(editor-state? r) (update-draft! el r side)])
      #t]

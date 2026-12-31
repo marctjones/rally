@@ -10,7 +10,7 @@
   (define f (flow-of el))
   (define row (flow-row-line-height (flow-place-line (flow-place-at f (text-view-state-top (view el))))))
   ;; an edit starts where a caret can be, also after a program's edit moved this one
-  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties)))
+  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties) (property el 'words)))
 (define (text-view-styles el) (view-context-styles (context el)))
 ;; As what an action's #:enabled? takes, so that a button for the command can say it
 (define (text-view-refusal el command) (let ([why (command-refusal (text-view-document el) command)]) (and why (off-because why))))

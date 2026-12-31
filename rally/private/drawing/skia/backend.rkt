@@ -110,5 +110,5 @@
 (define (along-path p far) (rs-path-along (path-words p) (real->double-flonum far)))
 
 (define skia-backend
-  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
+  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape caret hit range-rects step read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
 (define (open-skia) (or library-problem skia-backend))

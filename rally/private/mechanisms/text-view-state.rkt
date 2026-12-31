@@ -31,10 +31,11 @@
 ;;              'dont-link, 'link-again (the name at the caret that a recognizer found is no link here, or is one after all),
 ;;              'page-break (start a new page here, where the view has pages),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
-;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or
+;;   (view-context document state flow page extend? time styled? typed words)   styled?: the person may style the text. What is typed or
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the style commands
 ;;                          have something to do (#343, #551). typed: the names of a program's own properties that what is
-;;                          typed or pasted as plain text goes on with too, styled? or not (rally #363)
+;;                          typed or pasted as plain text goes on with too, styled? or not (rally #363). words: what a word is in this view,
+;;                          for word-range and the like (base/text-words.rkt, rally #877)
 ;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (view-settle s flow)   s with each end of its selection where a caret can stand, and one from a cell into another as
 ;;                          whole cells
@@ -71,7 +72,7 @@
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                        [extend? boolean?] [time real?] [styled? boolean?] [typed list?])]
+                        [extend? boolean?] [time real?] [styled? boolean?] [typed list?] [words word-rule/c])]
   [view-context-styles (-> view-context? (listof symbol?))]
   [initial-text-view-state text-view-state?]
   [view-selection-from (-> text-view-state? position/c)]
@@ -98,7 +99,8 @@
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
-  [word-range (-> rope? position/c (values position/c position/c))]
+  [word-range (->* (rope? position/c) (word-rule/c) (values position/c position/c))]
+  [sentence-range (-> rope? position/c (values position/c position/c))]
   [rename make-completions completions (-> position/c (listof (or/c string? completion?)) completions?)]
   [completions? (-> any/c boolean?)]
   [completions-from (-> completions? position/c)]

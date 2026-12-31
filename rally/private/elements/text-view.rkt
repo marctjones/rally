@@ -38,6 +38,9 @@
 ;;       #:typed-properties   the names of the program's own text properties, such as an author's colour, that typed text goes on
 ;;                       with when the text it follows has them, as it does with bold (rally #363). '(), the default: typed
 ;;                       text has such a property only inside a range of it
+;;       #:words         what a word is to the keys that go or delete by word, to a double click and to the commands (rally #877): 'unicode, the default, as
+;;                       Unicode has it, with dictionaries for Chinese, Japanese and Thai; 'programmer, a run of letters, digits, _ and ', for code; or
+;;                       a procedure that says whether a character is of a word (base/text-words.rkt)
 ;;       #:change        the transaction that led to the document given with it, from the application (rally #391): the
 ;;                       view's places move by its edits, and its selection, if it has one, becomes the view's
 ;;       #:on-undo       (lambda (command) ...) with 'undo or 'redo, from a key, a menu or a menu bar, for a program that keeps one history of more
@@ -108,7 +111,7 @@
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
 ;; those before it: state, document, column, edge-lines, sheets, geometry, edges, floats, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics; margin, before inlines. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
-(require "../base/contract.rkt" (only-in "../tree/action.rkt" off-because?) "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
+(require "../base/contract.rkt" (only-in "../tree/action.rkt" off-because?) "../base/geom.rkt" "../base/text-lib.rkt" (only-in "../base/text-words.rkt" word-rule/c) "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" carry-edits! text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
@@ -214,6 +217,7 @@
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)]
                             [line-after-table? #t #:undescribed arrange paint accessibility #:contract boolean?] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [typed-properties '() #:contract list?]
+                            [words 'unicode #:contract word-rule/c]
                             [change #f #:undescribed #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-undo #f #:event #t #:contract (or/c #f (takes/c (-> (or/c 'undo 'redo) any)))]

@@ -15,6 +15,7 @@
 ;;   field-select-all  field-undo  field-redo  field-edits
 ;;   field-command          any command of text-editing.rkt by its name: -> what comes of it, and the caret's affinity
 ;;   field-key              what a key does: the same two
+;;                          Both take #:words, what a word is (base/text-words.rkt), for the keys that go by one
 ;;   field-composed         the text with an input method's composition in it, and where the caret and the composition are there
 ;;
 ;; What comes of a command or a key is the next state, #t where it was used with no change of state (a copy), 'paste where the element is to ask for the
@@ -25,7 +26,7 @@
 ;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters, and
 ;; the caret stops only between grapheme clusters (an accented letter, a family emoji): a step or a deletion takes a whole one. Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
-(require "../base/contract.rkt" "../base/text-lib.rkt" (only-in "../tree/keys.rkt" keymap-lookup more-keys? await-more-keys!) (only-in "../tree/key-profile.rkt" default-text-keymap) "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
+(require "../base/contract.rkt" "../base/text-lib.rkt" (only-in "../base/text-words.rkt" word-rule/c) (only-in "../tree/keys.rkt" keymap-lookup more-keys? await-more-keys!) (only-in "../tree/key-profile.rkt" default-text-keymap) "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
 (define pos/c exact-nonnegative-integer?)
 (define breaks/c (or/c 'space 'keep))
 (define time/c (or/c #f real?))
@@ -51,9 +52,9 @@
   [field-edits (-> editor-state? (hash/c symbol? boolean? #:immutable #t))]
   [field-undo (-> editor-state? editor-state?)]
   [field-redo (-> editor-state? editor-state?)]
-  [field-command (->* (editor-state? symbol?) (#:extend? any/c #:time time/c #:affinity affinity/c #:layout laid/c #:obscured? any/c)
+  [field-command (->* (editor-state? symbol?) (#:extend? any/c #:time time/c #:affinity affinity/c #:layout laid/c #:obscured? any/c #:words word-rule/c)
                       (values (or/c editor-state? #t 'paste #f) affinity/c))]
-  [field-key (->* (editor-state? key-event?) (#:affinity affinity/c #:layout laid/c #:obscured? any/c)
+  [field-key (->* (editor-state? key-event?) (#:affinity affinity/c #:layout laid/c #:obscured? any/c #:words word-rule/c)
                   (values (or/c editor-state? #t 'paste #f) affinity/c))]
   [field-composed (-> editor-state? preedit? (values string? pos/c (cons/c pos/c pos/c)))]))
 
@@ -79,21 +80,21 @@
 
 ;; The state as a view of it, and where a command starts from. layout: as line-geometry's.
 (define (view-of st affinity) (struct-copy text-view-state initial-text-view-state [selection (editor-state-selection st)] [affinity affinity] [doing (doing-of st)]))
-(define (context st #:affinity [affinity 'after] #:extend? [extend? #f] #:time [time #f] #:layout [layout #f])
-  (view-context st (view-of st affinity) (line-geometry (editor-state-text st) layout) 1 extend? time #f '()))
+(define (context st #:affinity [affinity 'after] #:extend? [extend? #f] #:time [time #f] #:layout [layout #f] #:words [words 'unicode])
+  (view-context st (view-of st affinity) (line-geometry (editor-state-text st) layout) 1 extend? time #f '() words))
 (define (select st sel [doing #f])
   (state-dispatch st (make-transaction st #:selection sel #:annotations (if doing (list (cons doing-annotation doing)) '()))))
 (define (edited st tr) (or (state-dispatch st tr) st))   ; as it was, where the edit was refused
 
 ;; The commands that one line has. The rest, for several carets, tables, styles and a new line, leave their keys to the element.
 (define line-commands
-  '(left right up down word-back word-forward row-start row-end text-start text-end select-all delete-back delete-forward delete-word-back delete-word-forward
+  '(left right up down word-back word-forward row-start row-end text-start text-end select-all select-sentence delete-back delete-forward delete-word-back delete-word-forward
     delete-to-row-start copy cut paste paste-plain undo redo set-mark swap-ends cancel cut-to-line-end cut-word-forward cut-word-back paste-earlier))
 ;; The words of a password are not shown by where the caret goes, and it is not given away.
 (define (as-obscured name)
   (case name [(word-back) 'text-start] [(word-forward) 'text-end] [(delete-word-back) 'delete-to-row-start] [(delete-word-forward) 'delete-forward]
-    [(copy cut) 'refused] [(cut-to-line-end cut-word-forward) 'delete-to-row-end] [(cut-word-back) 'delete-to-row-start] [else name]))
-(define (field-command st name0 #:extend? [extend? #f] #:time [time #f] #:affinity [affinity 'after] #:layout [layout #f] #:obscured? [obscured? #f])
+    [(select-sentence) 'select-all] [(copy cut) 'refused] [(cut-to-line-end cut-word-forward) 'delete-to-row-end] [(cut-word-back) 'delete-to-row-start] [else name]))
+(define (field-command st name0 #:extend? [extend? #f] #:time [time #f] #:affinity [affinity 'after] #:layout [layout #f] #:obscured? [obscured? #f] #:words [words 'unicode])
   (define name (if obscured? (as-obscured name0) name0))
   (cond
     [(eq? name 'refused) (values #t affinity)]
@@ -103,20 +104,20 @@
      (values (if (= (field-caret st) end) #t (edited st (view-replace (context st #:time time) "" #:from (field-caret st) #:to end #:event 'delete))) 'before)]
     [(not (memq name line-commands)) (values #f affinity)]
     [else
-     (define r ((hash-ref text-commands name) (context st #:affinity affinity #:extend? extend? #:time time #:layout layout)))
+     (define r ((hash-ref text-commands name) (context st #:affinity affinity #:extend? extend? #:time time #:layout layout #:words words)))
      (cond
        [(text-view-state? r) (values (select st (text-view-state-selection r) (text-view-state-doing r)) (text-view-state-affinity r))]
        [(transaction? r) (values (edited st r) 'before)]
        [(memq r '(paste paste-plain)) (values 'paste affinity)]     ; a line has no styles, so its paste is plain already
        [else (values r affinity)])]))
-(define (field-key st e #:affinity [affinity 'after] #:layout [layout #f] #:obscured? [obscured? #f])
+(define (field-key st e #:affinity [affinity 'after] #:layout [layout #f] #:obscured? [obscured? #f] #:words [words 'unicode])
   (define k (key-event-key e))
   (define-values (name extend?) (keymap-lookup (default-text-keymap) k (key-event-mods e)))
   (define-values (r side)
     (cond
       [(more-keys? name) (await-more-keys!) (values #t affinity)]
       [name
-        (field-command st name #:extend? extend? #:time (event-time e) #:affinity affinity #:layout layout #:obscured? obscured?)]
+        (field-command st name #:extend? extend? #:time (event-time e) #:affinity affinity #:layout layout #:obscured? obscured? #:words words)]
       [else (values #f affinity)]))
   (cond [r (values r side)]
         [(and (eq? (key-event-type e) 'key-down) (char? k) (not (char-iso-control? k)) (not (mod? e 'control)) (not (mod? e 'meta))) (values (field-insert st (string k) #:time (event-time e)) 'before)]

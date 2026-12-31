@@ -19,7 +19,7 @@
                  (column #:align 'stretch ((example-make made)))
                  (text "The code" #:style-class 'heading)
                  (text-view (text-document (example-code made)) #:key (list id 'code) #:name (string-append "The code of the " (string-downcase name))
-                            #:read-only? #t #:font code-font #:grow 1)))))
+                            #:read-only? #t #:words 'programmer #:font code-font #:grow 1)))))
 (define (example-tabs entries)
   (tabs #:key 'examples #:name "Widgets" #:grow 1 (for/list ([e (in-list entries)]) (apply example-tab e))))
 

@@ -1,16 +1,23 @@
 #lang racket/base
-;; Text shaped by Skia, for drawing/skia/backend.rkt (layer 0): runs as the words the library takes, and what it answers as lines and
-;; clusters.
+;; Text shaped by Skia, for drawing/skia/backend.rkt (layer 0): runs as the words the library takes, and what it answers as lines,
+;; clusters and the places of carets.
 ;;
 ;;   engine                                 the name in the shaped text it can draw
 ;;   (shape runs width direction indent justify?)   the backend's shape (drawing/drawing-backend.rkt)
+;;   caret  hit  range-rects  step                  the backend's too: they take the handle first
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
-(require "../../base/contract.rkt" racket/list racket/string (only-in racket/math exact-round) (only-in racket/flonum ->fl) ffi/vector
-         "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
-         (only-in "../../base/text-lib.rkt" grapheme-floor))
+(require "../../base/contract.rkt" racket/list racket/string (only-in racket/math exact-round) (only-in racket/flonum ->fl fl->exact-integer) (only-in ffi/unsafe void/reference-sink) ffi/vector
+         "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt" "breaks.rkt"
+         (only-in "../../base/geom.rkt" rect rect?) (only-in "../../base/text-lib.rkt" grapheme-floor))
+(define position/c exact-nonnegative-integer?)
+(define affinity/c (or/c 'before 'after))
 (provide engine
          (contract-out
           [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
+          [caret (-> any/c position/c affinity/c rect?)]
+          [hit (-> any/c real? real? (values position/c affinity/c))]
+          [range-rects (-> any/c position/c position/c (listof rect?))]
+          [step (-> any/c position/c affinity/c (or/c 'left 'right) exact-positive-integer? (values position/c affinity/c boolean?))]
           [handle-id (-> any/c exact-positive-integer?)]))
 (define engine 'skia)
 (define handle-id kept-id)
@@ -58,7 +65,7 @@
 ;; unwrapped line of one look is one run, however many it was given as. So a long paragraph goes to the library in pieces, and every other piece is
 ;; a hundredth of a pixel larger, which keeps Skia from joining them. Texts of up to `most-letters` go as they are.
 (define most-letters 15000)          ; a letter may need two glyphs
-(define cut-space 500)               ; how far back a cut looks for a space: letters that join or kern are better not parted
+(define cut-space 500)               ; how far back a cut looks for where a line can end: letters that join or kern are better not parted
 (define (short-runs runs)
   (if (<= (for/sum ([r (in-list runs)]) (string-length (styled-run-text r))) most-letters)
       runs
@@ -80,16 +87,18 @@
   (define font (styled-run-font r))
   (cond [(box-run? r) r]
         [else (run-with-text r (substring (styled-run-text r) from to) (if larger? (font-with font #:size (+ (font-size font) 1/100)) font))]))
-;; Where to cut text at `most` or before it: after a space, or else between two graphemes. 0 when the text is better left to the next piece.
+;; Where to cut text at `most` or before it: where a line could end, or else between two graphemes. 0 when the text is better left to the next piece.
 (define (cut-before text most)
   (define from (max 0 (- most cut-space)))
-  (or (for/first ([i (in-range most from -1)] #:when (and (char-whitespace? (string-ref text (sub1 i))) (= i (grapheme-floor text i)))) i)
+  ;; a little of what comes after the cut is looked at too: whether a line can end somewhere turns on both sides
+  (define breaks (or (text-breaks 'line (substring text from (min (string-length text) (+ most 50)))) (vector)))
+  (or (for/last ([b (in-vector breaks)] #:when (let ([i (+ from b)]) (and (< from i) (<= i most) (= i (grapheme-floor text i))))) (+ from b))
       (let ([at (grapheme-floor text most)])
         ;; a pile of accents longer than a piece is cut all the same
         (if (and (zero? at) (= most most-letters)) most at))))
+(module+ cutting (provide cut-before))      ; for rally-tests/rally-text-words-test.rkt
 
 (define line-words 7) (define cluster-words 6)
-(define read-last #f)     ; the clusters that were asked for last, held: with 60,000 letters they take 0.2 s to read, and the pointer asks at each move
 (define room (+ 2 (* 10 line-words)))
 (define (shape given width direction indent justify?)
   (define runs (short-runs given))
@@ -106,8 +115,7 @@
   (define n (whole out 0))
   (define words (+ 2 (* line-words n)))
   (define all (if (<= words room) out (let ([v (make-f64vector words)]) (rs-lines id v) v)))
-  (define read (held-weakly (lambda () (read-clusters handle n))))
-  (define (clusters) (set! read-last (read)) read-last)
+  (define clusters (held-weakly (lambda () (read-clusters handle n))))
   (values (= 1.0 (f64vector-ref all 1))
           (for/list ([i (in-range n)])
             (define at (+ 2 (* line-words i)))
@@ -116,11 +124,12 @@
                               (size 4) (size 5) (f64vector-ref all (+ at 6)) (lambda () (vector-ref (clusters) i))))
           handle))
 
-;; For each of n lines, a vector of its clusters in the order they are drawn.
+;; For each of n lines, a vector of its clusters in the order they are drawn, cut by the characters a reader sees.
 (define (read-clusters handle n)
   (define id (kept-id handle))
-  (define v (make-f64vector (max 1 (rs-clusters id (make-f64vector 0)))))
-  (define words (rs-clusters id v))
+  (define v (make-f64vector (max 1 (rs-stops id (make-f64vector 0)))))
+  (define words (rs-stops id v))
+  (void/reference-sink handle)
   (define lines (make-vector n '()))
   (for ([i (in-range (- words cluster-words) -1 (- cluster-words))])
     (define (at k) (f64vector-ref v (+ i k)))
@@ -128,3 +137,43 @@
     (define c (cluster (whole 1) (whole 2) (at 3) (max 0.0 (at 4)) (= 1.0 (at 5))))
     (vector-set! lines (whole 0) (cons c (vector-ref lines (whole 0)))))
   (for/vector #:length n ([cs (in-vector lines)]) (list->vector cs)))
+
+;; ---- the caret ------------------------------------------------------------------------------------
+
+;; Each asks the library, which works the places out at the first question about a paragraph and keeps them. A vector for its answer
+;; is made at each call, for another thread may ask in between. The handle is held until the library has answered.
+(define (unanswered) (error 'skia "where a caret is could not be told: ~a" (rs-problem)))
+(define (bit affinity) (if (eq? affinity 'after) 1 0))
+(define (position-in out) (fl->exact-integer (f64vector-ref out 0)))
+(define (affinity-in out) (if (= 1.0 (f64vector-ref out 1)) 'after 'before))
+
+(define (caret handle pos affinity)
+  (define out (make-f64vector 5))
+  (when (eqv? 0 (rs-caret (kept-id handle) pos (bit affinity) out)) (unanswered))
+  (void/reference-sink handle)
+  (rect (f64vector-ref out 0) (f64vector-ref out 1) 0 (f64vector-ref out 2)))
+
+(define (hit handle x y)
+  (define out (make-f64vector 2))
+  (when (eqv? 0 (rs-hit (kept-id handle) (real->double-flonum x) (real->double-flonum y) out)) (unanswered))
+  (void/reference-sink handle)
+  (values (position-in out) (affinity-in out)))
+
+(define rect-words 4)
+(define most-range-words (* 4 rect-words))     ; a range is seldom more than a few rectangles; one that is more is asked for again
+(define (range-rects handle from to)
+  (define id (kept-id handle))
+  (define few (make-f64vector most-range-words))
+  (define words (rs-range-rects id from to few))
+  (define out (if (<= words most-range-words) few (let ([v (make-f64vector words)]) (rs-range-rects id from to v) v)))
+  (void/reference-sink handle)
+  (when (negative? words) (unanswered))
+  (for/list ([i (in-range 0 words rect-words)])
+    (rect (f64vector-ref out i) (f64vector-ref out (+ i 1)) (f64vector-ref out (+ i 2)) (f64vector-ref out (+ i 3)))))
+
+(define (step handle pos affinity direction n)
+  (define out (make-f64vector 2))
+  (define told (rs-step (kept-id handle) pos (bit affinity) (if (eq? direction 'right) 1 0) n out))
+  (void/reference-sink handle)
+  (when (negative? told) (unanswered))
+  (values (position-in out) (affinity-in out) (eqv? told 1)))

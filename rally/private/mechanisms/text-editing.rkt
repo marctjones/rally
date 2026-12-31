@@ -21,7 +21,8 @@
 (define (view-doing s doing) (struct-copy text-view-state s [doing doing]))
 (define (marking? s) (eq? (text-view-state-doing s) 'marking))
 ;; flow: the geometry, which for a program is a text view's text-flow
-(struct view-context (document state flow page extend? time styled? typed))
+;; words: what a word is (base/text-words.rkt)
+(struct view-context (document state flow page extend? time styled? typed words))
 (define no-others (hasheqv))
 (define initial-text-view-state (text-view-state 0 0 #f 0 (selection-cursor 0) 'after #f no-others #f '() #f #f))
 
@@ -251,8 +252,8 @@
   (define x (goal-of g edge))
   (define-values (gone pos side) (geometry-rows g (text-view-state-caret edge) (text-view-state-affinity edge) x (if (eq? way 'above) -1 1)))
   (if (= gone 0) #t (add-range s (sel-range pos pos) side x)))
-(define (select-word s t)
-  (define-values (from to) (word-range t (text-view-state-caret s)))
+(define (select-word s t words)
+  (define-values (from to) (word-range t (text-view-state-caret s) words))
   (view-move (view-move s from) to 'before #:extend? #t))
 ;; With nothing selected at the main caret, the word at each caret; then the next place that has the main range's text,
 ;; from the text's end on to its start, which becomes the main range.
@@ -271,14 +272,23 @@
                [(taken? m) (loop (cdr m) (or wraps? wrapped?))]
                [else m])))
      (if found (add-range s (sel-range (car found) (cdr found)) 'before) #t)]
-    [else (view-each s (lambda (q) (if (selected? q) q (select-word q t))))]))
+    [else (view-each s (lambda (q) (if (selected? q) q (select-word q t (view-context-words c)))))]))
 ;; Every place that has the main range's text, or that is the word at the main caret.
 (define (select-all-matches c)
   (define s (view-context-state c)) (define t (text-of c))
   (define word? (not (selected? s)))
-  (define-values (from to) (if word? (word-range t (text-view-state-caret s)) (values (view-selection-from s) (view-selection-to s))))
-  (define sel (selection-select-matches t (rope-ref-string t from to) #:near from #:whole-word? word?))
-  (if sel (view-ranges s (selection-ranges sel) (selection-main-index sel)) #t))
+  (define words (view-context-words c))
+  (define-values (from to) (if word? (word-range t (text-view-state-caret s) words) (values (view-selection-from s) (view-selection-to s))))
+  (define (word-itself? m) (let-values ([(a b) (word-range t (car m) words)]) (and (= a (car m)) (= b (cdr m)))))
+  (define all (let ([ms (text-find-all t (rope-ref-string t from to))]) (if word? (filter word-itself? ms) ms)))
+  (define main (index-where all (lambda (m) (>= (car m) from))))
+  (if main (view-ranges s (for/list ([m (in-list all)]) (sel-range (car m) (cdr m))) main) #t))
+;; The sentence the caret is in, or all those that what is selected is in.
+(define (select-sentence c)
+  (define s (view-context-state c)) (define t (text-of c))
+  (define-values (from a) (sentence-range t (view-selection-from s)))
+  (define-values (_from b) (if (selected? s) (sentence-range t (sub1 (view-selection-to s))) (values from a)))
+  (view-move (view-move s from) (max a b) 'before #:extend? #t))
 ;; The main range alone; not for it when there is no other, so that Escape goes on.
 (define (one-selection c)
   (define s (view-context-state c))
@@ -487,7 +497,7 @@
   (define spans
     (for/list ([q (in-list (view-singles s))])
       (define caret (text-view-state-caret q))
-      (define p (edit-end (view-context-flow c) caret (where (text-of c) caret)))
+      (define p (edit-end (view-context-flow c) caret (where c caret)))
       (cons (min p caret) (max p caret))))
   (define what (for/list ([p (in-list spans)] #:when (< (car p) (cdr p))) (document-slice (view-context-document c) (car p) (cdr p))))
   (cond
@@ -605,24 +615,27 @@
                        #:annotations (signed c 'style))]))
 
 (define ((of-one-range command) c) (command (with-state c (uncornered (view-context-state c)))))
+;; Where a move, a deletion or a cut by word from p ends, by the words of the view.
+(define (a-word-back c p) (word-back (text-of c) p (view-context-words c)))
+(define (a-word-forward c p) (word-forward (text-of c) p (view-context-words c)))
 (define text-commands
   (hasheq
    'left (at-each-caret (arrow 'left)) 'right (at-each-caret (arrow 'right))
    'up (at-each-caret (rows-by (lambda (c) -1))) 'down (at-each-caret (rows-by (lambda (c) 1)))
    'page-up (at-each-caret (rows-by (lambda (c) (- (view-context-page c))))) 'page-down (at-each-caret (rows-by view-context-page))
-   'word-back (at-each-caret (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c))))))
-   'word-forward (at-each-caret (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before)))
+   'word-back (at-each-caret (lambda (c) (to c (a-word-back c (text-view-state-caret (view-context-state c))))))
+   'word-forward (at-each-caret (lambda (c) (to c (a-word-forward c (text-view-state-caret (view-context-state c))) 'before)))
    'row-start (at-each-caret row-start) 'row-end (at-each-caret row-end)
    'text-start (of-one-range (lambda (c) (to c 0))) 'text-end (of-one-range (lambda (c) (to c (rope-length (text-of c)) 'before)))
-   'select-all select-all 'set-mark set-mark 'swap-ends swap-ends 'cancel cancel
-   'cut-to-line-end (cut-to line-end 'after) 'cut-word-forward (cut-to word-forward 'after) 'cut-word-back (cut-to word-back 'before)
+   'select-all select-all 'select-sentence (at-each-caret select-sentence) 'set-mark set-mark 'swap-ends swap-ends 'cancel cancel
+   'cut-to-line-end (cut-to (lambda (c p) (line-end (text-of c) p)) 'after) 'cut-word-forward (cut-to a-word-forward 'after) 'cut-word-back (cut-to a-word-back 'before)
    'paste-earlier paste-earlier
    'caret-above (caret-beside 'above) 'caret-below (caret-beside 'below)
    'select-next-match select-next-match 'select-all-matches select-all-matches 'one-selection one-selection
    'delete-back (delete-to (lambda (c p) (geometry-step (view-context-flow c) p 'back)) 'delete)
    'delete-forward (delete-to (lambda (c p) (geometry-step (view-context-flow c) p 'forward)) 'delete)
-   'delete-word-back (delete-to (lambda (c p) (word-back (text-of c) p)) 'delete-word)
-   'delete-word-forward (delete-to (lambda (c p) (word-forward (text-of c) p)) 'delete-word)
+   'delete-word-back (delete-to a-word-back 'delete-word)
+   'delete-word-forward (delete-to a-word-forward 'delete-word)
    'delete-to-row-start (delete-to (lambda (c p) (let-values ([(from _to) (row-now c)]) from)) 'delete-word)
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)

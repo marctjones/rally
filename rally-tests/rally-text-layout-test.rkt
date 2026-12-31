@@ -265,7 +265,8 @@
   (define lazy
     (struct-copy drawing-backend (current-drawing-backend)
       [shape (lambda (runs width direction indent justify?)
-               (values #f (list (make-layout-line 0 2 0 0 20 10 8 (lambda () (error "read")))) 'handle))]))
+               (values #f (list (make-layout-line 0 2 0 0 20 10 8 (lambda () (error "read")))) 'handle))]
+      [hit (lambda (handle x y) (error "read"))]))
   (define l (parameterize ([current-drawing-backend lazy]) (lay-out-text (list (styled-run "ab" plain "black")))))
   (check-equal? (text-layout-width l) 20)
   (draw-text-layout! (image-gfx (make-image 10 10)) l 0 0)

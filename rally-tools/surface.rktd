@@ -582,6 +582,8 @@
     text-view-state-scroll-x text-view-state-selection text-view-state-top text-view-state? view-context-document view-context-extend?
     view-context-flow view-context-page view-context-state view-context-time view-context? view-drop view-map view-move view-replace view-reveal
     view-rows view-scroll view-scroll-fraction view-scroll-to-fraction view-selection-from view-selection-to word-range)
+   ((rally/editor)     ; what a word is, and sentences (#877): new
+    sentence-range view-context-words)
    ((rally/editor)
     at-each-caret completion completion-label completion-text completion? completions completions-choices completions-from completions?
     styled-text->clip text-view-state-others text-view-state-switched view-context-styled? view-context-styles view-context-typed view-paste

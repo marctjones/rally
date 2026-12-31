@@ -16,7 +16,16 @@
 ;;   shape          runs, the width to wrap at or #f, 'ltr, 'rtl or 'auto, the first line's indent, and whether to widen the
 ;;                  spaces of the lines that wrap, so that they fill the width: they wrap where they would without
 ;;                  -> whether the paragraph is right to left, its layout-lines, and a handle. Runs that share one ink
-;;                  have the ink #f, which the drawing gives. The backend sees to letting go of what the handle holds
+;;                  have the ink #f, which the drawing gives. The backend sees to letting go of what the handle holds.
+;;                  A line's clusters are cut by the characters a reader sees (rally-text's graphemes): a ligature is shared out among
+;;                  those that start in it, and an accent is one with its letter
+;; Where a caret can stand in what `shape` made, asked with its handle. Positions are characters of the paragraph, an affinity is 'before or 'after,
+;; and places are from the paragraph's top left corner (text-layout.rkt says what each means):
+;;   caret          handle, position, affinity -> the caret's rectangle, of width 0
+;;   hit            handle, x, y -> the position nearest that point, and its affinity
+;;   range-rects    handle, from, to (no less than from) -> the rectangles the range covers: line by line, each line's from the left, those that touch joined
+;;   step           handle, position, affinity, 'left or 'right, n -> position, affinity and #t: the nth step that way, from 1, each over the next
+;;                  character as drawn; or, when there are fewer steps than n, the place the caret stays at, and #f
 ;;   read-picture   bytes of a file, and how many pixels it may have or #f -> a picture at scale 1, its size as (cons wide high)
 ;;                  when it has more, for which no room is made, or #f when they hold none
 ;;   write-picture  picture, 'png or 'jpeg -> bytes of a file
@@ -56,6 +65,11 @@
      [families (-> (listof string?))]
      [add-font! (-> path? string? boolean?)]
      [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
+     ;; only that they are procedures of so many: a contract's wrapper, made anew at each asking, allocates several times what the answer does, and every key asks
+     [caret (procedure-arity-includes/c 3)]
+     [hit (procedure-arity-includes/c 3)]
+     [range-rects (procedure-arity-includes/c 3)]
+     [step (procedure-arity-includes/c 5)]
      [read-picture (-> bytes? (or/c #f count/c) (or/c #f picture? (cons/c count/c count/c)))]
      [write-picture (-> picture? (or/c 'png 'jpeg) bytes?)]
      [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?) (or/c #f (cons/c cpointer? count/c))) frame?)]
@@ -73,7 +87,7 @@
   [pdf-bytes (-> drawing-backend? document-info? (listof part?) (listof (-> pdf-page?)) bytes?)]
   [pixel-frame->picture (-> (and/c frame? frame-stride) picture?)]))
 
-(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
+(struct drawing-backend (name features families add-font! shape caret hit range-rects step read-picture write-picture make-frame paint read-frame join-paths in-path? along-path start-pdf start-xps))
 (struct frame (backend wide high scale transparent? kind pointer stride own))
 ;; width and height are in points, 72 to the inch, and a unit of the list is one point
 (struct pdf-page (width height ops))

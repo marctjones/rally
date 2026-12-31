@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of the text view, and of what assistive technology is told.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" (only-in "../../rally/test.rkt" accessibility-node-control accessibility-node-action-names accessibility-node-actions accessibility-node-children accessibility-node-id accessibility-node-name accessibility-node-role accessibility-node-states accessibility-node-value accessibility-node? accessibility-nodes headless-frame! headless-key! root-focus!) "../../rally/element.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" (only-in "../../rally/test.rkt" accessibility-node-control accessibility-node-action-names accessibility-node-actions accessibility-node-children accessibility-node-id accessibility-node-name accessibility-node-role accessibility-node-states accessibility-node-value accessibility-node? accessibility-nodes headless-frame! headless-key! headless-root root-focus! root-pointer!) "../../rally/element.rkt")
 (provide (contract-out [text-pages (listof page?)]))
 
 ;; ---- the text view ----------------------------------------------------------------------------------
@@ -100,6 +100,53 @@
                   (click! hl (part el 'wrap)) (focus-on! hl a) (text-view-select! a start start)
                   (headless-key! hl 'down) (expect "the next line" (said el 'place) "Line 3"))))))
 
+;; ---- words (#877) -------------------------------------------------------------------------------------
+
+(define languages "我们今天去图书馆看书。\n私は図書館で本を読みます。\nสวัสดีครับผม\nI don't know foo.bar, snake_case or 1,234.5. Dr. No does.")
+(define (words-view)
+  (define programmer? (signal #f))
+  (define rule (signal-map (lambda (p?) (if p? 'programmer 'unicode)) programmer?))
+  (define selected (signal ""))
+  (define document (signal (text-document languages) #:equal? eq?))
+  (define view
+    (text-view document #:key 'view #:name "Lines in four languages" #:grow 1 #:words rule #:on-change (lambda (d _tr) (signal-set! document d))
+               #:on-selection (lambda (from to) (signal-set! selected (rope-ref-string (editor-state-text (signal-peek document)) from to)))))
+  (column #:gap 8 #:grow 1
+          (row #:gap 12 #:align 'center
+               (switch "A programmer's words" #:key 'programmer #:checked? programmer? #:on-change (lambda (v) (signal-set! programmer? v)))
+               (button "Select the sentence" #:key 'sentence #:focus-on-press? #f #:action (lambda () (text-view-run! view 'select-sentence)))
+               (text (signal-map (lambda (s) (if (string=? s "") "Double-click a word" (format "Selected: ~a" s))) selected) #:key 'selected #:style-class 'secondary))
+          view
+          (text-field "今天天气很好" #:key 'field #:name "The same in a field" #:words rule)))
+
+(define words-page
+  (page 'words "Words" #:icon 'document
+        #:about "What a double click takes, and where the keys that go by word stop: a word as Unicode has it, also where a language writes no spaces, or as a programmer does."
+        #:view words-view
+        #:checks
+        (list
+         (check "a double click takes a word of Chinese, Japanese or Thai, and with the switch the whole run"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define (double-click! position)
+                    (define at (text-view-position-rect v position)) (define box (element-absolute-bounds v))
+                    (define-values (x y) (values (+ (rect-x box) (rect-x at) 3) (+ (rect-y box) (rect-y at) (/ (rect-h at) 2))))
+                    (for* ([clicks '(1 2)] [type '(pointer-down pointer-up)]) (root-pointer! (headless-root hl) type x y #:clicks clicks))
+                    (headless-frame! hl)
+                    (said el 'selected))
+                  (define (start line) (rope-line->offset (editor-state-text (text-view-document v)) line))
+                  (expect "Chinese" (double-click! 2) "Selected: 今天")
+                  (expect "Japanese" (double-click! (+ (start 2) 2)) "Selected: 図書館")
+                  (expect "Thai" (double-click! (start 3)) "Selected: สวัสดี")
+                  (click! hl (part el 'programmer))
+                  (expect "the run" (double-click! 2) "Selected: 我们今天去图书馆看书")))
+         (check "a sentence is selected by a command"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (text-view-select! v 3 3)
+                  (click! hl (part el 'sentence))
+                  (expect "the first line" (said el 'selected) "Selected: 我们今天去图书馆看书。"))))))
+
 ;; ---- accessibility ----------------------------------------------------------------------------------
 
 (define (accessibility-view)
@@ -189,4 +236,4 @@
                   (expect "pressed" (said el 'saved) "Saved 1 times"))))
         #:gaps '()))
 
-(define text-pages (list text-pg accessible))
+(define text-pages (list text-pg words-page accessible))

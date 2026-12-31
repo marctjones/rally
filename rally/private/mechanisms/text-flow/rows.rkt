@@ -80,15 +80,15 @@
 
 ;; Where a row's letters end on the right, and where they start on the left; for a row of none, where its caret is.
 (define (flow-row-width r)
-  (define ln (text-row-line r))
-  (define cs (layout-line-clusters ln))
-  (define n (vector-length cs))
-  (max 0 (+ (row-shift r)
-            (if (= n 0) (layout-line-x ln) (let ([c (vector-ref cs (sub1 n))]) (+ (cluster-x c) (cluster-w c)))))))
+  (define spans (letter-spans r))
+  (max 0 (if (null? spans) (row-origin r) (let ([s (last spans)]) (+ (car s) (cdr s))))))
 (define (flow-row-left r)
+  (define spans (letter-spans r))
+  (if (null? spans) (row-origin r) (caar spans)))
+(define (letter-spans r)
   (define ln (text-row-line r))
-  (define cs (layout-line-clusters ln))
-  (+ (row-shift r) (if (= (vector-length cs) 0) (layout-line-x ln) (cluster-x (vector-ref cs 0)))))
+  (shown-spans (flow-row-piece r) r (layout-line-from ln) (layout-line-to ln)))
+(define (row-origin r) (+ (row-shift r) (layout-line-x (text-row-line r))))
 
 ;; The caret's x on row r. A position another row shows is taken to the nearer end of this one.
 (define (flow-caret-x f r pos [affinity 'after])
