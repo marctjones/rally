@@ -72,6 +72,10 @@ jobs:
           done < runs.txt
           echo "No earlier run has them: they are built now" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # what Racket says of these libraries' functions, and of the systems', against what they are
+  foreign:
+    uses: ./.github/workflows/foreign.yml
+
   build:
     needs: tested
     if: ${{ !cancelled() && !failure() && !needs.tested.outputs.run }}

@@ -22,10 +22,11 @@
 ;;   first, and gives it up again after; without it Racket code runs while the collector takes the thread for one that is out
 ;;   of the way. Unlike define-objc-class, objc-block does not add it by itself.
 ;;   (call-block block type arg ...)   calls a block that AppKit gave; type: a _fun type whose first argument is the block
-(require ffi/unsafe ffi/unsafe/atomic (except-in "../../../platform/private/system-objc.rkt" _NSString with-autorelease call-with-autorelease objc-loaded) ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
+(require ffi/unsafe ffi/unsafe/atomic (except-in "../../../platform/private/system-objc.rkt" _NSString with-autorelease call-with-autorelease objc-loaded) (only-in "../../../platform/private/system-library.rkt" define-abi-fact c-type) ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out "../../../platform/private/system-objc.rkt") define-objc-class objc-block)
          guarded define-callback-class completion-block file-block consent-block call-block
          define-appkit define-foundation define-cf define-cg define-carbon
+         define-abi-fact c-type
          _CGFloat _NSInteger _NSUInteger
          (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
          (struct-out NSRange) _NSRange NSNotFound
@@ -124,9 +125,10 @@
                 (hash-remove! blocks keep)
                 (guarded (void) (proc yes? (and problem (with-autorelease (ns->string (tell problem localizedDescription)))))))
               #:keep keep))
-;; A block's function is its third word, after its class and its flags.
+;; Where a block has its function. Its layout is in clang's "Block Implementation Specification", and in no header.
+(define-abi-fact BLOCK-FUNCTION 16 #:c "offsetof(rally::block_literal, invoke)")
 (define (call-block block type . arguments)
-  (apply (cast (ptr-ref block _pointer 2) _pointer type) block arguments))
+  (apply (cast (ptr-ref block _pointer 'abs BLOCK-FUNCTION) _pointer type) block arguments))
 
 ;; ---- keys -------------------------------------------------------------------------------------------
 

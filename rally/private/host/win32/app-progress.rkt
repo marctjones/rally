@@ -11,9 +11,9 @@
 (define CLSID_TaskbarList (guid "56FDF344-FD6D-11D0-958A-006097C9A090"))
 (define IID_ITaskbarList3 (guid "EA1AFB91-9E28-4B86-90E9-9F8A5EEFAF1D"))
 (define COINIT_APARTMENTTHREADED 2)
-(define init! (com-call 3))
-(define set-value! (com-call 9 _HWND _uint64 _uint64))
-(define set-state! (com-call 10 _HWND _int))
+(define init! (com-call 3 'ITaskbarList3::HrInit))
+(define set-value! (com-call 9 'ITaskbarList3::SetProgressValue _HWND _uint64 _uint64))
+(define set-state! (com-call 10 'ITaskbarList3::SetProgressState _HWND _int))
 (define TBPF_NOPROGRESS 0) (define TBPF_INDETERMINATE 1) (define TBPF_NORMAL 2)
 
 (define taskbar 'unasked)

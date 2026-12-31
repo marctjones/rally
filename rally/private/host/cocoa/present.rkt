@@ -149,8 +149,8 @@
           (CGImageRelease img)))
 
 (define (cgimage-argb img pw ph x y)
-  (define buf (malloc 4 'atomic-interior))      ; Core Graphics keeps its address
-  (memset buf 0 4)
+  (define buf (malloc _uint32 'atomic-interior))  ; Core Graphics keeps its address
+  (memset buf 0 (ctype-sizeof _uint32))
   (define ctx (CGBitmapContextCreate buf 1 1 8 4 color-space
                                      (bitwise-ior kCGBitmapByteOrder32Big kCGImageAlphaPremultipliedFirst)))
   ;; Core Graphics' origin is the bottom left: place the image so pixel (x, y) is at (0, 0)

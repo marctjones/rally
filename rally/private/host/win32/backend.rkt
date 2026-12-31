@@ -300,7 +300,7 @@
        (SetForegroundWindow (wwin-hwnd w))))))
 
 (define (set-dark! w dark?)
-  (define b (malloc 4 'raw))
+  (define b (malloc _BOOL 'raw))
   (ptr-set! b _int (if dark? 1 0))
   (DwmSetWindowAttribute (wwin-hwnd w) DWMWA_USE_IMMERSIVE_DARK_MODE b 4)
   (free b))

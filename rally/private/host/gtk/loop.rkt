@@ -66,7 +66,7 @@
 (define resize-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
 (define close-type (callback-type (_fun _pointer _pointer -> _gboolean) #t))   ; #t: GTK leaves the window open
 (define void-type (callback-type (_fun _pointer _pointer -> _void) (void)))
-(define tick-type (callback-type (_fun _pointer _pointer _pointer -> _gboolean) #f))
+(define tick-type (callback-type (c-type "GtkTickCallback" (_fun _pointer _pointer _pointer -> _gboolean)) #f))
 (define closed-type (callback-type (_fun _pointer _pointer -> _void) (void)))
 (define layout-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
 (define click-type (callback-type (_fun _pointer _int _double _double _pointer -> _void) (void)))
@@ -80,4 +80,4 @@
 (define notify-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
 
 ;; the type of every GAsyncReadyCallback here; its user data is a number
-(define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
+(define async-type (callback-type (c-type "GAsyncReadyCallback" (_fun _pointer _pointer _intptr -> _void)) (void)))

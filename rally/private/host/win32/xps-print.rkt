@@ -33,19 +33,22 @@
 (define (xps-prints?) (and start! open-provider! write-ticket! close-provider! make-stream! #t))
 
 (define PRINT-SCHEMA 1) (define WHOLE-JOB 2) (define INFINITE #xFFFFFFFF) (define XPS_JOB_COMPLETED 1)
-(define write! (com-method 4 _pointer _uint32 _pointer))
-(define close! (com-method 5))                    ; IXpsPrintJobStream's
-(define seek! (com-method 5 _int64 _uint32 _pointer))
-(define copy-to! (com-method 7 _pointer _uint64 _pointer _pointer))
-(define cancel! (com-method 3))
-(define status! (com-method 4 _pointer))
+(define write! (com-method 4 'IXpsPrintJobStream::Write _pointer _uint32 _pointer))
+(define close! (com-method 5 'IXpsPrintJobStream::Close))                    ; IXpsPrintJobStream's
+(define seek! (com-method 5 'IStream::Seek _int64 _uint32 _pointer))
+(define copy-to! (com-method 7 'IStream::CopyTo _pointer _uint64 _pointer _pointer))
+(define cancel! (com-method 3 'IXpsPrintJob::Cancel))
+(define status! (com-method 4 'IXpsPrintJob::GetJobStatus _pointer))
 (define piece (* 1024 1024))
 
 (define (ok? hr) (>= hr 0))
 (define (kept bs) (define p (malloc (max 1 (bytes-length bs)) 'raw)) (memcpy p bs (bytes-length bs)) p)
-(define (answers) (define p (malloc 32 'raw)) (memset p 0 32) p)      ; what calls write their answers to: four pointers, or six numbers of 32 bits
+(define-abi-fact STATUS-SIZE 24 #:c "sizeof(XPS_JOB_STATUS)")
+(define-abi-fact STATUS-COMPLETION 16 #:c "offsetof(XPS_JOB_STATUS, completion)")
+(define answers-size (max STATUS-SIZE (* 4 (ctype-sizeof _pointer))))
+(define (answers) (define p (malloc answers-size 'raw)) (memset p 0 answers-size) p)      ; what calls write their answers to: four pointers, or a job's status
 (define (pointer out n) (ptr-ref out _pointer n))
-(define (place out n) (ptr-add out (* 8 n)))
+(define (place out n) (ptr-add out (* (ctype-sizeof _pointer) n)))
 
 (define (xps-job printer title output mode)
   (define-values (job to ended) (values #f #f #f))      ; the job, its document's stream, and the event that says it has ended
@@ -69,7 +72,7 @@
         [(and mode (not settings)) 'not-started]
         [else
          (set! ended (make-event #f 1 0 #f))
-         (memset out 0 24)
+         (memset out 0 answers-size)
          (define started? (ok? (start! name* title* output* #f ended #f 0 (place out 0) (place out 1) (if settings (place out 2) #f))))
          (cond
            [started?
@@ -100,7 +103,7 @@
               (define sent? (and whole? (ok? (close! to))))
               (unless sent? (cancel! job))
               (wait! ended INFINITE)
-              (define printed? (and (ok? (status! job out)) (= XPS_JOB_COMPLETED (ptr-ref out _int32 4)) sent?))
+              (define printed? (and (ok? (status! job out)) (= XPS_JOB_COMPLETED (ptr-ref out _int32 'abs STATUS-COMPLETION)) sent?))
               (com-release! to)
               (com-release! job)
               (close-handle! ended)

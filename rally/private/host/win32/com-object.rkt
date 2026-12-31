@@ -2,22 +2,23 @@
 ;; COM objects that Racket makes, and plain calls to others (layer 3, Windows only; rally #311).
 ;;
 ;;   (com-class iid method ...)        what an object of one interface does, besides IUnknown's three. method: a procedure
-;;                                     (state argument ...), foreign-callback's type for it as com-type makes one, in pairs
+;;                                     (state argument ...), foreign-callback's type for it as com-type makes one, in pairs. Before
+;;                                     each may stand its name in the headers, 'IDropTarget::Drop, by which it is checked against them
 ;;   (com-type argument-type ...)      the type of a method that answers an HRESULT
 ;;   (com-make class state)            an object with one reference, the maker's. Its methods get state first. Windows gives
 ;;                                     back its own references; the memory goes with the last one
 ;;   (com-create clsid iid)            an object of Windows', in this process; or #f
-;;   (com-call index type ...)         a procedure (object argument ... -> HRESULT)
+;;   (com-call index name type ...)    a procedure (object argument ... -> HRESULT). name: as 'IDataObject::GetData; it may be left out
 ;;   (com-keep! object)                one reference more. com.rkt's com-release! is for OS threads; (com-give-back! object) here
 ;;
 ;; All of it is for the thread that has the windows. These calls are not #:blocking?, as com.rkt's are: while one is answered,
 ;; Windows may call methods and window procedures of ours. So what they are given must not move ('atomic-interior or 'raw).
 (require (rename-in racket/contract/base [-> c:->]) racket/list ffi/unsafe "ffi.rkt" (only-in "com.rkt" guid) "../native/callback.rkt")
-(provide (contract-out [com-class (->* (cpointer?) #:rest (listof (or/c procedure? callback-type?)) com-class?)]
+(provide (contract-out [com-class (->* (cpointer?) #:rest (listof (or/c symbol? procedure? callback-type?)) com-class?)]
                        [com-type (->* () #:rest (listof ctype?) callback-type?)]
                        [com-make (c:-> com-class? any/c cpointer?)]
                        [com-create (c:-> cpointer? cpointer? (or/c #f cpointer?))]
-                       [com-call (->* (exact-nonnegative-integer?) #:rest (listof ctype?) procedure?)]
+                       [com-call (->* (exact-nonnegative-integer?) #:rest (listof (or/c symbol? ctype?)) procedure?)]
                        [com-keep! (c:-> cpointer? any)]
                        [com-give-back! (c:-> cpointer? any)]))
 
@@ -31,8 +32,8 @@
                                       -> (and (not (negative? result)) object)))
 (define CLSCTX_INPROC_SERVER 1)
 (define (com-create clsid iid) (CoCreateInstance clsid #f CLSCTX_INPROC_SERVER iid))
-(define (com-call index . types)
-  (define type (_cprocedure (cons _pointer types) _HRESULT))
+(define (com-call index . name+types)
+  (define type (_cprocedure (cons _pointer (filter ctype? name+types)) _HRESULT))
   (lambda (object . arguments) (apply (ptr-ref (ptr-ref object _pointer) type index) object arguments)))
 (define com-keep! (com-call 1))
 (define com-give-back! (com-call 2))
@@ -70,7 +71,7 @@
     (ptr-set! out _intptr (if known? address 0))
     (cond [known? (keep address) S_OK] [else E_NOINTERFACE]))
   (define own
-    (let loop ([methods methods])
+    (let loop ([methods (filter-not symbol? methods)])
       (if (null? methods) '()
           (let ([method (first methods)])
             (cons (foreign-callback (lambda (address . arguments) (apply method (object-state (hash-ref objects address)) arguments))

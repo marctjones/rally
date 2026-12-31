@@ -2,21 +2,22 @@
 ;; Calls to the methods of a COM object (layer 3), fit for an OS thread that is no Racket thread
 ;; (dialogs.rkt): ffi/unsafe/com keeps its objects with custodians and finalizers, which need one.
 ;;
-;;   (com-method index arg-type ...)   a procedure (object arg ... -> HRESULT) that calls the method at
+;;   (com-method index name arg-type ...)   name: the header's, as 'IFileOpenDialog::Show, by which the call is checked against it
+;;       (rally-tools/foreign-check.rkt); it may be left out. Gives a procedure (object arg ... -> HRESULT) that calls the method at
 ;;       index in the object's table, 0 being QueryInterface. The call is #:blocking?, as it may show a
 ;;       dialog or ask the network: every pointer given must be to memory that does not move ('raw)
 ;;   (com-release! object)             gives the object back
 ;;   (guid "D57C7288-...")             the GUID in raw memory, kept for the process
 (require "../../../platform/private/system-library.rkt" (rename-in racket/contract/base [-> c:->]) ffi/unsafe)
-(provide (contract-out [com-method (->* (exact-nonnegative-integer?) #:rest (listof ctype?) procedure?)]
+(provide (contract-out [com-method (->* (exact-nonnegative-integer?) #:rest (listof (or/c symbol? ctype?)) procedure?)]
                        [com-release! procedure?]   ; flat, as com-method's result: a wrapper would run on the OS thread
                        [guid (c:-> #px"^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$" cpointer?)]))
 
 ;; Racket makes the code for a type of call when an address first gets that type. That must happen here, on
 ;; Racket's thread, so any address gets it now; the OS thread then only wraps the real one.
 (define any-address (malloc 1 'raw))
-(define (com-method index . arg-types)
-  (define type (_cprocedure (cons _pointer arg-types) _int32 #:blocking? #t))
+(define (com-method index . name+types)
+  (define type (_cprocedure (cons _pointer (filter ctype? name+types)) _int32 #:blocking? #t))
   (void (cast any-address _pointer type))
   (lambda (object . args)
     (apply (ptr-ref (ptr-ref object _pointer) type index) object args)))
@@ -25,11 +26,11 @@
 (define (guid s)
   (define digits (regexp-replace* #rx"-" s ""))
   (define (number from to) (string->number (substring digits from to) 16))
-  (define p (malloc 16 'raw))
-  (ptr-set! p _uint32 0 (number 0 8))
-  (ptr-set! p _uint16 2 (number 8 12))
-  (ptr-set! p _uint16 3 (number 12 16))
-  (for ([i (in-range 8)]) (ptr-set! p _uint8 (+ 8 i) (number (+ 16 (* 2 i)) (+ 18 (* 2 i)))))
+  (define bs
+    (bytes-append (integer->integer-bytes (number 0 8) 4 #f #f) (integer->integer-bytes (number 8 12) 2 #f #f) (integer->integer-bytes (number 12 16) 2 #f #f)
+                  (apply bytes (for/list ([i (in-range 16 32 2)]) (number i (+ i 2))))))
+  (define p (malloc (bytes-length bs) 'raw))
+  (memcpy p bs (bytes-length bs))
   p)
 
 (module+ test

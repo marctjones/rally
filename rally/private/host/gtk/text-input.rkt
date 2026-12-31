@@ -92,7 +92,7 @@
       (cond [l (define a (cast (ptr-ref l _pointer 0) _pointer _PangoAttribute-pointer))
                (define mark (list (ptr-ref (PangoAttribute-class a) _int) (min end (PangoAttribute-start a)) (min end (PangoAttribute-end a))))
                (pango_attribute_destroy a)
-               (cons mark (loop (ptr-ref l _pointer 1)))]
+               (cons mark (loop (ptr-ref l _pointer 'abs NEXT-AT)))]
             [else '()])))
   (when all (g_slist_free all))
   (define (range type)

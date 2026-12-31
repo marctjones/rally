@@ -186,15 +186,16 @@
 (define-values (ready-fd write-fd)
   (let ([s (malloc 'raw 2 _int)])
     (unless (zero? (c-pipe s)) (error 'rally/host/cocoa "pipe failed"))
-    (begin0 (values (ptr-ref s _int 0) (ptr-ref s _int 1)) (free s))))
+    (define ends (ptr-ref s (_array _int 2)))
+    (begin0 (values (array-ref ends 0) (array-ref ends 1)) (free s))))
 
 ;; The socket's source is on the main run loop only, so AppKit calls this on the main OS thread, while it
 ;; waits in sleep-until-event. That wait is a blocking foreign call, in which Racket has given up its hold
 ;; on the thread; #:async-apply is what makes a callback take it back. postEvent:atStart: is one of the
 ;; few AppKit methods any thread may call, so it would be safe from another thread too.
 (define socket-callback
-  (foreign-callback (lambda () (c-read ready-fd read-buf 1) (post-dummy-event))
-                    (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) -> _void) (void))))
+  (foreign-callback (lambda (_socket _kind _address _data _info) (c-read ready-fd read-buf 1) (post-dummy-event))
+                    (callback-type (c-type "CFSocketCallBack" (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _ulong _pointer _pointer _pointer -> _void)) (void))))
 (define _CFIndex _long)
 (define-cf CFAllocatorGetDefault (_fun -> _pointer))
 (define-cf CFSocketCreateWithNative (_fun _pointer _int _ulong _fpointer _pointer -> _pointer))
@@ -252,7 +253,7 @@
 ;; there too. give-turns does nothing then.
 (define turn-callback
   (foreign-callback (lambda (timer info) (give-turns))
-                    (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer -> _void) (void))))
+                    (callback-type (c-type "CFRunLoopTimerCallBack" (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer -> _void)) (void))))
 (define turn-timer (CFRunLoopTimerCreate #f never turn-interval 0 0 turn-callback #f))
 (CFRunLoopAddTimer (CFRunLoopGetMain) turn-timer kCFRunLoopCommonModes)
 

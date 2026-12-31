@@ -72,7 +72,7 @@
        (define pressed (hash-ref pressed-of (EventHotKeyID-id which) #f))
        (when pressed (queue-event! (host-call pressed))))
      0)
-   (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer _pointer -> _OSStatus) 0)))
+   (callback-type (c-type "EventHandlerProcPtr" (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer _pointer -> _OSStatus)) 0)))
 (define listening? #f)
 (define (listen!)
   (unless listening?

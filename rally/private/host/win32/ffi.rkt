@@ -8,7 +8,7 @@
 ;; On another OS the libraries are absent and every binding raises when called, so the module
 ;; still loads (the layering test and `raco make` read it everywhere).
 (require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define "../native/callback.rkt")
-(provide (all-defined-out))
+(provide (all-defined-out) define-abi-fact c-type)
 
 (define windows? (eq? (system-type 'os) 'windows))
 (define (lib name) (and windows? (system-library name)))
@@ -55,7 +55,7 @@
 (define-cstruct _MSG ([hwnd _HWND] [message _UINT] [wParam _WPARAM] [lParam _LPARAM] [time _DWORD]
                       [pt _POINT]) #:malloc-mode 'atomic-interior)
 ;; the types of callbacks, each with what one answers when it raises (host/native/callback.rkt)
-(define wndproc-type (callback-type (_wfun #:atomic? #t _HWND _UINT _WPARAM _LPARAM -> _LRESULT) 0))
+(define wndproc-type (callback-type (c-type "WNDPROC" (_wfun #:atomic? #t _HWND _UINT _WPARAM _LPARAM -> _LRESULT)) 0))
 (define-cstruct _WNDCLASSEXW ([cbSize _UINT] [style _UINT] [lpfnWndProc _fpointer] [cbClsExtra _int]
                               [cbWndExtra _int] [hInstance _HINSTANCE] [hIcon _pointer] [hCursor _pointer]
                               [hbrBackground _pointer] [lpszMenuName _pointer] [lpszClassName _pointer]
@@ -73,6 +73,9 @@
 (define-cstruct _ICONINFO ([fIcon _BOOL] [xHotspot _DWORD] [yHotspot _DWORD] [hbmMask _HBITMAP] [hbmColor _HBITMAP])
   #:malloc-mode 'atomic-interior)
 (define-cstruct _TRACKMOUSEEVENT ([cbSize _DWORD] [dwFlags _DWORD] [hwndTrack _HWND] [dwHoverTime _DWORD]) #:malloc-mode 'atomic-interior)
+;; What a data object is asked for and gives (drag.rkt, promised.rkt). hGlobal: or a stream or a storage, as tymed says
+(define-cstruct _FORMATETC ([cfFormat _uint16] [ptd _pointer] [dwAspect _DWORD] [lindex _LONG] [tymed _DWORD]) #:malloc-mode 'atomic-interior)
+(define-cstruct _STGMEDIUM ([tymed _DWORD] [hGlobal _pointer] [pUnkForRelease _pointer]) #:malloc-mode 'atomic-interior)
 (define-cstruct _COMPOSITIONFORM ([dwStyle _DWORD] [ptCurrentPos _POINT] [rcArea _RECT]) #:malloc-mode 'atomic-interior)
 (define-cstruct _CANDIDATEFORM ([dwIndex _DWORD] [dwStyle _DWORD] [ptCurrentPos _POINT] [rcArea _RECT]) #:malloc-mode 'atomic-interior)
 (define-cstruct _MENUITEMINFOW ([cbSize _UINT] [fMask _UINT] [fType _UINT] [fState _UINT] [wID _UINT]
@@ -186,7 +189,7 @@
 (define-user32 SetForegroundWindow (_wfun _HWND -> _BOOL))
 (define-user32 CreateIconIndirect (_wfun _ICONINFO-pointer -> _pointer))
 (define-user32 DestroyIcon (_wfun _pointer -> _BOOL))
-(define monitor-enum-type (callback-type (_wfun #:atomic? #t _pointer _pointer _pointer _LPARAM -> _BOOL) 1))
+(define monitor-enum-type (callback-type (c-type "MONITORENUMPROC" (_wfun #:atomic? #t _pointer _pointer _pointer _LPARAM -> _BOOL)) 1))
 (define-user32 EnumDisplayMonitors (_wfun _pointer _pointer _fpointer _LPARAM -> _BOOL))
 (define-user32 GetMonitorInfoW (_wfun _pointer _MONITORINFO-pointer -> _BOOL))
 (define-user32 GetWindowRect (_wfun _HWND _RECT-pointer -> _BOOL))

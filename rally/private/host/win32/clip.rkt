@@ -149,12 +149,14 @@
 
 ;; Whether a DROPFILES of another program's, whose first number says where its names begin and whose last says whether they are wide,
 ;; has the empty name that ends the list within its memory. Windows' own reader looks for that without an end.
+(define-abi-fact DROPFILES-SIZE 20 #:c "sizeof(DROPFILES)")
+(define-abi-fact DROPFILES-WIDE 16 #:c "offsetof(DROPFILES, fWide)")
 (define (whole-file-list? p size)
-  (and (>= size 20)
-       (let ([unit (if (zero? (ptr-ref p _int32 4)) _uint8 _uint16)])
+  (and (>= size DROPFILES-SIZE)
+       (let ([unit (if (zero? (ptr-ref p _int32 'abs DROPFILES-WIDE)) _uint8 _uint16)])
          (define from (ptr-ref p _uint32 0))
          (define wide (ctype-sizeof unit))
-         (and (>= from 20)
+         (and (>= from DROPFILES-SIZE)
               (let loop ([at from] [ended? #t])
                 (and (<= (+ at wide) size)
                      (let ([zero (zero? (ptr-ref p unit 'abs at))])

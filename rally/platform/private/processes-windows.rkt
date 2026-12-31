@@ -55,8 +55,8 @@
   (call-with-process pid PROCESS_QUERY_LIMITED_INFORMATION running?))
 
 ;; PROCESS_MEMORY_COUNTERS on 64-bit Windows: cb, PageFaultCount, then SIZE_Ts from PeakWorkingSetSize
-(define counters-size 72)
-(define working-set-offset 16)
+(define-abi-fact counters-size 72 #:c "sizeof(PROCESS_MEMORY_COUNTERS)")
+(define-abi-fact working-set-offset 16 #:c "offsetof(PROCESS_MEMORY_COUNTERS, WorkingSetSize)")
 
 (define (memory pid)
   (call-with-process pid PROCESS_QUERY_LIMITED_INFORMATION
@@ -67,12 +67,14 @@
              (and (not (zero? (K32GetProcessMemoryInfo h buf counters-size)))
                   (ptr-ref buf _uint64 'abs working-set-offset)))))))
 
-;; JOBOBJECT_EXTENDED_LIMIT_INFORMATION on 64-bit Windows: LimitFlags at 16, ProcessMemoryLimit at 112
+;; JOBOBJECT_EXTENDED_LIMIT_INFORMATION and JOBOBJECT_ASSOCIATE_COMPLETION_PORT on 64-bit Windows
 (define JobObjectAssociateCompletionPortInformation 7)
 (define JobObjectExtendedLimitInformation 9)
-(define extended-limit-size 144)
-(define limit-flags-offset 16)
-(define process-memory-limit-offset 112)
+(define-abi-fact extended-limit-size 144 #:c "sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)")
+(define-abi-fact limit-flags-offset 16 #:c "offsetof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION, BasicLimitInformation.LimitFlags)")
+(define-abi-fact process-memory-limit-offset 112 #:c "offsetof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION, ProcessMemoryLimit)")
+(define-abi-fact association-size 16 #:c "sizeof(JOBOBJECT_ASSOCIATE_COMPLETION_PORT)")
+(define-abi-fact completion-port-offset 8 #:c "offsetof(JOBOBJECT_ASSOCIATE_COMPLETION_PORT, CompletionPort)")
 (define JOB_OBJECT_LIMIT_PROCESS_MEMORY #x100)
 (define JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE #x2000)
 (define JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT 9)
@@ -93,11 +95,10 @@
     (fail 'launch-worker "SetInformationJobObject (limits)"))
   (define port (CreateIoCompletionPort INVALID_HANDLE_VALUE 0 0 1))
   (when (zero? port) (fail 'launch-worker "CreateIoCompletionPort"))
-  ;; JOBOBJECT_ASSOCIATE_COMPLETION_PORT: CompletionKey, CompletionPort
-  (define assoc (malloc 16 'atomic-interior))
-  (ptr-set! assoc _intptr 0 0)
-  (ptr-set! assoc _intptr 1 port)
-  (when (zero? (SetInformationJobObject job JobObjectAssociateCompletionPortInformation assoc 16))
+  (define assoc (malloc association-size 'atomic-interior))
+  (memset assoc 0 association-size)      ; its key is not read
+  (ptr-set! assoc _intptr 'abs completion-port-offset port)
+  (when (zero? (SetInformationJobObject job JobObjectAssociateCompletionPortInformation assoc association-size))
     (fail 'launch-worker "SetInformationJobObject (completion port)"))
   (values job port))
 

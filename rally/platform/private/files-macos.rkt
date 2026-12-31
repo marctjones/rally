@@ -8,7 +8,7 @@
 ;;   out into an OS async channel, which a Racket thread reads. The stream is stopped from an OS
 ;;   thread, because stopping waits for a callback in flight, which needs Racket's thread free.
 (require racket/list
-         ffi/unsafe "system-objc.rkt" ffi/unsafe/os-thread ffi/unsafe/os-async-channel
+         ffi/unsafe (only-in "system-library.rkt" define-abi-fact c-type) "system-objc.rkt" ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "spawn.rkt")
 (provide macos-files-backend)
 
@@ -51,7 +51,9 @@
 
 ;; ---- cloud placeholders ---------------------------------------------------------------------
 
-;; struct stat (64-bit inodes): st_flags is the uint32 at byte 116 on x86_64 and arm64.
+;; struct stat (64-bit inodes)
+(define-abi-fact stat-size 144 #:c "sizeof(struct stat)")
+(define-abi-fact flags-offset 116 #:c "offsetof(struct stat, st_flags)")
 (define SF_DATALESS #x40000000)
 (define lstat
   (get-ffi-obj (if (eq? (system-type 'arch) 'x86_64) "lstat$INODE64" "lstat") #f
@@ -59,10 +61,10 @@
                (lambda () #f)))
 
 (define (dataless? p)
-  (define buf (malloc 256 'atomic-interior))
+  (define buf (malloc stat-size 'atomic-interior))
   (and lstat
        (zero? (lstat p buf))
-       (not (zero? (bitwise-and (ptr-ref buf _uint32 'abs 116) SF_DATALESS)))))
+       (not (zero? (bitwise-and (ptr-ref buf _uint32 'abs flags-offset) SF_DATALESS)))))
 
 ;; ---- FSEvents -------------------------------------------------------------------------------
 
@@ -82,8 +84,9 @@
 (define-c realpath #f (_fun _path _pointer -> _pointer))
 
 (define callback-type
-  (_fun #:async-apply (lambda (thunk) (thunk))
-        _pointer _pointer _size _pointer _pointer _pointer -> _void))
+  (c-type "FSEventStreamCallback"
+          (_fun #:async-apply (lambda (thunk) (thunk))
+                _pointer _pointer _size _pointer _pointer _pointer -> _void)))
 (define-c FSEventStreamCreate core-services
   (_fun _pointer _fpointer _pointer _pointer _uint64 _double _uint32 -> _pointer))
 (define-c FSEventStreamSetDispatchQueue core-services (_fun _pointer _pointer -> _void))

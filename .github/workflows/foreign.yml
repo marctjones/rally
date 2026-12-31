@@ -1,0 +1,98 @@
+# Holds the types that Rally's sources give foreign functions, structures and numbers against each system's own headers (rally #987):
+# rally-tools/foreign-check.rkt writes a C++ file for each system, and the system's compiler reads it. Nothing of it is run, and no window opens.
+# The jobs name the module and the line that says something else than the header. docs/RELEASING.md, "Foreign calls against the headers".
+#
+# A part of a full round (test.yml) and of the native libraries' builds (libraries.yml). By itself, in about two minutes:
+#   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[tests]=headers'
+name: foreign
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  write:
+    name: headers (write)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: '9.4'
+          variant: CS
+          distribution: minimal
+      - name: What the sources say
+        run: |
+          mkdir foreign
+          for system in linux windows macos rally; do racket rally-tools/foreign-check.rkt --emit $system foreign; done | tee foreign/report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foreign
+          path: foreign
+          if-no-files-found: error
+
+  linux:
+    name: headers (${{ matrix.os }})
+    needs: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: foreign}
+      - name: The headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ pkg-config libgtk-4-dev libsecret-1-dev libcups2-dev libenchant-2-dev libsqlite3-dev libicu-dev
+      - name: What they say
+        run: |
+          g++ -std=c++17 -fsyntax-only -fmax-errors=0 -Wno-deprecated-declarations -Wno-ignored-attributes $(pkg-config --cflags gtk4 libsecret-1 enchant-2 sqlite3) linux.cpp
+      - name: Rally's own libraries
+        if: ${{ !cancelled() }}
+        run: g++ -std=c++17 -fsyntax-only -fmax-errors=0 rally.cpp
+
+  macos:
+    name: headers (macos)
+    needs: write
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: foreign}
+      - name: What they say
+        run: |
+          failed=0
+          for machine in arm64 x86_64; do
+            clang++ -arch $machine -mmacosx-version-min=11.0 -x objective-c++ -std=c++17 -fobjc-exceptions -fsyntax-only -ferror-limit=0 \
+              -Wno-deprecated-declarations -Wno-unguarded-availability-new -Werror=objc-method-access macos.mm || failed=1
+          done
+          exit $failed
+
+  windows:
+    name: headers (windows)
+    needs: write
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: foreign}
+      - name: What they say
+        shell: cmd
+        run: |
+          setlocal enabledelayedexpansion
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          set FAILED=0
+          for %%m in (x64 amd64_arm64) do (
+            cmd /c ""%VS%\VC\Auxiliary\Build\vcvarsall.bat" %%m && cl /nologo /std:c++17 /permissive- /Zs /wd4995 /wd4996 windows.cpp" || set FAILED=1
+          )
+          exit /b !FAILED!

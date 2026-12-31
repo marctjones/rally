@@ -124,11 +124,11 @@
     (define times (cons (- (current-inexact-milliseconds) t0) (strips-draw-times st)))
     (set-strips-draw-times! st (if (> (length times) 240) (take times 240) times))))
 
-(define draw-pointer (foreign-callback draw! (callback-type (_fun _pointer _pointer -> _void) (void))))
+(define draw-pointer (foreign-callback draw! (callback-type (c-type "decltype(GtkWidgetClass::snapshot)" (_fun _pointer _pointer -> _void)) (void))))
 (define set-up-pointer
-  (foreign-callback (lambda (class _data) (ptr-set! class _fpointer 'abs snapshot-at draw-pointer)) (callback-type (_fun _pointer _pointer -> _void) (void))))
-;; Where GtkWidgetClass has it, which holds for all of GTK 4: after GObjectClass, 17 words, it is the 24th function.
-(define snapshot-at (* (+ 17 23) (ctype-sizeof _pointer)))
+  (foreign-callback (lambda (class _data) (ptr-set! class _fpointer 'abs snapshot-at draw-pointer)) (callback-type (c-type "GClassInitFunc" (_fun _pointer _pointer -> _void)) (void))))
+;; Where GtkWidgetClass has it, which holds for all of GTK 4
+(define-abi-fact snapshot-at 320 #:c "offsetof(GtkWidgetClass, snapshot)")
 (define made-type #f)
 (define (area-type)
   (unless made-type

@@ -8,7 +8,7 @@
 ;;   a watchdog thread (watchdog.rkt) reads the worker's physical footprint (ri_phys_footprint, what Activity Monitor
 ;;   calls Memory) every `watchdog-interval` seconds and kills it with SIGKILL once past the limit.
 ;; - launch in the sandbox: the same, of sandbox-exec, which becomes the worker (sandbox.rkt).
-(require ffi/unsafe
+(require ffi/unsafe (only-in "system-library.rkt" define-abi-fact)
          "../processes.rkt" "processes-unix.rkt" "sandbox.rkt" "watchdog.rkt")
 (provide macos-processes-backend)
 
@@ -16,11 +16,12 @@
 (define proc_pid_rusage
   (and libproc (get-ffi-obj "proc_pid_rusage" libproc (_fun _int _int _pointer -> _int) (lambda () #f))))
 (define RUSAGE_INFO_V0 0)
-(define resident-offset 64)       ; struct rusage_info_v0: ri_uuid[16], six uint64, ri_wired_size,
-(define footprint-offset 72)      ; then ri_resident_size and ri_phys_footprint
+(define-abi-fact usage-size 96 #:c "sizeof(struct rusage_info_v0)")
+(define-abi-fact resident-offset 64 #:c "offsetof(struct rusage_info_v0, ri_resident_size)")
+(define-abi-fact footprint-offset 72 #:c "offsetof(struct rusage_info_v0, ri_phys_footprint)")
 
 (define (rusage pid offset)
-  (define buf (malloc 128 'atomic-interior))
+  (define buf (malloc usage-size 'atomic-interior))
   (and proc_pid_rusage (positive? pid)
        (zero? (proc_pid_rusage pid RUSAGE_INFO_V0 buf))
        (ptr-ref buf _uint64 'abs offset)))

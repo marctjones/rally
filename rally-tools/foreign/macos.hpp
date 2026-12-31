@@ -15,3 +15,4 @@
 #include <sys/stat.h>
 #include <unistd.h>
 extern "C" { void *objc_autoreleasePoolPush(void); void objc_autoreleasePoolPop(void *); }   // the runtime gives them out, its headers don't
+namespace rally { struct block_literal { void *isa; int flags; int reserved; void (*invoke)(void *, ...); void *descriptor; }; }   // clang's "Block Implementation Specification"

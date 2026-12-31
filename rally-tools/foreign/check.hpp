@@ -59,6 +59,10 @@ template <class T, class S> struct matches<T, Int<S>> {
     static constexpr bool say() {
         if constexpr (std::is_enum_v<T>) return sizeof(T) == sizeof(S);
         else if constexpr (std::is_integral_v<T>) return !std::is_same_v<T, bool> && sizeof(T) == sizeof(S) && std::is_signed_v<T> == std::is_signed_v<S>;
+#if defined(_WIN32)
+        // a structure as wide as one register comes in one: LARGE_INTEGER, POINTL
+        else if constexpr (std::is_class_v<T> || std::is_union_v<T>) return sizeof(T) == sizeof(S) && sizeof(T) == 8;
+#endif
         else return false;
     }
     static constexpr bool value = say();

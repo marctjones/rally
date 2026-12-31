@@ -3,7 +3,7 @@
 ;; GTK 4 cannot share a process with GTK 3, so loading this module in a process that has loaded
 ;; racket/gui (GTK 3) on Linux fails: gtk-available? says why without loading GTK.
 (require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define)
-(provide (all-defined-out))
+(provide (all-defined-out) define-abi-fact c-type)
 
 (define (lib name versions) (with-handlers ([exn:fail? (lambda (e) #f)]) (system-library name versions)))
 (define gtk-lib (lib "libgtk-4" '("1" "")))
@@ -40,7 +40,7 @@
 (define-gobject g_signal_handler_disconnect (_fun _pointer _ulong -> _void))
 (define-gobject g_object_unref (_fun _pointer -> _void))
 (define-gobject g_type_name_from_instance (_fun _pointer -> _string/utf-8))
-(define-gobject g_object_new (_fun #:varargs-after 1 _size (_pointer = #f) -> _pointer))   ; without properties
+(define-gobject g_object_new (_fun #:varargs-after 2 _size (_pointer = #f) -> _pointer))   ; without properties
 (define-gobject g_type_from_name (_fun _string/utf-8 -> _size))
 ;; A GType is a gsize. GTypeQuery is the type, its name, and the sizes of its class and of an instance
 (define-cstruct _GTypeQuery ([type _size] [name _pointer] [class-size _uint] [instance-size _uint]) #:malloc-mode 'atomic-interior)
@@ -336,3 +336,5 @@
 (define GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES 3)
 (define GDK_SCROLL_UNIT_SURFACE 1)
 (define G_BUS_TYPE_SESSION 2)
+
+(define-abi-fact NEXT-AT 8 #:c "offsetof(GSList, next)")   ; what a node holds comes first

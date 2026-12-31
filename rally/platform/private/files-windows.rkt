@@ -119,8 +119,8 @@
 (define FILE_FLAG_OVERLAPPED #x40000000)
 (define notify-filter #x5B)               ; file name, dir name, size, last write, creation
 (define buffer-size 65536)                ; the most a network share accepts
-(define overlapped-size 32)               ; OVERLAPPED on 64-bit Windows
-(define hEvent-offset 24)
+(define-abi-fact overlapped-size 32 #:c "sizeof(OVERLAPPED)")
+(define-abi-fact hEvent-offset 24 #:c "offsetof(OVERLAPPED, hEvent)")
 
 (define (directory-changes-watch root deliver!)
   (define h (CreateFileW (path->string root) FILE_LIST_DIRECTORY share-all #f OPEN_EXISTING
@@ -130,7 +130,7 @@
   ;; raw memory: the OS writes into it while Racket's collector may run
   (define buf (malloc buffer-size 'raw))
   (define ov (malloc overlapped-size 'raw))
-  (define got (malloc 4 'raw))
+  (define got (malloc _uint32 'raw))
   (memset ov 0 overlapped-size)
   (ptr-set! ov _intptr 'abs hEvent-offset event)
   (define (queue-read!)

@@ -68,7 +68,7 @@
   (and v (begin0 (and (equal? (g_variant_get_type_string v) "s") (gv-text v)) (g_variant_unref v))))
 
 ;; A callback lives until its answer has come. Freeing it while C runs it is not possible, so the next call lets it go.
-(define reply-type (callback-type (_fun #:atomic? #t _pointer _pointer _pointer -> _void) (void)))
+(define reply-type (callback-type (c-type "GAsyncReadyCallback" (_fun #:atomic? #t _pointer _pointer _pointer -> _void)) (void)))
 (define waiting (make-hasheq))
 (define answered '())
 (define (bus-call! name path interface method arguments on-reply)
@@ -119,7 +119,7 @@
                (when reply (g_variant_unref reply))
                (and reply #t))))
 
-(define signal-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _void) (void)))
+(define signal-type (callback-type (c-type "GDBusSignalCallback" (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _void)) (void)))
 (define listeners (make-hasheqv))   ; id -> its callback, kept for the process: a signal on its way may still call it
 (define (bus-listen! name path interface signal on-signal)
   (define callback (foreign-callback (lambda (conn sender path interface signal arguments data) (on-signal arguments)) signal-type))
@@ -140,8 +140,11 @@
 (define G_DBUS_ERROR_FAILED 0)
 (define-gio g_dbus_connection_emit_signal (_fun _pointer _string _string _string _string _pointer _pointer -> _gboolean))
 
-(define call-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer _pointer -> _void) (void)))
-(define property-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _pointer) #f))
+(define call-type (callback-type (c-type "GDBusInterfaceMethodCallFunc" (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer _pointer -> _void)) (void)))
+(define property-type (callback-type (c-type "GDBusInterfaceGetPropertyFunc" (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _pointer)) #f))
+;; What GLib calls for an object: called for a method, asked for a property; we have none that is set
+(define-abi-fact VTABLE-SIZE 88 #:c "sizeof(GDBusInterfaceVTable)")
+(define-abi-fact GET-PROPERTY-AT 8 #:c "offsetof(GDBusInterfaceVTable, get_property)")
 (define served (make-hasheqv))   ; id -> its callbacks and their table, kept for the process: a call on its way may still come
 (define (bus-serve! path xml interface on-call property)
   (define called
@@ -161,11 +164,10 @@
                                         (begin (ptr-set! problem _pointer (g_error_new_literal (g_dbus_error_quark) G_DBUS_ERROR_FAILED "the program could not answer"))
                                                #f)))
                                   property-type))
-  ;; GDBusInterfaceVTable: the two, one that sets a property, and room for eight more
-  (define table (malloc 'raw (* 11 (ctype-sizeof _pointer))))
-  (memset table 0 (* 11 (ctype-sizeof _pointer)))
-  (ptr-set! table _pointer 0 called)
-  (ptr-set! table _pointer 1 asked)
+  (define table (malloc 'raw VTABLE-SIZE))
+  (memset table 0 VTABLE-SIZE)
+  (ptr-set! table _pointer called)
+  (ptr-set! table _pointer 'abs GET-PROPERTY-AT asked)
   (define info (g_dbus_node_info_lookup_interface (g_dbus_node_info_new_for_xml xml #f) interface))
   (define id (g_dbus_connection_register_object (session-bus) path info table #f #f #f))
   (hash-set! served id (list called asked table))

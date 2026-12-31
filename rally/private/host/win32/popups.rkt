@@ -127,7 +127,7 @@
 
 ;; ---- what it shows ---------------------------------------------------------------------------------------
 (define alpha-blend   ; a BLENDFUNCTION: AC_SRC_OVER, the whole as opaque as its pixels' own alpha says
-  (let ([p (malloc 4 'raw)])
+  (let ([p (malloc _DWORD 'raw)])
     (for ([b (in-list '(0 0 255 1))] [i (in-naturals)]) (ptr-set! p _uint8 i b))
     p))
 (define (popup-pixels! p wide high)

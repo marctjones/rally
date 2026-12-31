@@ -33,8 +33,8 @@
                            (integer->integer-bytes (field 8 12) 2 #f #f)
                            (integer->integer-bytes (field 12 16) 2 #f #f)
                            (apply bytes (for/list ([i (in-range 16 32 2)]) (field i (+ i 2))))))
-  (define p (malloc 16 'raw))
-  (memcpy p bs 16)
+  (define p (malloc (bytes-length bs) 'raw))
+  (memcpy p bs (bytes-length bs))
   p)
 
 (define CLSID_SpellCheckerFactory (guid "7AB36653-1796-484B-BDFA-E74F1DB7C1DC"))
@@ -43,9 +43,10 @@
 
 ;; ---- raw COM --------------------------------------------------------------------------------
 
-;; The method at vtable slot i of a COM object, as a procedure of the given type (object first).
-(define (method obj i type) (cast (ptr-ref (ptr-ref obj _pointer) _pointer i) _pointer type))
-(define (release! obj) (when obj ((method obj 2 (_fun _pointer -> _uint32)) obj)) (void))
+;; The method at vtable slot i of a COM object, as a procedure of the given type (object first). name: the header's, by which
+;; rally-tools/foreign-check.rkt holds the slot and the type against it.
+(define (method obj i _name type) (cast (ptr-ref (ptr-ref obj _pointer) _pointer i) _pointer type))
+(define (release! obj) (when obj ((method obj 2 'IUnknown::Release (_fun _pointer -> _uint32)) obj)) (void))
 
 (define (check-hr who hr)
   (unless (>= hr 0)
@@ -67,7 +68,7 @@
 
 ;; Every string of an IEnumString, which is released after.
 (define (enum-strings e)
-  (define next (method e 3 (_fun _pointer _uint32 (s : (_ptr o _pointer atomic-interior)) (_ptr o _uint32 atomic-interior)
+  (define next (method e 3 'IEnumString::Next (_fun _pointer _uint32 (s : (_ptr o _pointer atomic-interior)) (_ptr o _uint32 atomic-interior)
                                  -> (hr : _int32) -> (values hr s))))
   (begin0
     (let loop ([acc '()])
@@ -88,9 +89,10 @@
     (set! factory f))
   factory)
 
+(define LOCALE_NAME_MAX_LENGTH 85)
 (define (user-language)
-  (define buf (malloc 170 'raw))         ; LOCALE_NAME_MAX_LENGTH wide characters
-  (define n (GetUserDefaultLocaleName buf 85))
+  (define buf (malloc 'raw LOCALE_NAME_MAX_LENGTH _uint16))
+  (define n (GetUserDefaultLocaleName buf LOCALE_NAME_MAX_LENGTH))
   (define bs (make-bytes (* 2 (max 0 (sub1 n)))))
   (memcpy bs buf (bytes-length bs))
   (free buf)
@@ -104,14 +106,14 @@
                (define supported?
                  (call-with-wide tag
                    (lambda (w)
-                     ((method f 4 (_fun _pointer _pointer (b : (_ptr o _int atomic-interior)) -> (hr : _int32) -> (and (>= hr 0) (not (zero? b)))))
+                     ((method f 4 'ISpellCheckerFactory::IsSupported (_fun _pointer _pointer (b : (_ptr o _int atomic-interior)) -> (hr : _int32) -> (and (>= hr 0) (not (zero? b)))))
                       f w))))
                (unless supported?
                  (raise (exn:fail:unsupported (format "spelling: no dictionary for ~a" tag) (current-continuation-marks))))
                (call-with-wide tag
                  (lambda (w)
                    (define-values (hr c)
-                     ((method f 5 (_fun _pointer _pointer (c : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr c)))
+                     ((method f 5 'ISpellCheckerFactory::CreateSpellChecker (_fun _pointer _pointer (c : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr c)))
                       f w))
                    (check-hr "CreateSpellChecker" hr)
                    c)))))
@@ -120,7 +122,7 @@
   (call-with-wide word
     (lambda (w)
       (define-values (hr e)
-        ((method c 5 (_fun _pointer _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) c w))
+        ((method c 5 'ISpellChecker::Suggest (_fun _pointer _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) c w))
       (if (and (>= hr 0) e) (enum-strings e) '()))))
 
 ;; utf16->char: a vector from each UTF-16 index (and the end) to its string position
@@ -132,7 +134,7 @@
     (if (>= (char->integer c) #x10000) (begin (vector-set! v (add1 u) i) (+ u 2)) (add1 u)))
   v)
 
-(define ulong-getter (_fun _pointer (v : (_ptr o _uint32 atomic-interior)) -> (hr : _int32) -> v))
+(define _ulong-getter (_fun _pointer (v : (_ptr o _uint32 atomic-interior)) -> (hr : _int32) -> v))
 
 (define (check text lang suggestions?)
   (define found (check-words text (lambda (words) (check-nonempty words lang suggestions?))))
@@ -146,25 +148,25 @@
   (call-with-wide text
     (lambda (w)
       (define-values (hr errors)
-        ((method c 4 (_fun _pointer _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) c w))
+        ((method c 4 'ISpellChecker::Check (_fun _pointer _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) c w))
       (check-hr "ISpellChecker::Check" hr)
-      (define next (method errors 3 (_fun _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))))
+      (define next (method errors 3 'IEnumSpellingError::Next (_fun _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))))
       (begin0
         (let loop ([acc '()])
           (define-values (hr err) (next errors))
           (cond
             [(not (and (= hr S_OK) err)) (reverse acc)]
             [else
-             (define start ((method err 3 ulong-getter) err))
-             (define len ((method err 4 ulong-getter) err))
-             (define action ((method err 5 ulong-getter) err))
+             (define start ((method err 3 'ISpellingError::get_StartIndex _ulong-getter) err))
+             (define len ((method err 4 'ISpellingError::get_Length _ulong-getter) err))
+             (define action ((method err 5 'ISpellingError::get_CorrectiveAction _ulong-getter) err))
              (define end (min units (+ start len)))
              (define word (substring text (vector-ref index start) (vector-ref index end)))
              (define m
                (case action
                  [(1) (list (vector-ref index start) (vector-ref index end) (if suggestions? (suggest c word) '()))]   ; get suggestions
                  [(2) (define-values (rhr r)                                                       ; replace
-                        ((method err 6 (_fun _pointer (r : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr r))) err))
+                        ((method err 6 'ISpellingError::get_Replacement (_fun _pointer (r : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr r))) err))
                       (list (vector-ref index start) (vector-ref index end)
                             (let ([with (if (and (>= rhr 0) r) (list (take-wide! r)) '())]) (if suggestions? with '())))]
                  [else #f]))                                                                       ; delete: a repeated word
@@ -175,14 +177,14 @@
 (define (languages)
   (define f (the-factory))
   (define-values (hr e)
-    ((method f 3 (_fun _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) f))
+    ((method f 3 'ISpellCheckerFactory::get_SupportedLanguages (_fun _pointer (e : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr e))) f))
   (check-hr "get_SupportedLanguages" hr)
   (enum-strings e))
 
 (define (learn! word lang)
   (define c (checker-for lang))
   (call-with-wide (plain-apostrophes word)
-    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 (_fun _pointer _pointer -> _int32)) c w))))
+    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 'ISpellChecker::Add (_fun _pointer _pointer -> _int32)) c w))))
   (changed! word lang #t))
 
 ;; The checker answers from the old user dictionary until the spelling service has read the new one, a moment after Add or
@@ -211,12 +213,12 @@
 (define (forget! word lang)
   (define c (checker-for lang))
   (define-values (hr c2)
-    ((method c 0 (_fun _pointer _pointer (o : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr o))) c IID_ISpellChecker2))
+    ((method c 0 'IUnknown::QueryInterface (_fun _pointer _pointer (o : (_ptr o _pointer atomic-interior)) -> (hr : _int32) -> (values hr o))) c IID_ISpellChecker2))
   (unless (and (>= hr 0) c2)
     (raise (exn:fail:unsupported "forget-word!: this Windows has no ISpellChecker2 (Windows 10 or later)"
                                  (current-continuation-marks))))
   (call-with-wide (plain-apostrophes word)
-    (lambda (w) (check-hr "ISpellChecker2::Remove" ((method c2 17 (_fun _pointer _pointer -> _int32)) c2 w))))
+    (lambda (w) (check-hr "ISpellChecker2::Remove" ((method c2 17 'ISpellChecker2::Remove (_fun _pointer _pointer -> _int32)) c2 w))))
   (release! c2)
   (changed! word lang #f))
 

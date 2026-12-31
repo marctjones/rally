@@ -35,16 +35,18 @@
   (ptr-set! p _byte (bytes-length bs) 0)
   p)
 
-;; SecretSchema on LP64: name (8), flags (4 + 4 padding), 32 attributes of {name 8, type 4 + 4}, then
-;; an int and seven pointers reserved: 592 bytes, the unused attributes NULL.
-(define schema-size 592)
+;; SecretSchema on LP64: its name, flags, and 32 attributes of a name and a type, the unused ones NULL.
+(define-abi-fact schema-size 592 #:c "sizeof(SecretSchema)")
+(define-abi-fact first-attribute 16 #:c "offsetof(SecretSchema, attributes[0])")
+(define-abi-fact second-attribute 32 #:c "offsetof(SecretSchema, attributes[1])")
+(define-abi-fact message-offset 8 #:c "offsetof(GError, message)")
 (define schema
   (and libsecret
        (let ([p (malloc schema-size 'raw)])
          (memset p 0 schema-size)
-         (ptr-set! p _pointer 'abs 0 (c-string "org.racket-lang.rally.Credential"))
-         (ptr-set! p _pointer 'abs 16 (c-string "service"))   ; type 0 = SECRET_SCHEMA_ATTRIBUTE_STRING
-         (ptr-set! p _pointer 'abs 32 (c-string "account"))
+         (ptr-set! p _pointer (c-string "org.racket-lang.rally.Credential"))
+         (ptr-set! p _pointer 'abs first-attribute (c-string "service"))   ; type 0 = SECRET_SCHEMA_ATTRIBUTE_STRING
+         (ptr-set! p _pointer 'abs second-attribute (c-string "account"))
          p)))
 
 (define (unavailable)
@@ -67,7 +69,7 @@
      (define result (proc table err))
      (define e (ptr-ref err _pointer))
      (when e
-       (define msg (bytes->string/utf-8 (cast (ptr-ref e _pointer 'abs 8) _pointer _bytes) #\?))
+       (define msg (bytes->string/utf-8 (cast (ptr-ref e _pointer 'abs message-offset) _pointer _bytes) #\?))
        (g_error_free e)
        (raise (exn:fail (format "~a: the Secret Service refused: ~a" who msg) (current-continuation-marks))))
      result)

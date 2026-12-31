@@ -5,6 +5,9 @@
 #     -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-sandbox-test.rkt rally-tests/*key*-test.rkt'
 #   On the default branch it compiles everything first, for the cache that other branches start from.
 #
+#   With -f 'inputs[tests]=headers', and nothing else, it only holds the types of Rally's foreign calls against each system's headers
+#   (foreign.yml), which a full round does too.
+#
 # A full round: compiles Rally, runs the test suite, opens real windows and sends them input, and takes a picture of each demo.
 # For the commit of a release (docs/RELEASING.md).
 #   the same without inputs[tests], and with one system if only that one is to run again
@@ -59,7 +62,7 @@ env:
 
 jobs:
   quick:
-    if: ${{ inputs.tests && !inputs.install }}
+    if: ${{ inputs.tests && inputs.tests != 'headers' && !inputs.install }}
     name: quick (${{ matrix.system }})
     strategy:
       fail-fast: false
@@ -123,6 +126,10 @@ jobs:
         with:
           name: logs-quick-${{ matrix.system }}
           path: logs
+
+  foreign:
+    if: ${{ !inputs.install && (!inputs.tests || inputs.tests == 'headers') }}
+    uses: ./.github/workflows/foreign.yml
 
   # Nothing is checked out or built before, and no cache is used: what is there is what the commands of the README bring.
   install:

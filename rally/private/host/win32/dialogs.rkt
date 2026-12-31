@@ -138,22 +138,22 @@
 (define IID_IFileOpenDialog (guid "D57C7288-D4AD-4768-BE02-9D969532D960"))
 (define IID_IShellItem (guid "43826D1E-E718-42EE-BC55-A1E261C37BFE"))
 ;; IFileOpenDialog's methods, IShellItemArray's and IShellItem's, by their places in shobjidl_core.h
-(define dialog-show (com-method 3 _HWND))
-(define dialog-set-options! (com-method 9 _DWORD))
-(define dialog-options (com-method 10 _pointer))
-(define dialog-set-folder! (com-method 12 _pointer))
-(define dialog-set-title! (com-method 17 _pointer))
-(define dialog-results (com-method 27 _pointer))
-(define items-count (com-method 7 _pointer))
-(define items-at (com-method 8 _DWORD _pointer))
-(define item-display-name (com-method 5 _uint32 _pointer))
+(define dialog-show (com-method 3 'IFileOpenDialog::Show _HWND))
+(define dialog-set-options! (com-method 9 'IFileOpenDialog::SetOptions _DWORD))
+(define dialog-options (com-method 10 'IFileOpenDialog::GetOptions _pointer))
+(define dialog-set-folder! (com-method 12 'IFileOpenDialog::SetFolder _pointer))
+(define dialog-set-title! (com-method 17 'IFileOpenDialog::SetTitle _pointer))
+(define dialog-results (com-method 27 'IFileOpenDialog::GetResults _pointer))
+(define items-count (com-method 7 'IShellItemArray::GetCount _pointer))
+(define items-at (com-method 8 'IShellItemArray::GetItemAt _DWORD _pointer))
+(define item-display-name (com-method 5 'IShellItem::GetDisplayName _uint32 _pointer))
 (define FOS_NOCHANGEDIR #x8) (define FOS_PICKFOLDERS #x20) (define FOS_FORCEFILESYSTEM #x40)
 (define FOS_ALLOWMULTISELECT #x200) (define FOS_PATHMUSTEXIST #x800)
 (define SIGDN_FILESYSPATH #x80058000)
 (define cancelled-hresult (- #x800704C7 #x100000000))   ; as an HRESULT
 
 (define (folder-dialog hwnd title dir multiple?)
-  (define out (malloc 8 'raw))   ; where each call leaves its answer
+  (define out (malloc _pointer 'raw))   ; where each call leaves its answer
   (define title* (and title (wide-string title)))
   ;; the shell reads no forward slashes
   (define dir* (and dir (wide-string (string-replace dir "/" "\\"))))
@@ -203,7 +203,7 @@
 
 ;; ---- alerts -----------------------------------------------------------------------------------------
 (define _TaskDialogIndirect
-  (_wfun #:blocking? #t _TASKDIALOGCONFIG-pointer _pointer _pointer _pointer -> _HRESULT))
+  (c-type "decltype(TaskDialogIndirect)" (_wfun #:blocking? #t _TASKDIALOGCONFIG-pointer _pointer _pointer _pointer -> _HRESULT)))
 (define INVALID_HANDLE_VALUE (cast -1 _intptr _pointer))
 
 ;; (cons activation-context TaskDialogIndirect) or #f, found once
@@ -271,7 +271,7 @@
                            ttl #f msg det
                            (length buttons) bs (if default (+ first-id default) 0)
                            0 #f 0 #f #f #f #f #f #f #f 0 0))
-  (define pressed (malloc 4 'raw))
+  (define pressed (malloc _int 'raw))
   (ptr-set! pressed _int 0)
   (define first? (not first-made?))
   (set! first-made? #t)

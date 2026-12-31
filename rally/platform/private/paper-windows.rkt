@@ -25,19 +25,23 @@
 (define-spool DocumentPropertiesW (_fun _pointer _pointer _pointer _pointer _pointer _uint32 -> _int32))
 (define-spool ClosePrinter (_fun _pointer -> _int))
 (define DM_OUT_BUFFER 2)
-;; the fields of a DEVMODEW that say the paper, by their places in wingdi.h: which are set, the DMPAPER_ code, and the length
+;; the fields of a DEVMODEW that say the paper: which are set, the DMPAPER_ code, and the length
 ;; and the width in tenths of a millimetre
+(define-abi-fact FIELDS-AT 72 #:c "offsetof(DEVMODEW, dmFields)")
+(define-abi-fact PAPER-AT 78 #:c "offsetof(DEVMODEW, dmPaperSize)")
+(define-abi-fact LENGTH-AT 80 #:c "offsetof(DEVMODEW, dmPaperLength)")
+(define-abi-fact WIDTH-AT 82 #:c "offsetof(DEVMODEW, dmPaperWidth)")
 (define (devmode-paper dm)
-  (define fields (ptr-ref dm _uint32 'abs 72))
+  (define fields (ptr-ref dm _uint32 'abs FIELDS-AT))
   (define (field at) (ptr-ref dm _int16 'abs at))
   (define (has? bit) (not (zero? (bitwise-and fields bit))))
-  (define known (and (has? 2) (memv (field 78) '(1 5 8 9 11)) (dmpaper->paper-size (field 78))))
+  (define known (and (has? 2) (memv (field PAPER-AT) '(1 5 8 9 11)) (dmpaper->paper-size (field PAPER-AT))))
   (define (points tenths) (* tenths 72 (/ 1 254)))
-  (or known (and (has? 4) (has? 8) (positive? (field 80)) (positive? (field 82))
-                 (paper-size-from-points (points (field 82)) (points (field 80))))))
+  (or known (and (has? 4) (has? 8) (positive? (field LENGTH-AT)) (positive? (field WIDTH-AT))
+                 (paper-size-from-points (points (field WIDTH-AT)) (points (field LENGTH-AT))))))
 (define (printer-paper-size)
-  (define name (malloc 1024 'atomic-interior))
-  (define units (malloc 4 'atomic-interior))
+  (define name (malloc 'atomic-interior 512 _uint16))
+  (define units (malloc _uint32 'atomic-interior))
   (ptr-set! units _uint32 512)
   (define printer
     (and GetDefaultPrinterW OpenPrinterW DocumentPropertiesW ClosePrinter
@@ -51,7 +55,7 @@
 
 (define (windows-paper-size) (or (printer-paper-size) (region-paper-size)))
 (define (region-paper-size)
-  (define out (malloc 4 'atomic-interior))
+  (define out (malloc _uint32 'atomic-interior))
   ;; NULL locale name: the user's default locale; with LOCALE_RETURN_NUMBER the answer is a DWORD
   ;; and the buffer's size is counted in WCHARs (2)
   (if (zero? (GetLocaleInfoEx #f (bitwise-ior LOCALE_IPAPERSIZE LOCALE_RETURN_NUMBER) out 2))

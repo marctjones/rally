@@ -28,3 +28,10 @@
 #if __has_include(<icu.h>)
 #include <icu.h>
 #endif
+// Numbers that the headers give as pointers, which no compiler compares: here they are numbers
+#undef MAKEINTRESOURCEW
+#define MAKEINTRESOURCEW(n) (n)
+#define HWND LONG_PTR
+#define HKEY ULONG_PTR
+#define HANDLE LONG_PTR
+#define DPI_AWARENESS_CONTEXT LONG_PTR

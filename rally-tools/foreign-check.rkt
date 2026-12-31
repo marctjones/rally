@@ -117,7 +117,7 @@
             '_fpointer (cons "AnyFunction" "void *") '_f64vector (cons "Items<Real<double>>" "void *")
             '_string (text 1) '_string/utf-8 (text 1) '_string/locale (text 1) '_string/latin-1 (text 1) '_path (text 1) '_file (text 1) '_string/utf-16 (text 2)
             ;; ffi/unsafe/objc's
-            '_id pointer '_Class pointer '_SEL pointer '_Protocol pointer '_BOOL (cons "Bool" "bool"))))
+            '_id pointer '_NSString pointer '_Class pointer '_SEL pointer '_Protocol pointer '_BOOL (cons "Bool" "bool"))))
 
 (define arrows '(-> f:->))
 (define function-heads '(_fun _wfun _cprocedure _icu))
@@ -197,7 +197,7 @@
 (define (with-unknown thunk) (define b (box '())) (define text (parameterize ([unknown b]) (thunk))) (values text (reverse (unbox b))))
 
 (define (c-name? s) (regexp-match? #px"^[A-Za-z_][A-Za-z0-9_]*$" s))
-(define (said-name v) (match v [(? string?) v] [(list 'quote (? symbol? s)) (symbol->string s)] [_ #f]))
+(define (said-name v) (match v [(? string?) v] [(list 'quote (? symbol? s)) (symbol->string s)] [(list 'if _ _ (? string? v)) v] [_ #f]))
 (define (method-name v) (match v [(list 'quote (? symbol? s)) (regexp-match #px"^(\\w+)::(\\w+)$" (symbol->string s))] [_ #f]))
 (define (number-of v)
   (match v
@@ -285,6 +285,12 @@
           [(list (or 'com-call 'com-method) (? exact-nonnegative-integer? index) name arguments ...)
            (define m (method-name name))
            (when m (method! f (cadr m) (caddr m) index "Int<int32_t>" arguments))]
+          [(list 'method _ (? exact-nonnegative-integer? index) name (? symbol? type))
+           (define m (method-name name))
+           (define form (function-type? type types))
+           (when (and m form)
+             (define-values (_f result arguments) (signature form types))
+             (method! f (cadr m) (caddr m) index result (cdr arguments)))]
           [(list 'com-class _ parts ...)
            (let loop ([parts parts] [index 3])
              (match parts
@@ -484,10 +490,17 @@
       (printf "namespace rally {\n")
       ;; structures first, those of a module before its functions
       (define-values (first rest) (partition (lambda (e) (eq? (entry-kind e) 'record)) entries))
-      (for ([e (in-list first)]) (put e))
+      (let loop ([left first])
+        (define-values (now later) (partition (lambda (e) (not (for/or ([other (in-list left)]) (and (not (eq? other e)) (uses? e other))))) left))
+        (for ([e (in-list now)]) (put e))
+        (cond [(null? later) (void)]
+              [(null? now) (error 'foreign-check "structures that hold each other: ~a" (map entry-name later))]
+              [else (loop later)]))
       (printf "}\nusing namespace rally;\n")
       (for ([e (in-list rest)]) (put e))))
   (values entries left out-file))
+;; Whether one structure holds another
+(define (uses? e other) (regexp-match? (regexp (string-append "[{;] " (cadr (regexp-match #rx"struct (of_[A-Za-z0-9_]+) " (entry-text other))) " ")) (entry-text e)))
 (define (put e)
   (printf "#line ~a \"~a\"\n~a\n" (place-line (entry-place e)) (place-file (entry-place e)) (entry-text e)))
 

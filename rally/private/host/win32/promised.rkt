@@ -28,15 +28,19 @@
 
 ;; FILEDESCRIPTORW: flags, then what is not read here, the attributes, three times, the size's higher and lower half, and a name
 ;; of 260 units that ends at its zero.
-(define DESCRIPTOR 592)
-(define ATTRIBUTES-AT 36) (define SIZE-AT 64) (define NAME-AT 72) (define NAME-UNITS 260)
+(define-abi-fact DESCRIPTOR-SIZE 592 #:c "sizeof(FILEDESCRIPTORW)")
+(define-abi-fact ATTRIBUTES-AT 36 #:c "offsetof(FILEDESCRIPTORW, dwFileAttributes)")
+(define-abi-fact SIZE-AT 64 #:c "offsetof(FILEDESCRIPTORW, nFileSizeHigh)")
+(define-abi-fact SIZE-LOW-AT 68 #:c "offsetof(FILEDESCRIPTORW, nFileSizeLow)")
+(define-abi-fact NAME-AT 72 #:c "offsetof(FILEDESCRIPTORW, cFileName)")
+(define-abi-fact NAME-UNITS 260 #:c "sizeof(FILEDESCRIPTORW::cFileName) / sizeof(WCHAR)")
 (define attributes-bit 2) (define size-bit 6)     ; bits
 (define directory-bit 4)                 ; a bit too
 (define (read-descriptors bs)
   (define (u32 at) (integer-bytes->integer bs #f #f at (+ at 4)))
-  (define room (max 0 (quotient (- (bytes-length bs) 4) DESCRIPTOR)))
+  (define room (max 0 (quotient (- (bytes-length bs) 4) DESCRIPTOR-SIZE)))
   (for*/list ([i (in-range (if (zero? room) 0 (min room (u32 0))))]
-              [at (in-value (+ 4 (* i DESCRIPTOR)))]
+              [at (in-value (+ 4 (* i DESCRIPTOR-SIZE)))]
               [flags (in-value (u32 at))]
               [end (in-value (for/first ([n (in-range (add1 NAME-UNITS))]
                                          #:when (or (= n NAME-UNITS) (zero? (integer-bytes->integer bs #f #f (+ at NAME-AT (* 2 n)) (+ at NAME-AT (* 2 n) 2)))))
@@ -44,7 +48,7 @@
               #:unless (zero? end))
     (promised (bytes->string/utf-16 (subbytes bs (+ at NAME-AT) (+ at NAME-AT (* 2 end))))
               (and (bitwise-bit-set? flags attributes-bit) (bitwise-bit-set? (u32 (+ at ATTRIBUTES-AT)) directory-bit))
-              (and (bitwise-bit-set? flags size-bit) (+ (* (u32 (+ at SIZE-AT)) (expt 2 32)) (u32 (+ at SIZE-AT 4)))))))
+              (and (bitwise-bit-set? flags size-bit) (+ (* (u32 (+ at SIZE-AT)) (expt 2 32)) (u32 (+ at SIZE-LOW-AT)))))))
 (define (promised-in ref)
   (define bs
     (ref descriptors (lambda (h p size)
@@ -63,11 +67,11 @@
 
 ;; ---- their contents ------------------------------------------------------------------------------------
 
-(define get-data! (com-call 3 _pointer _pointer))
-(define read! (com-call 3 _pointer _ULONG _pointer))
-(define seek! (com-call 5 _int64 _DWORD _pointer))
-(define copy-storage! (com-call 7 _DWORD _pointer _pointer _pointer))
-(define commit! (com-call 9 _DWORD))
+(define get-data! (com-call 3 'IDataObject::GetData _pointer _pointer))
+(define read! (com-call 3 'IStream::Read _pointer _ULONG _pointer))
+(define seek! (com-call 5 'IStream::Seek _int64 _DWORD _pointer))
+(define copy-storage! (com-call 7 'IStorage::CopyTo _DWORD _pointer _pointer _pointer))
+(define commit! (com-call 9 'IStorage::Commit _DWORD))
 (define-ole32 ReleaseStgMedium (_wfun _pointer -> _void))
 (define-ole32 StgCreateDocfile (_wfun _pointer _DWORD _DWORD (storage : (_ptr o _pointer atomic-interior)) -> (result : _HRESULT)
                                       -> (and (not (negative? result)) storage)))
@@ -75,25 +79,22 @@
 (define TYMED_HGLOBAL 1) (define TYMED_ISTREAM 4) (define TYMED_ISTORAGE 8)
 (define (zeroed n) (define p (malloc n 'atomic-interior)) (memset p 0 n) p)
 
-;; The medium with the contents of the file at this index, or #f. FORMATETC: format, no device, the content, the index, the media
+;; The medium with the contents of the file at this index, or #f
+(define DVASPECT_CONTENT 1)
 (define (medium-of object index)
-  (define wanted (zeroed 32))
-  (ptr-set! wanted _uint16 contents)
-  (ptr-set! wanted _uint32 4 1)
-  (ptr-set! wanted _int32 5 index)
-  (ptr-set! wanted _uint32 6 (bitwise-ior TYMED_HGLOBAL TYMED_ISTREAM TYMED_ISTORAGE))
-  (define medium (zeroed 24))
+  (define wanted (make-FORMATETC contents #f DVASPECT_CONTENT index (bitwise-ior TYMED_HGLOBAL TYMED_ISTREAM TYMED_ISTORAGE)))
+  (define medium (make-STGMEDIUM 0 #f #f))
   (and (not (negative? (get-data! object wanted medium))) medium))
 
 (define piece (* 64 1024))
 (define (write-contents! medium size path)
-  (define kind (ptr-ref medium _uint32))
-  (define given (ptr-ref medium _pointer 1))
+  (define kind (STGMEDIUM-tymed medium))
+  (define given (STGMEDIUM-hGlobal medium))
   (cond
     [(not given) #f]
     [(= kind TYMED_ISTREAM)
      (define buffer (zeroed piece))
-     (define count (zeroed 4))
+     (define count (zeroed (ctype-sizeof _ULONG)))
      (call-as-atomic (lambda () (seek! given 0 0 #f)))    ; some give it where they stopped writing
      (call-with-output-file path
        (lambda (out)
@@ -167,11 +168,11 @@
 (module+ test
   (require rackunit)
   (define (descriptor name #:folder? [folder? #f] #:size [size #f])
-    (define bs (make-bytes DESCRIPTOR))
+    (define bs (make-bytes DESCRIPTOR-SIZE))
     (define (u32! at n) (integer->integer-bytes n 4 #f #f bs at))
     (u32! 0 (bitwise-ior (if folder? 4 0) (if size 64 0)))
     (u32! ATTRIBUTES-AT (if folder? 16 0))
-    (when size (u32! SIZE-AT (quotient size (expt 2 32))) (u32! (+ SIZE-AT 4) (remainder size (expt 2 32))))
+    (when size (u32! SIZE-AT (quotient size (expt 2 32))) (u32! SIZE-LOW-AT (remainder size (expt 2 32))))
     (bytes-copy! bs NAME-AT (string->bytes/utf-16 name))
     bs)
   (define (group count . ds) (apply bytes-append (integer->integer-bytes count 4 #f #f) ds))

@@ -56,7 +56,7 @@
   (define now (read-look))
   (unless (equal? now look) (set! look now) (post! (host-appearance now)) (for ([proc (in-list hearing)]) (proc))))
 
-(define dbus-type (callback-type (_fun _pointer _string _string _string _string _pointer _pointer -> _void) (void)))
+(define dbus-type (callback-type (c-type "GDBusSignalCallback" (_fun _pointer _string _string _string _string _pointer _pointer -> _void)) (void)))
 (define (start-appearance!)
   (define bus (g_bus_get_sync G_BUS_TYPE_SESSION #f #f))
   (when bus

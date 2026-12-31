@@ -47,9 +47,10 @@
 
 ;; ---- writing ---------------------------------------------------------------------------------------------
 
+(define-abi-fact GVALUE-SIZE 24 #:c "sizeof(GValue)")
 (define (value-provider type set-value!)
-  (define v (malloc 'raw 24))   ; a GValue: a GType and two 8-byte unions
-  (memset v 0 24)
+  (define v (malloc 'raw GVALUE-SIZE))
+  (memset v 0 GVALUE-SIZE)
   (g_value_init v type)
   (set-value! v)
   (begin0 (gdk_content_provider_new_for_value v)   ; copies it
@@ -92,7 +93,7 @@
                gdk_drop_read_value_async gdk_drop_read_value_finish))
 
 ;; Every GAsyncReadyCallback here is one function, whose user data is a number: which wait it ends.
-(define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
+(define async-type (callback-type (c-type "GAsyncReadyCallback" (_fun _pointer _pointer _intptr -> _void)) (void)))
 (define waits (make-hasheqv))   ; number -> (object result -> any)
 (define waited 0)
 (define ready
@@ -184,7 +185,7 @@
         [(not node) '()]
         [else
          (define p (g_file_get_path (ptr-ref node _pointer 0)))
-         (define rest (loop (ptr-ref node _pointer 1)))
+         (define rest (loop (ptr-ref node _pointer 'abs NEXT-AT)))
          (if p (cons (begin0 (path->string (cast p _pointer _path)) (g_free p)) rest) rest)])))
   (g_slist_free all)
   (and (pair? paths) paths))

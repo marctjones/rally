@@ -52,7 +52,7 @@
 (define scroll-type (callback-type (_fun _pointer _double _double _pointer -> _gboolean) #f))
 (define click-type (callback-type (_fun _pointer _int _double _double _pointer -> _void) (void)))
 (define event-type (callback-type (_fun _pointer _pointer _pointer -> _gboolean) #f))
-(define tick-type (callback-type (_fun _pointer _pointer _intptr -> _gboolean) #f))
+(define tick-type (callback-type (c-type "GtkTickCallback" (_fun _pointer _pointer _intptr -> _gboolean)) #f))
 
 (define (mods-of state)
   (append (if (positive? (bitwise-and state GDK_SHIFT_MASK)) '(shift) '())

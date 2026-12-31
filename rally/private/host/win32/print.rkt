@@ -72,7 +72,7 @@
     (make-PRINTDLGW (ctype-sizeof _PRINTDLGW) #f #f #f #f PD_RETURNDEFAULT 1 most 1 most 1 #f 0 #f #f #f #f #f #f))
   (define name (wide-string title))
   (define job (make-DOCINFOW (ctype-sizeof _DOCINFOW) name #f #f 0))
-  (define handle (malloc 8 'raw))
+  (define handle (malloc _pointer 'raw))
   (make-dialog
    (lambda ()
      ;; the default printer's settings first, without a dialog, to say in them what paper the pages are for
@@ -101,11 +101,11 @@
 ;; one, #f for any other printer; or #f when they chose none. What Windows made for the name is not freed: nothing says how.
 (define (ask-output names job handle)
   (define p (GlobalLock names))
-  (define output (ptr-add p (* 2 (ptr-ref p _uint16 2))))
+  (define output (named-at p OUTPUT-NAME))
   ;; Print to file is a mark in the dialog, and then the port is this
   (when (for/and ([c (in-list FILE-PORT)] [i (in-naturals)]) (= c (ptr-ref output _uint16 i))) (set-DOCINFOW-lpszOutput! job output))
   (define chosen
-    (if (zero? (OpenPrinterW (ptr-add p (* 2 (ptr-ref p _uint16 1))) handle #f)) 0
+    (if (zero? (OpenPrinterW (named-at p DEVICE-NAME) handle #f)) 0
         (begin0 (StartDocDlgW (ptr-ref handle _pointer) job)
                 (ClosePrinter (ptr-ref handle _pointer)))))
   (GlobalUnlock names)
@@ -117,25 +117,33 @@
 
 (define (wide-at p) (wide->string p (let loop ([n 0]) (if (zero? (ptr-ref p _uint16 n)) n (loop (add1 n))))))
 ;; DEVNAMES: where in it the names of the driver, the printer and the port are, in units
+(define-abi-fact DEVICE-NAME 2 #:c "offsetof(DEVNAMES, wDeviceOffset)")
+(define-abi-fact OUTPUT-NAME 4 #:c "offsetof(DEVNAMES, wOutputOffset)")
+(define (named-at names which) (ptr-add names (* 2 (ptr-ref names _uint16 'abs which))))
 (define (device-name names)
   (define p (GlobalLock names))
-  (begin0 (wide-at (ptr-add p (* 2 (ptr-ref p _uint16 1)))) (GlobalUnlock names)))
-;; DEVMODEW: its own size, and that of what the driver adds
+  (begin0 (wide-at (named-at p DEVICE-NAME)) (GlobalUnlock names)))
+;; DEVMODEW: its own size, and that of what the driver adds; then what says the paper
+(define-abi-fact MODE-SIZE 68 #:c "offsetof(DEVMODEW, dmSize)")
+(define-abi-fact MODE-EXTRA 70 #:c "offsetof(DEVMODEW, dmDriverExtra)")
+(define-abi-fact MODE-FIELDS 72 #:c "offsetof(DEVMODEW, dmFields)")
+(define-abi-fact MODE-ORIENTATION 76 #:c "offsetof(DEVMODEW, dmOrientation)")
+(define-abi-fact MODE-PAPER 78 #:c "offsetof(DEVMODEW, dmPaperSize)")
 (define (mode-bytes handle)
   (define p (GlobalLock handle))
-  (define bs (make-bytes (min (GlobalSize handle) (+ (ptr-ref p _uint16 'abs 68) (ptr-ref p _uint16 'abs 70)))))
+  (define bs (make-bytes (min (GlobalSize handle) (+ (ptr-ref p _uint16 'abs MODE-SIZE) (ptr-ref p _uint16 'abs MODE-EXTRA)))))
   (memcpy bs p (bytes-length bs))
   (GlobalUnlock handle)
   bs)
 
-;; Says the paper in a DEVMODEW, whose fields are at these places in wingdi.h. Paper Windows has no code for stays the printer's.
+;; Says the paper in a DEVMODEW. Paper Windows has no code for stays the printer's.
 (define (set-paper! handle paper landscape?)
   (define mode (and handle (GlobalLock handle)))
   (when mode
     (define code (assq paper '((letter . 1) (legal . 5) (a3 . 8) (a4 . 9) (a5 . 11))))
-    (ptr-set! mode _int16 'abs 76 (if landscape? DMORIENT_LANDSCAPE DMORIENT_PORTRAIT))
-    (when code (ptr-set! mode _int16 'abs 78 (cdr code)))
-    (ptr-set! mode _DWORD 'abs 72 (bitwise-ior (ptr-ref mode _DWORD 'abs 72) DM_ORIENTATION (if code DM_PAPERSIZE 0)))
+    (ptr-set! mode _int16 'abs MODE-ORIENTATION (if landscape? DMORIENT_LANDSCAPE DMORIENT_PORTRAIT))
+    (when code (ptr-set! mode _int16 'abs MODE-PAPER (cdr code)))
+    (ptr-set! mode _DWORD 'abs MODE-FIELDS (bitwise-ior (ptr-ref mode _DWORD 'abs MODE-FIELDS) DM_ORIENTATION (if code DM_PAPERSIZE 0)))
     (GlobalUnlock handle)
     (void)))
 

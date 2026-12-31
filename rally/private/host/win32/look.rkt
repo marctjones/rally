@@ -11,9 +11,10 @@
 
 (define SPI_GETNONCLIENTMETRICS #x0029) (define SPI_GETHIGHCONTRAST #x0042) (define SPI_GETCLIENTAREAANIMATION #x1042)
 (define COLOR_WINDOW 5) (define COLOR_HIGHLIGHT 13)
-(define HIGHCONTRAST-SIZE 16)            ; cbSize, dwFlags and a pointer
-(define NONCLIENTMETRICS-SIZE 504)       ; five LOGFONTWs of 92 bytes among eleven numbers
-(define MESSAGE-FACE 436)                ; where the name in lfMessageFont is
+(define-abi-fact HIGHCONTRAST-SIZE 16 #:c "sizeof(HIGHCONTRASTW)")
+(define-abi-fact HIGHCONTRAST-FLAGS 4 #:c "offsetof(HIGHCONTRASTW, dwFlags)")
+(define-abi-fact NONCLIENTMETRICS-SIZE 504 #:c "sizeof(NONCLIENTMETRICSW)")
+(define-abi-fact MESSAGE-FACE 436 #:c "offsetof(NONCLIENTMETRICSW, lfMessageFont) + offsetof(LOGFONTW, lfFaceName)")
 
 ;; What (get memory) gives, with n bytes that stay in place, zeroed; the first number in them is their size, as Windows asks.
 (define (call-with-sized n get)
@@ -25,7 +26,7 @@
 
 ;; A number the person's settings hold, or #f.
 (define (user-setting path name)
-  (define v (malloc 4 'atomic-interior))
+  (define v (malloc _DWORD 'atomic-interior))
   (call-with-sized 4
     (lambda (n)
       (ptr-set! n _uint32 4)
@@ -37,7 +38,7 @@
 (define (high-contrast?)
   (call-with-sized HIGHCONTRAST-SIZE
     (lambda (p) (and (parameter? SPI_GETHIGHCONTRAST HIGHCONTRAST-SIZE p)
-                     (bitwise-bit-set? (ptr-ref p _uint32 1) 0)))))   ; HCF_HIGHCONTRASTON
+                     (bitwise-bit-set? (ptr-ref p _uint32 'abs HIGHCONTRAST-FLAGS) 0)))))   ; HCF_HIGHCONTRASTON
 ;; "Animation effects" is off
 (define (still?)
   (call-with-sized 4 (lambda (p) (and (parameter? SPI_GETCLIENTAREAANIMATION 0 p) (zero? (ptr-ref p _int))))))

@@ -162,18 +162,22 @@
 (define in-range-bit 1) (define second-button-bit 5) (define canceled-bit 15)
 
 (define (pointer-kind number)
-  (define kind (malloc 4 'atomic-interior))
+  (define kind (malloc _uint32 'atomic-interior))
   (if (zero? (GetPointerType number kind)) 0 (ptr-ref kind _uint32)))
-;; 0 to 1, or #f from a device that measures none. Windows' goes to 1024; info is a POINTER_INFO, which begins the pen's and the
-;; finger's own, and then come their flags, a mask of what is known, and more
-(define info-size 96)
-(define (pressure-in get number mask-bit at)
-  (define info (malloc 256 'atomic-interior))
+;; 0 to 1, or #f from a device that measures none. Windows' goes to 1024; a mask says what is known
+(define-abi-fact PEN-SIZE 120 #:c "sizeof(POINTER_PEN_INFO)")
+(define-abi-fact PEN-MASK-AT 100 #:c "offsetof(POINTER_PEN_INFO, penMask)")
+(define-abi-fact PEN-PRESSURE-AT 104 #:c "offsetof(POINTER_PEN_INFO, pressure)")
+(define-abi-fact TOUCH-SIZE 144 #:c "sizeof(POINTER_TOUCH_INFO)")
+(define-abi-fact TOUCH-MASK-AT 100 #:c "offsetof(POINTER_TOUCH_INFO, touchMask)")
+(define-abi-fact TOUCH-PRESSURE-AT 140 #:c "offsetof(POINTER_TOUCH_INFO, pressure)")
+(define (pressure-in get number size mask-at mask-bit at)
+  (define info (malloc size 'atomic-interior))
   (and (not (zero? (get number info)))
-       (bitwise-bit-set? (ptr-ref info _uint32 'abs (+ info-size 4)) mask-bit)
-       (min 1 (/ (ptr-ref info _uint32 'abs (+ info-size at)) 1024))))
-(define (pen-pressure number) (pressure-in GetPointerPenInfo number 0 8))        ; PEN_MASK_PRESSURE; pressure after the mask
-(define (touch-pressure number) (pressure-in GetPointerTouchInfo number 2 44))   ; TOUCH_MASK_PRESSURE; after two RECTs and an angle
+       (bitwise-bit-set? (ptr-ref info _uint32 'abs mask-at) mask-bit)
+       (min 1 (/ (ptr-ref info _uint32 'abs at) 1024))))
+(define (pen-pressure number) (pressure-in GetPointerPenInfo number PEN-SIZE PEN-MASK-AT 0 PEN-PRESSURE-AT))   ; PEN_MASK_PRESSURE
+(define (touch-pressure number) (pressure-in GetPointerTouchInfo number TOUCH-SIZE TOUCH-MASK-AT 2 TOUCH-PRESSURE-AT))   ; TOUCH_MASK_PRESSURE
 
 ;; ---- a popup that goes -------------------------------------------------------------------------------------------
 (define (pointer-window-closes! p hwnd)

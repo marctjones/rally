@@ -36,7 +36,7 @@
      (define take! (hash-ref jobs n))
      (hash-remove! jobs n)
      (take! dialog result))
-   (callback-type (_fun _pointer _pointer _intptr -> _void) (void))))
+   (callback-type (c-type "GAsyncReadyCallback" (_fun _pointer _pointer _intptr -> _void)) (void))))
 (define (await! take!) (set! job-count (add1 job-count)) (hash-set! jobs job-count take!) job-count)
 
 (define ((print-pages! post! widget-of) window title pages for-paper on-progress done)

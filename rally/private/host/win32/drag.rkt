@@ -51,48 +51,41 @@
 
 ;; ---- an IDataObject ------------------------------------------------------------------------------------
 
-(define get-data! (com-call 3 _pointer _pointer))
-(define set-data! (com-call 7 _pointer _pointer _BOOL))
-(define enumerate! (com-call 8 _DWORD _pointer))
-(define next! (com-call 3 _ULONG _pointer _pointer))
+(define get-data! (com-call 3 'IDataObject::GetData _pointer _pointer))
+(define set-data! (com-call 7 'IDataObject::SetData _pointer _pointer _BOOL))
+(define enumerate! (com-call 8 'IDataObject::EnumFormatEtc _DWORD _pointer))
+(define next! (com-call 3 'IEnumFORMATETC::Next _ULONG _pointer _pointer))
 
 (define TYMED_HGLOBAL 1) (define DVASPECT_CONTENT 1) (define DATADIR_GET 1)
-(define FORMATETC-SIZE 32) (define STGMEDIUM-SIZE 24)
 (define (zeroed n) (define p (malloc n 'atomic-interior)) (memset p 0 n) p)
-(define (format-etc format)
-  (define p (zeroed FORMATETC-SIZE))
-  (ptr-set! p _uint16 format)
-  (ptr-set! p _uint32 4 DVASPECT_CONTENT)
-  (ptr-set! p _int32 5 -1)               ; all of it
-  (ptr-set! p _uint32 6 TYMED_HGLOBAL)
-  p)
+(define (format-etc format) (make-FORMATETC format #f DVASPECT_CONTENT -1 TYMED_HGLOBAL))   ; -1: all of it
 
 ;; Another program tells these, and one that never says it is done would hold the interface.
 (define most-formats 1000)
 (define (object-formats object)
-  (define out (zeroed 8))
+  (define out (zeroed (ctype-sizeof _pointer)))
   (define enumerator (and (not (negative? (enumerate! object DATADIR_GET out))) (ptr-ref out _pointer)))
-  (define p (zeroed FORMATETC-SIZE))
-  (define fetched (zeroed 4))
+  (define p (make-FORMATETC 0 #f 0 0 0))
+  (define fetched (zeroed (ctype-sizeof _ULONG)))
   (cond
     [enumerator
      (begin0
        (let loop ([left most-formats])
          (cond
            [(and (positive? left) (= S_OK (next! enumerator 1 p fetched)))
-            (define device (ptr-ref p _pointer 1))
+            (define device (FORMATETC-ptd p))
             (when device (CoTaskMemFree device))
-            (define format (ptr-ref p _uint16))
-            (define memory? (bitwise-bit-set? (ptr-ref p _uint32 6) 0))
+            (define format (FORMATETC-cfFormat p))
+            (define memory? (bitwise-bit-set? (FORMATETC-tymed p) 0))
             (let ([more (loop (sub1 left))]) (if memory? (cons format more) more))]
            [else '()]))
        (com-give-back! enumerator))]
     [else '()]))
 (define (object-ref object format proc)
-  (define medium (zeroed STGMEDIUM-SIZE))
+  (define medium (make-STGMEDIUM 0 #f #f))
   (and (not (negative? (get-data! object (format-etc format) medium)))
        (begin0
-         (and (= TYMED_HGLOBAL (ptr-ref medium _uint32)) (call-with-global (ptr-ref medium _pointer 1) proc))
+         (and (= TYMED_HGLOBAL (STGMEDIUM-tymed medium)) (call-with-global (STGMEDIUM-hGlobal medium) proc))
          (ReleaseStgMedium medium))))
 (define (object-source object)
   (source (lambda () (object-formats object)) (lambda (format proc) (object-ref object format proc))))
@@ -100,9 +93,7 @@
 (define (object-set! object format bs)
   (define h (global-of bs))
   (when h
-    (define medium (zeroed STGMEDIUM-SIZE))
-    (ptr-set! medium _uint32 TYMED_HGLOBAL)
-    (ptr-set! medium _pointer 1 h)
+    (define medium (make-STGMEDIUM TYMED_HGLOBAL h #f))
     ;; the object owns the memory once it takes it
     (when (negative? (set-data! object (format-etc format) medium 1)) (GlobalFree h))))
 
@@ -220,18 +211,18 @@
   S_OK)
 (define drop-target-class
   (com-class IID_IDropTarget
-             entered (com-type _pointer _DWORD _POINTL _pointer)
-             moved (com-type _DWORD _POINTL _pointer)
-             left (com-type)
-             dropped (com-type _pointer _DWORD _POINTL _pointer)))
+             'IDropTarget::DragEnter entered (com-type _pointer _DWORD _POINTL _pointer)
+             'IDropTarget::DragOver moved (com-type _DWORD _POINTL _pointer)
+             'IDropTarget::DragLeave left (com-type)
+             'IDropTarget::Drop dropped (com-type _pointer _DWORD _POINTL _pointer)))
 
 ;; ---- the picture over our windows -----------------------------------------------------------------------
 
 (define helper 'unasked)     ; the shell's IDropTargetHelper, or #f
-(define helper-enter! (com-call 3 _HWND _pointer _pointer _DWORD))
-(define helper-leave! (com-call 4))
-(define helper-over! (com-call 5 _pointer _DWORD))
-(define helper-drop! (com-call 6 _pointer _pointer _DWORD))
+(define helper-enter! (com-call 3 'IDropTargetHelper::DragEnter _HWND _pointer _pointer _DWORD))
+(define helper-leave! (com-call 4 'IDropTargetHelper::DragLeave))
+(define helper-over! (com-call 5 'IDropTargetHelper::DragOver _pointer _DWORD))
+(define helper-drop! (com-call 6 'IDropTargetHelper::Drop _pointer _pointer _DWORD))
 (define (help call . arguments)
   (when (eq? helper 'unasked) (set! helper (com-create CLSID_DragDropHelper IID_IDropTargetHelper)))
   (when helper (apply call helper arguments)))
@@ -254,7 +245,7 @@
   (dynamic-wind void (lambda () (drag-until-over! formats hwnd actions picture scale)) (lambda () (set! dragging? #f))))
 (define (drag-until-over! formats hwnd actions picture scale)
   (define object (SHCreateDataObject #f 0 #f #f IID_IDataObject))
-  (define effect (zeroed 4))
+  (define effect (zeroed (ctype-sizeof _DWORD)))
   (define done
     (and object
          (begin
@@ -270,9 +261,12 @@
                                   (lambda (h p size) (if (>= size 4) (ptr-ref p _uint32) 0)))
                       0)))
 
-(define init-from-bitmap! (com-call 3 _pointer _pointer))
+(define init-from-bitmap! (com-call 3 'IDragSourceHelper::InitializeFromBitmap _pointer _pointer))
 (define beside 12)           ; points from the pointer to the picture's corner
 (define CLR_NONE #xFFFFFFFF)
+;; ptOffset: where the pointer is in the picture; crColorKey: a colour that is not shown
+(define-cstruct _SIZE ([cx _LONG] [cy _LONG]) #:malloc-mode 'atomic-interior)
+(define-cstruct _SHDRAGIMAGE ([sizeDragImage _SIZE] [ptOffset _POINT] [hbmpDragImage _HBITMAP] [crColorKey _DWORD]) #:malloc-mode 'atomic-interior)
 (define (set-picture! object picture scale)
   (define source-helper (com-create CLSID_DragDropHelper IID_IDragSourceHelper))
   (when source-helper
@@ -280,12 +274,8 @@
     (define pixels (picture-stored picture))
     (define-values (bitmap bits) (make-dib wide high))
     (memcpy bits pixels (bytes-length pixels))
-    ;; SHDRAGIMAGE: the size, where the pointer is in the picture, the bitmap, and a colour for none
-    (define image (zeroed 32))
     (define offset (- (round (inexact->exact (* beside scale)))))
-    (for ([n (in-list (list wide high offset offset))] [i (in-naturals)]) (ptr-set! image _int32 i n))
-    (ptr-set! image _pointer 2 bitmap)
-    (ptr-set! image _uint32 6 CLR_NONE)
+    (define image (make-SHDRAGIMAGE (make-SIZE wide high) (make-POINT offset offset) bitmap CLR_NONE))
     ;; the helper owns the bitmap once it takes it
     (when (negative? (init-from-bitmap! source-helper image object)) (DeleteObject bitmap))
     (com-give-back! source-helper)))
