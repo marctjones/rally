@@ -1057,6 +1057,11 @@ fn everything() -> Vec<f64> {
     o.extend([vec![20.0, 600.0, 400.0, 31.0, 1.3, 0.8], squares(6.0, &[0.0, RED], &[4.0]), squares(18.0, &[0.0, BLACK, 3.0], &[]), vec![12.0]].concat());
     o.extend([vec![9.0, 5.0, 12.0, 80.0, 55.0, 11.0, 0.5, 10.0, 15.0, 60.0, 70.0, 1.0, 0.0, BLUE, 0.0, 0.0, 200.0, 200.0, 12.0, 12.0]].concat());
     o.extend(masked(1.0, &oval([0.0, 0.0], 0.0, 0.0)));
+    let many: Vec<f64> = (0..300).flat_map(|i| [(i * 97 % 1210) as f64 + 0.3, (i * 61 % 805) as f64 + 0.7]).collect();
+    for (square, size) in [(0.0, 9.0), (1.0, 7.5)] { o.extend([&[27.0, square, size, 0x9000A000u32 as f64, 300.0][..], &many].concat()); }
+    o.extend(triangles());
+    o.extend([1.0, 5.0, 900.0, 300.0, 45.0, 2.0, 0.0, RED, 1.0, BLUE, 850.0, 180.0, 100.0, 240.0]);
+    o.extend([30.0, 0.0, 500.0, 350.0, 60.0, 60.0, 1.0, 0.0, 0xFFFFFF00u32 as f64, 510.0, 360.0, 40.0, 40.0, 12.0]);
     o.extend([10.0, 300.0, 200.0, 15.0, 1.0, 1.0, 0.0, 0x80008000u32 as f64, -301.0, -200.5, 1201.0, 2.0, 1.0, 0.0, RED, 200.3, 100.7, 300.4, 200.2, 12.0]);
     o
 }
@@ -1091,7 +1096,8 @@ fn bands_say_what_cannot_be_read_and_leave_glass_and_layers_to_one_thread() {
     let turned = vec![20.0, 100.0, 90.0, 30.0, 1.0, 1.0, 9.0, 50.0, 50.0, 100.0, 80.0, 1.0, 0.0, RED, 0.0, 0.0, 200.0, 200.0, 12.0, 12.0];
     let path = [squares(19.0, &[], &[]), vec![2.0, 0.0, RED, 0.0, 0.0, 95.0, 95.0, 9.0, 12.0]].concat();
     let large = vec![11.0, 0.5, 0.0, 0.0, 400.0, 200.0, 1.0, 0.0, RED, 0.0, 0.0, 200.0, 200.0, 12.0];
-    for o in [glass(10.0), layer, turned, path, large] {
+    let corners = [&corners([0.0, 0.0, 380.0, 30.0, 330.0, 190.0, 20.0, 150.0])[..], &[1.0, 0.0, RED, 0.0, 0.0, 100.0, 100.0, 12.0]].concat();
+    for o in [glass(10.0), layer, turned, path, large, corners] {
         let (one, many) = (banded(W, H, 1.0, &o, 1, &ground), banded(W, H, 1.0, &o, 4, &ground));
         assert!(one == many && one.1 == 0 && !one.2);
     }
@@ -1241,4 +1247,130 @@ fn a_page_of_a_pdf_and_of_xps_takes_a_drawn_hyphen() {
     let pdf = pdf_of(&[]);
     let bytes = [pdf_page(pdf, 400.0, 200.0, &text_op(id, BLACK)).unwrap(), pdf_end(pdf)].concat();
     if let Some(f) = std::env::var_os("RALLY_SKIA_PDF_SOFT") { std::fs::write(f, bytes).unwrap() }
+}
+
+// ---- points, triangles, corners, blends, and what paths say (shapes.rs) ------------------------------------------------------
+
+/// Two triangles that share a side: a square of 100 at 200 50, red on the left and blue on the right
+fn triangles() -> Vec<f64> {
+    vec![28.0, 4.0, 200.0, 50.0, 300.0, 50.0, 300.0, 150.0, 200.0, 150.0, RED, BLUE, BLUE, RED, 6.0, 0.0, 1.0, 2.0, 0.0, 2.0, 3.0]
+}
+/// Shows a box of 100 by 100 at 0 0 with its corners elsewhere
+fn corners(to: [f64; 8]) -> Vec<f64> { [&[29.0, 0.0, 0.0, 100.0, 100.0][..], &to].concat() }
+fn square(a: f64, b: f64) -> Vec<f64> { vec![0.0, a, a, 1.0, b, a, 1.0, b, b, 1.0, a, b, 3.0] }
+
+#[test]
+fn many_points_are_as_one_by_one() {
+    let at: Vec<f64> = (0..200).flat_map(|i| [(i % 20) as f64 * 19.0 + 12.3, (i / 20) as f64 * 18.0 + 12.6]).collect();
+    for scale in [1.0, 1.5] {
+        for size in [3.0, 8.0, 13.5] {
+            let (mut many, mut each) = (Shot::new(), Shot::new());
+            assert_eq!(many.draw(scale, &[&[27.0, 0.0, size, BLACK, 200.0][..], &at].concat(), &[]), 0, "{}", why());
+            let ones: Vec<f64> = at.chunks(2).flat_map(|p| [27.0, 0.0, size, BLACK, 1.0, p[0], p[1]]).collect();
+            assert_eq!(each.draw(scale, &ones, &[]), 0);
+            let light = |s: &Shot| s.0.iter().map(|b| 255 - *b as u64).sum::<u64>() as f64;
+            assert!((light(&many) / light(&each) - 1.0).abs() < 0.03, "size {size} at {scale}: {} for {}", light(&many), light(&each));
+        }
+    }
+    // squares are whole pixels, unless edges are smooth
+    let squares = [&[27.0, 1.0, 5.0, BLACK, 200.0][..], &at].concat();
+    let between = |s: &Shot| s.count(|p| p != (0, 0, 0) && p != (255, 255, 255));
+    assert_eq!(between(&Shot::of(&squares)), 0);
+    assert!(between(&Shot::of(&[&[15.0, 1.0][..], &squares].concat())) > 200);
+    assert_eq!(Shot::of(&[27.0, 0.0, 5.0, BLACK, 0.0]).apart(&Shot::new()), 0, "none at all");
+    assert!(Shot::new().draw(1.0, &[27.0, 0.0, 5.0, BLACK, 3.0, 1.0], &[]) > 0);
+}
+
+#[test]
+fn triangles_mix_their_corners_colours() {
+    let s = Shot::of(&triangles());
+    assert!(red(s.at(203, 100)) && s.at(297, 100).0 > 240 && s.at(250, 100).0.abs_diff(128) < 6 && s.at(190, 100) == (255, 255, 255));
+    let each = vec![28.0, 3.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, RED, RED, RED, 0.0];
+    assert!(red(Shot::of(&each).at(20, 20)), "without an order each three are one");
+    let mut wrong = triangles();
+    wrong[17] = 4.0;
+    assert!(Shot::new().draw(1.0, &wrong, &[]) > 0, "no such corner");
+}
+
+#[test]
+fn a_box_with_its_corners_elsewhere() {
+    let fill = [1.0, 0.0, RED, 0.0, 0.0, 50.0, 100.0, 1.0, 0.0, BLUE, 50.0, 0.0, 500.0, 100.0, 12.0];
+    let s = Shot::of(&[&corners([100.0, 20.0, 300.0, 70.0, 300.0, 130.0, 100.0, 180.0])[..], &fill].concat());
+    // the left side is nearer, so the box's middle is seen right of the middle of its picture
+    let turn = (100..300).find(|x| !red(s.at(*x, 100))).unwrap();
+    assert!((225..260).contains(&turn), "{turn}");
+    assert!(red(s.at(105, 30)) && s.at(295, 60) == (255, 255, 255) && s.at(310, 100) == (255, 255, 255), "and nothing outside it");
+    let flat = Shot::of(&[&corners([10.0, 10.0, 110.0, 10.0, 110.0, 110.0, 10.0, 110.0])[..], &fill].concat());
+    assert!(red(flat.at(30, 50)) && flat.at(80, 50) == (255, 0, 0) && flat.at(115, 50) == (255, 255, 255));
+    let none = Shot::of(&[&corners([10.0; 8])[..], &fill, &[1.0, 0.0, RED, 0.0, 0.0, 9.0, 9.0]].concat());
+    assert!(none.count(red) == 81, "corners in one place show nothing, and what follows is drawn");
+}
+
+#[test]
+fn colours_meet_those_under_them() {
+    let on = |mode: f64| Shot::of(&[1.0, 0.0, 0xFF808080u32 as f64, 0.0, 0.0, 200.0, 200.0, 30.0, mode, 50.0, 50.0, 100.0, 100.0, 1.0, 0.0, 0xFFFF4000u32 as f64, 50.0, 50.0, 100.0, 100.0, 12.0]);
+    let near = |(b, g, r): (u8, u8, u8), to: [i32; 3]| [b, g, r].iter().zip(to).all(|(a, t)| (*a as i32 - t).abs() <= 2);
+    assert!(near(on(0.0).at(100, 100), [0, 32, 128]) && near(on(1.0).at(100, 100), [128, 160, 255]) && near(on(9.0).at(100, 100), [128, 64, 127]));
+    for mode in 0..15 { assert_eq!(on(mode as f64).at(20, 20), (128, 128, 128)); }
+    assert!(Shot::new().draw(1.0, &[30.0, 15.0, 0.0, 0.0, 9.0, 9.0, 12.0], &[]) > 0, "no such mode");
+}
+
+#[test]
+fn colours_go_round_a_place() {
+    let s = Shot::of(&[1.0, 5.0, 100.0, 100.0, 0.0, 2.0, 0.0, RED, 1.0, BLUE, 0.0, 0.0, 200.0, 200.0]);
+    let r = |x, y| s.at(x, y).2;
+    assert!(r(103, 10) > 245 && r(190, 100).abs_diff(191) < 5 && r(100, 190).abs_diff(128) < 5 && r(10, 100).abs_diff(64) < 5 && r(97, 10) < 10);
+    let turned = Shot::of(&[1.0, 5.0, 100.0, 100.0, 90.0, 2.0, 0.0, RED, 1.0, BLUE, 0.0, 0.0, 200.0, 200.0]);
+    assert!(turned.at(190, 103).2 > 245 && turned.at(190, 97).2 < 10);
+}
+
+#[test]
+fn paths_joined_and_asked() {
+    let join = |a: &[f64], b: &[f64], how| {
+        let out = kept(|p| unsafe { let n = rs_path_join(a.as_ptr(), a.len(), b.as_ptr(), b.len(), how, p); assert_ne!(n, usize::MAX, "{}", why()); n });
+        out.chunks(8).map(|w| f64::from_ne_bytes(w.try_into().unwrap())).collect::<Vec<f64>>()
+    };
+    let inside = |p: &[f64], x, y| unsafe { rs_path_contains(p.as_ptr(), p.len(), x, y) == 1 };
+    let (a, b) = (square(0.0, 60.0), square(40.0, 100.0));
+    for (how, [first, both, second]) in [(0, [true, true, true]), (1, [false, true, false]), (2, [true, false, false])] {
+        let p = join(&a, &b, how);
+        assert_eq!([inside(&p, 20.0, 20.0), inside(&p, 50.0, 50.0), inside(&p, 80.0, 80.0)], [first, both, second], "{how}");
+        assert!(!inside(&p, 80.0, 20.0));
+    }
+    assert!(join(&square(0.0, 10.0), &square(20.0, 30.0), 1).iter().all(|w| *w == 4.0), "nothing in both");
+    let round = [0.0, 50.0, 0.0, 2.0, 100.0, 0.0, 100.0, 100.0, 50.0, 100.0, 3.0];
+    let p = join(&round, &square(0.0, 50.0), 2);
+    assert!(inside(&p, 70.0, 60.0) && !inside(&p, 45.0, 10.0), "curves too");
+    let mut none = null();
+    assert_eq!(unsafe { rs_path_join([9.0].as_ptr(), 1, a.as_ptr(), a.len(), 0, &mut none) }, usize::MAX);
+    let along = |p: &[f64], far| { let mut at = [0.0; 4]; (unsafe { rs_path_along(p.as_ptr(), p.len(), far, at.as_mut_ptr()) }, at) };
+    assert_eq!(along(&a, 90.0), (240.0, [60.0, 30.0, 0.0, 1.0]));
+    let two = [&[0.0, 0.0, 0.0, 1.0, 10.0, 0.0][..], &[0.0, 100.0, 0.0, 1.0, 100.0, 30.0]].concat();
+    assert_eq!(along(&two, 15.0), (40.0, [100.0, 5.0, 0.0, 1.0]));
+    assert_eq!((along(&two, 99.0).1, along(&two, -5.0).1), ([100.0, 30.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]));
+    assert_eq!(along(&[], 5.0), (0.0, [0.0; 4]));
+}
+
+/// The same page as a PDF, as XPS and in pixels: with RALLY_SKIA_SHAPES, a folder, written there to be compared.
+#[test]
+fn pages_have_points_triangles_corners_and_blends() {
+    let at: Vec<f64> = (0..40).flat_map(|i| [10.0 + (i % 10) as f64 * 9.0, 10.0 + (i / 10) as f64 * 9.0]).collect();
+    let ops = [vec![27.0, 0.0, 6.0, RED, 40.0], at, triangles(), vec![1.0, 5.0, 350.0, 50.0, 0.0, 2.0, 0.0, RED, 1.0, BLUE, 310.0, 10.0, 80.0, 80.0],
+               corners([10.0, 80.0, 110.0, 100.0, 110.0, 160.0, 10.0, 190.0]), vec![1.0, 0.0, BLUE, 0.0, 0.0, 100.0, 100.0, 12.0],
+               vec![30.0, 0.0, 280.0, 100.0, 60.0, 60.0, 1.0, 0.0, 0xFFFFFF00u32 as f64, 280.0, 100.0, 60.0, 60.0, 12.0]].concat();
+    let ours = Shot::of(&ops);
+    let id = pdf_of(&[]);
+    let pdf = [pdf_page(id, W as f64, H as f64, &ops).unwrap_or_else(|| panic!("{}", why())), pdf_end(id)].concat();
+    let within = |s: &str| pdf.windows(s.len()).any(|w| w == s.as_bytes());
+    assert!(within("/Multiply") && within("/Subtype /Image"));
+    let id = rs_xps();
+    let page = kept(|p| unsafe { rs_xps_page(id, W as f64, H as f64, ops.as_ptr(), ops.len(), p) });
+    let xps = [page, kept(|p| unsafe { rs_xps_end(id, null(), 0, p) })].concat();
+    assert_eq!(xps.windows(11).filter(|w| w == b"<ImageBrush").count(), 4, "the dots, the triangles, the sweep and the box: {}", why());
+    let Some(dir) = std::env::var_os("RALLY_SKIA_SHAPES").map(std::path::PathBuf::from) else { return };
+    std::fs::write(dir.join("shapes.pdf"), pdf).unwrap();
+    std::fs::write(dir.join("shapes.xps"), xps).unwrap();
+    let mut out = Vec::from(format!("P6 {W} {H} 255\n"));
+    for y in 0..H { for x in 0..W { let (b, g, r) = ours.at(x, y); out.extend([r, g, b]) } }
+    std::fs::write(dir.join("shapes.ppm"), out).unwrap();
 }

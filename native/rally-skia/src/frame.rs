@@ -27,6 +27,13 @@
 //!                byte and a number, which holds from there on. After that text it is the first number again
 //!  26 link       x y w h, how many bytes, and those, a word each: the address that the box goes to, on a page of a PDF
 //!                24 to 26 say nothing about what is seen, and a list for anything but a PDF does without them
+//!  27 points     0 round or 1 square, their size, a colour, how many, and x y of each: the middle of a dot. Square ones are whole pixels
+//!                unless edges are smoothed
+//!  28 triangles  how many places, x y of each, a colour for each, how many numbers follow, and those: three places' numbers for each
+//!                triangle, which has their colours and between them what is between those. With none, each three places are one
+//!  29 corners    x y w h, and x y of where its corners go: top left, top right, bottom right, bottom left. What follows until 12 is drawn as in
+//!                a picture of the box that is seen from there. Outside the box nothing shows, nor where the corners make no such picture
+//!  30 blend      a mode (MODES), x y w h; what follows until 12, all of it in the box, is one picture whose colours meet those under it
 //!
 //! A pen is how a line's ends and corners are and what it is broken into: cap (0 butt, 1 round, 2 square), join (0 miter, 1 round,
 //! 2 bevel), the miter's limit, how far into the dashes it starts, and how many lengths, on and off in turn, follow: an even number, 0
@@ -35,8 +42,9 @@
 //! A paint is 0 colour | 1 x0 y0 x1 y1 stops | 2 x y radius stops; stops are how many, then a place (0 to 1) and a colour
 //! for each. And 3 x0 y0 x1 y1 spread stops | 4 x y rx ry degrees fx fy spread stops: an oval, turned about its middle x y, whose colours
 //! start at fx fy, a place in it as if it were a circle of radius 1 round 0 0 that is not turned. What is past the last stop is, by the
-//! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. A colour is 0xAARRGGBB.
-use crate::{text::{Mark, Shaped}, State};
+//! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. And 5 x y degrees stops: the colours go round x y, with the clock, from
+//! so many degrees past straight up on. A colour is 0xAARRGGBB.
+use crate::{shapes, text::{Mark, Shaped}, State};
 use skia_safe::{
     annotate, pdf, canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
@@ -190,7 +198,7 @@ fn survey(s: &mut State, ops: &[f64], m: Matrix, on: On, outer: bool, t: &mut Su
             8 => { r.take(10)?; }
             9 => { place = Some(rect(r.take(4)?)); t.alone |= !m.rect_stays_rect(); open.push(m); }
             10 => { r.take(2)?; open.push(m); }
-            11 | 23 => {
+            11 | 23 | 30 => {
                 r.take(1)?;
                 let b = m.map_rect(rect(r.take(4)?)).0;
                 t.layered += b.width() as f64 * b.height() as f64;
@@ -209,6 +217,9 @@ fn survey(s: &mut State, ops: &[f64], m: Matrix, on: On, outer: bool, t: &mut Su
             14 => { r.take(8)?; t.alone = true; }
             15 => { r.take(1)?; continue }
             16 => { place = Some(rect(r.take(4)?)); }
+            27 => { r.take(3)?; let n = r.n()? as usize; r.take(n.checked_mul(2)?)?; }
+            28 => { let n = r.n()? as usize; r.take(n.checked_mul(3)?)?; let n = r.n()? as usize; r.take(n)?; }
+            29 => { let o = r.take(12)?; t.alone = true; open.push(shapes::seen(&rect(o), &o[4..12]).map_or(m, |by| Matrix::concat(&m, &by))); }
             17 => {
                 let o = r.take(12)?;
                 let n = r.n()? as usize;
@@ -237,7 +248,12 @@ pub fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].
 pub fn read_path(r: &mut Reader) -> Option<Path> {
     let (dx, dy) = (r.n()?, r.n()?);
     let n = r.n()? as usize;
-    let mut w = Reader { ops: r.take(n)?, at: 0 };
+    read_steps(r.take(n)?, dx, dy)
+}
+/// The steps of a path, moved by dx dy
+pub fn read_steps(steps: &[f64], dx: f64, dy: f64) -> Option<Path> {
+    let n = steps.len();
+    let mut w = Reader { ops: steps, at: 0 };
     let mut b = PathBuilder::new_with_fill_type(PathFillType::Winding);
     while w.at < n {
         match w.n()? as i32 {
@@ -253,7 +269,7 @@ pub fn read_path(r: &mut Reader) -> Option<Path> {
 }
 pub fn color(v: f64) -> Color { Color::new(v as u32) }
 pub fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
-fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
+pub fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
 /// Whether a picture is shown at less than half its size. Four pixels of it then are not all there is under one of the canvas's, so what
 /// they leave out would be missing or flicker; it is drawn from copies of it at a half, a quarter and so on of its size.
 fn small(m: &Matrix, to: &Rect, of: &Rect) -> bool {
@@ -264,7 +280,7 @@ fn small(m: &Matrix, to: &Rect, of: &Rect) -> bool {
 /// a smooth edge's pixels one way in pairs and another in runs, so a part painted again would differ from the whole by a shade. A
 /// paint with a shader is never drawn that way, so there the colour is one, too. The paint is opaque then: Skia puts its alpha on what
 /// the shader gives, which has the colour's already.
-fn solid(ink: Color) -> Paint {
+pub fn solid(ink: Color) -> Paint {
     let mut p = Paint::default();
     p.set_anti_alias(true);
     p.set_color(ink);
@@ -282,7 +298,7 @@ impl<'a> Reader<'a> {
     /// The paint for what is drawn on c next
     fn paint(&mut self, c: &Canvas, on: On) -> Option<Paint> {
         let kind = self.n()? as i32;
-        let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, 3 => self.take(5)?, 4 => self.take(8)?, _ => return None };
+        let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, 3 => self.take(5)?, 4 => self.take(8)?, 5 => self.take(3)?, _ => return None };
         let mut p = Paint::default();
         p.set_anti_alias(true);
         let n = self.n()? as usize;
@@ -294,6 +310,10 @@ impl<'a> Reader<'a> {
             2 => Shader::radial_gradient(point(at[0], at[1]), at[2] as f32, &*cs, &*ps, TileMode::Clamp, None, None),
             3 if at[..2] == at[2..4] => None,
             3 => Shader::linear_gradient((point(at[0], at[1]), point(at[2], at[3])), &*cs, &*ps, spread(at[4])?, None, None),
+            5 => {
+                let m = Matrix::rotate_deg_pivot(at[2] as f32 - 90.0, point(at[0], at[1]));     // Skia's begin on the right
+                Shader::sweep_gradient(point(at[0], at[1]), &*cs, &*ps, TileMode::Clamp, None, None, &m)
+            }
             _ => {
                 let mut m = Matrix::translate(point(at[0], at[1]));
                 m.pre_rotate(at[4] as f32, None).pre_scale((at[2] as f32, at[3] as f32), None);
@@ -313,8 +333,8 @@ impl<'a> Reader<'a> {
         Some(p)
     }
     /// Past a paint, a pen and a path
-    fn pass_paint(&mut self) -> Option<()> {
-        let n = match self.n()? as i32 { 0 => return self.take(1).map(|_| ()), 1 => 4, 2 => 3, 3 => 5, 4 => 8, _ => return None };
+    pub fn pass_paint(&mut self) -> Option<()> {
+        let n = match self.n()? as i32 { 0 => return self.take(1).map(|_| ()), 1 => 4, 2 => 3, 3 => 5, 4 => 8, 5 => 3, _ => return None };
         self.take(n)?;
         let stops = self.n()? as usize;
         self.take(stops.checked_mul(2)?).map(|_| ())
@@ -358,7 +378,7 @@ pub fn ringed(ps: &[f32], cs: &[Color], rings: usize, back: bool) -> (Vec<f32>, 
 }
 
 /// How far from its path a stroke can reach: a miter goes past half the width, and so does a square end's corner.
-fn stroke_reach(p: &Paint) -> f32 {
+pub fn stroke_reach(p: &Paint) -> f32 {
     let half = p.stroke_width() / 2.0;
     (half * if p.stroke_join() == PaintJoin::Miter { p.stroke_miter().max(2.0) } else { 2.0 }).max(1.0)
 }
@@ -664,13 +684,40 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                     match clip { Some(all) => clip = Some(narrowed(c, all, Some(b))), None => { c.clip_rect(b, ClipOp::Intersect, false); } }
                 }
             }
-            11 => {
-                let a = r.f()?; let b = rect(r.take(4)?);
+            27 => {
+                let o = r.take(3)?;
+                let n = r.n()? as usize;
+                let at: Vec<Point> = r.take(n.checked_mul(2)?)?.chunks_exact(2).map(|p| point(p[0], p[1])).collect();
+                let size = o[1].max(0.0) as f32;
+                let whole = o[0] != 0.0 && edges != Edges::Smooth;
+                within(clip, shapes::around(&at).with_outset((size / 2.0, size / 2.0)), !whole, &|| shapes::points(c, &at, o[0] != 0.0, size, color(o[2]), whole, on == On::Paper));
+            }
+            28 => {
+                let t = shapes::Triangles::read(r)?;
+                within(clip, t.b, false, &|| t.draw(c, on == On::Paper));
+            }
+            29 => {
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
+                c.save();
+                let o = r.take(12)?;
+                let b = rect(o);
+                let by = shapes::seen(&b, &o[4..12]);
+                // the canvas's own clip, as a path's is (19)
+                if let Some(by) = &by { c.concat(by); }
+                c.clip_rect(if by.is_some() { b } else { Rect::new_empty() }, ClipOp::Intersect, true);
+                clip = clip.map(|all| if by.is_some() { narrowed(c, all, Some(b)) } else { all.none() });
+                if edges == Edges::Whole { edges = Edges::Smooth }
+            }
+            op @ (11 | 30) => {
+                let a = r.n()?; let b = rect(r.take(4)?);
                 // where none of it shows, what is in it is read and passed over
                 let held = cut(c, clip, b, true);
                 let shows = held.is_some();
                 open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), pins: Vec::new() }), picture: true, mask: None });
-                if shows { c.save_layer_alpha_f(b, a.clamp(0.0, 1.0)); }
+                if shows {
+                    if op == 11 { c.save_layer_alpha_f(b, a.clamp(0.0, 1.0) as f32); }
+                    else { c.save_layer(&SaveLayerRec::default().bounds(&b).paint(Paint::default().set_blend_mode(*shapes::MODES.get(a as usize)?))); }
+                }
                 clip = clip.map(|all| if shows { narrowed(c, all, Some(b)) } else { all.none() });
             }
             23 => {
@@ -709,7 +756,8 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
             }
             15 => {
                 let told = match r.n()? as i32 { 0 => Edges::Whole, 1 => Edges::Smooth, 2 => Edges::Hard, _ => return None };
-                if on != On::Paper { edges = told }
+                // whole pixels mean nothing in a box seen from the side (29)
+                if on != On::Paper { edges = if told == Edges::Whole && c.local_to_device_as_3x3().has_perspective() { Edges::Smooth } else { told } }
             }
             16 => { let mut p = Paint::default(); p.set_blend_mode(BlendMode::Clear); let b = rect(r.take(4)?); within(clip, b, false, &|| { c.draw_rect(b, &p); }); }
             17 => {
