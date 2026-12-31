@@ -5,6 +5,7 @@
 - **A procedure that fails while a window is laid out or drawn** is reported and given an answer of Rally's own, where the error came out of the frame (#779): `signal-view` keeps the last element, a dock's tab shows its key, a pane or a row is empty, a field shows the value as `~a` writes it. A test that expected the error from `headless-frame!` reads it from the invoker.
 - **A growing child in a row that is too narrow** is no longer squeezed below its longest word or its `#:min-width` (#784): the others that grow give way first, and then the row runs over. A child that should rather be cut takes a `#:max-width`.
 - **`edit-menu`, `document-menu` and `document-set-menu`** give a menu of the bar, not a list (#786). Write `(menu-bar (document-menu file) (edit-menu))` for `(menu-bar (bar-menu "&File" (document-menu file)) (bar-menu "&Edit" (edit-menu)))`. Where the list itself is used, in a menu with more entries, a toolbar or a `#:context-menu`, it is `(edit-entries)`, `(document-entries file)` and `(document-set-entries files)`.
+- **`signal-set!` and `signal-update!`** return `(void)` (#783). A program that used the result reads the signal after it: `(signal-peek s)`.
 
 # From 0.80 to 0.81
 

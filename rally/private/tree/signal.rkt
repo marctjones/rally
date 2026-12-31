@@ -48,8 +48,8 @@
   [writable-signal? (-> any/c boolean?)]
   [signal-ref (-> signal? any/c)]
   [signal-peek (-> signal? any/c)]
-  [signal-set! (-> writable-signal? any/c any/c)]
-  [signal-update! (-> writable-signal? (-> any/c any/c) any/c)]
+  [signal-set! (-> writable-signal? any/c void?)]
+  [signal-update! (-> writable-signal? (-> any/c any/c) void?)]
   [signal-post! (-> writable-signal? any/c void?)]
   [computed (->* ((-> any/c)) (#:name (or/c #f symbol? string?) #:equal? same/c) signal?)]
   [signal-map (->* ((unconstrained-domain-> any/c) signal?) (#:equal? same/c) #:rest (listof signal?) signal?)]
@@ -249,7 +249,7 @@
       (define p (pending-changes))
       (cond [p (mark! s p)]
             [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))]))))
-  v)
+  (void))
 (define (signal-update! s f) (signal-set! s (f (sig-value s))))
 
 ;; s changed: everything computed from it is stale, and the observed among them are to be told. A
@@ -435,6 +435,11 @@
     (signal-observe! m (lambda (_) (set! told (add1 told))))
     (signal-set! s (list 2))
     (check-equal? told 3))
+
+  (test-case "setting and updating return nothing, whether the value changes or not"
+    (define s (signal 1))
+    (check-equal? (list (signal-set! s 2) (signal-set! s 2) (signal-update! s add1) (signal-update! s values))
+                  (list (void) (void) (void) (void))))
 
   (test-case "signal-peek reads without depending"
     (define runs 0)

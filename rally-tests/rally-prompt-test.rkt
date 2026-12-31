@@ -54,7 +54,7 @@
   (check-equal? (ask "(label\n secret)") "\"Count 42\"")
   (check-equal? (ask "(define twice (* 2 secret)) twice") "84")
   (check-equal? (ask "(values 1 \"a\")") "1\n\"a\"")
-  (check-equal? (ask "(signal-update! count add1)") "1")
+  (check-equal? (ask "(signal-update! count add1)") "")
   (check-equal? (ask "count") "a signal that holds 1"))
 
 (test-case "elements and windows get numbers, which stay theirs"

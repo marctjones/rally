@@ -11,6 +11,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A menu never cuts a shortcut** (#782): it is as wide as its longest label beside its longest shortcut, and where a window leaves it less, the label is cut.
 - **A child that grows in a row or in a `wrap-row` keeps the width of its longest word** (#784), as in a flexbox of the web. Where the row is too narrow for that, it runs over, and says so in the layout warnings.
 - **`edit-menu`, `document-menu` and `document-set-menu` give a menu** (#786), which goes into a bar as it is: `(menu-bar (document-menu file) (edit-menu))`. `#:title` gives it another title. The lists that they gave before are `edit-entries`, `document-entries` and `document-set-entries`. `menu-bar` takes a list of menus among its menus, and `menu` a list of entries among its entries, as `bar-menu` and `submenu` did.
+- **`signal-set!` and `signal-update!` return nothing** (#783), as `set-box!` does. They returned the value, which a module and the prompt printed.
 
 ## 0.81, beta (31 December 2026)
 

@@ -134,9 +134,9 @@ holds is no change; @racket[#:equal? eq?] suits a large value.}
 @defproc[(signal-ref [s signal?]) any/c]{The value of @racket[s] now. Inside @racket[computed],
 reading a signal makes the computed signal depend on it.}
 @defproc[(signal-peek [s signal?]) any/c]{The value of @racket[s] now, without depending on it.}
-@defproc[(signal-set! [s writable-signal?] [v any/c]) any/c]{Stores @racket[v] and tells the
+@defproc[(signal-set! [s writable-signal?] [v any/c]) void?]{Stores @racket[v] and tells the
 observers of @racket[s], unless @racket[v] is the same as the value it replaces.}
-@defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) any/c]{Stores
+@defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) void?]{Stores
 @racket[(f (signal-peek s))].}
 @defproc[(signal-post! [s writable-signal?] [v any/c]) void?]{Sets @racket[s] from another thread:
 the change is queued, and the interface's thread makes what is queued as one transaction. Of several values posted to one
