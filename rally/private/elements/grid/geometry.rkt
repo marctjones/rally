@@ -5,16 +5,16 @@
          "../../mechanisms/grid-source.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "table.rkt" "merges.rkt" "heights.rkt")
 (provide edge-grab full-h settled-merges merges-shown merge-shown-at merge-rect bar-size body-n body-height bars settled-bars settled-rows bar-down?
   bar-across? view-w view-h view-x view-x-of body-left columns-room most-x place page-rows viewport-of report-scroll! grid-view-visible-rows scroll-x first-column grid-view-top
-  grid-view-left rows-shown shown-rows shown-columns grid-view-cell-rect cell-rect hit row-edge-at edge-at beside-view? on-bar? row-top far row-line
+  grid-view-left rows-shown shown-rows rows-beside shown-columns grid-view-cell-rect cell-rect hit row-edge-at edge-at beside-view? on-bar? row-top far row-line
   column-left intrinsic)
 
 (define edge-grab 4)    ; how near a heading's right edge the pointer resizes the column
 (define (full-w el) (rect-w (element-bounds el)))
 (define (full-h el) (rect-h (element-bounds el)))
-;; Those in view: a hash from each row in view to the ranges that it has a part of, empty when it has none.
-(define (merges-shown el)
-  (or (settled-merges)
-      (let ([rows (if (merges? el) (shown-rows el) '())] [cols (if (merges? el) (shown-columns el) '())])
+;; Those in view, or of other rows, given in order: a hash from each row to the ranges that it has a part of, empty when it has none.
+(define (merges-shown el [these #f])
+  (or (and (not these) (settled-merges))
+      (let ([rows (if (merges? el) (or these (shown-rows el)) '())] [cols (if (merges? el) (shown-columns el) '())])
         (define-values (frozen-rows body-rows) (partition (lambda (r) (< r (frozen el))) rows))
         (define-values (frozen-cols body-cols) (partition (lambda (p) (< (car p) (frozen-columns el))) cols))
         (define found
@@ -142,6 +142,24 @@
         (append (reverse frozen-rows)
                 (for/list ([p (in-list (viewport-rows (viewport-of el)))])
                   (placed-row (+ f (placed-row-index p)) (+ top (placed-row-y p)) (placed-row-height p)))))))
+;; The rows that a page back and a page on would show, placed as those that show: -> those before and those after. None is frozen.
+(define (rows-beside el)
+  (define height (height-of el)) (define f (frozen el))
+  (define scrolling (filter (lambda (p) (>= (placed-row-index p) f)) (rows-shown el)))
+  (cond
+    [(null? scrolling) (values '() '())]
+    [else
+     (define page (length scrolling))
+     (define-values (top bottom) (values (car scrolling) (last scrolling)))
+     (values
+      (for/fold ([acc '()] [y (placed-row-y top)] #:result acc)
+                ([r (in-range (sub1 (placed-row-index top)) (sub1 (max f (- (placed-row-index top) page))) -1)])
+        (define h (height r))
+        (values (cons (placed-row r (- y h) h) acc) (- y h)))
+      (for/fold ([acc '()] [y (row-bottom bottom)] #:result (reverse acc))
+                ([r (in-range (add1 (placed-row-index bottom)) (min (nrows el) (+ (placed-row-index bottom) 1 page)))])
+        (define h (height r))
+        (values (cons (placed-row r y h) acc) (+ y h))))]))
 (define (shown-rows el) (map placed-row-index (rows-shown el)))
 (define (row-shown el r) (findf (lambda (p) (= (placed-row-index p) r)) (rows-shown el)))
 (define (row-bottom p) (+ (placed-row-y p) (placed-row-height p)))

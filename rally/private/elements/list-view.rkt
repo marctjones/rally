@@ -50,7 +50,7 @@
          (only-in "list/state.rkt" kept list-view-hold-selection!) (only-in "list/kind.rkt" list-view-role column/c columns measured? many?)
          (only-in "list/rows.rkt" list-view-rows said-of-none n-rows) (only-in "list/measured.rkt" intrinsic)
          (only-in "list/geometry.rkt" list-view-top list-view-visible-rows list-view-row-rect list-view-row-at)
-         (only-in "list/scroll.rkt" seen list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
+         (only-in "list/scroll.rkt" seen scrolls realize-row! list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
          (only-in "list/headings.rkt" heading-key heading-on) (only-in "list/paint.rkt" paint-list) (only-in "list/row-views.rkt" layout)
          (only-in "list/drag.rkt" place/c row-drop row-drop? make-row-drop drag-at drop-of paint-drop-mark) (only-in "list/pointer.rkt" on-event off-row-at)
          (only-in "list/semantics.rkt" a11y-rows))
@@ -124,7 +124,8 @@
                 (semantics #:role (list-view-role el)
                            #:states (append (if (many? el) '(multiselectable) '())
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
-                           #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))
+                           #:actions (let ([a (hasheq 'select (lambda (key) (list-view-select! el key)))])
+                                       (if (measured? el) a (hash-set a 'realize-row (lambda (i) (realize-row! el i)))))
                            #:extras (append (let ([nothing (said-of-none el)]) (if nothing (list (cons 'description nothing)) '()))   ; heard as the focus comes
                                             (case (list-view-role el)
                                               [(tree) (list (cons 'row-count (n-rows el)))]
@@ -136,6 +137,7 @@
             (cond [(not (element-enabled? el)) (hasheq)]
                   [(many? el) (hash-set copying 'select-all (positive? (n-rows el)))]
                   [else copying]))
+  #:scrolls scrolls
   #:rows a11y-rows
   #:row-texts texts-of
   #:active-row (lambda (el)

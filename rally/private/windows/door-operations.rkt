@@ -424,7 +424,7 @@
        (or (read-text (accessibility-node-text n))
            (let ([v (accessibility-node-value n)]) (and (string? v) v))
            (let ([lines (filter (lambda (s) (and s (not (string=? s ""))))
-                                (map node-text (accessibility-node-children n)))])
+                                (map node-text (filter-not accessibility-node-out-of-view? (accessibility-node-children n))))])
              (and (pair? lines) (string-join lines "\n")))
            (accessibility-node-name n)
            "")))

@@ -6,9 +6,10 @@
 ;;   (ax-role-of role)      the AX role          (ax-subrole-of role)   what the role alone does not say, or #f
 ;;   ax-states  ax-actions  the states and the actions that a client is told of or can ask for
 ;;   (dialog-entered nodes parents from to)   the id of the dialog that the focus came into, or #f
+;;   ax-action-names        an action -> its name, for those that AppKit has a name for and no method
 ;;   ax-passed-over         the states and actions that it is not, each with why
 (require "../../base/accessibility-policy.rkt" "../../mechanisms/accessibility.rkt")
-(provide dialog-entered progress-said? ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
+(provide dialog-entered progress-said? ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-action-names ax-passed-over)
 
 (define ax-roles
   (hasheq 'window "AXGroup"               ; the view stands for it, and the system has the window itself
@@ -36,6 +37,10 @@
           'alert "AXApplicationAlert" 'status "AXApplicationStatus" 'status-bar "AXApplicationStatus" 'log "AXApplicationLog"))
 (define (ax-subrole-of role) (hash-ref ax-subroles role #f))
 
+;; The actions that AppKit has only a name for.
+(define ax-action-names
+  (hasheq 'scroll-into-view "AXScrollToVisible" 'scroll-up "AXScrollUpByPage" 'scroll-down "AXScrollDownByPage"
+          'scroll-left "AXScrollLeftByPage" 'scroll-right "AXScrollRightByPage"))
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))
 (define ax-passed-over (policy-passed-over 'cocoa))

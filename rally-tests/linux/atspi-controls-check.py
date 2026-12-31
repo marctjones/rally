@@ -46,5 +46,21 @@ for i in range(3):
     settled(i + 1)
 files.get_selection_iface().deselect_selected_child(0)
 settled(2)
+# a reader goes from row to row of a list that shows a few of them: each one is found in the list, and scrolls into view
+def row(n):
+    for _ in range(200):
+        for k in (many.get_child_at_index(i) for i in range(many.get_child_count())):
+            if k and k.get_name() == f'Row {n}':
+                return k
+        time.sleep(0.01)
+        many.clear_cache()
+many = next(a for a in walk(frame) if a.get_name() == 'Many')
+for n in range(1, 101):
+    k = row(n)
+    if k is None:
+        print('no row', n); break
+    k.get_component_iface().scroll_to(Atspi.ScrollType.ANYWHERE)
+else:
+    print('walked to row', n)
 # close the tab
 next(a for a in walk(frame) if a.get_name() == 'Close Tab').get_action_iface().do_action(0)

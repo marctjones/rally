@@ -161,7 +161,7 @@
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '() #f))
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) #f '() #f))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -175,14 +175,14 @@
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
                            #:edits [edits #f] #:cursor [cursor #f] #:drag [drag #f] #:drop [drop #f]
-                           #:min-content [min-content #f] #:paint-over [paint-over #f] #:outline [outline #f] #:overflow [overflow #f] #:pans [pans #f] #:keeps [keeps '()]
+                           #:min-content [min-content #f] #:paint-over [paint-over #f] #:outline [outline #f] #:overflow [overflow #f] #:pans [pans #f] #:scrolls [scrolls #f] #:keeps [keeps '()]
                            #:outside? [outside? #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (placed (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v))))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:row-texts row-texts 2) (hook '#:active-row active-row 1)
+  (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:scrolls scrolls 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:row-texts row-texts 2) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (when (procedure? relayout-boundary?) (hook '#:relayout-boundary? relayout-boundary? 1))
   (unless (or (not role) (role/c role)) (placed (raise-argument-error name (format "one of ~a for #:role" roles) role)))
@@ -198,4 +198,4 @@
                  (if (procedure? relayout-boundary?) relayout-boundary? (and relayout-boundary? #t)) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))
+                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) scrolls keeps (and outside? #t)))

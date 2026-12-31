@@ -600,6 +600,7 @@
         (define why (text "Not a code we know" #:key 'why))
         (define code (complaining #:name "Code"))
         (define files (list-view #:name "Files" #:height 80 #:source (list-source '("one" "two" "three")) #:selection 'many))
+        (define many (list-view #:name "Many" #:height 160 #:source (list-source (for/vector ([i 500]) (format "Row ~a" (add1 i))))))
         (define panes (dock-layout (dock-tabs '(notes))))
         (define closed #f)
         (define w (open-native-window gtk-backend
@@ -615,10 +616,10 @@
                                               (row #:role 'alert #:name "Disk full" (text "Nothing can be saved"))
                                               (checkbox "All files" #:checked? 'mixed)
                                               (text-field "" #:name "Owner" #:required? #t)
-                                              hint secret port why code files
+                                              hint secret port why code files many
                                               (dock #:height 60 #:layout panes #:tab (lambda (id) (dock-tab "Notes")) #:pane (lambda (id) (text "a pane"))
                                                     #:on-edit (lambda (e) (set! closed e))))
-                                      #:title "Rally GTK control checks" #:width 320 #:height 800 #:theme light-theme))
+                                      #:title "Rally GTK control checks" #:width 320 #:height 960 #:theme light-theme))
         (define wr (native-window-root w))
         (run 800)
         (text-field-enter-value! port "eighty")
@@ -649,6 +650,9 @@
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
         (check-regexp-match #rx"node list box 'Files' [^\n]*'multiselectable'" tree "several rows can be chosen (#299)")
         (check-equal? (property files 'selected-keys) (set "two" "three") "rows added and one taken away through AT-SPI's selection")
+        (check-regexp-match #rx"walked to row 100" tree "from each row to the next (P3-3)")
+        (define b (list-view-row-rect many 99))
+        (check-true (<= 0 (rect-y b) (rect-bottom b) (rect-h (element-bounds many))) "and it is in view")
         (check-equal? closed (dock-close-edit 'notes) "a tab closed through its button (#158)")
         (when xdotool?
           (native-set-clipboard-text! gtk-backend "before") (run 100)

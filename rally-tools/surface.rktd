@@ -664,6 +664,12 @@
      element-off-because)
    ((rally/element)     ; which control an element is (#462): new
     element-control))
+  ("rally/private/tree/scrolling.rkt"   ; what a type's #:scrolls gives (P3-3): new
+   ((rally/element)
+    scrolling scrolling-page! scrolling-reveal! scrolling-to! scrolling-x scrolling-x-max scrolling-y scrolling-y-max scrolling?))
+  ("rally/private/mechanisms/revealing.rkt"
+   ((rally/element)
+    bring-into-view!))
   ("rally/private/tree/row-texts.rkt"   ; the texts of rows, those out of view too (#466): new
    ((rally/element)
     element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?))

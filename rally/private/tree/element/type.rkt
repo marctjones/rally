@@ -7,7 +7,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows row-texts active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow pans keeps
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow pans scrolls keeps
                       outside?   ; whether a program defines it, and not Rally: its hooks then go through the invoker (call-hook)
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f

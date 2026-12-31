@@ -365,6 +365,11 @@
 ;; What a table or a list has as its rows: a grid's row of headings is none.
 (define (rows-under b n)
   (filter (lambda (r) (or (not (eq? (accessibility-node-role r) 'row)) (extra-of r 'row-index))) (of-roles (child-nodes b n) row-roles)))
+(define (in-view ns) (filter-not accessibility-node-out-of-view? ns))
+(define (bar-of self way)
+  (define b (get-ivar self bridge)) (define n (node-of self))
+  (define bar (and b n (findf (lambda (c) (has? c way)) (of-roles (child-nodes b n) '(scroll-bar)))))
+  (and bar (ax-proxy b (accessibility-node-id bar))))
 (define (of-roles ns roles) (filter (lambda (c) (memq (accessibility-node-role c) roles)) ns))
 (define (selected-of ns) (filter (lambda (c) (has? c 'selected)) ns))
 (define (proxies-of b ns) (proxies b (map accessibility-node-id ns)))
@@ -457,7 +462,26 @@
       (guarded (void)
         (define n (node-of self))
         (when (and v n (real? (accessibility-node-value n)) (memq 'set-value (accessibility-node-actions n)))
-          (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'set-value (tell #:type _double v doubleValue))))]
+          (define to (tell #:type _double v doubleValue))
+          (define most (and (eq? (accessibility-node-role n) 'scroll-bar) (extra-of n 'max)))      ; a scroller's goes from 0 to 1
+          (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'set-value (if most (* most to) to))))]
+  ;; AppKit has methods for some actions, and names for all of them: those of scrolling have names only, as WebKit answers them too
+  [-a _id (accessibilityActionNames)
+      (guarded (tell NSArray array)
+        (define n (node-of self))
+        (define all (tell NSMutableArray array))
+        (define its (super-tell accessibilityActionNames))
+        (when its (tellv all addObjectsFromArray: its))
+        (for ([a (in-list (if n (accessibility-node-actions n) '()))])
+          (define name (hash-ref ax-action-names a #f))
+          (when name (tellv all addObject: (ns-string name))))
+        all)]
+  [-a _void (accessibilityPerformAction: [_id name])
+      (guarded (void)
+        (define asked (ns->string name))
+        (define action (for/first ([(a its-name) (in-hash ax-action-names)] #:when (equal? its-name asked)) a))
+        (if action (ask-if-offered! self action) (super-tell #:type _void accessibilityPerformAction: name))
+        (void))]
   [-a _BOOL (accessibilityPerformIncrement) (guarded #f (ask-if-offered! self 'increment))]
   [-a _BOOL (accessibilityPerformDecrement) (guarded #f (ask-if-offered! self 'decrement))]
   [-a _BOOL (isAccessibilityElement) #t]
@@ -489,7 +513,12 @@
       (guarded (tell NSArray array)
         (define b (get-ivar self bridge)) (define n (node-of self))
         (if (and b n) (proxies-of b (rows-under b n)) (tell NSArray array)))]
-  [-a _id (accessibilityVisibleRows) (guarded (tell NSArray array) (tell self accessibilityRows))]
+  [-a _id (accessibilityVisibleRows)
+      (guarded (tell NSArray array)
+        (define b (get-ivar self bridge)) (define n (node-of self))
+        (if (and b n) (proxies-of b (in-view (rows-under b n))) (tell NSArray array)))]
+  [-a _id (accessibilityVerticalScrollBar) (guarded #f (bar-of self 'vertical))]
+  [-a _id (accessibilityHorizontalScrollBar) (guarded #f (bar-of self 'horizontal))]
   [-a _id (accessibilityColumns)
       (guarded (tell NSArray array)
         (define b (get-ivar self bridge)) (define n (node-of self))
@@ -502,7 +531,7 @@
       (guarded (make-NSRange 0 0)
         (define n (node-of self)) (define b (get-ivar self bridge))
         (index-range n 'visible-row-index 'visible-row-count 'row-index 'row-span
-                     (let ([rows (and b n (rows-under b n))])
+                     (let ([rows (and b n (in-view (rows-under b n)))])
                        (if (pair? rows)
                            (let ([ix (filter values (map (lambda (r) (extra-of r 'row-index)) rows))])
                              (if (pair? ix) (make-NSRange (apply min ix) (length ix)) (make-NSRange 0 (length rows))))

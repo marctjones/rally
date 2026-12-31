@@ -78,6 +78,18 @@
                 (lambda (hl el)
                   (expect "all of them are there" (rows-count (list-view-rows (part el 'list))) person-count)
                   (expect "few are in view" (< 5 (list-view-visible-rows (part el 'list)) 40) #t)))
+         (check "a reader reaches row 100, from each row to the next"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define (row n) (findf (lambda (k) (equal? (cond [(assq 'position (accessibility-node-extras k)) => cdr] [else #f]) n))
+                                         (accessibility-node-children (car (accessibility-nodes l)))))
+                  (for ([n (in-range 1 101)])
+                    (define node (row n))
+                    (expect "it has a node" (and node #t) #t)
+                    ((hash-ref (accessibility-node-actions node) 'scroll-into-view) #f)
+                    (headless-frame! hl))
+                  (define b (accessibility-node-bounds (row 100)))
+                  (expect "in view" (<= (rect-bottom b) (rect-bottom (element-absolute-bounds l))) #t)))
          (check "the scroll bar's thumb, dragged down, reaches the last person"
                 (lambda (hl el)
                   (define l (part el 'list))

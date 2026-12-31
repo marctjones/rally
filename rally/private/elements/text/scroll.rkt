@@ -1,9 +1,9 @@
 #lang racket/base
 ;; What scrolls a text view besides its caret: the bar, the wheel, a finger; and a change of the text's size, which keeps what is at the pointer there.
-(require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
+(require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../runtime/behavior.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
          "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "bar.rkt" "change.rkt")
-(provide bar-of pans wheel! zoom settle-zoom!)
+(provide bar-of pans wheel! scrolls zoom settle-zoom!)
 
 ;; The view's bar, for paint-kit/scroll-bar.rkt, which drags the thumb and pages while a press is held.
 (define (bar-of el)
@@ -20,6 +20,24 @@
 (define (pans-of el)
   (append (if (more-text? el) '(y) '())
           (if (> (max-scroll-x el) 0) '(x) '())))
+;; For a type's #:scrolls. A long text's height is an estimate until all of it was measured, as for its bar.
+(define (scrolls el)
+  (cond
+    [(or (margin-view? el) (not (laid-out? el)) (null? (pans el))) #f]
+    [else
+     (define z (sheet-zoom el))
+     (define s (text-view-state-of el))
+     (define-values (y y-max) (how-far-down el))
+     (define across (max-scroll-x el))
+     (define (across! x) (set-view! el #:reveal? #f (struct-copy text-view-state (text-view-state-of el) [scroll-x (max 0 (min across x))])))
+     (bars-scrolling (rect 0 0 (* z (view-width el)) (* z (full-height el)))
+                     (lambda (dx dy)
+                       (unless (zero? dy) (set-view! el #:reveal? #f (scrolled el (text-view-state-of el) (/ dy z))))
+                       (unless (zero? dx) (across! (+ (text-view-state-scroll-x (text-view-state-of el)) (/ dx z)))))
+                     #:down (bar-of el) #:y (* z y) #:y-max (* z y-max)
+                     #:across (scroll-bar 'horizontal (lambda () (view-width el)) (lambda () #f) (lambda (f) (across! (* f across)))
+                                          (lambda (way) (across! (+ (text-view-state-scroll-x (text-view-state-of el)) (* way (max wheel-step (- (view-width el) (* 2 wheel-step))))))))
+                     #:x (* z (text-view-state-scroll-x s)) #:x-max (* z across))]))
 ;; -> whether there is text out of sight. When there is none the wheel is for what is around the view (#505).
 (define (wheel! el e)
   (and (not (margin-view? el)) (scroll-by-wheel! el e)))

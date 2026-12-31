@@ -21,7 +21,7 @@
 ;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require "../base/contract.rkt" racket/math racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" (only-in "../tree/semantics.rkt" semantics) "../mechanisms/layout.rkt"
-         "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
+         "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt" (only-in "../mechanisms/revealing.rkt" reveal-by))
 (provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
           [scroll-area? (-> any/c boolean?)]
@@ -212,6 +212,15 @@
     (overscroll-wheel! el 'pull-x dx (view-w el) e #:springy? (and springy? (hash-ref (data el) 'bar-x? #f) (> (abs dx) (abs dy)))
                        (lambda (by) (wheel-by! el 'rest-x (offset-x el) by (max-offset-x el) (lambda (x) (scroll-area-scroll-to! el (offset el) x)))))))
 
+;; Scrolls by so many pixels, the way they lie on the screen.
+(define (by! el dx dy)
+  (scroll-area-scroll-to! el (+ (offset el) dy) (and (both? el) (+ (offset-x el) (onward el dx)))))
+(define (reveal! el r) (reveal-by (element-clip-rect el) r (lambda (dx dy) (by! el dx dy))))
+(define (scrolls el)
+  (define-values (down across) (values (max-offset el) (if (both? el) (max-offset-x el) 0)))
+  (bars-scrolling (element-clip-rect el) (lambda (dx dy) (by! el dx dy)) #:mirrored? (rtl? el)
+                  #:down (bar-down el) #:y (offset el) #:y-max down #:across (bar-across el) #:x (offset-x el) #:x-max across))
+
 (define (on-event el e)
   (case (event-type e)
     [(wheel) (on-wheel el e) (or (positive? (max-offset el)) (and (both? el) (positive? (max-offset-x el))))]
@@ -232,17 +241,12 @@
           (or (scroll-bar-move! el (bar-down el) (event-y e)) (scroll-bar-move! el (bar-across el) (along el (event-x e)))))]
     [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(focus)
-     ;; the focused element: reveal it (the event bubbles here from it)
+     ;; the focused element: reveal it (the event bubbles here from it, and to the areas around this one)
      (define r (element-root-of el))
      (define f (and r (root-focused r)))
      (when (and f (memq el (element-ancestors f)))
-       (define fb (element-absolute-bounds f))
-       (define ab (element-absolute-bounds el))
-       (define vb (rect-translate (element-clip-rect el) (rect-x ab) (rect-y ab)))
-       (define (toward lo hi view-lo view-hi) (cond [(< lo view-lo) (- lo view-lo)] [(> hi view-hi) (- hi view-hi)] [else 0]))
-       (scroll-area-scroll-to! el (+ (offset el) (toward (rect-y fb) (rect-bottom fb) (rect-y vb) (rect-bottom vb)))
-                               (and (both? el)
-                                    (+ (offset-x el) (onward el (toward (rect-x fb) (rect-right fb) (rect-x vb) (rect-right vb)))))))
+       (define-values (in at) (values (element-absolute-bounds f) (element-absolute-bounds el)))
+       (reveal! el (rect-translate in (- (rect-x at)) (- (rect-y at)))))
      #f]
     [else #f]))
 
@@ -251,7 +255,9 @@
   (define view (element-clip-rect el))
   (define (percent at most) (exact-round (* 100 (/ at (max 1 most)))))
   (define (bar axis value bounds)
-    (vnode axis 'scroll-bar #f #:value value #:min 0 #:max 100 #:states (list axis) #:bounds bounds))
+    (define (go! percent)
+      (when (real? percent) ((scroll-bar-to-fraction! (if (eq? axis 'vertical) (bar-down el) (bar-across el))) (max 0 (min 1 (/ percent 100))))))
+    (vnode axis 'scroll-bar #f #:value value #:min 0 #:max 100 #:states (list axis) #:bounds bounds #:actions (hasheq 'set-value go!)))
   (append
    (if (hash-ref (data el) 'bar? #f)
        (list (bar 'vertical (percent (offset el) (max-offset el))
@@ -274,6 +280,7 @@
   #:pans (lambda (el)
            (append (if (positive? (max-offset el)) '(y) '())
                    (if (and (eq? (property el 'scroll) 'both) (positive? (max-offset-x el))) '(x) '())))
+  #:scrolls scrolls
   #:rows bar-nodes
   #:role 'scroll-area
   #:semantics (lambda (el) (semantics #:role 'scroll-area)))

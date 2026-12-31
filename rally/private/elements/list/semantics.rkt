@@ -2,7 +2,7 @@
 ;; What assistive technology is told of the rows.
 (require racket/list (only-in racket/string string-join) "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
          (only-in "../../tree/action.rkt" action-with off-because-why off-because-offer)
-         (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt"
+         (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt" (only-in "scroll.rkt" list-view-scroll-to!)
          "row-views.rkt")
 (provide a11y-rows)
 
@@ -44,7 +44,10 @@
   (define tree? (eq? role 'tree))
   (define sel (selected-index el))
   (define w (rect-w (element-bounds el)))
-  (define shown (filter-not (lambda (s) (sep? el (car s))) (shown-rects el)))
+  (define in-view (shown-rects el))
+  (define-values (before after) (beside-rects el in-view))
+  (define beside (for/hasheqv ([s (in-sequences before after)]) (values (car s) #t)))
+  (define shown (filter-not (lambda (s) (sep? el (car s))) (append before in-view after)))
   ;; which one of the rows that are no separators each is, and how many those are
   (define ordinal (if (and (source-has-separators? s) (not tree?)) (ordinals el) add1))
   (define count (cond [tree? #f] [(source-has-separators? s) (ordinal (rows-count rs))] [else (rows-count rs)]))
@@ -78,13 +81,15 @@
                             (if (source-current? s it) '(current) '())
                             (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()])
                             (case popup [(open) '(has-popup expanded)] [(closed) '(has-popup collapsed)] [else '()]))
+           #:out-of-view? (hash-ref beside i #f)
            #:actions (cond
                        [(not on?) (offer-of el why)]
                        [else
                         (define key (source-row-key r))
                         (define (idx) (rows-index (list-view-rows el) key))
-                        (define a (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j #:choose (if (many? el) 'toggle 'only)))))
+                        (define basic (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j #:choose (if (many? el) 'toggle 'only)))))
                                           'press (lambda (arg) (activate! el (idx)))))
+                        (define a (if (measured? el) basic (hash-set basic 'scroll-into-view (lambda (arg) (list-view-scroll-to! el key)))))
                         (case (source-row-kind r)
                           [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]
                           [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]

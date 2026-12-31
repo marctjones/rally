@@ -26,7 +26,7 @@
 (define (keys! hl . ks) (for ([k (in-list ks)]) (if (pair? k) (headless-key! hl (car k) #:mods (cdr k)) (headless-key! hl k))) (headless-frame! hl))
 (define (middle el i) (let ([b (list-view-row-rect el i)]) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2)))))
 (define (resize! hl w) (headless-resize! hl (+ w (* 2 (inset))) 128) (headless-frame! hl))
-(define (nodes el) (accessibility-node-children (car (accessibility-nodes el))))
+(define (nodes el) (filter-not accessibility-node-out-of-view? (accessibility-node-children (car (accessibility-nodes el)))))
 
 (test-case "as many tiles as fit are in a line, and they share its width"
   (define-values (el hl) (tiles 1000))

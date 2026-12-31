@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Where the rows are in the list, and which one is at a place.
 (require racket/list racket/math "../../base/geom.rkt" "../../tree/element.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt")
-(provide rows-shown list-view-top rows-in-view list-view-visible-rows row-rect shown-rects list-view-row-rect row-at list-view-row-at)
+(provide rows-shown list-view-top rows-in-view list-view-visible-rows row-rect shown-rects beside-rects list-view-row-rect row-at list-view-row-at)
 
 ;; The rows that show, in part or whole, y from where the rows start; of tiles, the lines.
 (define (rows-shown el [h (rect-h (element-bounds el))])
@@ -69,6 +69,29 @@
      (define y0 (rows-top el))
      (for/list ([p (in-list (rows-shown el h))])
        (cons (placed-row-index p) (rect 0 (+ y0 (placed-row-y p)) w (placed-row-height p))))]))
+
+;; The rows that a page back and a page on would show, as shown-rects has those that show, which are given: -> those before and those after.
+(define (beside-rects el shown)
+  (cond
+    [(or (null? shown) (measured? el)) (values '() '())]
+    [else
+     (define-values (first-shown last-shown) (values (car shown) (last shown)))
+     (define page (length shown))
+     (define before (range (max 0 (- (car first-shown) page)) (car first-shown)))
+     (define after (range (add1 (car last-shown)) (min (n-rows el) (+ (car last-shown) 1 page))))
+     (define (tile i) (cons i (row-rect el i)))
+     (cond
+       [(tiled? el) (values (map tile before) (map tile after))]
+       [else
+        (define height (height-of el))
+        (define w (rect-w (cdr first-shown)))
+        (values
+         (for/fold ([placed '()] [y (rect-y (cdr first-shown))] #:result placed) ([i (in-list (reverse before))])
+           (define h (height i))
+           (values (cons (cons i (rect 0 (- y h) w h)) placed) (- y h)))
+         (for/fold ([placed '()] [y (rect-bottom (cdr last-shown))] #:result (reverse placed)) ([i (in-list after)])
+           (define h (height i))
+           (values (cons (cons i (rect 0 y w h)) placed) (+ y h))))])]))
 
 (define (list-view-row-rect el i) (row-rect el i))
 

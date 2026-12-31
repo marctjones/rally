@@ -5090,6 +5090,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:outline (lambda (el w h) rect))
                             (code:line #:overflow (lambda (el) distance))
                             (code:line #:pans (lambda (el) axes))
+                            (code:line #:scrolls (lambda (el) scrolling-or-false))
                             (code:line #:style-names (declared ...))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
@@ -5130,6 +5131,15 @@ narrowest it can be without cutting anything, or @racket[#f]. A panel passes its
 @racket[#:pans] gives the ways in which a finger scrolls the element now, a list of @racket['x] and @racket['y]. The scroll
 comes as @racket[wheel-event]s with a phase, as a touchpad's does. A finger that moves another way is a press, and its moves go
 to what is under it.
+
+@racket[#:scrolls] is for an element that shows part of something larger: how far it is scrolled now and what scrolls it, a @racket[scrolling], or
+@racket[#f] while there is nothing to scroll. Assistive technology pages with it, and what is in the element comes into view by it.
+@defstruct*[scrolling ([x (>=/c 0)] [x-max (>=/c 0)] [y (>=/c 0)] [y-max (>=/c 0)]
+                       [to! (-> real? real? any)] [page! (-> (or/c 'up 'down 'left 'right) any)] [reveal! (-> rect? any)])]{@racket[x] and @racket[y]
+are how far it is scrolled, in points: @racket[0] at the start, where reading begins, and @racket[x-max] and @racket[y-max] at the end. @racket[to!] is called with
+where to scroll to, @racket[page!] with the way to go a page, and @racket[reveal!] with a rectangle in the element's coordinates that is to come into view.}
+@defproc[(bring-into-view! [el element?] [part rect? _all-of-it]) void?]{Scrolls all that @racket[el] is in by as little as shows it, or shows
+@racket[part] of it, in @racket[el]'s coordinates. The focus does this by itself.}
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
@@ -5462,7 +5472,15 @@ name or describe another, and not read),
 
 Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @racket['expand], @racket['collapse],
 @racket['show-menu], @racket['close], @racket['submit], @racket['increment], @racket['decrement], @racket['set-value],
-@racket['set-selection], @racket['replace-selection].}
+@racket['set-selection], @racket['replace-selection]; and for what is scrolled, @racket['scroll-into-view], which every node in something
+that scrolls has, @racket['scroll-up], @racket['scroll-down], @racket['scroll-left] and @racket['scroll-right], a page each,
+@racket['set-scroll-offset] with a pair of points from the start, across and down, and @racket['realize-row], with the index of a row of a list, a tree or a
+grid: it is scrolled to, and has a node from then on. How far a view is scrolled is in its node's extra properties @racket['scroll-x],
+@racket['scroll-x-max], @racket['scroll-y] and @racket['scroll-y-max].
+
+A list, a tree and a grid tell assistive technology of the rows in view and of a page before and after those, which have the extra
+property @racket['out-of-view]. A person goes on to one with the reader's own keys, and it scrolls into view. @racket[accessibility-tree],
+@racket[root->text] and @racket[find] have only the rows that are in view.}
 @defproc[(normalize-actions [actions semantic-actions/c]) hash?]{As a hash from name to procedure.}
 @defproc[(read-text [text semantic-text/c]) (or/c #f string?)]{The text, running a thunk.}
 
@@ -5521,7 +5539,8 @@ things that a character is in, the outermost first, and the characters of a thin
                 [#:text-range text-range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
                 [#:live live live/c #f]
                 [#:children children (listof vnode?) '()]
-                [#:element element (or/c #f element?) #f]) vnode?]{A row that is not an element, for a
+                [#:element element (or/c #f element?) #f]
+                [#:out-of-view? out-of-view? boolean? #f]) vnode?]{A row that is not an element, for a
 @racket[#:rows] hook. When a row's meaning changes for a reason that is not the element's own, call @racket[invalidate!] on the element with
 @racket['accessibility]: what is told is read again only where something was invalidated. The same is true of a @racket[#:semantics].
 @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
@@ -5533,7 +5552,10 @@ the tree and are sent to AccessKit on Windows and Linux, whose adapters do not p
 to a screen reader yet. So a node that covers more than one cell also has a description, the word @racket['merged-cell].
 @racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
 named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
-the rows.}
+the rows.
+@racket[out-of-view?] is for a row that is told of beside those in view, with bounds where it would be; its node is told to be at the edge
+of the view. An action @racket['scroll-into-view] of the row's
+own shows it in the view; without one the element's @racket[#:scrolls] is asked for its bounds.}
 @defproc[(set-element-text-range! [el element?] [range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])
          any]{The same for an element shown in a text, said by the element that lays it out there. The node has it as its
 extra property @racket[text-range].}

@@ -3,7 +3,7 @@
 (require racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/grid-source.rkt" "../row-viewport.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "table.rkt" "heights.rkt"
          "geometry.rkt")
-(provide scroll-rows! scroll-to-x! lay-out grid-view-scroll-to! down-bar across-bar bar-press!)
+(provide scroll-rows! scroll-to-x! lay-out grid-view-scroll-to! show-row! show-column! down-bar across-bar bar-press! scrolls)
 
 (define (scroll-rows! el by) (viewport-move! (viewport-of el) (list 'rows by)))
 (define (scroll-to-x! el x)
@@ -20,17 +20,21 @@
   (element-after-layout! el (lambda () (report-scroll! el)))
   (constraints-clamp c (intrinsic el)))
 
+(define (show-row! el r)
+  (define i (- (min r (sub1 (nrows el))) (frozen el)))
+  (when (>= i 0) (viewport-move! (viewport-of el) (list 'show (lambda () i)))))
 ;; As little as shows the whole cell; one wider than the view shows its start.
 (define (grid-view-scroll-to! el r c)
+  (show-row! el r)
+  (show-column! el c))
+(define (show-column! el c)
   ;; from start to start + extent, in a view of room at `at`: where the view goes, or #f
   (define (least at room start extent)
     (cond [(or (< start at) (> extent room)) (and (not (= start at)) start)]
           [(> (+ start extent) (+ at room)) (- (+ start extent) room)]
           [else #f]))
-  (define i (- (min r (sub1 (nrows el))) (frozen el)))
-  (when (>= i 0)
-    (viewport-move! (viewport-of el) (list 'show (lambda () i))))
-  (define x (and (>= c (frozen-columns el)) (least (scroll-x el) (columns-room el) (- (columns-before el c) (columns-before el (frozen-columns el))) (col-w el c))))
+  (define x (and (< (sub1 (frozen-columns el)) c (ncols el))
+                 (least (scroll-x el) (columns-room el) (- (columns-before el c) (columns-before el (frozen-columns el))) (col-w el c))))
   (when x (scroll-to-x! el x)))
 
 ;; The bars, each beside what scrolls. A page is what fits less a little of what was in view: a row down the side, a column's width along the bottom.
@@ -50,6 +54,18 @@
                                    (or (scroll-bar-dragged el 'horizontal) (part-of (exact-round (scroll-x el)) (most-x el))))))
               (lambda (f) (scroll-to-x! el (* f (most-x el))))
               (lambda (way) (scroll-to-x! el (+ (scroll-x el) (* way (page)))))))
+;; For a type's #:scrolls: the rows and the columns that are not frozen
+(define (scrolls el)
+  (define v (viewport-of el))
+  (define at (viewport-seen v))
+  (define down (if at (max 0 (* (row-h el) (- (row-viewport-n v) (cdr at)))) 0))
+  (define left (+ (view-x el) (body-left el)))
+  (bars-scrolling (rect left (body-top el) (columns-room el) (row-viewport-view v))
+                  (lambda (dx dy)
+                    (unless (zero? dy) (viewport-move! (viewport-of el) (list 'by dy)))
+                    (unless (zero? dx) (scroll-to-x! el (+ (scroll-x el) dx))))
+                  #:down (down-bar el) #:y (if at (* (car at) down) 0) #:y-max down
+                  #:across (across-bar el) #:x (scroll-x el) #:x-max (most-x el)))
 ;; A press at x y on a bar: -> whether it was (the corner between the two bars is no one's, and taken).
 (define (bar-press! el x y)
   (define on-down? (and (bar-down? el) (beside-view? el x)))

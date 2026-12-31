@@ -82,7 +82,7 @@
          (only-in "grid/state.rkt" kept draft-field)
          (only-in "grid/table.rkt" index/c nrows grid-view-text-at grid-view-edit-text-at grid-view-row-label grid-view-takes-text? ncols headings? grid-view-column-width)
          (only-in "grid/geometry.rkt" view-x grid-view-visible-rows grid-view-top grid-view-left grid-view-cell-rect intrinsic shown-rows shown-columns)
-         (only-in "grid/scroll.rkt" lay-out grid-view-scroll-to!)
+         (only-in "grid/scroll.rkt" lay-out grid-view-scroll-to! show-row! scrolls)
          (only-in "grid/selection.rkt" grid-view-selection grid-view-selected-range current grid-view-active-cell grid-view-select!)
          (only-in "grid/editing.rkt" edit grid-view-editing? grid-view-draft grid-view-begin-edit! grid-view-set-draft! grid-view-cancel-edit! grid-view-commit!)
          (only-in "grid/editor.rkt" line-of) (only-in "grid/drag.rkt" grid-place/c grid-drop grid-drop? make-grid-drop drag-cells drop-of)
@@ -174,7 +174,8 @@
   #:semantics (lambda (el)
                 (semantics #:role 'grid
                            #:states (if (or (property el 'on-edit) (property el 'on-row-add)) '(multiselectable) '(multiselectable read-only))
-                           #:actions (hasheq 'select (lambda (key) (grid-view-select! el key)))
+                           #:actions (hasheq 'select (lambda (key) (grid-view-select! el key))
+                                             'realize-row (lambda (r) (when (and (exact-nonnegative-integer? r) (< r (nrows el))) (show-row! el r))))
                            #:extras (let ([rs (shown-rows el)] [cs (map car (shown-columns el))] [nothing (and (zero? (nrows el)) (property el 'empty))])
                                       (list* (cons 'row-count (nrows el)) (cons 'column-count (ncols el))
                                             (cons 'visible-row-index (if (pair? rs) (apply min rs) 0))
@@ -182,6 +183,7 @@
                                             (cons 'visible-column-index (if (pair? cs) (apply min cs) 0))
                                             (cons 'visible-column-count (length cs))
                                              (if nothing (list (cons 'description nothing)) '())))))
+  #:scrolls scrolls
   #:rows a11y-rows
   #:row-texts texts-of
   #:active-row (lambda (el)

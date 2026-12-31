@@ -236,7 +236,7 @@
   (check-equal? (assq 'row-index (accessibility-node-extras b1)) '(row-index . 1))
   (check-equal? (assq 'column-index (accessibility-node-extras b1)) '(column-index . 1))
   (check-equal? (accessibility-focus-id el) (accessibility-node-id b1) "the active cell has the focus")
-  (check-equal? (accessibility-node-action-names b1) '(select set-value))
+  (check-equal? (accessibility-node-action-names b1) '(scroll-into-view select set-value))
   ((hash-ref (accessibility-node-actions b1) 'set-value) "37")
   (check-equal? (vector-ref (vector-ref t 1) 1) "37" "set-value edits the cell")
   ((hash-ref (accessibility-node-actions (list-ref (accessibility-node-children row1) 3)) 'select) #f)

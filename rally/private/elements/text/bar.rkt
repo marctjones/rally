@@ -3,7 +3,7 @@
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../drawing/look.rkt" "../../drawing/gfx.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt"
          "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt")
-(provide bar-track more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later!)
+(provide bar-track more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later! how-far-down)
 
 ;; What was not laid out yet is measured a little at a time once nothing has changed for a while, so that the scroll bar comes to say
 ;; what is so. Not in a text so long that this takes a computer many seconds: its bar goes on by what was measured, and a guess for the rest.
@@ -92,6 +92,20 @@
      (define (halves x) (/ (round (* 2 x)) 2))
      (cons (halves (car thumb)) (halves (cdr thumb)))]
     [else #f]))
+;; (values y most): how far the text is scrolled, and how far it can be.
+(define (how-far-down el)
+  (define p (placed-in-band el))
+  (cond
+    [(not (more-text? el p)) (values 0 0)]
+    [else
+     (define f (placement-flow p))
+     (define s (view el))
+     (define hs (heights-of el f))
+     (define most (max 0 (- (if (paper el) (desk-height el (pages-of el f)) (heights-total hs)) (view-height el))))
+     (define-values (above? below?) (above-and-below el p))
+     (values (cond [(not below?) most] [(not above?) 0] [(paper el) (min most (desk-top el))]
+                   [else (min most (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)))])
+             most)]))
 ;; The state scrolled to a fraction of the way from the text's start to its end.
 (define (scroll-to-fraction el fraction)
   (define f (flow-of el))

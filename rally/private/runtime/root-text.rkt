@@ -94,7 +94,7 @@
 ;; ---- walking: a node on lines of its own ----
 
 (define (read! w n)
-  (unless (or (full? w) (eq? (accessibility-node-role n) 'scroll-bar) (memq 'hidden (accessibility-node-states n)))      ; how far a view is scrolled is no text
+  (unless (or (full? w) (eq? (accessibility-node-role n) 'scroll-bar) (memq 'hidden (accessibility-node-states n)) (accessibility-node-out-of-view? n))      ; how far a view is scrolled is no text
     (new-line! w)
     (define of-rows (hash-ref (writing-with-rows w) (accessibility-node-id n) #f))
     (place! w n #f

@@ -19,13 +19,16 @@
           'checkbox-role "a value of 0 says it"
           'collapse "a press does it"
           'select "a press does it"
-          'submit "Return does it"))
+          'submit "Return does it"
+          'set-scroll-offset "a client sets the scroll bar's value"
+          'realize-row "macOS has no such request; the rows beside those in view have nodes, and scroll into view"))
 
 (define accesskit-passed-over
   (hasheq 'focused "the update names the node with the focus"
           'pressed "how it looks while the pointer is down"
           'has-popup "AccessKit's adapters pass none on; expanded and collapsed are told"
-          'submit "AccessKit has no such action; Return does it"))
+          'submit "AccessKit has no such action; Return does it"
+          'realize-row "AccessKit has no such action; the rows beside those in view have nodes, and scroll into view"))
 
 (define (passed-over who)
   (case who

@@ -32,7 +32,7 @@
   (check-equal? (el-property el 'selected) 50004)
   (check-equal? (for/list ([row (in-list (fifth (accessibility-tree el)))] #:when (memq 'selected (flatten (fourth row)))) (second row))
                 '("Row 50004") "the selected row is still the selected row")
-  (check-true (< asked 100) (format "asked the source ~a times" asked))
+  (check-true (< asked 300) (format "asked the source ~a times" asked))
   ;; a change below the rows in view moves nothing
   (set! asked 0)
   (items-remove! data 90000 10)

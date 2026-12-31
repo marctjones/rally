@@ -38,6 +38,8 @@
 ;;     #:active-row (el -> key, focus-in or #f)   the row that has the focus when the element has it; (focus-in other),
 ;;                                      when the keys move a row of another element, that one's active row
 ;;     #:pans       (el -> list of 'x and 'y)   the ways a finger scrolls it now; the scroll comes as wheel-events
+;;     #:scrolls    (el -> scrolling or #f)   how far it is scrolled and what scrolls it (scrolling.rkt), for assistive technology and for
+;;                                      what is to come into view in it; #f: there is nothing to scroll
 ;;     #:out-of-flow? #t: a panel gives it no room; its content shows above the tree (a popup)
 ;;     #:relayout-boundary? #t: its size does not follow its content, so a size change below it is
 ;;                                      laid out from it and climbs no further (docs/DESIGN.md §6). Or a procedure of el

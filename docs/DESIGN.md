@@ -916,7 +916,7 @@ spreading:
 
 `accessibility.rkt` builds an AccessKit-shaped tree: each visible element is a node with its id, role, name,
 value, states, bounds, actions and extra properties; plain unnamed containers flatten into their parent; a
-virtualised view gives the rows in view as virtual nodes whose ids stay stable per row key.
+virtualised view gives the rows in view, and a page around them, as virtual nodes whose ids stay stable per row key.
 `accessibility-bridge.rkt` sends what changed after each frame that may have changed the tree, in AccessKit's
 `TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on GTK and Win32
 through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
@@ -962,6 +962,15 @@ form sets where an empty part is wrong. A text keeps which of its links were fol
 they stay `visited` when the program makes its list again. A dialog is `modal`; what a menu or a date field opens is not. `current` is the one of
 several that the person is at, and `hidden` keeps a node for what names or describes another and out of what is read. A program says more
 states of any element with `#:states`. AppKit has no attribute for a visited link or a current place, so there the kind of thing and the label say it.
+
+**What is scrolled away** (P3-3). An element type that scrolls says so with one hook, `#:scrolls`, which gives a `scrolling` (`tree/scrolling.rkt`):
+how far, how far at most, and what goes to a place, a page on, or to a rectangle. From it the node has `scroll-x`, `scroll-y`, their most, the four
+page actions and `set-scroll-offset`, and every node inside it has `scroll-into-view`. That is `bring-into-view!` (`mechanisms/revealing.rkt`),
+which asks each element around the thing in turn, the nearest first; a scroll area shows what gets the focus by the same procedure. A list, a tree, a grid and a diagram give nodes for
+a page before and a page after what is in view as well, marked `out-of-view`: a reader that goes from node to node finds the next row and scrolls
+it in, and by then the row after it has a node. Such a node's bounds are the edge of the view that it is beyond, so a scroll sends only the rows in view and those that come and go, and nothing at a point is taken for it; `rally-tools/host-frame-bench.rkt` measures it.
+What asks what a window shows (its text, a test's `find`, the program's things at a point) leaves those out. `realize-row` goes to any row by its index.
+macOS is told the page actions by AppKit's names, since it has methods for none, and sets a scroll bar's value for a place; neither bridge has a request for a row by index.
 
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or

@@ -440,6 +440,12 @@
               (lambda (way) (define-values (view _total at lo) (now)) (go! (+ lo at (* way 9/10 view))))))
 (define (bar-down el) (bar el 'vertical))
 (define (bar-across el) (bar el 'horizontal))
+(define (scrolls el)
+  (define all (extent el)) (define z (zoom-now el))
+  (define-values (w h) (view-size el)) (define-values (x y) (offset el))
+  (bars-scrolling (rect 0 0 w h) (lambda (dx dy) (let-values ([(x y) (offset el)]) (scroll-to! el (+ x (/ dx z)) (+ y (/ dy z)))))
+                  #:down (bar-down el) #:y (* z (- y (rect-y all))) #:y-max (- (* z (rect-h all)) h)
+                  #:across (bar-across el) #:x (* z (- x (rect-x all))) #:x-max (- (* z (rect-w all)) w)))
 (define (bar-under el x y)
   (define-values (w h) (view-size el))
   (define-values (down across) (values (bar-down el) (bar-across el)))
@@ -608,13 +614,14 @@
   (define-values (x y) (offset el))
   (define z (zoom-now el))
   (define view (rect 0 0 w h))
+  (define around (rect (- w) (- h) (* 3 w) (* 3 h)))        ; a view more on each side
   (define on (chosen el))
   (define n (vector-length spots))
   (for*/list ([i (in-range n)]
               [r (in-value (let ([s (vector-ref spots i)]) (rect (* z (- (rect-x s) x)) (* z (- (rect-y s) y)) (* z (rect-w s)) (* z (rect-h s)))))]
-              #:unless (and (rect-empty? (rect-intersect view r)) (not (eqv? i on))))
+              #:unless (and (rect-empty? (rect-intersect around r)) (not (eqv? i on))))
     (define p (vector-ref (graph-parts g) i))
-    (vnode (part-key p) 'list-item (part-label p) #:bounds r #:presents (part-presents p)
+    (vnode (part-key p) 'list-item (part-label p) #:bounds r #:out-of-view? (rect-empty? (rect-intersect view r)) #:presents (part-presents p)
            #:states (if (eqv? i on) '(selected) '()) #:position (add1 i) #:set-size n
            #:description (joined-words g (state-joins (state-of el)) i)
            #:text (lambda () (part-line p))
@@ -655,6 +662,7 @@
   #:repaint-boundary? #t
   #:role 'list
   #:semantics (lambda (el) (semantics #:role 'list #:states (if (state-finding (state-of el)) '(busy) '()) #:actions (hasheq 'select (lambda (key) (diagram-select! el key)))))
+  #:scrolls scrolls
   #:rows nodes
   #:row-texts texts
   #:active-row (lambda (el) (property el 'selected)))

@@ -149,6 +149,8 @@
                                                 [else #f]))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
                           (cons 'ariaCurrent (and (memq 'current states) "true"))
+                          (cons 'scrollX (number-extra 'scroll-x)) (cons 'scrollXMin (and (extra 'scroll-x) 0.0)) (cons 'scrollXMax (number-extra 'scroll-x-max))
+                          (cons 'scrollY (number-extra 'scroll-y)) (cons 'scrollYMin (and (extra 'scroll-y) 0.0)) (cons 'scrollYMax (number-extra 'scroll-y-max))
                           (cons 'invalid (and (memq 'invalid states) "true"))
                           (cons 'description (extra 'description))
                           ;; both are counted from 0, and how many there are is what holds the rows asked (accesskit-sets.rkt)
@@ -172,7 +174,7 @@
                                 (and (pair? pieces)
                                      (let ([c (accessibility-node-content n)])
                                        (selection->json pieces (text-content-anchor c) (text-content-caret c)))))
-                          (cons 'bounds (and (not (rect-empty? b)) (rect->json b)))
+                          (cons 'bounds (and (or (extra 'out-of-view) (not (rect-empty? b))) (rect->json b)))      ; AT-SPI scrolls to what has bounds
                           (relation-props n)))]
                     #:when (cdr kv))
       (hash-set h (car kv) (if (eq? (cdr kv) 'false) #f (cdr kv)))))
@@ -256,6 +258,7 @@
     [(hash-table ['setTextSelection (hash-table ['anchor a] ['focus f])])
      (define from (place-of texts a)) (define to (place-of texts f))
      (and from to (cons from to))]
+    [(hash-table ['setScrollOffset (hash-table ['x x] ['y y])]) (cons x y)]
     [(hash-table ['value v]) v]
     [(hash-table ['numericValue v]) v]
     [_ #f]))
@@ -323,6 +326,8 @@
                              [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
                              [(setValue) 'set-value] [(showContextMenu) 'show-menu]
                              [(increment) 'increment] [(decrement) 'decrement]
+                             [(scrollIntoView) 'scroll-into-view] [(setScrollOffset) 'set-scroll-offset]
+                             [(scrollUp) 'scroll-up] [(scrollDown) 'scroll-down] [(scrollLeft) 'scroll-left] [(scrollRight) 'scroll-right]
                              [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
              (when rally (post-action! target rally (action-argument js texts))))])
         (loop))))

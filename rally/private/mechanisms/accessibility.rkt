@@ -23,6 +23,8 @@
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
 ;;     range of the text it stands for, both ends the same when it only stands at a place
 ;;     description: what assistive technology says after its name, as a mark in a cell's corner in words
+;;     out-of-view?: a row that is not in view, beside those that are, so that a reader can go on to it. Its node's bounds are
+;;     the edge of the view that it is beyond. What asks what a window shows passes it over (accessibility-node-out-of-view?)
 ;;     row-span and column-span: how many rows and columns a merged cell of a grid covers. They are sent
 ;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
@@ -36,7 +38,7 @@
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
-;;                               association list of the extra properties that are set
+;;                               association list of the extra properties that are set. Both have only the rows that are in view
 ;;   (accessibility-node-ids el)   ids of the nodes, in tree order
 ;;   (accessibility-nodes el)      the accessibility-node structs for el (a list: el flattened is its children)
 ;;   (accessibility-element el id)   the element of a node under el, for a row the one that shows it, or #f
@@ -52,8 +54,10 @@
 ;;   (accessibility-node-read-text n)     n's text now: its own, else its value, else its children's,
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
+;;   (accessibility-node-out-of-view? n)  whether n is a row beside those in view, which only assistive technology is told of: Rally's own
+;;                                        readers of a tree (the window's text, a test's find, a program's things) leave it out
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../tree/action.rkt" perform off-because-why off-because-offer) (only-in "../base/words.rkt" word) "command-hints.rkt")
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" "../tree/scrolling.rkt" "revealing.rkt" (only-in "../tree/action.rkt" perform off-because-why off-because-offer) (only-in "../base/words.rkt" word) "command-hints.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -71,7 +75,7 @@
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
                #:min (or/c #f real?) #:max (or/c #f real?)
                #:row-index index/c #:column-index index/c #:row-span span/c #:column-span span/c #:text-range text-range/c #:description (or/c #f string?) #:live live/c #:children (listof vnode?)
-               #:element (or/c #f element?))
+               #:element (or/c #f element?) #:out-of-view? boolean?)
               vnode?)]
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
@@ -94,6 +98,7 @@
   [accessibility-element (-> element? exact-positive-integer? (or/c #f element?))]
   [accessibility-focus-id (-> (or/c #f element?) (or/c #f exact-positive-integer?))]
   [accessibility-node-action-names (-> accessibility-node? (listof symbol?))]
+  [accessibility-node-out-of-view? (-> accessibility-node? boolean?)]
   [accessibility-node-read-text (-> accessibility-node? string?)]
   [accessibility-node-read-content (-> accessibility-node? (or/c #f text-content?))]))
 
@@ -109,7 +114,8 @@
                #:min [least #f] #:max [most #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
-               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f])
+               #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f]
+               #:out-of-view? [out-of-view? #f])
   (define merged (let ([rows (or row-span 1)] [columns (or column-span 1)]) (and (or (> rows 1) (> columns 1)) (word 'merged-cell rows columns))))
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
@@ -118,7 +124,7 @@
                                                   (shortcut . ,shortcut) (min . ,least) (max . ,most) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)
-                                                  (text-range . ,text-range) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
+                                                  (text-range . ,text-range) (out-of-view . ,out-of-view?) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
                 bounds children element))
 (define plain-heading 2)      ; the level of a heading that says none: the first is the page's title
 
@@ -305,7 +311,9 @@
   (define on? (element-enabled? el))
   (define focused? (memq 'focused (element-style-states el)))
   (define active (and focused? (element-type-active-row t) (call-hook el semantics active-row element-type-active-row #f)))
-  (define rows (map (lambda (v) (virtual el bounds (if (and active (equal? active (virtual-node-key v))) (hinted v el) v) on? below)) vnodes))
+  (define own-scrolling (element-scrolling el))
+  (define reveal (row-revealer el own-scrolling on?))
+  (define rows (map (lambda (v) (virtual el bounds reveal (if (and active (equal? active (virtual-node-key v))) (hinted v el) v) on? below)) vnodes))
   ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
   (define in-rows (filter values (map virtual-node-element vnodes)))
   (define kids
@@ -314,8 +322,11 @@
         (append-map below (filter (lambda (k) (not (memq k in-rows))) (element-children el)))))
   (accessibility-node
    (element-id el) (semantics-role s) (semantics-name s) (semantics-value s) (semantics-states s) bounds
-   (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))
-   (if focused? (hint-in (semantics-extras s) el (semantics-presents s)) (semantics-extras s))
+   (let* ([actions (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))]
+          [actions (if (scrolled-by? el) (hash-set actions 'scroll-into-view (lambda (_arg) (bring-into-view! el))) actions)])
+     (if (and own-scrolling on?) (scroll-actions actions el own-scrolling) actions))
+   (append (if own-scrolling (scroll-extras own-scrolling) '())
+           (if focused? (hint-in (semantics-extras s) el (semantics-presents s)) (semantics-extras s)))
    ;; rows first: a tab strip's tabs come before the page it shows. A scroll bar comes after what it moves
    (let-values ([(bars others) (partition (lambda (n) (eq? (accessibility-node-role n) 'scroll-bar)) rows)]) (append others kids bars))
    (for*/hasheq ([(rel targets) (in-hash (semantics-relations s))]
@@ -339,15 +350,62 @@
               (cons (cons 'description (if was (string-append (cdr was) ". " hint) hint)) (remq was extras))]
         [else extras]))
 
-(define (virtual el origin v on? below)
+
+;; ---- scrolling ----
+
+;; What scrolls an element: a page each way that it scrolls, and to a place. They read how it stands when they are run.
+(define (scroll-actions actions el s)
+  (define-values (across? down?) (values (positive? (scrolling-x-max s)) (positive? (scrolling-y-max s))))
+  (define (now do!) (define s (element-scrolling el)) (when s (do! s)))
+  (define pages (append (if down? '((scroll-up . up) (scroll-down . down)) '()) (if across? '((scroll-left . left) (scroll-right . right)) '())))
+  (define paged (for/fold ([h actions]) ([p (in-list pages)]) (hash-set h (car p) (lambda (_arg) (now (lambda (s) ((scrolling-page! s) (cdr p))))))))
+  (if (or across? down?)
+      (hash-set paged 'set-scroll-offset
+                (lambda (to) (when (and (pair? to) (real? (car to)) (real? (cdr to))) (now (lambda (s) ((scrolling-to! s) (car to) (cdr to)))))))
+      paged))
+(define (scroll-extras s)
+  (append (if (positive? (scrolling-x-max s)) `((scroll-x . ,(scrolling-x s)) (scroll-x-max . ,(scrolling-x-max s))) '())
+          (if (positive? (scrolling-y-max s)) `((scroll-y . ,(scrolling-y s)) (scroll-y-max . ,(scrolling-y-max s))) '())))
+;; vnode -> what brings it into view, or #f: first in the element that has it, by the vnode's own action where it has one, then around that.
+;; What is off doesn't scroll. A column's heading stays where it is, unless the element knows better.
+(define (row-revealer el scrolls on?)
+  (define own (and on? scrolls))
+  (define around? (scrolled-by? el))
+  (lambda (v)
+    (define b (virtual-node-bounds v))
+    (define its-own (and on? (hash-ref (semantics-actions (virtual-node-semantics v)) 'scroll-into-view #f)))
+    (define role (semantics-role (virtual-node-semantics v)))
+    (define by-bounds? (and own (not (eq? role 'column-header))))
+    (cond
+      [(or (not (or by-bounds? around?)) (eq? role 'scroll-bar) (rect-empty? b)) its-own]
+      [else
+       (lambda (arg)
+         (cond [its-own (its-own arg)]
+               [by-bounds? (define s (element-scrolling el)) (when s ((scrolling-reveal! s) b))])
+         (when around?
+           ;; it is in el's view now, at the edge that it was beyond
+           (define whole (element-bounds el))
+           (define (within at length room) (max 0 (min at (- room length))))
+           (bring-into-view! el (rect (within (rect-x b) (rect-w b) (rect-w whole)) (within (rect-y b) (rect-h b) (rect-h whole))
+                                      (min (rect-w b) (rect-w whole)) (min (rect-h b) (rect-h whole))))))])))
+
+;; Where a row that is out of view is told to be: at the edge of the view that it is beyond, with no size that way. So nothing at a point of the
+;; window is taken for it, and it stays as it was told while the view scrolls.
+(define (at-edge b view)
+  (define (within v lo hi) (max lo (min hi v)))
+  (define-values (x y) (values (within (rect-x b) (rect-x view) (rect-right view)) (within (rect-y b) (rect-y view) (rect-bottom view))))
+  (rect x y (- (within (rect-right b) x (rect-right view)) x) (- (within (rect-bottom b) y (rect-bottom view)) y)))
+(define (virtual el origin reveal v on? below)
   (define b (virtual-node-bounds v))
   (define s (virtual-node-semantics v))
   (accessibility-node
    (virtual-id el (virtual-node-key v)) (semantics-role s) (semantics-name s) (semantics-value s)
    (sorted-states (semantics-states s))
-   (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
-   (if on? (semantics-actions s) (hasheq)) (semantics-extras s)
-   (append (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c on? below))
+   (let ([at (rect-translate b (rect-x origin) (rect-y origin))]) (if (assq 'out-of-view (semantics-extras s)) (at-edge at origin) at))
+   ;; what is off can still be looked at
+   (let ([actions (if on? (semantics-actions s) (hasheq))] [show! (reveal v)]) (if show! (hash-set actions 'scroll-into-view show!) actions))
+   (semantics-extras s)
+   (append (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin reveal c on? below))
            (let ([shown (virtual-node-element v)]) (if shown (beyond-text (below shown)) '())))
    (hasheq) (semantics-live s) (semantics-presents s) (semantics-text-source s) #f #f #f))
 
@@ -375,6 +433,7 @@
       n
       (accessibility-node (virtual-id el 'window) 'window #f #f '() (accessibility-node-bounds n) (hasheq) '() (list n) (hasheq) #f #f #f #f #f #f)))
 
+(define (accessibility-node-out-of-view? n) (and (assq 'out-of-view (accessibility-node-extras n)) #t))
 (define (accessibility-nodes el) (nodes-of el))
 (define (accessibility-root el) (node-of el))
 (define (accessibility-node-action-names n) (sort (hash-keys (accessibility-node-actions n)) symbol<?))
@@ -383,7 +442,7 @@
   (or (read-text (accessibility-node-text n))
       (let ([v (accessibility-node-value n)]) (and (string? v) v))
       (let ([lines (filter (lambda (s) (not (string=? s "")))
-                           (map accessibility-node-read-text (accessibility-node-children n)))])
+                           (map accessibility-node-read-text (filter-not accessibility-node-out-of-view? (accessibility-node-children n))))])
         (and (pair? lines) (string-join lines "\n")))
       (accessibility-node-name n)
       ""))
@@ -391,12 +450,13 @@
   (define f (accessibility-node-content n))
   (and f (f)))
 
+(define (in-view ns) (filter-not accessibility-node-out-of-view? ns))
 (define (strip n)
   (list (accessibility-node-role n) (accessibility-node-name n) (accessibility-node-value n) (accessibility-node-states n)
-        (map strip (accessibility-node-children n))))
+        (map strip (in-view (accessibility-node-children n)))))
 (define (strip* n)
   (list (accessibility-node-role n) (accessibility-node-name n) (accessibility-node-value n) (accessibility-node-states n)
-        (accessibility-node-action-names n) (accessibility-node-extras n) (map strip* (accessibility-node-children n))))
+        (accessibility-node-action-names n) (accessibility-node-extras n) (map strip* (in-view (accessibility-node-children n)))))
 ;; The root's node: the root itself is kept even when it is a plain container.
 (define (accessibility-tree el) (strip (node-of el)))
 (define (accessibility-tree* el) (strip* (node-of el)))

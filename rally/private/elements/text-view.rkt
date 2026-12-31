@@ -115,7 +115,7 @@
          (only-in "text/completions.rkt" text-view-completions text-view-completion-list completion-chosen)
          (only-in "text/change.rkt" watch-document! dispatch! text-view-styles text-view-refusal text-view-scroll-to! text-view-select! text-view-set-selection! text-view-run! set-view!)
          (only-in "text/column.rkt" paper flow-of) (only-in "text/sheets.rkt" page-of pages-of state-at-page) (only-in "text/state.rkt" laid-out?)
-         (only-in "text/scroll.rkt" pans) (only-in "text/inlines.rkt" natural-size lay-out as-high-as-text?) (only-in "text/drag.rkt" drag-of drop-of)
+         (only-in "text/scroll.rkt" pans scrolls) (only-in "text/inlines.rkt" natural-size lay-out as-high-as-text?) (only-in "text/drag.rkt" drag-of drop-of)
          (only-in "text/margin.rkt" edit-margin! close-margin! text-view-margin-view) (only-in "text/keys.rkt" own-menu edits-of) (only-in "text/pointer.rkt" on-event cursor) (only-in "text/paint.rkt" paint paint-overlay)
          (only-in "text/semantics.rkt" shown-nodes text-view-semantics))
 (define position/c exact-nonnegative-integer?)
@@ -244,6 +244,7 @@
   #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) (ring-reach el) 0))   ; the ring
   #:role 'text-input
   #:semantics text-view-semantics
+  #:scrolls scrolls
   #:rows shown-nodes
   ;; the choice in the list at the caret is what a screen reader is on, though the keys stay with the text
   #:active-row completion-chosen)

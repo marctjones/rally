@@ -43,6 +43,7 @@
  (only-in "private/mechanisms/layout.rkt" grid-type stack-type wrap-row-type)
  (only-in (submod "private/mechanisms/layout.rkt" checked) in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout!)
  (only-in (submod "private/mechanisms/menu-bar.rkt" checked) menu-label-text shortcut-matches?)
+ (only-in (submod "private/mechanisms/revealing.rkt" checked) bring-into-view!)
  (only-in "private/mechanisms/style.rkt" define-element-style define-style-names element-style)
  (only-in (submod "private/mechanisms/style.rkt" checked) apply-style! clear-style-cache! resolve-look style-rule style-rule-class style-rule-part style-rule-states style-rule-values style-rule?)
  (only-in "private/paint-kit/base.rkt" define-control look-properties)
@@ -64,6 +65,7 @@
  (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
  (only-in (submod "private/tree/paste-check.rkt" checked) set-paste-check!)
  (only-in (submod "private/tree/row-texts.rkt" checked) element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?)
+ (only-in (submod "private/tree/scrolling.rkt" checked) scrolling scrolling-page! scrolling-reveal! scrolling-to! scrolling-x scrolling-x-max scrolling-y scrolling-y-max scrolling?)
  (only-in (submod "private/tree/semantics.rkt" checked) action-name/c live/c normalize-actions read-text role/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? state/c text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  "private/base/gone.rkt")
 (provide
@@ -104,6 +106,7 @@
  append-child!
  apply-style!
  await-more-keys!
+ bring-into-view!
  button-type
  call-as-owner
  call-retryable
@@ -485,6 +488,15 @@
  run-callback!
  same-inputs?
  scroll-area-type
+ scrolling
+ scrolling-page!
+ scrolling-reveal!
+ scrolling-to!
+ scrolling-x
+ scrolling-x-max
+ scrolling-y
+ scrolling-y-max
+ scrolling?
  semantic-actions/c
  semantic-text/c
  semantics

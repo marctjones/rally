@@ -22,10 +22,13 @@
 ;;   (scroll-bar-release! el)         let go; -> whether a thumb was held
 ;;   (scroll-bar-dragged el [axis])   while that bar's thumb is held, the fraction the pointer has it at, else #f
 ;;   (scroll-bar-held? el)            whether a press on one of its bars is held, on the thumb or beside it
+;;   (bars-scrolling view by! #:down bar #:y at #:y-max most #:across bar #:x at #:x-max most #:mirrored? flag)
+;;                                    a type's #:scrolls (tree/scrolling.rkt) by its bars. view: the rectangle that shows what scrolls;
+;;                                    (by! dx dy) scrolls by that many points; mirrored?: the bar along the bottom counts from the right
 ;;
 ;; What is held is kept in the element's data. Paging while held uses element-services.rkt's element-wake!, of which an
 ;; element has one: an element that wakes itself for something else does not do both at once.
-(require "../base/contract.rkt" "../tree/element.rkt" "../runtime/element-services.rkt")
+(require "../base/contract.rkt" "../base/geom.rkt" "../tree/element.rkt" "../tree/scrolling.rkt" (only-in "../mechanisms/revealing.rkt" reveal-by) "../runtime/element-services.rkt")
 (provide
  (contract-out
   [struct scroll-bar ([axis (or/c 'vertical 'horizontal)] [track (-> real?)] [place (-> (or/c #f (cons/c real? real?)))]
@@ -35,6 +38,9 @@
   [scroll-bar-move! (-> element? scroll-bar? real? boolean?)]
   [scroll-bar-release! (-> element? boolean?)]
   [scroll-bar-dragged (->* (element?) ((or/c 'vertical 'horizontal)) (or/c #f real?))]
+  [bars-scrolling (->* (rect? (-> real? real? any))
+                       (#:down (or/c #f scroll-bar?) #:y real? #:y-max real? #:across (or/c #f scroll-bar?) #:x real? #:x-max real? #:mirrored? any/c)
+                       scrolling?)]
   [scroll-bar-held? (-> element? boolean?)]
   [scroll-bar-reach (and/c real? positive?)]
   [scroll-thumb-inset (and/c real? positive?)]
@@ -111,6 +117,19 @@
     (hold! el #f)
     (element-wake! el 0 #f))
   (on-thumb? h))
+
+;; A bar is asked only where there is something to scroll its way.
+(define (bars-scrolling view by! #:down [down #f] #:y [y 0] #:y-max [y-max 0] #:across [across #f] #:x [x 0] #:x-max [x-max 0] #:mirrored? [mirrored? #f])
+  (define (go! bar to most) (when (and bar (positive? most)) ((scroll-bar-to-fraction! bar) (max 0 (min 1 (/ to most))))))
+  (define (page! bar way most) (when (and bar (positive? most)) ((scroll-bar-page! bar) way)))
+  (define onward (if mirrored? -1 1))
+  (scrolling (max 0 (min x x-max)) (max 0 x-max) (max 0 (min y y-max)) (max 0 y-max)
+             (lambda (x* y*) (go! down y* y-max) (go! across x* x-max))
+             (lambda (way)
+               (case way
+                 [(up) (page! down -1 y-max)] [(down) (page! down 1 y-max)]
+                 [(left) (page! across (- onward) x-max)] [else (page! across onward x-max)]))
+             (lambda (r) (reveal-by view r by!))))
 
 ;; A press beside the thumb goes a view towards it, again and again while it is held, until the thumb is there.
 (define (page-on! el bar h now wait)

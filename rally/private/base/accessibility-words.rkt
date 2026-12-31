@@ -49,7 +49,11 @@
   '(press toggle focus select expand collapse show-menu close submit
     increment decrement set-value          ; set-value: a string or a number
     set-selection                          ; (cons anchor caret), places in the text
-    replace-selection))                    ; a string
+    replace-selection                      ; a string
+    scroll-into-view                       ; scrolls all that it is in by as little as shows it
+    scroll-up scroll-down scroll-left scroll-right      ; a page each
+    set-scroll-offset                      ; (cons x y), in points from the start
+    realize-row))                          ; a row's index: gives it a node, and shows it
 
 (define (one-of name words #:or-none? [or-none? #f])
   (define table (for/hasheq ([w (in-list (if or-none? (cons #f words) words))]) (values w #t)))

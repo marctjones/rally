@@ -30,7 +30,9 @@
   (hasheq 'press 'click 'toggle 'click 'select 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
           'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment 'decrement 'decrement
           'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText
-          'close 'customAction))
+          'close 'customAction
+          'scroll-into-view 'scrollIntoView 'scroll-up 'scrollUp 'scroll-down 'scrollDown 'scroll-left 'scrollLeft 'scroll-right 'scrollRight
+          'set-scroll-offset 'setScrollOffset))
 
 (define accesskit-states (policy-told-states 'accesskit))
 (define accesskit-actions

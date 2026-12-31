@@ -107,7 +107,7 @@
 
 ;; What is under n, without n itself, in tree order.
 (define (nodes-under n)
-  (append-map (lambda (k) (cons k (nodes-under k))) (accessibility-node-children n)))
+  (append-map (lambda (k) (cons k (nodes-under k))) (filter-not accessibility-node-out-of-view? (accessibility-node-children n))))
 
 (define (wanted-text role name value states without)
   (string-join (for/list ([label (in-list '("#:role" "#:name" "#:value" "#:states" "#:without"))]

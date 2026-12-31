@@ -325,7 +325,8 @@ password's field; a password's field under the node adds nothing to its text.}
          void?]{
 Runs an action the node offers, one of its @racket['actions], as assistive technology would: @racket['press],
 @racket['toggle], @racket['select], @racket['expand], @racket['focus], and for a field @racket['set-value] with the
-new text, @racket['replace-selection] with a string, @racket['set-selection] with a pair of positions and, where Return does something,
+new text, @racket['replace-selection] with a string, @racket['set-selection] with a pair of positions, @racket['scroll-into-view],
+@racket['set-scroll-offset] with a pair of whole points, @racket['realize-row] with a row's index and, where Return does something,
 @racket['submit]. It returns
 when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code
 @racket["no-such-action"] and the names of those it has. For something that is off and says why, the message begins with the reason, which is in the node's description too, and the step that would allow it is

@@ -2,7 +2,7 @@
 ;; What moves the list: the wheel, the keys and its scroll bar (rally #312).
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/scroll-bar.rkt" "../../paint-kit/base.rkt"
          "../row-viewport.rkt" "kind.rkt" "rows.rkt" "geometry.rkt")
-(provide move! seen bar-of on-bar? paint-bar scroll-to-index! list-view-scroll-to! row-under)
+(provide move! seen bar-of on-bar? paint-bar scroll-to-index! list-view-scroll-to! realize-row! row-under scrolls)
 
 ;; Moves the rows: move is one of row-viewport.rkt's. A menu, a tab strip and a list box show every row, and have nothing to move.
 (define (move! el move) (unless (measured? el) (viewport-move! (viewport-of el) move)))
@@ -38,6 +38,20 @@
 (define (list-view-scroll-to! el key)
   (define i (rows-index (list-view-rows el) key))
   (when i (scroll-to-index! el i)))
+
+(define (realize-row! el i)
+  (when (and (exact-nonnegative-integer? i) (< i (n-rows el))) (scroll-to-index! el i)))
+;; For a type's #:scrolls: by rows of the usual height, as the bar has them, until all have been measured
+(define (scrolls el)
+  (cond
+    [(measured? el) #f]
+    [else
+     (define v (viewport-of el))
+     (define at (viewport-seen v))
+     (define most (if at (max 0 (* (line-h el) (- (row-viewport-n v) (cdr at)))) 0))
+     (define b (element-bounds el))
+     (bars-scrolling (rect 0 (rows-top el) (rect-w b) (row-viewport-view v)) (lambda (_dx dy) (unless (zero? dy) (move! el (list 'by dy))))
+                     #:down (bar-of el) #:y (if at (* (car at) most) 0) #:y-max most)]))
 
 ;; The row that the pointer is on, for its look: none when it is on the scroll bar.
 (define (row-under el x y) (and (not (on-bar? el x y)) (row-at el x y)))

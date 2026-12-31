@@ -16,7 +16,7 @@
 (define (gather nodes accepts?)
   (define found '())
   (let walk ([ns nodes])
-    (for ([n (in-list ns)])
+    (for ([n (in-list ns)] #:unless (accessibility-node-out-of-view? n))
       (define s (of-node n accepts?))
       (when s (set! found (cons s found)))
       (walk (accessibility-node-children n))))
