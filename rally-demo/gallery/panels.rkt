@@ -347,4 +347,85 @@
                     (pull! hl el 0 40) (expect "wider" (points el 'folders) 220)
                     (twice! 0) (expect "as declared" (points el 'folders) 180)))))))
 
-(define panel-pages (list layout split-views docking cards))
+;; ---- tabs that a person closes and puts in order (rally #1016) -----------------------------------------
+
+(define (tabs-page)
+  (define count (signal 4))
+  (define (letter n) (tab n (format "Letter ~a" n) (lambda () (column #:padding 10 #:gap 6 (text (format "This is letter ~a." n)) (text-field "" #:key (list 'field n) #:name (format "Letter ~a" n) #:placeholder "Kept while the tab is open")))
+                          #:icon 'document #:edited? (= n 2) #:closable? (> n 1) #:tooltip (format "~~/Letters/~a.txt" n)))
+  (define open (signal (map letter '(1 2 3 4))))
+  (define current (signal 1))
+  (define status (signal "Drag a tab, close one, or open more than fit."))
+  (define (close! id)
+    (define now (signal-peek open))
+    (define at (index-where now (lambda (t) (equal? (tab-id t) id))))
+    (define left (remove (list-ref now at) now))
+    (signal-set! open left)
+    (when (equal? id (signal-peek current)) (signal-set! current (tab-id (list-ref left (max 0 (sub1 at))))))
+    (signal-set! status (format "Closed letter ~a" id)))
+  (define (order! ids)
+    (signal-update! open (lambda (ts) (for/list ([id (in-list ids)]) (findf (lambda (t) (equal? (tab-id t) id)) ts))))
+    (signal-set! status "Put in another order"))
+  (define (add!)
+    (signal-update! count add1)
+    (define n (signal-peek count))
+    (signal-update! open (lambda (ts) (append ts (list (letter n)))))
+    (signal-set! current n))
+  (column #:gap 8 #:grow 1
+          (row #:gap 12 #:align 'center
+               (button "Open a letter" #:key 'add #:action add!)
+               (button "Open ten" #:key 'ten #:action (lambda () (for ([_ 10]) (add!))))
+               (text status #:key 'status))
+          (tabs open #:key 'letters #:name "Letters" #:value current #:on-change (lambda (id) (signal-set! current id)) #:grow 1
+                #:on-close close! #:on-reorder order!)
+          (text "At the side, and scrolled in place of a menu" #:style-class 'heading)
+          (row #:gap 12 #:height 130
+               (tabs #:key 'side #:name "Settings" #:placement 'start #:grow 1
+                     (list (tab 'look "Look" (column #:padding 10 (text "Colours and sizes"))) (tab 'keys "Keys" (column #:padding 10 (text "Shortcuts"))) (tab 'files "Files" (column #:padding 10 (text "Where they are")))))
+               (tabs #:key 'scrolled #:name "Months" #:overflow 'scroll #:grow 1 #:value 'September
+                     (for/list ([m (in-list '(January February March April May June July August September October November December))])
+                       (tab m (symbol->string m) (lambda () (column #:padding 10 (text (symbol->string m))))))))))
+
+(define tabbed
+  (page 'tabs "Tabs" #:icon 'document
+        #:about "Tabs to close, to drag into another order and to have more of than fit, over pages that keep what is typed."
+        #:view tabs-page
+        #:exercise (exercise "Go to the next tab"
+                             (lambda (el r)
+                               (root-focus! r (tabs-strip (part el 'letters)))
+                               (lambda (i) (press! r 'right))))
+        #:checks
+        (let ()
+          (define (strip el) (tabs-strip (part el 'letters)))
+          (define (now el) (tabs-value (part el 'letters)))
+          (list
+           (check "a click shows a page, which keeps what was typed"
+                  (lambda (hl el)
+                    (focus-on! hl (part el '(field 1))) (type! hl "Dear all")
+                    (click! hl (tab-strip-tab (strip el) 3))
+                    (expect "shown" (now el) 3)
+                    (click! hl (tab-strip-tab (strip el) 1))
+                    (expect "the text" (text-field-value (part el '(field 1))) "Dear all")))
+           (check "Delete closes a tab, and one that can't be closed stays"
+                  (lambda (hl el)
+                    (click! hl (tab-strip-tab (strip el) 2)) (headless-key! hl 'delete) (headless-frame! hl)
+                    (expect "said" (said el 'status) "Closed letter 2")
+                    (expect "the one before it" (now el) 1)
+                    (headless-key! hl 'delete) (headless-frame! hl)
+                    (expect "still there" (and (tab-strip-tab (strip el) 1) #t) #t)))
+           (check "a tab is dragged, or moved by Control, Shift and an arrow"
+                  (lambda (hl el)
+                    (define (at id) (rect-x (element-absolute-bounds (tab-strip-tab (strip el) id))))
+                    (define-values (x y) (middle (tab-strip-tab (strip el) 4)))
+                    (drag! hl (tab-strip-tab (strip el) 1) (+ x 20) y)
+                    (expect "last" (> (at 1) (at 4)) #t)
+                    (headless-key! hl 'left #:mods '(control shift)) (headless-frame! hl)
+                    (expect "one back" (< (at 1) (at 4)) #t)))
+           (check "tabs that have no room are in a menu, never the chosen one"
+                  (lambda (hl el)
+                    (expect "room for all" (tab-strip-more-button (strip el)) #f)
+                    (click! hl (part el 'ten)) (headless-frame! hl)
+                    (expect "a menu" (and (tab-strip-more-button (strip el)) #t) #t)
+                    (expect "the last shows" (and (tab-strip-tab (strip el) 14) #t) #t)))))))
+
+(define panel-pages (list layout split-views tabbed docking cards))
