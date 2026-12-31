@@ -1289,6 +1289,11 @@ what is higher than a page is cut through. What is outside a page is left out of
 - The PDF is written a page at a time too (#661, `native/rally-skia/src/pdf.rs`): Skia hands out a page's bytes with the page, its pictures among them, and holds none of them for
   the next. `pages->pdf` does so in one call. `pages->pdf-soon`, and the macOS and GTK hosts through `pdf-file-soon`, do a page a turn, so the windows go on, and the dialog comes once the file is whole. 200 pages
   with a picture of 1275 x 1650 each take 490 MB at most, as 10 do; before it was 1010 MB for 40.
+- What is on a page is told to screen readers in a PDF (#766). `drawing/page-structure.rkt` has the parts: a heading, a paragraph, a cell, each in another. A gfx made with a marking keeps which part a drawing belongs to, as groups
+  in its list, and any other gfx has no marking and pays nothing. An element is the part that its semantics say (`runtime/root/parts.rkt`); lists, grids and text views, which draw many things themselves, mark their rows, cells and paragraphs
+  (`elements/text/parts.rkt`). Whatever no part takes is decoration: grounds, lines, headers and footers, and the rows of a table that stand again on its next page. A part goes by its place in the text, so a paragraph on two pages is one part. Skia wants the
+  whole structure before the first page, and each page says its parts without being drawn (`marked-page`), so pages are still written one at a time.
+- A picture that was read from a JPEG keeps its file's bytes, and a PDF is given those (#763). One that `current-picture-decoder` read, since a stranger may have made it, is not read again in this program: its pixels become a new JPEG.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
 - The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.

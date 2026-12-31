@@ -1,7 +1,8 @@
 #lang racket/base
 ;; A long text drawn (layer 3; rally #600): the rows of a flow (mechanisms/text-flow.rkt) at a place. A text view says which, and what is under
 ;; them and over them.
-;;   (draw-flow-row! g f row x y #:under #:part #:letters)    a line's letters, with what its marks draw under and over them. On a page (rally #766)
+;;   (draw-flow-row! g f row x y #:under)          a line's letters, with what its marks draw under and over them
+;;   (draw-flow-row-in-parts! g f row x y under part letters)    the same on a page of a PDF (rally #766), for Rally's own text view, in the submodule in-parts:
 ;;       part is called with 'marker or 'text, and a thunk that draws that; letters gives, while the text is drawn, what in it is a part of its own, as
 ;;       (list from to part) of the text
 ;;   (draw-flow-box! g f row x y #:zoom)           what of its paragraph's box is behind a line
@@ -20,8 +21,9 @@
  (contract-out
   [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any) #:zoom (and/c rational? positive?)) void?)]
   [draw-flow-box! (->* (gfx? text-flow? flow-line? real? real?) (#:zoom (and/c rational? positive?)) void?)]
-  [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any) #:part (or/c #f (-> symbol? (-> any) any)) #:letters (-> list?)) void?)]
+  [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
   [draw-flow-text! (-> gfx? text-flow? string? (or/c #f symbol? text-style?) real? real? #:right? boolean? void?)]))
+(module+ in-parts (provide (contract-out [draw-flow-row-in-parts! (-> gfx? text-flow? flow-line? real? real? (-> any) (or/c #f (-> symbol? (-> any) any)) (-> any) void?)])))
 
 ;; A table's row at x, y: each cell's fill, then what over draws in the cell's part of the row, then the lines around them.
 ;; Its text is drawn a line at a time, by draw-flow-row!.
@@ -165,7 +167,8 @@
 
 ;; The row's text at x, y (its top left corner), its marks' backgrounds under it and lines over it.
 ;; under: called between the two, to draw what lies under the text and over the backgrounds: the selection.
-(define (draw-flow-row! g f r x y #:under [under void] #:part [part #f] #:letters [letters (lambda () '())])
+(define (draw-flow-row! g f r x y #:under [under void]) (draw-flow-row-in-parts! g f r x y under #f void))
+(define (draw-flow-row-in-parts! g f r x y under part letters)
   (define (as what thunk) (if part (part what thunk) (thunk)))
   (define p (flow-row-piece r)) (define ln (text-row-line r))
   (define h (flow-row-line-height r)) (define line-y (+ y (flow-row-space-before r)))

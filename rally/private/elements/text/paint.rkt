@@ -2,7 +2,7 @@
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../tree/floating.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt" "parts.rkt"
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt" "parts.rkt" (submod "../../paint-kit/text-flow.rkt" in-parts)
          (submod "../../drawing/gfx.rkt" recording))
 (require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
 (provide paint paint-placement! paint-overlay)
@@ -135,14 +135,15 @@
     (in-column (placed-line-row l)
       (lambda ()
         (define part (and in (line-parts g f r (and cell (flow-row-table (flow-place-row p))) cell in)))
-        (draw-flow-row! g f r x row-y #:part part #:letters (lambda () (line-letters g f r))
-          #:under (lambda ()
+        (draw-flow-row-in-parts! g f r x row-y
+                  (lambda ()
                     (for ([span (in-list spans)])
                       (define from (car span)) (define to (cdr span))
                       (for ([sp (in-list (flow-spans f r from to))]) (draw-look! g (+ x (car sp)) y (cdr sp) rh sel-look (fill-ground #f)))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
-                        (draw-look! g (+ x (if (flow-row-rtl? r) (- (flow-row-left r) 6) (flow-row-width r))) y 6 rh sel-look (fill-ground #f))))))
+                        (draw-look! g (+ x (if (flow-row-rtl? r) (- (flow-row-left r) 6) (flow-row-width r))) y 6 rh sel-look (fill-ground #f)))))
+                  part (lambda () (line-letters g f r)))
         (when part (draw-links! g f r x row-y part))
         ;; an image covers what is under it, so a selected one is tinted
         (when (and sel (pair? spans))

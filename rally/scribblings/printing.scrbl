@@ -107,12 +107,30 @@ On Windows, a program that ends before all pages are sent to the printer sends t
 documents goes as outlines, and blurred shadows, letters in colours and
 shapes that are see-through together go as pictures. Should Windows take no such document, each page goes as a picture.}
 
-@defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
+@defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)]
+                     [#:title title string? ""] [#:author author string? ""] [#:subject subject string? ""]
+                     [#:language language string? ""] [#:created created (or/c #f date?) #f] [#:modified modified (or/c #f date?) #f]) bytes?]{The bytes of a PDF with these
 pages, whose text can be searched and copied. It holds the thread until all are drawn: for many pages, or pages of pictures, there is
-@racket[pages->pdf-soon].}
+@racket[pages->pdf-soon].
+
+A screen reader can read it as a document. The pages of @racket[paginate] and @racket[paginate-text] say what is a heading, a paragraph, a list, a table with
+its headings, a note at a page's foot, a link that can be followed, and what a picture shows, in the order they are read. Headings are the PDF's bookmarks too. In a document
+all of that is there already. In a tree, a @racket[text] with the style class @racket['title] or @racket['display] is a heading, one with
+@racket['subtitle] a heading below it, and an @racket[image] is told by its @racket[#:name]. A picture without a name or a description is taken for decoration, as headers and footers are.
+A page that a program draws itself is one paragraph.
+
+@racket[language] is the one the text is in, as @racket["en-CA"] or @racket["fr"]: a screen reader chooses its voice by it, so say it. What is not said is left out of the file.
+
+@racketblock[
+(pages->pdf (paginate-text (text-view-document report) setup)
+            #:title "The year" #:author "The library" #:language "en-CA" #:created (current-date))]
+
+A picture that @racket[read-picture] read from a JPEG file is in the PDF as that very file.}
 
 @defproc[(pages->pdf-soon [pages (and/c (listof print-page?) pair?)] [out output-port?] [on-done (-> any)]
-                          [#:title title string? ""] [#:on-progress on-progress (-> (real-in 0 1) any) void]) (-> void?)]{Writes to
+                          [#:on-progress on-progress (-> (real-in 0 1) any) void]
+                          [#:title title string? ""] [#:author author string? ""] [#:subject subject string? ""]
+                     [#:language language string? ""] [#:created created (or/c #f date?) #f] [#:modified modified (or/c #f date?) #f]) (-> void?)]{Writes to
 @racket[out] the PDF that @racket[pages->pdf] makes, a page at a time at the turns of the host's loop, between which windows are drawn and hear
 the person. It returns at once. A page is drawn when its turn comes, and what it drew is let go of before the next, so 200 pages with a picture
 each take no more memory than ten. @racket[on-progress] is called after each page with how much is done, and @racket[on-done] once the file is whole; @racket[out] stays

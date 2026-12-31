@@ -4254,9 +4254,12 @@ many pixels it has to the inch when the picture's scale is not 1, so that other 
 @defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
                          [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface
 of that size, transparent to begin with.}
-@defproc[(write-pdf [width (and/c real? positive?)] [height (and/c real? positive?)] [#:title title string? ""] [draw (-> gfx? any)] ...)
+@defproc[(write-pdf [width (and/c real? positive?)] [height (and/c real? positive?)] [#:title title string? ""] [#:author author string? ""] [#:subject subject string? ""]
+                     [#:language language string? ""] [#:created created (or/c #f date?) #f] [#:modified modified (or/c #f date?) #f]
+                    [draw (-> gfx? any)] ...)
          bytes?]{What a PDF file holds that has a page for each @racket[draw]. The page's size is in points, 72 to the inch, and a
-surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file.
+surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file. What a screen reader needs beyond that is
+in a PDF that @racket[pages->pdf] makes of pages from @racket[paginate].
 
 @examples[#:eval ev #:label "Two pages of A4:"
 (define (page title)

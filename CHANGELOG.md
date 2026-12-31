@@ -5,6 +5,11 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **PDFs that a screen reader can read** (#766): the pages of `paginate` and `paginate-text` say in a PDF what is a heading, a paragraph, a list, a table with its headings or a note, what a picture shows, and in which order all of it is read. Links can be followed, and headings are bookmarks. Headers, footers and pictures without a description are decoration.
+- `pages->pdf`, `pages->pdf-soon` and `write-pdf` take `#:author`, `#:subject`, `#:language`, `#:created` and `#:modified` beside `#:title` (#766). Say the language: a screen reader chooses its voice by it.
+- **Photos no longer make PDFs large** (#763): a picture read from a JPEG file is in a PDF as that file, and not as pixels: a photo of 77 KB took 752 KB, and takes 79 now.
+
+
 - **Windows on Linux are redrawn in about half the time** (#765): Rally draws on the memory that the window is shown from, where it made a copy for GTK. A frame while scrolling took 2.9 ms where it took 6.9 in a window of 2400 x 1350, and 1.4 where it took 2.2 in one of 1200 x 800. On Windows, where a copy is cheaper, a frame takes 10 to 20 % less time: 1.3 ms for 1.6 at 1024 x 689.
   A window is held once, not twice, on both: 20 MB less for the large one on Linux.
 

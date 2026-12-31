@@ -67,7 +67,7 @@
   ;; a page is drawn and written at a time; a program would give it the port of a file
   (define (write-pdf! pages)
     (define out (open-output-bytes))
-    (set! stop! (pages->pdf-soon pages out #:title "Report" #:on-progress (so-far "Writing")
+    (set! stop! (pages->pdf-soon pages out #:title "Report" #:author "The library" #:language "en" #:on-progress (so-far "Writing")
                                  (lambda () (signal-set! printed (format "A PDF of ~a pages, ~a KB" (length pages) (quotient (file-position out) 1024)))))))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
@@ -116,7 +116,7 @@
   at)
 (define pages-page
   (page 'pages "Pages" #:icon 'document
-        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them, and they stand one below another, two side by side or as many as the window has room for. Page Setup chooses the paper and the margins. Make a PDF writes the pages one at a time, while the window goes on. A page break in a tree starts a new page when that tree is paginated."
+        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them, and they stand one below another, two side by side or as many as the window has room for. Page Setup chooses the paper and the margins. Make a PDF writes the pages one at a time, while the window goes on, with the chapters as its bookmarks and the table as one for a screen reader. A page break in a tree starts a new page when that tree is paginated."
         #:view pages-view
         #:checks
         (list
@@ -181,6 +181,11 @@
                   (define v (part el 'view))
                   (define d (text-view-document v))
                   (expect "pages" (length (paginate-text d (setup-of 'a5))) (text-view-page-at v (editor-state-length d)))))
+         (check "a PDF of it has its chapters as bookmarks and its table as one"
+                (lambda (_hl el)
+                  (define file (pages->pdf (paginate-text (text-view-document (part el 'view)) (setup-of 'a5)) #:title "Report" #:language "en"))
+                  (for ([c chapters]) (expect c (regexp-match? (byte-regexp (bytes-append #"/Title [(]" (string->bytes/utf-8 c))) file) #t))
+                  (expect "tables" (length (regexp-match* #rx#"/S /Table" file)) 1)))
          (check "Page Setup opens, and a tree with a page break is two pages"
                 (lambda (hl el)
                   (click! hl (part el 'setup)) (headless-frame! hl)
