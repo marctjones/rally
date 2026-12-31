@@ -1059,3 +1059,106 @@ fn a_picture_shown_small_has_all_its_pixels_in_it() {
     assert_eq!(again.draw(1.0, &[13.0, lines, 0.0, 0.0, 100.0, 100.0, 0.0, 0.0, 800.0, 800.0], &[13.0, 21.0, 40.0, 33.0]), 0);
     assert_eq!(s.apart(&again), 0);
 }
+
+/// A file's colours are those its profile means: the same numbers in Display P3, which phones write, are stronger colours than in sRGB.
+#[test]
+fn a_pictures_colour_profile_is_read() {
+    use skia_safe::{named_primaries, named_transfer_fn, ColorSpace};
+    let p3 = ColorSpace::new_cicp(named_primaries::CicpId::SMPTE_EG_432_1, named_transfer_fn::CicpId::IEC61966_2_1).unwrap();
+    let px: Vec<u8> = [60u8, 80, 210, 255].repeat(16 * 16);      // b, g, r
+    let read = |space: Option<ColorSpace>, format: EncodedImageFormat| {
+        let how = ImageInfo::new((16, 16), ColorType::BGRA8888, AlphaType::Premul, space);
+        let file = images::raster_from_data(&how, Data::new_copy(&px), 64).unwrap().encode(None, format, 100).unwrap();
+        let mut size = [0; 2];
+        let out = kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 1000, size.as_mut_ptr(), out) });
+        assert_eq!((size, out.len()), ([16, 16], 1024), "{}", why());
+        [out[0], out[1], out[2], out[3]]
+    };
+    let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 3);
+    for format in [EncodedImageFormat::PNG, EncodedImageFormat::JPEG] {
+        for plain in [None, Some(ColorSpace::new_srgb())] { let c = read(plain, format); assert!(near(c, [60, 80, 210, 255]), "{format:?} without: {c:?}") }
+        let c = read(Some(p3.clone()), format);
+        assert!(c[2] > 220 && c[1] < 76 && c[3] == 255, "{format:?} in P3: {c:?}");
+    }
+}
+
+#[test]
+fn drawn_letters_have_room() {
+    shape(&[plain("a")], -1.0, 0);
+    assert_eq!(skia_safe::graphics::font_cache_limit(), LETTERS);
+}
+
+// ---- soft hyphens --------------------------------------------------------------------------------------------------------
+
+const SOFT: &str = "co\u{AD}op\u{AD}er\u{AD}a\u{AD}tion";
+const HEBREW: &str = "\u{5E9}\u{5DC}\u{5D5}\u{5DD}\u{AD}\u{5E2}\u{5D5}\u{5DC}\u{5DD}";
+/// The lines, as from, to, x, width
+fn lines(out: &[f64]) -> Vec<[f64; 4]> { out[2..2 + 7 * out[0] as usize].chunks(7).map(|l| [l[0], l[1], l[2], l[4]]).collect() }
+/// What a text's glyphs say they are, by line, and how many glyphs that are
+fn said(id: u32) -> Vec<(usize, String, usize)> {
+    with(Vec::new(), |s| Ok(s.texts.get_mut(&id).unwrap().glyph_pieces(&s.fonts)?.into_iter().filter_map(|p| match p.mark { text::Mark::Glyphs(g) => Some((p.line, g.text, g.ids.len())), _ => None }).collect()))
+}
+
+#[test]
+fn a_word_divided_at_a_soft_hyphen_shows_it() {
+    let (id, out) = shape(&[plain(SOFT)], 88.0, 0);
+    let (ls, cs) = (lines(&out), clusters(id));
+    assert_eq!(ls.iter().map(|l| l[1]).collect::<Vec<_>>(), [11.0, 15.0]);
+    // the caret has one place for it, as wide as it is, and the line ends after it
+    let soft: Vec<f64> = cs.iter().filter(|c| SOFT.chars().nth(c[1] as usize) == Some('\u{AD}')).map(|c| c[4]).collect();
+    assert_eq!(soft.len(), 4);
+    assert!(soft[3] > 5.0 && soft[..3] == [0.0; 3], "{soft:?}");
+    assert!((cs[10][3] + cs[10][4] - ls[0][3]).abs() < 0.01 && ls[0][3] <= 88.0, "{:?} in {:?}", cs[10], ls[0]);
+    assert!(Shot::of(&text_op(id, BLACK)).0 != Shot::of(&text_op(shape(&[plain("cooperation")], 88.0, 0).0, BLACK)).0);
+    // each soft hyphen is in the text once
+    assert_eq!(said(id).into_iter().filter(|s| s.0 == 0).map(|s| s.1).collect::<String>(), "co\u{AD}op\u{AD}er\u{AD}a\u{AD}");
+    // none where no line ends at it: on one line, at the end of the text, before a line break
+    let wide = |t: &str, w: f64| clusters(shape(&[plain(t)], w, 0).0).iter().filter(|c| t.chars().nth(c[1] as usize) == Some('\u{AD}')).map(|c| c[4]).sum::<f64>();
+    for (t, w) in [(SOFT, -1.0), (SOFT, 390.0), ("co\u{AD}", 100.0), ("co\u{AD}\nop", 100.0)] { assert_eq!(wide(t, w), 0.0, "{t:?} in {w}") }
+}
+
+#[test]
+fn a_soft_hyphen_right_to_left_justified_indented_and_underlined() {
+    // at the left of its line, which starts there
+    let (id, out) = shape(&[plain(HEBREW)], 60.0, 1);
+    let (ls, cs) = (lines(&out), clusters(id));
+    assert!((cs[0][3] - ls[0][2]).abs() < 0.01 && cs[0][4] > 5.0 && (ls[0][2] + ls[0][3] - 60.0).abs() < 0.01, "{:?} in {:?}", cs[0], ls[0]);
+    // justified: from edge to edge with the hyphen, either way, and in a line of both directions
+    for (word, direction) in [("im\u{AD}por\u{AD}tant", 0), (HEBREW, 1), (HEBREW, 0), ("im\u{AD}por\u{AD}tant", 1)] {
+        let t = [word; 8].join(" ");
+        let mut hyphens = 0;
+        for width in (120..200).step_by(7).map(f64::from) {
+            for indent in [0.0, 20.0, -20.0] {
+                let (id, out) = shape_as(&[plain(&t)], width, indent, direction, 1);
+                let (ls, cs) = (lines(&out), clusters(id));
+                assert_eq!(cs.iter().map(|c| c[1] as usize).collect::<std::collections::BTreeSet<_>>().len(), cs.len(), "one place for each");
+                for (n, l) in ls[..ls.len() - 1].iter().enumerate() {
+                    let on: Vec<_> = cs.iter().filter(|c| c[0] == n as f64).collect();
+                    let (left, right) = on.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c[3]), b.max(c[3] + c[4])));
+                    let edge = if direction == 0 && (n == 0) == (indent > 0.0) { indent.abs() } else { 0.0 };
+                    let far = if direction == 1 && (n == 0) == (indent > 0.0) { width - indent.abs() } else { width };
+                    let gaps = on.iter().any(|c| t.chars().nth(c[1] as usize) == Some(' ') && c[4] > 0.0);
+                    if gaps { assert!((left - edge).abs() < 0.05 && (right - far).abs() < 0.05, "{word:?} {direction} in {width}, {indent}: line {n} from {left} to {right}, {l:?}") }
+                    hyphens += (t.chars().nth(l[1] as usize - 1) == Some('\u{AD}')) as usize;
+                }
+            }
+        }
+        assert!(hyphens > 5, "{word:?} was divided {hyphens} times");
+    }
+    // the underline goes on under it
+    let s = Shot::of(&text_op(shape(&[Run(SOFT, 1.0, RED, [0.0; 3])], 88.0, 0).0, BLACK));
+    let row = (0..H).find(|y| (12..80).all(|x| red(s.at(x, *y)))).expect("an underline");
+    assert!((12..96).all(|x| red(s.at(x, row))));
+}
+
+#[test]
+fn a_page_of_a_pdf_and_of_xps_takes_a_drawn_hyphen() {
+    let id = shape(&[plain(SOFT)], 88.0, 0).0;
+    let xps = rs_xps();
+    let page = kept(|p| unsafe { rs_xps_page(xps, W as f64, H as f64, text_op(id, BLACK).as_ptr(), 6, p) });
+    assert!(!page.is_empty(), "{}", why());
+    kept(|p| unsafe { rs_xps_end(xps, null(), 0, p) });
+    let pdf = unsafe { rs_pdf(null(), 0) };
+    let bytes = [pdf_page(pdf, 400.0, 200.0, &text_op(id, BLACK)).unwrap(), pdf_end(pdf)].concat();
+    if let Some(f) = std::env::var_os("RALLY_SKIA_PDF_SOFT") { std::fs::write(f, bytes).unwrap() }
+}

@@ -5,8 +5,43 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.80, beta (31 December 2026)
+
+**Windows on Linux are redrawn in about half the time.** No program has to change, but for one that has a window backend of its own; [docs/MIGRATION.md](docs/MIGRATION.md) says what.
+
 - **Windows on Linux are redrawn in about half the time** (#765): Rally draws on the memory that the window is shown from, where it made a copy for GTK. A frame while scrolling took 2.9 ms where it took 6.9 in a window of 2400 x 1350, and 1.4 where it took 2.2 in one of 1200 x 800. On Windows, where a copy is cheaper, a frame takes 10 to 20 % less time: 1.3 ms for 1.6 at 1024 x 689.
   A window is held once, not twice, on both: 20 MB less for the large one on Linux.
+
+The native libraries are those of 0.79, set 23.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.80"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.80"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+@RUN@
+
+## 0.79, beta (31 December 2026)
+
+**Chinese text scrolls smoothly, photographs have their own colours, and a divided word has its hyphen.** No program has to change; [docs/MIGRATION.md](docs/MIGRATION.md) says what may look different.
+
+- **Chinese and Japanese text scrolls without stopping** (#760). Skia had room for 2 MB of drawn letters, which a window of Chinese text on a dense screen fills, so one frame in twenty took 50 ms or more; with 32 MB that is 2 to 4 ms, measured on Linux. A program that shows many different letters may take up to 30 MB more memory.
+- **Photographs show their own colours** (#761). `read-picture` goes by the colour profile in a file, such as the Display P3 of phones, and gives the picture in sRGB. Before, it left the profile out, and such photographs looked dull. Files without a profile are read as before.
+- **A word divided at a soft hyphen (U+00AD) has a hyphen there** (#762), in labels, the editor, PDFs and XPS documents, in text of either direction. The caret and the selection count it, and a justified line ends with it. Before, the row just ended in the middle of the word. Rally does not divide words by itself.
+
+The native libraries are new, set 23, in the release `rally-native-0.79`. Their interface is the same, so a program that builds them from the submodule works with its old ones, and gets these three once it builds them again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.79"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.79"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. On macOS the test of the prompt for developers failed: it stopped the program before the program had begun what it was to be stopped in.
+  The test waits for that now. It was run again on all three systems, and all of the macOS part too, and passed.
+- **The native libraries** were built for all three systems and loaded there, and their own tests ran on macOS, Linux and Windows.
+- **Every page of the gallery**, light and dark, with this version's library and with that of 0.78, compared by pixels on Linux: only the two pages that show these corrections differ.
+- **Speed and memory** beside 0.78, on Linux without a window: as before, but for Chinese text. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.78.
+
+Not tried: how Chinese text scrolls in a real window, and on macOS and Windows, where it was not measured; and a phone's own photograph, since the files with a colour profile were made for the tests. Then all that 0.78 and the versions before it list as not tried.
 
 ## 0.78, beta (31 December 2026)
 

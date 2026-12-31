@@ -698,6 +698,8 @@ That a clip leaves no trace is also what lets a repaint of 4 million pixels or m
 pixels has no edge to round, so it is filled without a shader.
 
 A picture shown at less than half its size is drawn from smaller copies of itself, which it keeps from then on (#759).
+Pixels have no colour space and are taken for sRGB, so a file is turned into that when it is read (#761). Skia keeps up to 32 MB of drawn letters, not its own 2,
+which a window of Chinese text at two pixels to a unit overflows (#760).
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
 (`overflowing-elements`), and the root counts them where it reckons what an element shows: in its damage, in whether a paint goes
@@ -2653,6 +2655,8 @@ Change first what is expensive to change later.
 | 0.76 | A program of the language has undo, files and commands over `rally/app` and `rally/work` (#683); a new element asks no ancestor where it shows, and what a person did is matched in one pass (#683); a recognizer takes a kind (#714); list items are counted from an edit only (#728); the clean-ups after a start leave what is in use in place (#753) | Nothing |
 | 0.77 | Which commands ran, and on what, is kept with the steps of a work; scripts of them, made afterwards or proposed by an assistant: `rally/scripts`, `rally-kit/script-maker` (#741); a `keyed-view` made in a `computed` signal follows its list by itself | Only for a `change-command` with `#:gives` |
 | 0.78 | Pictures shown small are drawn from smaller copies, and a repaint of 4 million pixels or more in bands on several cores (#759, native set 22); the language says where a mistake is, and refuses `define-values` and `match-define` that read state once (#756) | Only for a program of the language with such definitions |
+| 0.79 | Skia keeps 32 MB of drawn letters (#760), a picture file is read into sRGB by its profile (#761), and a line that ends at a soft hyphen shows one (#762); native set 23 | Nothing |
+| 0.80 | A frame is drawn into the memory that the window is shown from, on Linux and Windows (#765) | `popup-surfaces` has a field more, for a window backend of a program's own |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

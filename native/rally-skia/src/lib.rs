@@ -1,7 +1,7 @@
 //! Skia behind a small C interface, for Rally's renderer. The README beside this says what each function takes.
 //! Any thread may call: shaped text, pictures and fonts are shared, and one lock lets one call at them at a time. Nothing here
 //! unwinds into its caller: a panic becomes the function's "could not" answer, and rs_error says why.
-use skia_safe::{images, surfaces, AlphaType, Color, ColorType, Data, EncodedImageFormat, Image, ImageInfo};
+use skia_safe::{graphics, images, surfaces, AlphaType, Color, ColorSpace, ColorType, Data, EncodedImageFormat, Image, ImageInfo};
 use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{LazyLock, Mutex, PoisonError}};
 
 mod frame;
@@ -14,8 +14,11 @@ mod text;
 mod xps;
 
 struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, pdfs: HashMap<u32, pdf::Pdf>, next: u32 }
+/// How many bytes of drawn letters Skia keeps. Its own limit is 2 MB: a window of Chinese text at two pixels to a unit takes more, and was drawn
+/// letter by letter again every few frames, for 40 to 50 ms (rally #760).
+const LETTERS: usize = 32 << 20;
 impl State {
-    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), pdfs: HashMap::new(), next: 1 } }
+    fn new() -> State { graphics::set_font_cache_limit(LETTERS); State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), pdfs: HashMap::new(), next: 1 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
 }
 /// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
@@ -109,7 +112,7 @@ pub unsafe extern "C" fn rs_image(px: *const u8, w: c_int, h: c_int, stride: usi
     })
 }
 /// A picture in a file's bytes. most: how many pixels it may have, looked at before there is room made for any. size: gets its
-/// width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and none between rows, kept as rs_pdf_page's are.
+/// width and height; out: its pixels, premultiplied BGRA in sRGB, 4 bytes for each and none between rows, kept as rs_pdf_page's are.
 /// -> the count of those bytes, or 0. Then size is that of a picture with more pixels than `most`, or 0 and 0 for one that cannot be read
 #[no_mangle]
 pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size: *mut c_int, out: *mut *const u8) -> usize {
@@ -126,7 +129,8 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size
         let mut px = Vec::new();
         px.try_reserve_exact(row * h as usize).map_err(|_| "no memory for the picture")?;
         px.resize(row * h as usize, 0u8);
-        if !im.read_pixels(&info(w, h), &mut px, row, (0, 0), skia_safe::image::CachingHint::Disallow) { return Err("the picture is damaged".into()) }
+        // the colours that a file's profile means, as sRGB has them; one without a profile is taken for sRGB, and stays as it is
+        if !im.read_pixels(&info(w, h).with_color_space(ColorSpace::new_srgb()), &mut px, row, (0, 0), skia_safe::image::CachingHint::Disallow) { return Err("the picture is damaged".into()) }
         size.copy_from_slice(&[w, h]);
         Ok(keep(px, out))
     })

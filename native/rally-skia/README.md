@@ -25,7 +25,7 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_forget` | lets go of shaped text, a picture or a kept layer |
 | `rs_layer` | an id for a layer that the paint functions keep from frame to frame (operation 17) |
 | `rs_image` | copies pixels in as a picture |
-| `rs_decode` | a picture file's pixels. One with more than the caller allows is told apart, by its size, before there is room made for them |
+| `rs_decode` | a picture file's pixels, in sRGB, whatever profile the file has. One with more than the caller allows is told apart, by its size, before there is room made for them |
 | `rs_encode` | pixels as a PNG or JPEG file |
 | `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
 | `rs_pdf`, `rs_pdf_page`, `rs_pdf_end` | write a PDF of display lists, a page each: each call answers the next bytes of the file, so that no more than a page's pictures are held. Its text can be searched, Arabic too |
@@ -51,6 +51,7 @@ compile Skia, since none is published that way (rust-skia #616). One that `cargo
 - A picture shown at less than half its size is drawn from smaller copies of it, which it is given the first time and keeps: a third more memory. Pages are given the picture as it is.
 - Justified lines are as wide as the width given, and wrap where the same text does at its start. The last line, one that a line break
   ends and one with no place to widen are not. The spaces a line starts with, and all up to its last tab, are as they were.
+- A line that ends at a soft hyphen (U+00AD) shows a hyphen, which is in the line's width and is that character's cluster. On paper it is in the text once, as the soft hyphen.
 - Text that is all of one colour is shaped without it, and each drawing names it. A run may have a colour of its own.
 - One unwrapped line of printable ASCII, a single run in a font that has all of those characters, is shaped without a paragraph (`Shaped::label` in `src/text.rs`), in a third of the time. The font, the features, the line's height and
   its baseline are those that a paragraph gave for the same look, and the shaper is the one that paragraphs use, so the glyphs and their places are the same.
