@@ -105,7 +105,7 @@
        (define vw (max 0 (- w (if down? gutter 0))))
        ;; the view's width; where the area scrolls sideways, the content's own width if that is more.
        ;; Always a width, never "as wide as you like": content that stretches would have no end.
-       (define cw (if wide? (max vw (or (min-content-width kid) (size-w (intrinsic-size kid)))) vw))
+       (define cw (if wide? (max vw (let ([least (min-content-width kid)]) (if (and least (positive? least)) least (size-w (intrinsic-size kid))))) vw))
        (layout! kid (constraints cw cw 0 +inf.0)))
      (define (too-tall? s across?) (and (< h +inf.0) (> (size-h s) (- h (if across? gutter 0)))))
      (define (too-wide? s down?) (and wide? (> (size-w s) (- w (if down? gutter 0)))))
@@ -251,6 +251,7 @@
   #:keeps '(offset offset-x)
   #:properties (append look-properties (properties [clip-children? #t paint]
                                                    [scroll 'vertical measure paint #:contract (or/c 'vertical 'both)]))
+  #:min-content (lambda (_) 0)          ; what is cut can be scrolled to
   #:intrinsic (lambda (el) (let ([k (content el)]) (if k (size (+ (size-w (intrinsic-size k)) gutter) 60) (size 0 0))))
   #:layout scroll-layout
   #:paint scroll-paint

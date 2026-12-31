@@ -224,11 +224,8 @@
         ;; a leaf is cheap to ask again, and most are asked only once
         (when (pair? (element-children el)) (set-element-min-content! el v))
         v])]))
-;; The width el cannot go under: its minimum, or its natural width when it says none. What scrolls loses nothing in a narrower place.
-(define (narrowest el)
-  (cond [(min-content-width el)]
-        [(and (element-type-pans (element-type el)) (not (property el 'width))) (property el 'min-width)]
-        [else (size-w (intrinsic-size el))]))
+;; The width el cannot go under: its minimum, or its natural width when it says none.
+(define (narrowest el) (or (min-content-width el) (size-w (intrinsic-size el))))
 ;; What a child that grows is never squeezed below in a row: the narrowest it says it can be, or its minimum where it says nothing.
 (define (least el) (or (min-content-width el) (property el 'min-width)))
 
@@ -279,7 +276,8 @@
 (define (stack-min-content el)
   (define-values (o gap pad align) (stack-properties el))
   (define kids (in-flow-children el))
-  (and (for/or ([k (in-list kids)]) (min-content-width k))
+  ;; a row with a child that grows can be as narrow as that child, whatever it says
+  (and (for/or ([k (in-list kids)]) (or (min-content-width k) (and (eq? o 'horizontal) (> (property k 'grow) 0))))
        (+ (* 2 pad)
           (if (eq? o 'vertical)
               (for/fold ([m 0]) ([k (in-list kids)]) (max m (narrowest k)))

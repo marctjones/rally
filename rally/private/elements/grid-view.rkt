@@ -153,6 +153,7 @@
                               [drag-cells #f #:contract (or/c #f (takes/c (-> (or/c 'cells 'rows 'columns) grid-range? (or/c #f drag?))))]
                               [drop-cells #f #:contract (or/c #f grid-drop?)]))
   #:content 'source
+  #:min-content (lambda (_) 0)          ; it scrolls
   #:intrinsic intrinsic
   #:layout lay-out
   #:paint paint-view

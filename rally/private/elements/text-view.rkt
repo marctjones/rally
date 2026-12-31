@@ -227,6 +227,7 @@
                             [completions #f accessibility #:contract (or/c #f (takes/c (-> editor-state? exact-nonnegative-integer? any/c)))]
                             [overlay #f paint #:contract (or/c #f (takes/c (-> gfx? procedure? any)))]))
   #:content 'document
+  #:min-content (lambda (_) 0)          ; it wraps, or scrolls
   #:intrinsic natural-size
   #:layout lay-out
   #:paint paint
