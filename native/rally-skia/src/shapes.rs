@@ -1,7 +1,7 @@
 //! What paths say of themselves, and the drawing of many points, of triangles, and of a box seen from the side (frame.rs, operations 27 to 30).
-use crate::frame::{color, dots, linear, point, read_steps, size_of, solid, Reader};
+use crate::frame::{color, dots, linear, point, read_steps, size_of, solid, On, Reader};
 use skia_safe::{
-    canvas::PointMode, surfaces, vertices::VertexMode, BlendMode, Canvas, Color, Matrix, Paint, PaintCap, PaintStyle, Path, PathFillType, PathMeasure, PathOp, PathVerb,
+    canvas::PointMode, surfaces, vertices::VertexMode, BlendMode, Canvas, Color, Image, Matrix, Paint, PaintCap, PaintStyle, Path, PathFillType, PathMeasure, PathOp, PathVerb,
     Point, RSXform, Rect, Vertices,
 };
 
@@ -64,31 +64,67 @@ pub fn around(at: &[Point]) -> Rect {
     let Some(first) = at.first() else { return Rect::new_empty() };
     at.iter().fold(Rect::new(first.x, first.y, first.x, first.y), |b, p| Rect::new(b.left.min(p.x), b.top.min(p.y), b.right.max(p.x), b.bottom.max(p.y)))
 }
-/// The largest dot that is drawn as copies of one small picture, in pixels
+/// The largest dot that is drawn as copies of small pictures, in pixels
 const COPIED: f32 = 64.0;
+/// Pixels in memory get a dot at the nearest of so many places in a pixel, across and down
+const PLACES: usize = 4;
 /// Dots of a size round places. whole: on whole pixels, without smooth edges
-pub fn points(c: &Canvas, at: &[Point], square: bool, size: f32, ink: Color, whole: bool, paper: bool) {
+pub fn points(c: &Canvas, at: &[Point], square: bool, size: f32, ink: Color, whole: bool, on: On) {
     let mut p = solid(ink);
     let m = c.local_to_device_as_3x3();
-    let k = m.scale_x().hypot(m.skew_y()).max(m.skew_x().hypot(m.scale_y()));
-    if whole || paper {
+    if whole || on == On::Paper {
         p.set_anti_alias(!whole);
         p.set_style(PaintStyle::Stroke).set_stroke_width(size).set_stroke_cap(if square { PaintCap::Square } else { PaintCap::Round });
         c.draw_points(PointMode::Points, at, &p);
         return
     }
-    let dot = |c: &Canvas, q: Point, half: f32| { if square { c.draw_rect(Rect::new(q.x - half, q.y - half, q.x + half, q.y + half), &p); } else { c.draw_circle(q, half, &p); } };
-    let side = size * k;
-    let few = at.len() < 16 || side > COPIED || !(side > 0.0) || m.has_perspective();
+    let half = size / 2.0;
+    let dot = |c: &Canvas, q: Point| { if square { c.draw_rect(Rect::new(q.x - half, q.y - half, q.x + half, q.y + half), &p); } else { c.draw_circle(q, half, &p); } };
+    let one_by_one = || for q in at { dot(c, *q); };
+    if at.len() < 32 || m.has_perspective() { return one_by_one() }
+    // the dot at 0 0 as the canvas has it, but for where the canvas is
+    let mut lies = m;
+    lies.set_translate_x(0.0).set_translate_y(0.0);
+    let b = lies.map_rect(Rect::new(-half, -half, half, half)).0;
+    let side = b.width().max(b.height());
+    if !(side > 0.0 && side <= COPIED) { return one_by_one() }
     let wide = side.ceil() as i32 + 4;       // an empty pixel round it at the least, for the edges between pixels
-    let made = if few { None } else { surfaces::raster_n32_premul((wide, wide)) };
-    let Some(mut on) = made else { for q in at { dot(c, *q, size / 2.0); } return };
-    let middle = wide as f32 / 2.0;
-    dot(on.canvas(), Point::new(middle, middle), side / 2.0);
-    let by = 1.0 / k;
-    let forms: Vec<RSXform> = at.iter().map(|q| RSXform::new(by, 0.0, (q.x - middle * by, q.y - middle * by))).collect();
-    let parts = vec![Rect::from_wh(wide as f32, wide as f32); at.len()];
-    c.draw_atlas(&on.image_snapshot(), &forms, &parts, None, BlendMode::SrcOver, linear(), None, None);
+    let picture = |x: f32, y: f32| {
+        let mut s = surfaces::raster_n32_premul((wide, wide))?;
+        s.canvas().translate((x, y)).concat(&lies);
+        dot(s.canvas(), Point::default());
+        Some(s.image_snapshot())
+    };
+    if on == On::Gpu {
+        let (middle, k) = (wide as f32 / 2.0, m.scale_x().hypot(m.skew_y()));
+        // one picture for all, that a GPU draws in one go: only for a dot that it can put back as it was
+        let even = (m.scale_x() - m.scale_y()).abs() < 1e-4 * k && (m.skew_x() + m.skew_y()).abs() < 1e-4 * k;
+        let Some(im) = (if even { picture(middle, middle) } else { None }) else { return one_by_one() };
+        let forms: Vec<RSXform> = at.iter().map(|q| { let q = m.map_point(*q); RSXform::new(1.0, 0.0, (q.x - middle, q.y - middle)) }).collect();
+        let parts = vec![Rect::from_wh(wide as f32, wide as f32); at.len()];
+        c.save();
+        c.reset_matrix();
+        c.draw_atlas(&im, &forms, &parts, None, BlendMode::SrcOver, linear(), None, None);
+        c.restore();
+        return
+    }
+    // a picture on whole pixels is laid down several times faster than one between them, so there is one for each place in a pixel
+    let middle = (wide / 2) as f32;
+    let mut made: [Option<Image>; PLACES * PLACES] = Default::default();
+    c.save();
+    c.reset_matrix();
+    for q in at {
+        let q = m.map_point(*q);
+        if !q.is_finite() { continue }
+        let (x, y) = (q.x.floor(), q.y.floor());
+        let place = |v: f32| ((v * PLACES as f32) as usize).min(PLACES - 1);
+        let (i, j) = (place(q.x - x), place(q.y - y));
+        let im = &mut made[i + PLACES * j];
+        let mid = |i: usize| middle + (i as f32 + 0.5) / PLACES as f32;
+        if im.is_none() { *im = picture(mid(i), mid(j)); }
+        if let Some(im) = im { c.draw_image(&*im, (x - middle, y - middle), None); }
+    }
+    c.restore();
 }
 
 // ---- triangles ---------------------------------------------------------------------------------------------------------

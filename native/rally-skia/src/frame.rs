@@ -690,7 +690,7 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 let at: Vec<Point> = r.take(n.checked_mul(2)?)?.chunks_exact(2).map(|p| point(p[0], p[1])).collect();
                 let size = o[1].max(0.0) as f32;
                 let whole = o[0] != 0.0 && edges != Edges::Smooth;
-                within(clip, shapes::around(&at).with_outset((size / 2.0, size / 2.0)), !whole, &|| shapes::points(c, &at, o[0] != 0.0, size, color(o[2]), whole, on == On::Paper));
+                within(clip, shapes::around(&at).with_outset((size / 2.0, size / 2.0)), !whole, &|| shapes::points(c, &at, o[0] != 0.0, size, color(o[2]), whole, on));
             }
             28 => {
                 let t = shapes::Triangles::read(r)?;

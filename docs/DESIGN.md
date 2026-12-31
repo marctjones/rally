@@ -541,8 +541,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - `call-with-blend` lays a group on what is under it by one of CSS's modes, and `call-with-corners` shows a box as it is seen from the side (#774). The first draws
   on a layer, like `opacity`; the second gives the canvas a clip of its own, so a frame with one is drawn on one thread. In a PDF both are what they are; in XPS the
   second is a picture, and the first covers what is under it.
-- `draw-points!` and `draw-triangles!` are one operation for any number (#774), with their places in an flvector, which goes to the library as it is. Round points are copies of one small picture, 3 to 7
-  times faster than circles. Skia leaves triangles out of a PDF without a word, so the library puts a picture there.
+- `draw-points!` and `draw-triangles!` are one operation for any number (#774), with their places in an flvector, which goes to the library as it is. A dot is drawn once for each of 16
+  places in a pixel, and those small pictures are laid on whole pixels, 3 to 6 times faster than circles (30 to 60 ms for 100,000 on one core) and an eighth of a pixel off at the most; on a GPU it is one picture that all are drawn from in one go. Skia leaves triangles out of a PDF without a word, so the library puts a picture there.
 - Paths are joined, measured and asked by the drawing backend (`path-shapes.rkt`, #774); `path.rkt`, the value, stays pure.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu

@@ -533,6 +533,16 @@ fn the_gpu_draws_what_the_processor_does() {
         let p = Shot::of(&ops);
         let off = g.0.iter().zip(&p.0).filter(|(a, b)| a.abs_diff(**b) > 24).count();
         assert!(off < 200, "{off} bytes differ by more than 24, at most {}", g.apart(&p));
+        // points, triangles, a sweep, a blend and corners
+        let more = [vec![1.0, 0.0, WHITE, 0.0, 0.0, 400.0, 200.0], shapes_page()].concat();
+        assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, more.as_ptr(), more.len(), null(), 0, 1), 0, "{}", why());
+        let mut m = Shot::new();
+        read(&mut m);
+        let p = Shot::of(&more);
+        let off = m.0.iter().zip(&p.0).filter(|(a, b)| a.abs_diff(**b) > 48).count();
+        assert!(off < 1500, "{off} bytes differ by more than 48, at most {}", m.apart(&p));
+        assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, ops.as_ptr(), ops.len(), null(), 0, 1), 0, "{}", why());
+        read(&mut g);
         // a texture keeps what it holds: a repaint of one part leaves the rest
         let dot = [1.0, 0.0, RED, 0.0, 0.0, 400.0, 200.0];
         assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, dot.as_ptr(), dot.len(), [0.0, 0.0, 10.0, 10.0].as_ptr(), 1, 1), 0);
@@ -1272,6 +1282,12 @@ fn many_points_are_as_one_by_one() {
             assert!((light(&many) / light(&each) - 1.0).abs() < 0.03, "size {size} at {scale}: {} for {}", light(&many), light(&each));
         }
     }
+    // a dot under a matrix that turns it and is wider one way is as one that is drawn alone
+    let turned = |points: Vec<f64>| Shot::of(&[&[15.0, 1.0, 20.0, 200.0, 100.0, 30.0, 2.0, 0.8][..], &points, &[12.0]].concat());
+    let (many, each) = (turned([&[27.0, 1.0, 9.0, BLACK, 200.0][..], &at].concat()), turned(at.chunks(2).flat_map(|p| [27.0, 1.0, 9.0, BLACK, 1.0, p[0], p[1]]).collect()));
+    // each is an eighth of a pixel from its place at the most, and an edge is that much off
+    let off = many.0.iter().zip(&each.0).filter(|(a, b)| a.abs_diff(**b) > 48).count();
+    assert!(off < 400 && each.count(|p| p == (0, 0, 0)) > 5000, "{off} bytes, by {}", many.apart(&each));
     // squares are whole pixels, unless edges are smooth
     let squares = [&[27.0, 1.0, 5.0, BLACK, 200.0][..], &at].concat();
     let between = |s: &Shot| s.count(|p| p != (0, 0, 0) && p != (255, 255, 255));
@@ -1351,13 +1367,18 @@ fn paths_joined_and_asked() {
     assert_eq!(along(&[], 5.0), (0.0, [0.0; 4]));
 }
 
+/// Points, triangles, a sweep, corners and a blend
+fn shapes_page() -> Vec<f64> {
+    let at: Vec<f64> = (0..40).flat_map(|i| [10.0 + (i % 10) as f64 * 9.0, 10.0 + (i / 10) as f64 * 9.0]).collect();
+    [vec![27.0, 0.0, 6.0, RED, 40.0], at, triangles(), vec![1.0, 5.0, 350.0, 50.0, 0.0, 2.0, 0.0, RED, 1.0, BLUE, 310.0, 10.0, 80.0, 80.0],
+               corners([10.0, 80.0, 110.0, 100.0, 110.0, 160.0, 10.0, 190.0]), vec![1.0, 0.0, BLUE, 0.0, 0.0, 100.0, 100.0, 12.0],
+               vec![30.0, 0.0, 280.0, 100.0, 60.0, 60.0, 1.0, 0.0, 0xFFFFFF00u32 as f64, 280.0, 100.0, 60.0, 60.0, 12.0]].concat()
+}
+
 /// The same page as a PDF, as XPS and in pixels: with RALLY_SKIA_SHAPES, a folder, written there to be compared.
 #[test]
 fn pages_have_points_triangles_corners_and_blends() {
-    let at: Vec<f64> = (0..40).flat_map(|i| [10.0 + (i % 10) as f64 * 9.0, 10.0 + (i / 10) as f64 * 9.0]).collect();
-    let ops = [vec![27.0, 0.0, 6.0, RED, 40.0], at, triangles(), vec![1.0, 5.0, 350.0, 50.0, 0.0, 2.0, 0.0, RED, 1.0, BLUE, 310.0, 10.0, 80.0, 80.0],
-               corners([10.0, 80.0, 110.0, 100.0, 110.0, 160.0, 10.0, 190.0]), vec![1.0, 0.0, BLUE, 0.0, 0.0, 100.0, 100.0, 12.0],
-               vec![30.0, 0.0, 280.0, 100.0, 60.0, 60.0, 1.0, 0.0, 0xFFFFFF00u32 as f64, 280.0, 100.0, 60.0, 60.0, 12.0]].concat();
+    let ops = shapes_page();
     let ours = Shot::of(&ops);
     let id = pdf_of(&[]);
     let pdf = [pdf_page(id, W as f64, H as f64, &ops).unwrap_or_else(|| panic!("{}", why())), pdf_end(id)].concat();
