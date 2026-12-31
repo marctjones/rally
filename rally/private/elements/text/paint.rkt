@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
-         "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../tree/floating.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
+         "../../drawing/text-style.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" perform) "../../tree/text-decoration.rkt" "../../tree/floating.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt" "parts.rkt" (submod "../../paint-kit/text-flow.rkt" in-parts)
          (submod "../../drawing/gfx.rkt" recording))
 (require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
@@ -221,5 +221,6 @@
     (define z (sheet-zoom el))
     (call-with-clip g (* z (- tx 2)) edge (* z (+ tw 4)) (max 0 (- h edge edge))
       (lambda ()
-        (over g (case-lambda [(pos) (text-view-position-rect el pos)]
-                             [(from to) (text-view-range-rects el from to)]))))))
+        (perform #:element el #:kind 'paint #:name 'overlay over g
+                 (case-lambda [(pos) (text-view-position-rect el pos)]
+                              [(from to) (text-view-range-rects el from to)]))))))

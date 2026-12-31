@@ -7,6 +7,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 - **`keyed-view` shows an item that changed under its key** (#776). It gives the item to `make` again; the new element takes over the focus, what was typed and how far it was scrolled. Before, the old element stayed with what it said, unless `make` returned inputs.
 - **`work-undo`, `work-redo` and `work-take-back` always give a work** (#777): the same one where there is nothing to undo. Before they gave an `off-because`, which `(signal-update! the-work work-undo)` stored in place of the work. Why there is nothing to do is what `work-undo-off`, `work-redo-off` and `work-take-back-off` say.
+- **A fault in a procedure that a program gives to an element no longer stops the window** (#779). What makes, chooses, formats, checks or draws something for `signal-view`, `dock`, `slider`, `text-field`, a text view, a list or a theme is called as an action is: a fault is reported with the element and the name of the argument, and the rest of the window goes on. What a frame had still to do when it was left is done in the next one.
 
 ## 0.81, beta (31 December 2026)
 

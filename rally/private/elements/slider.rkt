@@ -11,7 +11,7 @@
 ;; value, its own. A value that is not on a step shows as the nearest that is. #:format says a value in words, for
 ;; assistive technology.
 ;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
-(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../base/range.rkt"
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" perform) "../base/range.rkt"
          "../tree/semantics.rkt" "../mechanisms/input.rkt" "../paint-kit/base.rkt")
 (provide slider slider-type slider-style-names
          (contract-out
@@ -137,6 +137,6 @@
                            #:states (list (property el 'orientation))
                            #:extras (append (list (cons 'min lo) (cons 'max (range-top lo hi step)))
                                             (if step (list (cons 'step step)) '())
-                                            (if words (list (cons 'value-text (words v))) '()))
+                                            (let ([said (and words (perform #:default #f #:element el #:kind 'semantics #:name 'format words v))]) (if said (list (cons 'value-text said)) '())))
                            #:actions (hasheq 'increment (lambda (_) (step! el 1)) 'decrement (lambda (_) (step! el -1))
                                              'set-value (lambda (v) (when (rational? v) (set-value! el (range-snap lo hi step v))))))))

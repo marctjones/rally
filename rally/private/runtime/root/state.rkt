@@ -1,13 +1,13 @@
 #lang racket/base
 ;; The state of a root, and what every part of it asks of that (layer 5; root.rkt is what the rest of Rally requires). What is
 ;; its own of one part's work is in that part's module; the struct is here, as they all share it.
-(require racket/contract/base "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/touch.rkt"
+(require racket/contract/base "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" (only-in "../../tree/invoker.rkt" invoke-callback) "../../mechanisms/touch.rkt"
          "../../drawing/theme.rkt")
 (provide (struct-out root) (struct-out window-watcher) root-made-hook set-root-made-hook! (struct-out frame-work) add-damage-now!
   (struct-out popup-host) popup-margins/c overlay-kind/c (struct-out overlay) of-kind? roots all-roots root-theme* root-set-theme! root-renew-theme!
   root-theme-changed! damage-everything! element-theme add-damage! effect-due! nothing rect-with grown root-add-frame-hook! root-remove-frame-hook!
   root-add-key-hook! root-remove-key-hook! mark-accessibility! stale-hints! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
-  element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
+  element-may-move? element-animate! everywhere or-put-back popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
   menus within? root-overlays* element-wake! element-root-of)
 
 (struct root (element effects [effects-due #:mutable]
@@ -134,10 +134,11 @@
 (define (damage-everything! r)
   (set-root-damage! r (cons (rect 0 0 (root-width r) (root-height r)) (map popup-box (root-surfaced r)))))
 
-;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
+;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's, which is also what it has where a
+;; program's procedure for it fails.
 (define (element-theme el)
   (define t (property el 'theme))
-  (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
+  (cond [(procedure? t) (perform #:default (current-theme) #:element el #:name 'theme t)] [t t] [else (current-theme)]))
 (define (add-damage! r b) (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
 ;; Whose style or property changed is looked at in the frame, once its style and its place are settled.
 (define (effect-due! r el) (set-root-effects-due! r (cons el (root-effects-due r))))
@@ -172,14 +173,25 @@
   (set-root-accessibility-dirty?! r #t)
   ((root-request r)))
 
-;; What layout put off (element-after-layout!), in the order it came up. It may mark the tree dirty again.
+;; What layout put off (element-after-layout!), in the order it came up. It may mark the tree dirty again. One that raises is not run
+;; again; those after it are, at the next frame.
 (define (settle! r)
-  (define thunks (reverse (root-settling r)))
+  (define left (reverse (root-settling r)))
   (set-root-settling! r '())
-  (for ([t (in-list thunks)]) (t)))
+  (or-put-back (lambda () (let next () (when (pair? left) (let ([t (car left)]) (set! left (cdr left)) (t) (next)))))
+               (lambda () (set-root-settling! r (append (root-settling r) (reverse left))))))
+;; proc is a program's where el's type is, or where an owner made it: it is called as its hooks are
 (define (element-after-layout! el proc)
   (define r (element-root-of el))
-  (when r (put-off! r proc)))
+  (when r
+    (put-off! r (if (element-guarded? el) (lambda () (invoke-callback #:element el #:kind 'layout #:name 'after-layout proc)) proc))))
+;; Runs thunk, and then put-back! where a raise or a jump left it early: a part of a frame that takes marks off gives them back, so that
+;; the next frame does what this one did not.
+(define (or-put-back thunk put-back!)
+  (define done? #f)
+  (dynamic-wind void
+                (lambda () (begin0 (thunk) (set! done? #t)))
+                (lambda () (unless done? (put-back!)))))
 (define (put-off! r proc) (set-root-settling! r (cons proc (root-settling r))))
 
 ;; Runs thunk as part of a frame: what it shows is as of the root's time.

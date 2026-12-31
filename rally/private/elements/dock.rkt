@@ -33,7 +33,7 @@
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
-(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" perform)
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "../drawing/theme.rkt" theme-metric)
@@ -465,17 +465,25 @@
 (define (tab-for d pane)
   (hash-ref! (data d 'tabs) pane
              (lambda ()
-               (define t ((property d 'tab) pane))
-               (unless (dock-tab? t) (element-error d (raise-result-error 'dock "a dock-tab from #:tab" t)))
-               (data! t 'pane pane)
-               t)))
+               (define t
+                 (perform #:element d #:name 'tab #:default #f
+                          (lambda ()
+                            (define t ((property d 'tab) pane))
+                            (if (dock-tab? t) t (element-error d (raise-result-error 'dock "a dock-tab from #:tab" t))))))
+               (tab-of (or t (plain-tab pane)) pane))))
+(define (tab-of t pane) (data! t 'pane pane) t)
+;; What a pane's tab says where the program says nothing, or its #:tab failed
+(define (plain-tab pane) (dock-tab (format "~a" pane)))
 (define (pane-for d pane)
   (hash-ref! (data d 'panes) pane
              (lambda ()
-               (define given ((property d 'pane) pane))
-               (define content (if (inputs? given) (inputs->element given) given))
-               (unless (element? content) (element-error d (raise-result-error 'dock "an element or inputs from #:pane" content)))
-               (define p (dock-pane content))
+               (define content
+                 (perform #:element d #:name 'pane #:default #f
+                          (lambda ()
+                            (define given ((property d 'pane) pane))
+                            (define content (if (inputs? given) (inputs->element given) given))
+                            (if (element? content) content (element-error d (raise-result-error 'dock "an element or inputs from #:pane" content))))))
+               (define p (dock-pane (or content (column))))
                (data! p 'tab (tab-for d pane))
                p)))
 (define (strip-for d path) (hash-ref! (data d 'strips) path (lambda () (dock-strip))))
@@ -584,7 +592,7 @@
                        (properties [layout (dock-layout (dock-tabs '())) measure accessibility #:contract dock-layout?]
                                    [pane (lambda (id) (placed (raise-arguments-error 'dock "needs #:pane, what makes a pane's element")))
                                          #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
-                                   [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (takes/c (-> any/c dock-tab?))]
+                                   [tab plain-tab #:contract (takes/c (-> any/c dock-tab?))]
                                    [on-edit #f #:contract (or/c #f (takes/c (-> dock-edit? any)))]
                                    [on-focus-pane #f #:contract (or/c #f (takes/c (-> any/c any)))]))
   #:intrinsic (lambda (d) (size 600 400))

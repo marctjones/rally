@@ -63,7 +63,7 @@
            (for/list ([s (in-list marks)] [i (in-naturals)])
              (vnode i 'list-box-option (shown-object-name s) #:bounds (shown-object-bounds s) #:position (add1 i) #:set-size (length marks)
                     #:states (if (eqv? i (property el 'on)) '(selected) '())
-                    #:actions (hasheq 'press (lambda (_) ((property el 'choose) i))))))
+                    #:actions (hasheq 'press (lambda (_) (run-callback! el 'choose i))))))
   #:active-row (lambda (el) (property el 'on)))
 
 (define (question-event el e)
@@ -80,14 +80,14 @@
     [(pointer-event? e)
      (case (event-type e)
        [(pointer-move) (define i (mark-at el (event-x e) (event-y e))) (when (and i (not (eqv? i on))) (go! i))]     ; over none of them, the last one stays
-       [(click) (define i (mark-at el (event-x e) (event-y e))) (when i ((property el 'choose) i))]
+       [(click) (define i (mark-at el (event-x e) (event-y e))) (when i (run-callback! el 'choose i))]
        [else (void)])
      #t]
     [(and (key-event? e) (eq? (key-event-type e) 'key-down))
      (case (key-event-key e)
        [(down right) (step 1)]
        [(up left) (step -1)]
-       [(return enter #\return) (when on ((property el 'choose) on)) #t]
-       [(escape) ((property el 'cancel)) #t]
+       [(return enter #\return) (when on (run-callback! el 'choose on)) #t]
+       [(escape) (run-callback! el 'cancel) #t]
        [else (type-ahead-behavior el e #:count n #:current on #:select! go! #:label (lambda (i) (shown-object-name (list-ref marks i))))])]
     [else #f]))
