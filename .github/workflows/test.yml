@@ -33,7 +33,7 @@ on:
       system:
         description: Where to run
         type: choice
-        options: [all, macos, linux, windows]
+        options: [all, macos, linux, windows, phone]
         default: all
       tests:
         description: The test files of a quick run, by path or with *, with spaces between them. Empty is a full round
@@ -58,8 +58,13 @@ env:
   RACKET_ON_WINDOWS: ${{ inputs.racket || '9.4' }}
 
 jobs:
+  # The trial on Android's emulator (rally #957), alone: with -f 'inputs[system]=phone'
+  phone:
+    if: ${{ inputs.system == 'phone' }}
+    uses: ./.github/workflows/phone.yml
+
   quick:
-    if: ${{ inputs.tests && !inputs.install }}
+    if: ${{ inputs.tests && !inputs.install && inputs.system != 'phone' }}
     name: quick (${{ matrix.system }})
     strategy:
       fail-fast: false

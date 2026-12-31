@@ -1,0 +1,118 @@
+# The first trial of Rally on a phone (rally #957): builds native/rally-phone/trial for Android, and runs it in an emulator. No release waits for it.
+# Only by hand, through test.yml, since GitHub starts by hand only what is on the default branch:
+#   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=phone'
+# Racket for Android is built from the fork's commit below, and Skia from native/rally-skia; both stay in the cache (20 minutes the first time).
+# The app and the pictures are in the artifact `phone-ANDROID`.
+name: phone
+on:
+  workflow_call:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RACKET_COMMIT: 7d884d85f8d2dace2866e748814dd9678af2cd1e     # of marctjones/racket: 9.4
+  TARGET: x86_64-linux-android
+jobs:
+  racket:
+    name: Racket for Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: kept
+        with:
+          path: kit
+          key: racket-android-x86_64-${{ env.RACKET_COMMIT }}
+      - uses: actions/checkout@v7
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          repository: marctjones/racket
+          ref: ${{ env.RACKET_COMMIT }}
+          path: source
+          persist-credentials: false
+      - name: Build
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          export PATH=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
+          cd source
+          make fetch-pb | tail -2
+          mkdir -p racket/src/build && cd racket/src/build
+          quiet() { "$@" > out.log 2>&1 || { tail -50 out.log; exit 1; }; }
+          quiet ../configure --host=$TARGET --enable-racket=auto --disable-iconv --disable-curses CC=${TARGET}30-clang CC_FOR_BUILD=gcc AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip LDFLAGS=-Wl,-z,max-page-size=16384
+          quiet make -j4
+          quiet make install
+          cd ../../..
+          kit=$GITHUB_WORKSPACE/kit; mkdir -p $kit/boot
+          cp racket/lib/libracketcs.a racket/include/{chezscheme,racketcs,racketcsboot}.h $kit/
+          for b in petite scheme racket; do cp racket/src/build/cs/c/$b-v.boot $kit/boot/$b.boot; done
+          cp -r racket/collects $kit/collects
+          du -sh $kit/*
+  app:
+    name: Android ${{ matrix.android }}
+    needs: racket
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {android: 11, image: 'system-images;android-30;default;x86_64'}
+          - {android: 15, image: 'system-images;android-35;google_apis;x86_64'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: phone-${{ matrix.android }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: kit
+          key: racket-android-x86_64-${{ env.RACKET_COMMIT }}
+          fail-on-cache-miss: true
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: skia
+        with:
+          path: librally_skia.so
+          key: skia-android-x86_64-${{ hashFiles('native/rally-skia/src/**', 'native/rally-skia/Cargo.*') }}
+      - name: Rally's Skia library
+        if: steps.skia.outputs.cache-hit != 'true'
+        run: |
+          export ANDROID_NDK=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1); export ANDROID_NDK_HOME=$ANDROID_NDK
+          bin=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin; export PATH=$bin:$PATH
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$bin/${TARGET}30-clang CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          export CC_x86_64_linux_android=$bin/${TARGET}30-clang CXX_x86_64_linux_android=$bin/${TARGET}30-clang++ AR_x86_64_linux_android=$bin/llvm-ar
+          rustup target add $TARGET
+          (cd native/rally-skia && cargo build --release --locked --target $TARGET)
+          cp native/rally-skia/target/$TARGET/release/librally_skia.so .
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: '9.4'
+          architecture: x64
+          variant: CS
+          distribution: full
+      - name: Compile Rally
+        run: PLTCOLLECTS="$PWD:" raco make -j 4 native/rally-phone/trial/trial.rkt native/rally-phone/trial/start.rkt rally/private/host/phone/backend.rkt
+      - name: The app
+        run: |
+          sdk=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $sdk --install emulator platform-tools 'platforms;android-35' '${{ matrix.image }}' > /dev/null
+          native/rally-phone/trial/build.sh kit kit/collects librally_skia.so out/rally-trial.apk
+      - name: Run it in the emulator
+        timeout-minutes: 20
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir -p $ANDROID_AVD_HOME
+          avdmanager create avd -n trial -d pixel_5 -k '${{ matrix.image }}'
+          emulator -avd trial -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -30 emulator.log; exit 1; }
+          native/rally-phone/trial/run.sh out/rally-trial.apk out/pictures 2>&1 | tee out/run.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: phone-${{ matrix.android }}
+          path: out

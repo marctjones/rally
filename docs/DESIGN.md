@@ -2695,8 +2695,8 @@ release's tag, and a test finds two pages with one name (#460). It runs the manu
 release's step.
 
 **Phones** (the milestone "Rally on phones (experimental)"). They are a trial that holds no release. No program runs on one yet. The hosts of macOS,
-Linux and Windows are Racket. On iOS and Android the system owns the process's main thread and asks questions there, so a small native library will stand on it (`native/rally-phone/`, an interface so far), with
-a host in Racket over that. What a phone tells is in the backend's interface already, and the test backend can stand in for one (`#:metrics`, `rally-phone-test.rkt`):
+Linux and Windows are Racket. On iOS and Android the system owns the process's main thread and asks questions there, so a small native library will stand on it (`native/rally-phone/`), with
+a host in Racket over that (`host/phone/`, on Linux with `stand-in.c` in place of a phone: `rally-phone-host-test.rkt`). `native/rally-phone/trial/` is the first app. What a phone tells is in the backend's interface already, and the test backend can stand in for one (`#:metrics`, `rally-phone-test.rkt`):
 
 - `window-metrics`: what the system's bars, a camera and the keyboard cover. The driver keeps the tree clear of it (`driver/clear.rkt`, #955), and only the window's ground reaches under it.
 - `host-life`: whether the program is in front, in the background or about to end; and `host-memory-low`. `host-seen` says whether the window has frames meanwhile.

@@ -1,6 +1,6 @@
 # The phones' host: a small library, and a backend in Racket
 
-An experiment; draft 3, 2026-12-31. `phone_host.h` is the interface. The hosts of macOS, Windows and Linux are Racket and stay so: this serves iOS and Android only.
+An experiment; draft 4, 2026-12-31. `phone_host.h` is the interface. The hosts of macOS, Windows and Linux are Racket and stay so: this serves iOS and Android only.
 Nothing here is released, and all of it may change.
 
 ## What is where
@@ -46,3 +46,12 @@ a scroll, a fling, or a moving or fading layer go on inside `rally-skia` without
 5. **Two programs side by side, several windows on an iPad**: one surface now, on purpose. The struct sizes leave room; the function signatures don't.
 6. **A paused program.** Racket collects and then waits in a foreign call until it is resumed. Its parallel threads go on meanwhile, and alarms that came due come all at once:
    Rally has to join them.
+
+## Weighed in review
+
+- The graphics card has no call yet. It needs a begin and an end of its own, with a lock that the system's thread can wait on for a limited time, because Android's
+  window may not be used once its end was told, and iOS refuses such work in the background. It comes after the pixels stand.
+- `order` says what a surface takes as it is. Rally draws BGRA and Android's window takes RGBA, so the library changes them for now; rally-skia can draw both later.
+- On iOS `hasText` answers yes when `before` is above 0 or the copy is empty but a field has the focus, so that Backspace comes in either case.
+- Android's activity handles rotation, size, keyboard and look itself (`android:configChanges`). `PH_ENDING` is sent only when it is really finishing.
+- The bytes of `ph_ask` for each service are written down here with the first service that uses it.

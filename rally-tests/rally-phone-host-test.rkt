@@ -1,0 +1,140 @@
+#lang racket/base
+;; The phones' host (host/phone/) with the library's common half and a phone that this test plays (native/rally-phone/stand-in.c), so on a computer.
+;; What a real system does with it, only a phone or an emulator shows. Needs a C compiler; not on Windows, whose descriptors are others.
+(require rackunit racket/file racket/system racket/runtime-path racket/list (rename-in ffi/unsafe [-> f:->]) "temp.rkt" "missing.rkt" "host-contract.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/base/late.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/element.rkt" "../rally/private/mechanisms/layout.rkt"
+         "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/text.rkt"
+         "../rally/private/theme/default.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt")
+(define-runtime-path sources "../native/rally-phone")
+(define-runtime-path backend-file "../rally/private/host/phone/backend.rkt")
+
+(define compiler (and (not (eq? (system-type) 'windows)) (or (find-executable-path "cc") (find-executable-path "gcc") (find-executable-path "clang"))))
+(define file (build-path (make-temporary-directory "rally-phone-~a") "librally_phone.so"))
+(define (build!)
+  (system* compiler "-std=gnu11" "-Wall" "-Wextra" "-Werror" "-O1" "-shared" "-fPIC" "-o" file (build-path sources "core.c") (build-path sources "stand-in.c") "-lpthread"))
+
+(cond
+  [(not compiler) (missing! "a C compiler")]
+  [(not (build!)) (fail "the library does not compile")]
+  [else
+   (putenv "RALLY_PHONE_LIB" (path->string file))
+   (define lib (ffi-lib file))
+   (define-syntax-rule (define-test id name type) (define id (get-ffi-obj name lib type)))
+   (define-test phone! "test_state" (_fun _double* _double* _double* _uint32 _double* _double* _double* f:-> _void))
+   (define-test tick! "test_tick" (_fun f:-> _void))
+   (define-test show-again! "test_show_again" (_fun f:-> _bool))
+   (define-test shows "test_shows" (_fun f:-> _uint32))
+   (define-test pixel "test_pixel" (_fun _uint32 _uint32 f:-> _uint32))
+   (define-test touch* "test_touch" (_fun _uint32 _uint32 _double* _double* _double* f:-> _void))
+   (define-test key* "test_key" (_fun _bool _uint32 _uint32 _uint32 f:-> _void))
+   (define-test edit! "test_edit" (_fun _string/utf-8 _bool f:-> _void))
+   (define-test life! "test_life" (_fun _uint32 f:-> _void))
+   (define-test back! "test_back" (_fun f:-> _void))
+   (define-test commands "test_commands" (_fun f:-> _uint32))
+   (define-test keyboard? "test_keyboard" (_fun f:-> _bool))
+   (define active 1) (define surface 2)
+   (phone! 390 844 2 (+ active surface) 50 30 0)
+   (define b (dynamic-require backend-file 'phone-backend))
+
+   ;; the display ticks all the time, as a phone's does
+   (define ticking (thread (lambda () (let loop () (sleep 0.005) (tick!) (loop)))))
+   (check-host-contract b #:clipboard? #t #:in-memory? #t #:maximizes? #f #:placed? #f)
+   (kill-thread ticking)
+
+   (define (step!) (native-host-step! b #:timeout 0))
+   (define (settle!) (for ([_ (in-range 6)]) (step!) (tick!)) (step!))
+   (define (open tree) (define w (open-native-window b tree #:width 390 #:height 844 #:theme light-theme)) (settle!) w)
+   (define clock (current-inexact-monotonic-milliseconds))
+   (define (touch! type x y #:id [id 0] #:after [ms 8])
+     (set! clock (+ clock ms))
+     (touch* (case type [(down) 1] [(move) 2] [(up) 3] [(cancel) 5]) id x y clock))
+   (define (tap! x y) (touch! 'down x y) (touch! 'up x y #:after 40) (settle!))
+   (define (middle el) (define r (element-absolute-bounds el)) (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
+   (define (tap-on! el) (call-with-values (lambda () (middle el)) tap!))
+
+   (test-case "a window is drawn on the surface, clear of what the system covers, and a finger presses its button"
+     (define pressed 0)
+     (define press (button "Press" #:action (lambda () (set! pressed (add1 pressed)))))
+     (define w (open (column press)))
+     (check-equal? (rect-y (element-absolute-bounds press)) 50.0)
+     (check-false (zero? (pixel 100 1000)) "something is on the screen")
+     (tap-on! press)
+     (check-equal? pressed 1)
+     (define-values (x y) (middle press))
+     (touch! 'down x y) (touch! 'cancel x y) (settle!)
+     (check-equal? pressed 1 "a finger that the system took presses nothing")
+     (native-window-close! w))
+
+   (test-case "text: the keyboard comes with the focus, and what is typed and composed arrives"
+     (define typed "")
+     (define f (text-field "" #:on-change (lambda (v) (set! typed v))))
+     (define w (open (column f (button "Other"))))
+     (check-false (keyboard?))
+     (tap-on! f)
+     (check-true (keyboard?))
+     (edit! "Héllo" #f) (settle!)
+     (check-equal? typed "Héllo")
+     (edit! "に" #t) (edit! "日" #t) (settle!)
+     (check-equal? typed "Héllo" "what is composed is not in the text yet")
+     (edit! "日本" #f) (settle!)
+     (check-equal? typed "Héllo日本")
+     (key* #t 3 0 0) (key* #f 3 0 0) (key* #t 0 (char->integer #\!) 1) (settle!)
+     (check-equal? typed "Héllo日!")
+     (native-window-close! w) (settle!)
+     (check-false (keyboard?)))
+
+   (test-case "a finger scrolls, and the keyboard and a turn change the room"
+     (define rows (for/list ([i 100]) (text (format "Row ~a" i))))
+     (define area (scroll-area (apply column rows)))
+     (define w (open area))
+     (define (top) (rect-y (element-absolute-bounds (first rows))))
+     (define before (top))
+     (touch! 'down 100 600)
+     (for ([y (in-range 590 390 -10)]) (touch! 'move 100 y))
+     (settle!)
+     (check-true (< (top) (- before 100)) (format "~a, then ~a" before (top)))
+     (touch! 'up 100 400) (settle!)
+     (phone! 390 844 2 (+ active surface) 50 30 300) (settle!)
+     (check-equal? (rect-h (element-absolute-bounds area)) 494.0)
+     (phone! 844 390 2 (+ active surface) 0 21 0) (settle!)
+     (check-equal? (rect-w (element-absolute-bounds area)) 844.0)
+     (phone! 390 844 2 (+ active surface) 50 30 0) (settle!)
+     (native-window-close! w))
+
+   (test-case "a second window covers the first, Back closes it, and the first is seen again"
+     (define w (open (button "First")))
+     (define first-seen (pixel 390 844))
+     (define w2 (open (text "Second")))
+     (define shown (shows))
+     (back!) (settle!)
+     (check-true (native-window-closed? w2))
+     (check-false (native-window-closed? w))
+     (check-true (> (shows) shown))
+     (check-equal? (pixel 390 844) first-seen)
+     (native-window-close! w))
+
+   (test-case "without a surface nothing is shown, and with a new one the last frame is there at once"
+     (define words (signal "One"))
+     (define w (open (button words)))
+     (check-true (show-again!))
+     (life! 3) (phone! 390 844 2 0 50 30 0) (settle!)
+     (commands)
+     (define shown (shows))
+     (signal-set! words "Two") (settle!)
+     (check-equal? (shows) shown)
+     (phone! 390 844 2 (+ active surface) 50 30 0) (life! 1) (settle!)
+     (check-true (> (shows) shown))
+     (native-window-close! w))
+
+   (test-case "a long wait joins a finger's moves, and loses nothing else"
+     (define area (button "Here"))
+     (define w (open area))
+     ((backend-pump! b))
+     (touch! 'down 100 600)
+     (for ([i (in-range 2000)]) (touch! 'move (+ 100 (/ i 100)) 600 #:after 1))
+     (touch! 'up 120 600)
+     (define heard (filter host-pointer? ((backend-pump! b))))
+     (check-true (< (length heard) 400) (format "~a" (length heard)))
+     (check-equal? (map host-pointer-type (list (first heard) (cadr (reverse heard)) (last heard))) '(pointer-down pointer-up pointer-leave))
+     (check-equal? (host-pointer-x (caddr (reverse heard))) 119.99)
+     (native-window-close! w))])

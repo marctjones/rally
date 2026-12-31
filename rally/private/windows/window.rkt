@@ -210,18 +210,19 @@
 (define-runtime-module-path-index cocoa-backend-module "../host/cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "../host/gtk/backend.rkt")
 (define-runtime-module-path-index win32-backend-module "../host/win32/backend.rkt")
+(define-runtime-module-path-index phone-backend-module "../host/phone/backend.rkt")
 (define-runtime-module-path-index test-backend-module "../host/native/test-backend.rkt")   ; for tests: no program loads it
 (define-runtime-module-path-index cocoa-app-module "../host/cocoa/app.rkt")
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
-  (require (for-label (only-in "../host/cocoa/backend.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/backend.rkt") (only-in "../host/cocoa/app.rkt"))))
+  (require (for-label (only-in "../host/cocoa/backend.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/backend.rkt") (only-in "../host/phone/backend.rkt") (only-in "../host/cocoa/app.rkt"))))
 
 (define (default-host)
   (case (machine-host-os)
     [(macos) 'cocoa]
     [(linux) 'gtk]
     [(windows) 'win32]
-    [else (error 'rally "no native host for ~a; set RALLY_HOST=headless for tests" (machine-host-os))]))
+    [else 'phone]))
 (define (choose)
   (define h (getenv "RALLY_HOST"))
   (define (needs os name)
@@ -232,8 +233,9 @@
     [(equal? h "cocoa") (needs 'macosx "cocoa") 'cocoa]
     [(equal? h "gtk") (needs 'unix "gtk") 'gtk]
     [(equal? h "win32") (needs 'windows "win32") 'win32]
+    [(equal? h "phone") 'phone]          ; elsewhere than on a phone: with a library at RALLY_PHONE_LIB
     [(equal? h "headless") 'headless]
-    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk, win32 or headless" h)]))
+    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk, win32, phone or headless" h)]))
 ;; Chosen when first needed, not when this module loads: a program (a test's first require, say) sets RALLY_HOST
 ;; while its requires are instantiated, and a module that reaches this one can be instantiated before that one.
 (define chosen #f)
@@ -288,6 +290,7 @@
        ;; for the same message loop
        (refuse-racket/gui "Win32")
        (load-late win32-backend-module 'win32-backend)]
+      [(phone) (load-late phone-backend-module 'phone-backend)]
       [(cocoa)
        ;; AppKit has one application per process, and racket/gui's would already be it
        (refuse-racket/gui "Cocoa")

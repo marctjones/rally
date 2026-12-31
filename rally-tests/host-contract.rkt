@@ -4,16 +4,17 @@
 ;; rally-host-contract-test.rkt runs it on the test backend everywhere, and each OS's checks run it on
 ;; its own backend in the process that has a window system.
 ;;
-;;   (check-host-contract b #:clipboard? c? #:in-memory? i? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
+;;   (check-host-contract b #:clipboard? c? #:in-memory? i? #:maximizes? m? #:placed? p?)   opens and closes windows of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
-;;                                             a window can be maximized: not on X11 with no window manager
+;;                                             a window can be maximized: not on X11 with no window manager. p?: whether
+;;                                             a window has a place and a size of its own: not on a phone
 (require rackunit (only-in racket/math exact-ceiling) "pixels.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] current-text-limit clipboard-read clipboard-write clip as-text as-html as-own as-picture)
          (only-in "../rally/private/drawing/gfx.rkt" render-picture fill-rect!)
          "../rally/private/drawing/drawing-backend.rkt" "../rally/private/drawing/current-backend.rkt" (submod "../rally/private/drawing/picture.rkt" stored))
 (provide check-host-contract)
 
-(define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t])
+(define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t] #:placed? [placed? #t])
   (define label (symbol->string (backend-name b)))
   ((backend-start! b))
   ;; events until one satisfies wanted?, or until the time is over; every one seen, oldest first
@@ -88,7 +89,7 @@
   ;; well inside: macOS's Stage Manager keeps the left of the display for itself, and moves what opens there
   (define-values (x y) (values (+ (rect-x work) (floor (/ (rect-w work) 3))) (+ (rect-y work) 70)))
 
-  (test-case (string-append label ": a window opens where it is told to, and says so")
+  (when placed? (test-case (string-append label ": a window opens where it is told to, and says so")
     (define w (open "Placed" 300 200 #:x x #:y y))
     (define p (settled w))
     (check-true (same-place? p (placement (placement-screen p) x y 300 200 'normal)) (format "~s" p))
@@ -98,9 +99,9 @@
     (close! w)
     (define again (open-at p))
     (check-true (same-place? (settled again) p) "and there again")
-    (close! again))
+    (close! again)))
 
-  (test-case (string-append label ": one that would be outside its display, or is too large for it, is brought in")
+  (when placed? (test-case (string-append label ": one that would be outside its display, or is too large for it, is brought in")
     (for ([place (in-list '((-5000 -5000 300 200) (9000 9000 300 200) (0 0 20000 20000)))])
       (define w (open "Outside" (caddr place) (cadddr place) #:x (car place) #:y (cadr place)))
       (define p (settled w))
@@ -109,9 +110,9 @@
                          (<= (+ (placement-x p) (placement-width p)) (+ (rect-x work) (rect-w work) 1))
                          (<= (+ (placement-y p) (placement-height p)) (+ (rect-y work) (rect-h work) 1)))
                     (format "~s in ~s" p work)))
-      (close! w)))
+      (close! w))))
 
-  (when maximizes? (test-case (string-append label ": a maximized window keeps the place it goes back to")
+  (when (and maximizes? placed?) (test-case (string-append label ": a maximized window keeps the place it goes back to")
     (define w (open "Maximized" 300 200 #:x x #:y y #:maximized? #t))
     ;; Windows shows a window with its first frame
     (define-values (sw sh) ((backend-window-size b) w))
@@ -135,7 +136,7 @@
       ((backend-window-to-front! b) w)
       (settled w))
     (define-values (fw fh) ((backend-window-size b) fixed))
-    (check-true (and (near? fw 200) (near? fh 120)))
+    (when placed? (check-true (and (near? fw 200) (near? fh 120))))
     (for-each close! (list nested modal owned least fixed)))
 
   (when (backend-window-pixels! b)
