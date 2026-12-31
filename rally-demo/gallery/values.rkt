@@ -200,16 +200,16 @@
                     (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:foreground 'accent #:name "Five bars" #:width 240 #:height 90)
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
       (open-picture-section)
-      (section "One scanned page, at a quarter and an eighth of its size"
-               (row #:gap 16 #:align 'end
-                    (for/list ([wide '(320 160)])
-                      (canvas (draw-scanned wide) #:name (format "The page, ~a wide" wide) #:width wide #:height (* 83/64 wide)))))
       (section "Rows that come and go, each with what was typed in it"
                (keyed-view names #:key values #:gap 4
                            (lambda (n) (row #:gap 8 #:align 'center #:key n
                                             (text n #:width 70) (text-field "" #:name (string-append "Note for " n) #:placeholder "A note")
                                             (icon-button 'dismiss #:name (string-append "Remove " n) #:action (lambda () (signal-update! names (lambda (l) (remove n l))))))))
                (button "Add a row" #:key 'add #:action add!))
+      (section "One scanned page, at a quarter and an eighth of its size"
+               (row #:gap 16 #:align 'end
+                    (for/list ([wide '(320 160)])
+                      (canvas (draw-scanned wide) #:name (format "The page, ~a wide" wide) #:width wide #:height (* 83/64 wide)))))
       (section "Slow work, which the window does not wait for"
                (row #:gap 12 #:align 'center
                     (text "How many primes are below")
