@@ -7,6 +7,9 @@
          "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt"
          "../rally/private/controls/choice.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt"
+         (only-in "../rally/private/elements/image.rkt" canvas) (only-in "../rally/private/elements/progress.rkt" progress) (only-in "../rally/private/elements/scroll-area.rkt" scroll-area scroll-area-scroll-to!)
+         (only-in "../rally/private/tree/signal.rkt" signal signal-set!) (only-in "../rally/private/controls/tabs.rkt" tab)
+         "../rally-kit/notice-area.rkt" "../rally-kit/info-bar.rkt" "../rally-kit/failure-bar.rkt" "../rally-kit/console.rkt" "../rally-kit/nav-sidebar.rkt" "../rally-kit/calendar.rkt" "../rally-kit/time-picker.rkt" "../rally-kit/color-picker.rkt"
          "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 (define (form)
@@ -169,3 +172,61 @@
   (check-equal? ran 'copy)
   (headless-frame! hl)
   (check-equal? (length (accessibility-update-removed (car updates))) 3 "the menu and its two items went away"))
+
+;; ---- the roles of a page (P3-1) ---------------------------------------------------------------------
+
+;; el in a window: every node of it, as the window has them
+(define (nodes-in el #:width [w 400] #:height [h 300])
+  (define hl (make-headless el #:width w #:height h #:theme light-theme))
+  (headless-frame! hl)
+  (let all ([n (window-node (headless-root hl))]) (cons n (append-map all (accessibility-node-children n)))))
+(define (roles-in el . size) (map accessibility-node-role (keyword-apply nodes-in '() '() el size)))
+(define (of-role ns role) (or (findf (lambda (n) (eq? (accessibility-node-role n) role)) ns) (error 'of-role "none is ~a, of ~a" role (map accessibility-node-role ns))))
+(define (extra n k) (let ([x (assq k (accessibility-node-extras n))]) (and x (cdr x))))
+
+(test-case "a heading says its level, and without one it is of the second"
+  (define ns (nodes-in (column (text "Report" #:role 'heading #:level 1) (text "Costs" #:role 'heading) (text "plain"))))
+  (check-equal? (for/list ([n (in-list ns)] #:when (eq? (accessibility-node-role n) 'heading)) (cons (accessibility-node-name n) (extra n 'level)))
+                '(("Report" . 1) ("Costs" . 2)))
+  (check-false (extra (of-role ns 'label) 'level))
+  (check-exn exn:fail:contract? (lambda () (text "a" #:level 7))))
+
+(test-case "what the elements are is said in the new words"
+  (check-not-false (of-role (nodes-in (canvas void #:name "A chart")) 'canvas))
+  (check-not-false (of-role (nodes-in (progress #:value 1/2 #:role 'meter)) 'meter))
+  (check-not-false (of-role (nodes-in (info-bar "Read-only")) 'status))
+  (check-not-false (of-role (nodes-in (console (make-transcript #:prompt #f))) 'log))
+  (check-not-false (of-role (nodes-in (date-picker #:name "Due")) 'date-field))
+  (check-not-false (of-role (nodes-in (time-picker #:name "Starts")) 'time-field))
+  (check-not-false (of-role (nodes-in (color-picker)) 'color-well))
+  (define side (of-role (nodes-in (nav-sidebar (list (tab "One" (text "1"))))) 'navigation))
+  (check-equal? (map accessibility-node-role (accessibility-node-children side)) '(list) "the landmark is round the list, and the page is outside it"))
+
+(test-case "a notice is a status, and of an error an alert that is said at once"
+  (define said (signal #f))
+  (define el (notice-area said (text "The page")))
+  (define hl (make-headless el #:width 400 #:height 300 #:theme light-theme))
+  (define (show! n)
+    (signal-set! said n) (headless-frame! hl)
+    (for/first ([n (in-list (let all ([n (window-node (headless-root hl))]) (cons n (append-map all (accessibility-node-children n)))))]
+                #:when (memq (accessibility-node-role n) '(status alert)))
+      (cons (accessibility-node-role n) (accessibility-node-live n))))
+  (check-equal? (show! (notice "Deleted")) '(status . polite))
+  (check-equal? (show! (notice "It could not be sent" #:kind 'error)) '(alert . assertive)))
+
+(test-case "a scroll area has its bars after what it holds, each with how far along it is"
+  (define area (scroll-area (column (for/list ([i (in-range 40)]) (text (number->string i))))))
+  (define hl (make-headless area #:width 200 #:height 100 #:theme light-theme))
+  (headless-frame! hl)
+  (define (bar) (last (accessibility-node-children (accessibility-root area))))
+  (check-equal? (list (accessibility-node-role (bar)) (accessibility-node-value (bar)) (accessibility-node-states (bar)) (extra (bar) 'max)) '(scroll-bar 0 (vertical) 100))
+  (define id (accessibility-node-id (bar)))
+  (scroll-area-scroll-to! area 100000) (headless-frame! hl)
+  (check-equal? (accessibility-node-value (bar)) 100)
+  (check-equal? (accessibility-node-id (bar)) id)
+  (check-false (memq 'scroll-bar (roles-in (scroll-area (text "short"))))))
+
+(test-case "a window is one whatever its content says that it is"
+  (define ns (nodes-in (column #:role 'document #:name "Letter" (text "Dear Ada"))))
+  (check-equal? (map accessibility-node-role ns) '(window document label))
+  (check-equal? (map accessibility-node-role (nodes-in (column (text "plain")))) '(group label) "a container stands for the window"))

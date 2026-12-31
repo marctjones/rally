@@ -10,7 +10,7 @@
 (provide info-bar)
 
 (define-control info-bar stack-type #:without '(orientation gap padding align backdrop)
-  (properties [kind 'info #:contract (or/c 'info 'success 'caution 'error)]
+  (properties [kind 'info #:contract notice-kind/c]
               [action #f #:contract (or/c #f action?)]
               [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))])
   (lambda (opts pass message)
@@ -18,10 +18,9 @@
     (define action (hash-ref opts '#:action))
     (define on-dismiss (hash-ref opts '#:on-dismiss))
     (define color (if (eq? kind 'info) 'accent kind))
-    (pass row #:gap 10 #:padding 8 #:align 'center #:live (if (eq? kind 'error) 'assertive 'polite)
+    (pass row #:gap 10 #:padding 8 #:align 'center #:role 'status #:live (if (eq? kind 'error) 'assertive 'polite)
           #:backdrop (ground #:fill 'surface #:line color #:radius 'radius-md)
-          (icon (case kind [(info) 'info] [(success) 'checkmark-circle] [(caution) 'warning] [(error) 'error-circle])
-                #:name (kit-word kind) #:foreground color)
+          (kind-icon kind)
           (text message #:grow 1 #:wrap? #t)
           (and action (button #:action action))
           (and on-dismiss (icon-button 'dismiss #:name (kit-word 'dismiss) #:action on-dismiss)))))

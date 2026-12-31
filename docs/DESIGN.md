@@ -947,6 +947,15 @@ those in view, their ranges and the chosen cells (#108); a closable tab shows it
 close it (#158). Beside its role a node says
 which control the program made (`control`): `define-control` stamps what it builds, so `tabs?` and the door ask that and not the style.
 
+**The parts of a page** (P3-1). Beside the controls there are roles for what is read: `heading` (its level, 1 to 6, is the property `#:level`, and 2
+when it says none), `paragraph`, `document`, `article`, `figure`, `caption`, `list-marker`, a `table` that is only read; the landmarks `main`, `navigation`,
+`search` and `region`; `alert`, `status` and `log`; `meter`, `scroll-bar`, `status-bar`, `date-field`, `time-field`, `color-well`, `application` and
+`canvas`. macOS is told them with the subroles that WebKit uses, since AppKit has no names for most. AccessKit has one role for a status and a status
+bar, and lets a log's text not be read, so a log with a text is a terminal to it. AT-SPI is told a heading's level and which landmark one is by two attributes that Rally's copy of AccessKit's
+adapter adds (`native/rally-accesskit/vendor/README.md`). A scroll area's bars are nodes after its content. The window's node is that of
+its root element where that only holds things, else a node round it (`accessibility-window`), so a window whose content is a document
+is still a window.
+
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
 what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): that activation names no node.

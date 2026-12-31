@@ -260,9 +260,10 @@ found elsewhere too, as Undo is in the Edit menu.
 (notice-area said (letters-page)
              #:on-dismiss (lambda () (signal-set! said #f)))
 (signal-set! said (notice "3 letters deleted" #:undo put-them-back))]}
-@deftogether[(@defproc[(notice [text string?] [#:undo undo (or/c #f (-> any)) #f] [#:time time (or/c #f (>/c 0)) 8000]) notice?]
+@deftogether[(@defproc[(notice [text string?] [#:kind kind (or/c 'info 'success 'warning 'error) 'info] [#:undo undo (or/c #f (-> any)) #f] [#:time time (or/c #f (>/c 0)) 8000]) notice?]
               @defproc[(notice? [v any/c]) boolean?])]{What a @racket[notice-area] shows. With @racket[undo] it has an Undo button,
-which closes the notice and calls it. @racket[time] is how long it stays, in milliseconds; with @racket[#f] it stays until it is closed.}
+which closes the notice and calls it. @racket[time] is how long it stays, in milliseconds; with @racket[#f] it stays until it is closed.
+@racket[kind] is its picture and colour; a screen reader says an @racket['error] at once, as an alert, and the others when it has said what it is saying.}
 
 @constructor-entry[(rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
                    element?]{The way to the place that is shown, from the outermost. Each place is a button that calls

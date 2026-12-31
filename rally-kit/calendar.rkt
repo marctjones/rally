@@ -105,7 +105,7 @@
     (define open? (signal #f))
     (define (close!) (signal-set! open? #f))
     (define shown (signal-map (lambda (d) (if d (format-date d 'medium) (kit-word 'choose-date))) current))
-    (pass row #:align-self 'start
+    (pass row #:align-self 'start #:role 'date-field #:name (or name (kit-word 'calendar))
           (button shown #:has-popup? #t #:expanded? open?
                   #:name (signal-map (lambda (s) (if name (string-append name ", " s) s)) shown)
                   #:action (lambda () (signal-set! open? #t)))

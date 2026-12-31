@@ -7,7 +7,7 @@
 (provide a11y-rows)
 
 (define child-role (hasheq 'list 'list-item 'tree 'tree-item 'menu 'menu-item 'tab-list 'tab
-                           'list-box 'list-box-option))
+                           'list-box 'list-box-option 'table 'row))
 
 ;; i -> how many of the rows up to it are no separators; at the number of rows, how many are not in all. Read once.
 (define (ordinals el)
@@ -30,6 +30,15 @@
   (define close! (element-datum el 'before-offer void))
   (if offer (list (action-with offer #:run (lambda () (close!) (offer)))) '()))
 
+;; What a table's row shows in each column.
+(define (cell-nodes el i texts row)
+  (define key (source-row-key (rows-ref (list-view-rows el) i)))
+  (define w (rect-w (element-bounds el)))
+  (define rtl? (eq? (property el 'direction) 'rtl))
+  (for/list ([c (in-list texts)] [span (in-list (if (columns el) (column-spans el w) (list (cons 0 w))))] [j (in-naturals)])
+    (vnode (list 'cell key j) 'cell (and (string? c) c) #:row-index i #:column-index j
+           #:bounds (rect (if rtl? (- w (car span) (cdr span)) (car span)) (rect-y row) (cdr span) (rect-h row)))))
+
 (define (a11y-rows el)
   (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
   (define tree? (eq? role 'tree))
@@ -44,6 +53,7 @@
    (let ([nothing (said-of-none el)]) (if nothing (list (vnode '(nothing) 'label nothing #:bounds (rect 0 (rows-top el) w (row-h el)))) '()))
    (for/list ([p (in-list shown)])
     (define i (car p)) (define rr (cdr p))
+    (define table? (eq? role 'table))
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define on? (source-enabled? s it))
     (define why (and (not on?) (source-off-because s it)))
@@ -84,4 +94,5 @@
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size
-           #:row-index (and tree? i)))))   ; among all rows, where its position is among its siblings
+           #:row-index (and (or tree? table?) i)   ; among all rows, where its position is among its siblings
+           #:children (if table? (cell-nodes el i (cons (source-label s it) (source-cells s it)) rr) '())))))

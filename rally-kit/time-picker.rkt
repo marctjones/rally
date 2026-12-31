@@ -45,7 +45,7 @@
       (and halves
            (segmented '(0 1) #:label (lambda (i) (list-ref halves i)) #:key 'half #:name (string-join halves "/") #:selected (signal-map half-of current) #:on-change set-half!)))
     (define (set-minute! n) (define d (now)) (choose! (with-time d (date-hour d) (exact-round n))))
-    (pass row #:gap 8 #:align 'center #:role 'group #:name (or name (kit-word 'time))
+    (pass row #:gap 8 #:align 'center #:role 'time-field #:name (or name (kit-word 'time))
           (text shown #:key 'shown)
           (and before? half)
           (number-field (signal-map hour-shown current)

@@ -37,7 +37,7 @@
     (define keymap (or (hash-ref opts '#:keymap) (default-text-keymap)))
     (define typed-in? (and (transcript-prompt t) #t))
     (define el
-      (pass text-view (transcript-document t) #:name (kit-word 'console) #:font (text-style #:family 'code)
+      (pass text-view (transcript-document t) #:name (kit-word 'console) #:role 'log #:font (text-style #:family 'code)
             #:read-only? (not typed-in?) #:keymap (if typed-in? (transcript-keymap t keymap) keymap)
             #:on-change (lambda (d tr) (transcript-edited! t d tr))))
     ;; what is typed starts at the text's end

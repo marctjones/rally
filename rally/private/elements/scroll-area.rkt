@@ -21,7 +21,7 @@
 ;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require "../base/contract.rkt" racket/math racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt"
-         "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
+         "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
 (provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
           [scroll-area? (-> any/c boolean?)]
@@ -246,6 +246,22 @@
      #f]
     [else #f]))
 
+;; The bars there are, for assistive technology: how far along each view is, in percent.
+(define (bar-nodes el)
+  (define view (element-clip-rect el))
+  (define (percent at most) (exact-round (* 100 (/ at (max 1 most)))))
+  (define (bar axis value bounds)
+    (vnode axis 'scroll-bar #f #:value value #:min 0 #:max 100 #:states (list axis) #:bounds bounds))
+  (append
+   (if (hash-ref (data el) 'bar? #f)
+       (list (bar 'vertical (percent (offset el) (max-offset el))
+                  (rect (if (rtl? el) 0 (rect-right view)) 0 gutter (rect-h view))))
+       '())
+   (if (hash-ref (data el) 'bar-x? #f)
+       (list (bar 'horizontal (percent (offset-x el) (max-offset-x el))
+                  (rect (rect-x view) (rect-bottom view) (rect-w view) gutter)))
+       '())))
+
 (define-element scroll-area
   #:style-names (#:parts (scroll-bar))
   #:keeps '(offset offset-x)
@@ -258,4 +274,5 @@
   #:pans (lambda (el)
            (append (if (positive? (max-offset el)) '(y) '())
                    (if (and (eq? (property el 'scroll) 'both) (positive? (max-offset-x el))) '(x) '())))
+  #:rows bar-nodes
   #:role 'scroll-area)

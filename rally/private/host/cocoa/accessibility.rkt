@@ -68,6 +68,7 @@
 (define (role-of n)
   (define states (accessibility-node-states n))
   (cond [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "AXTextArea"]
+        [(and (eq? (accessibility-node-role n) 'log) (accessibility-node-content n)) "AXTextArea"]      ; its subrole says that it is a log
         ;; a button that opens a menu
         [(and (eq? (accessibility-node-role n) 'button) (memq 'has-popup states)) "AXMenuButton"]
         [else (ax-role-of (accessibility-node-role n))]))
@@ -425,6 +426,11 @@
           [(and n (memq (accessibility-node-role n) '(checkbox switch toggle-button radio-button tab)))
            (tell NSNumber numberWithInt: #:type _int (if (or (has? n 'checked) (has? n 'selected)) 1 0))]
           [(string? v) (ns-string v)]
+          [(and n (eq? (accessibility-node-role n) 'heading)) (tell NSNumber numberWithInt: #:type _int (or (extra-of n 'level) 2))]
+          ;; a scroller's goes from 0 to 1
+          [(and n (eq? (accessibility-node-role n) 'scroll-bar) (real? v) (extra-of n 'max))
+           (define-values (least most) (values (or (extra-of n 'min) 0) (extra-of n 'max)))
+           (tell NSNumber numberWithDouble: #:type _double (exact->inexact (/ (- v least) (max 1 (- most least)))))]
           [(real? v) (tell NSNumber numberWithDouble: #:type _double (exact->inexact v))]
           [else #f]))]
   [-a _id (accessibilitySubrole)

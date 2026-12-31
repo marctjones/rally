@@ -53,6 +53,17 @@ fn language(node: &NodeRef) -> Option<String> {
     node.language().map(String::from)
 }
 
+// Rally: a word that is spelt wrong, or wrong in its sentence (rally P3-4)
+fn invalid(node: &NodeRef) -> Option<String> {
+    if node.data().is_spelling_error() {
+        Some("spelling".into())
+    } else if node.data().is_grammar_error() {
+        Some("grammar".into())
+    } else {
+        None
+    }
+}
+
 fn justification(node: &NodeRef) -> Option<String> {
     node.text_align().map(|align| {
         match align {
@@ -76,4 +87,5 @@ pub(crate) const ATTRIBUTE_GETTERS: phf::Map<&'static str, fn(&NodeRef) -> Optio
     "fg-color" => fg_color,
     "language" => language,
     "justification" => justification,
+    "invalid" => invalid,
 };

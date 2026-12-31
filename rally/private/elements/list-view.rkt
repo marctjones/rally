@@ -126,7 +126,10 @@
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))
                            #:extras (append (let ([nothing (said-of-none el)]) (if nothing (list (cons 'description nothing)) '()))   ; heard as the focus comes
-                                            (if (eq? (list-view-role el) 'tree) (list (cons 'row-count (n-rows el))) '()))))
+                                            (case (list-view-role el)
+                                              [(tree) (list (cons 'row-count (n-rows el)))]
+                                              [(table) (list (cons 'row-count (n-rows el)) (cons 'column-count (length (or (columns el) '(#f)))))]
+                                              [else '()]))))
   ;; what it takes from a menu, as it takes the shortcuts: Copy, and Select All where several can be chosen
   #:edits (lambda (el)
             (define copying (if (and (property el 'copy) (not (measured? el))) (hasheq 'copy (can-copy? el)) (hasheq)))

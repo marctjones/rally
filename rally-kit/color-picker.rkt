@@ -45,5 +45,5 @@
           (channel (kit-word 'green-part) rgba-green)
           (channel (kit-word 'blue-part) rgba-blue)
           (row #:gap 8 #:align 'center
-               (canvas (signal-map draw-swatch hex) #:width 32 #:height 24 #:name hex #:border 'text-2)
+               (canvas (signal-map draw-swatch hex) #:width 32 #:height 24 #:role 'color-well #:name hex #:border 'text-2)
                (text-field hex #:name (kit-word 'hex) #:grow 1 #:parse typed #:on-change choose!)))))

@@ -125,6 +125,8 @@
          [look-from #f style paint #:undescribed #:contract (or/c #f symbol?)]
          ;; role: the accessibility role, when not its type's
          [role #f accessibility #:contract (or/c #f role/c)]
+         ;; of a heading, which level it is
+         [level #f accessibility #:contract (or/c #f (integer-in 1 6))]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:undescribed #:contract boolean?]
          ;; opacity: of the element and all in it, as one picture. shadow: what the element throws on what is behind

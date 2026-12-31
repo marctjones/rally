@@ -16,7 +16,7 @@
 ;;       folded in. A name comes from the first of: #:name, the semantics, the labelling elements, the
 ;;       merged children.
 ;;
-;;   (vnode key role name #:value #:states #:bounds #:actions #:presents #:text #:level #:position
+;;   (vnode key role name #:value #:min #:max #:states #:bounds #:actions #:presents #:text #:level #:position
 ;;          #:set-size #:shortcut #:row-index #:column-index #:row-span #:column-span #:live #:children)
 ;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
@@ -41,6 +41,7 @@
 ;;   (accessibility-nodes el)      the accessibility-node structs for el (a list: el flattened is its children)
 ;;   (accessibility-element el id)   the element of a node under el, for a row the one that shows it, or #f
 ;;   (accessibility-root el)       el's node, kept even when it is a plain container
+;;   (accessibility-window el n)   the window's node, given that of its root element
 ;;   (node-of el #:semantics #:bounds #:below)   el's node from what is known already, for runtime/kept-tree.rkt: below gives
 ;;                               the nodes of an element in it. (node-or-children n)   n, or its children when it is a plain container
 ;;   (accessibility-focus-id el)   the node id that has the focus, given the focused element el
@@ -68,6 +69,7 @@
               (#:value (or/c #f string? real?) #:states (listof state/c) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
+               #:min (or/c #f real?) #:max (or/c #f real?)
                #:row-index index/c #:column-index index/c #:row-span span/c #:column-span span/c #:text-range text-range/c #:description (or/c #f string?) #:live live/c #:children (listof vnode?)
                #:element (or/c #f element?))
               vnode?)]
@@ -84,6 +86,7 @@
   [accessibility-node-ids (-> element? (listof exact-positive-integer?))]
   [accessibility-nodes (-> element? (listof accessibility-node?))]
   [accessibility-root (-> element? accessibility-node?)]
+  [accessibility-window (-> element? accessibility-node? accessibility-node?)]
   [node-of (->* (element?) (#:semantics semantics? #:bounds rect? #:below (-> element? list?)) accessibility-node?)]
   [all-objects? (parameter/c boolean?)]
   [node-or-children (-> accessibility-node? list?)]
@@ -103,6 +106,7 @@
                #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
+               #:min [least #f] #:max [most #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
                #:text-range [text-range #f] #:description [description #f] #:live [live #f] #:children [children '()] #:element [element #f])
@@ -110,12 +114,13 @@
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text #:live live
-                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
-                                                  (shortcut . ,shortcut) (row-index . ,row-index)
+                           #:extras (filter cdr `((level . ,(or level (and (eq? role 'heading) plain-heading))) (position . ,position) (set-size . ,set-size)
+                                                  (shortcut . ,shortcut) (min . ,least) (max . ,most) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)
                                                   (text-range . ,text-range) (description . ,(if (and merged description) (string-append merged ". " description) (or merged description))))))
                 bounds children element))
+(define plain-heading 2)      ; the level of a heading that says none: the first is the page's title
 
 ;; A node for a name in a text that can be edited: runtime/root/objects.rkt leaves what the text itself hears to the text (rally #698)
 (define (vnode-in-writing v) (struct-copy virtual-node v [semantics (let ([s (virtual-node-semantics v)]) (semantics-with-extras s (cons '(written . #t) (semantics-extras s))))]))
@@ -145,8 +150,9 @@
                             #:when (and l (not (eq? l el))))
                   (own-name l)))
         (and merge? (joined (child-names el)))))
+  (define role (or (property el 'role) (semantics-role own)))
   (define said
-   (semantics #:role (or (property el 'role) (semantics-role own))
+   (semantics #:role role
              #:name name
              #:value (semantics-value own)
              #:states (sorted-states (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
@@ -157,7 +163,7 @@
              #:live (or (semantics-live own) (property el 'live))
              #:text-runs (semantics-text-runs own)
              #:text-bounds (semantics-text-bounds own)
-             #:extras (let ([r (element-datum el 'text-range #f)] [extras (semantics-extras own)])
+             #:extras (let ([r (element-datum el 'text-range #f)] [extras (levelled el role (semantics-extras own))])
                         (describe el relations
                                   (let* ([extras (off-extras el extras)] [extras (if (and any-door-read-only? (within-door-read-only? el)) (cons '(door-read-only . #t) extras) extras)])
                                     (if r (cons (cons 'text-range r) extras) extras))))))
@@ -165,6 +171,10 @@
   (semantics-with-actions said (cond [(not (element-enabled? el)) (offered el)]
                                      [merge? (merged-actions el (semantics-actions own))]
                                      [else (semantics-actions own)])))
+;; With the level that the program gave the element; a heading always has one.
+(define (levelled el role extras)
+  (define level (or (property el 'level) (and (eq? role 'heading) (not (assq 'level extras)) plain-heading)))
+  (if level (cons (cons 'level level) (remf (lambda (x) (eq? (car x) 'level)) extras)) extras))
 ;; What is off says why before anything else that describes it (rally #697). What is only in something that is off says that one's reason where a
 ;; person could act on it, and not on each of its labels.
 (define (off-extras el extras)
@@ -301,7 +311,8 @@
    (element-id el) (semantics-role s) (semantics-name s) (semantics-value s) (semantics-states s) bounds
    (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))
    (if focused? (hint-in (semantics-extras s) el (semantics-presents s)) (semantics-extras s))
-   (append rows kids)            ; rows first: a tab strip's tabs come before the page it shows
+   ;; rows first: a tab strip's tabs come before the page it shows. A scroll bar comes after what it moves
+   (let-values ([(bars others) (partition (lambda (n) (eq? (accessibility-node-role n) 'scroll-bar)) rows)]) (append others kids bars))
    (for*/hasheq ([(rel targets) (in-hash (semantics-relations s))]
                  [ids (in-value (for*/list ([t (in-list targets)] [e (in-value (relation-target el t))] #:when e)
                                   (element-id e)))]
@@ -351,6 +362,13 @@
   (if (and (memq (accessibility-node-role n) '(group generic-container)) (not (accessibility-node-name n)))
       (accessibility-node-children n)
       (list n)))
+
+;; The window's node, given that of its root element el: n itself where that only holds things, else a node round it, so that a window
+;; whose content is a document, an application or a control is still a window to assistive technology.
+(define (accessibility-window el n)
+  (if (memq (accessibility-node-role n) '(window group generic-container))
+      n
+      (accessibility-node (virtual-id el 'window) 'window #f #f '() (accessibility-node-bounds n) (hasheq) '() (list n) (hasheq) #f #f #f #f #f #f)))
 
 (define (accessibility-nodes el) (nodes-of el))
 (define (accessibility-root el) (node-of el))

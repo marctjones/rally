@@ -18,7 +18,15 @@
     button toggle-button checkbox switch radio-group radio-button combo-box editable-combo-box text-input spin-button
     list list-item list-box list-box-option tree tree-item tab-list tab tab-panel
     menu-bar menu menu-item menu-item-checkbox
-    grid row cell column-header row-header))
+    grid row cell column-header row-header
+    ;; what a page is made of. A heading has a level, from 1 to 6
+    heading paragraph document article figure caption list-marker
+    table                  ; one that is only read; a grid's cells are gone through and edited
+    main navigation search region        ; landmarks, which a reader jumps between
+    alert status log       ; what tells of something: now, when there is time, and one line after the other
+    meter                  ; a measurement, where progress is work under way
+    scroll-bar status-bar date-field time-field color-well
+    application canvas))
 
 (define states
   '(focused pressed disabled busy invalid

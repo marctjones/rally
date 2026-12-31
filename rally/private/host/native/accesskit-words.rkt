@@ -18,7 +18,12 @@
           'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'editable-combo-box "editableComboBox" 'group "group" 'generic-container "genericContainer"
           'window "window" 'link "link" 'dialog "dialog" 'slider "slider" 'spin-button "spinButton" 'progress "progressIndicator" 'switch "switch"
           'radio-group "radioGroup" 'radio-button "radioButton" 'tooltip "tooltip"
-          'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
+          'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"
+          'heading "heading" 'paragraph "paragraph" 'document "document" 'article "article" 'figure "figure" 'caption "caption" 'list-marker "listMarker"
+          'table "table" 'main "main" 'navigation "navigation" 'search "search" 'region "region"
+          'alert "alert" 'status "status" 'log "log" 'meter "meter" 'scroll-bar "scrollBar"
+          'status-bar "status"      ; AccessKit has one word for both, which AT-SPI and UI Automation are told as a status bar
+          'date-field "dateInput" 'time-field "timeInput" 'color-well "colorWell" 'application "application" 'canvas "canvas"))
 (define (role->accesskit r) (hash-ref accesskit-roles r "unknown"))
 
 (define accesskit-action-spelling

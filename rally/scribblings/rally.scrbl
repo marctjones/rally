@@ -5023,7 +5023,7 @@ Every element accepts these properties:
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
-@item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
+@item{Meaning: @racket[#:name], @racket[#:role], @racket[#:level] (a heading's, from 1 to 6: 2 when none is given), @racket[#:presents] (the value the element stands
       for), @racket[#:objects], @racket[#:object-menu], @racket[#:commands] and @racket[#:recognizers] (@secref["module-rally-objects"]), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
       announced).}
@@ -5440,7 +5440,14 @@ Roles: @racket['window], @racket['group], @racket['generic-container], @racket['
 @racket['text-input], @racket['spin-button], @racket['list], @racket['list-item], @racket['list-box],
 @racket['list-box-option], @racket['tree], @racket['tree-item], @racket['tab-list], @racket['tab], @racket['tab-panel],
 @racket['menu-bar], @racket['menu], @racket['menu-item], @racket['menu-item-checkbox], @racket['grid], @racket['row],
-@racket['cell], @racket['column-header], @racket['row-header].
+@racket['cell], @racket['column-header], @racket['row-header]; for what is read,
+@racket['heading], @racket['paragraph], @racket['document], @racket['article], @racket['table], @racket['figure], @racket['caption],
+@racket['list-marker]; the landmarks, between which a screen reader jumps, @racket['main], @racket['navigation], @racket['search],
+@racket['region]; what is told by itself, @racket['alert] and @racket['status], and @racket['log], which only grows; and
+@racket['meter], @racket['scroll-bar], @racket['status-bar], @racket['date-field], @racket['time-field], @racket['color-well],
+@racket['application], @racket['canvas]. A landmark needs a @racket[#:name] where a window has two of one kind.
+A role alone announces nothing: an alert that appears needs @racket[#:live] too. A window whose own content has a role, such as
+@racket['document], is still told as a window, with that in it.
 
 States: @racket['focused], @racket['pressed], @racket['disabled], @racket['busy], @racket['invalid], @racket['checked],
 @racket['checkbox-role], @racket['selected], @racket['multiselectable], @racket['expanded], @racket['collapsed],
@@ -5493,8 +5500,8 @@ the characters that are its: from @racket[from] up to but not @racket[to]. @rack
 things that a character is in, the outermost first, and the characters of a thing.}
 
 @defproc[(vnode [key any/c] [role role/c] [name (or/c #f string?)]
-                [#:value value (or/c #f string? real?) #f] [#:states states (listof state/c) '()]
-                [#:bounds bounds rect? (rect 0 0 0 0)] [#:actions actions semantic-actions/c (hasheq)]
+                [#:value value (or/c #f string? real?) #f] [#:min least (or/c #f real?) #f] [#:max most (or/c #f real?) #f]
+                [#:states states (listof state/c) '()] [#:bounds bounds rect? (rect 0 0 0 0)] [#:actions actions semantic-actions/c (hasheq)]
                 [#:presents presents any/c #f] [#:text text semantic-text/c #f]
                 [#:level level (or/c #f exact-nonnegative-integer?) #f]
                 [#:position position (or/c #f exact-nonnegative-integer?) #f]
@@ -5512,6 +5519,8 @@ things that a character is in, the outermost first, and the characters of a thin
 @racket[#:rows] hook. When a row's meaning changes for a reason that is not the element's own, call @racket[invalidate!] on the element with
 @racket['accessibility]: what is told is read again only where something was invalidated. The same is true of a @racket[#:semantics].
 @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
+@racket[least] and @racket[most] are what a number in @racket[value] goes between.
+@racket[level] is how deep a tree's row is, or a heading's level.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
 @racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They are in
 the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on

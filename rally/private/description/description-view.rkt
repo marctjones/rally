@@ -117,6 +117,7 @@
     (case k
       [(row) (hash-set arguments0 'orientation 'horizontal)]
       [(column) (hash-set arguments0 'orientation 'vertical)]
+      [(table) (hash-set arguments0 'role (hash-ref arguments0 'role 'table))]
       [(form) (join form-gaps arguments0 (hasheq 'columns form-columns 'rows (map (lambda (_) auto) nodes)))]
       [else arguments0]))
   (define children

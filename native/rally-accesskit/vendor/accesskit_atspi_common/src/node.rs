@@ -9,7 +9,7 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{
-    Action, ActionData, ActionRequest, Affine, Live, NodeId, Orientation, Point, Rect, Role,
+    Action, ActionData, ActionRequest, Affine, AriaCurrent, Live, NodeId, Orientation, Point, Rect, Role,
     Toggled, TreeId,
 };
 use accesskit_consumer::{FilterResult, FullNodeId, NodeRef, Tree, TreeState};
@@ -347,6 +347,10 @@ impl NodeWrapper<'_> {
         if state.is_modal() {
             atspi_state.insert(State::Modal);
         }
+        // Rally: a link that was followed (rally P3-2)
+        if state.data().is_visited() {
+            atspi_state.insert(State::Visited);
+        }
         if let Some(selected) = state.is_selected() {
             if !state.is_disabled() {
                 atspi_state.insert(State::Selectable);
@@ -439,6 +443,31 @@ impl NodeWrapper<'_> {
         if let Some(role_description) = self.braille_role_description() {
             attributes.insert("brailleroledescription", role_description.to_string());
         }
+        // Rally: a heading's or a tree row's level, which landmark one is, and what is the current one of its like (rally P3-1, P3-2)
+        if let Some(level) = self.0.level() {
+            attributes.insert("level", (level + 1).to_string());
+        }
+        if let Some(landmark) = match self.0.role() {
+            Role::Main => Some("main"),
+            Role::Navigation => Some("navigation"),
+            Role::Search => Some("search"),
+            Role::Region => Some("region"),
+            Role::Article => Some("article"),
+            _ => None,
+        } {
+            attributes.insert("xml-roles", landmark.to_string());
+        }
+        if let Some(current) = match self.0.aria_current() {
+            None | Some(AriaCurrent::False) => None,
+            Some(AriaCurrent::True) => Some("true"),
+            Some(AriaCurrent::Page) => Some("page"),
+            Some(AriaCurrent::Step) => Some("step"),
+            Some(AriaCurrent::Location) => Some("location"),
+            Some(AriaCurrent::Date) => Some("date"),
+            Some(AriaCurrent::Time) => Some("time"),
+        } {
+            attributes.insert("current", current.to_string());
+        }
 
         attributes
     }
@@ -448,7 +477,8 @@ impl NodeWrapper<'_> {
     }
 
     fn supports_action(&self) -> bool {
-        self.0.is_clickable(&filter)
+        // Rally: the actions of a program's own too (rally P3-5)
+        self.n_actions() > 0
     }
 
     fn supports_component(&self) -> bool {
@@ -527,19 +557,45 @@ impl NodeWrapper<'_> {
         }
     }
 
+    // Rally: a click, where there is one, and then the program's own actions, by their descriptions (rally P3-5)
     fn n_actions(&self) -> i32 {
+        self.own_action_offset() + self.0.data().custom_actions().len() as i32
+    }
+
+    fn own_action_offset(&self) -> i32 {
         if self.0.is_clickable(&filter) { 1 } else { 0 }
     }
 
     fn get_action_name(&self, index: i32) -> String {
-        if index != 0 {
-            return String::new();
-        }
-        String::from(if self.0.is_clickable(&filter) {
-            "click"
+        let offset = self.own_action_offset();
+        if index < 0 {
+            String::new()
+        } else if index < offset {
+            "click".into()
         } else {
-            ""
-        })
+            self.0
+                .data()
+                .custom_actions()
+                .get((index - offset) as usize)
+                .map(|action| action.description.clone())
+                .unwrap_or_default()
+        }
+    }
+
+    // What the action at index asks for; the outer None where there is no such action.
+    fn action_at(&self, index: i32) -> Option<(Action, Option<ActionData>)> {
+        let offset = self.own_action_offset();
+        if index < 0 {
+            None
+        } else if index < offset {
+            Some((Action::Click, None))
+        } else {
+            self.0
+                .data()
+                .custom_actions()
+                .get((index - offset) as usize)
+                .map(|action| (Action::CustomAction, Some(ActionData::CustomAction(action.id))))
+        }
     }
 
     fn raw_bounds_and_transform(&self) -> (Option<Rect>, Affine) {
@@ -1123,14 +1179,14 @@ impl PlatformNode {
     }
 
     pub fn do_action(&self, index: i32) -> Result<bool> {
-        if index != 0 {
+        let Some((action, data)) = self.resolve(|node| Ok(NodeWrapper(&node).action_at(index)))? else {
             return Ok(false);
-        }
+        };
         self.do_action_internal(self.id, |_, _, target_node, target_tree| ActionRequest {
-            action: Action::Click,
+            action,
             target_tree,
             target_node,
-            data: None,
+            data,
         })?;
         Ok(true)
     }

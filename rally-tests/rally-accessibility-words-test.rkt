@@ -44,7 +44,7 @@
   (check-exn #rx"one of \\(focused" (lambda () (semantics #:role 'button #:states '(cheked))))
   (check-exn #rx"action-name/c" (lambda () (semantics #:role 'button #:actions (hasheq 'pres void))))
   (check-exn #rx"one of \\(window" (lambda () (vnode 'a 'rwo "a")))
-  (check-exn exn:fail:contract? (lambda () (text "a" #:role 'heading)))
+  (check-exn exn:fail:contract? (lambda () (text "a" #:role 'headline)))
   (check-exn #rx"for #:role" (lambda () (define-element thing #:role 'thingy) thing))
   ;; an application's own actions keep their own ids
   (check-not-exn (lambda () (semantics #:role 'button #:actions (list (action 'archive "Archive" #:run void))))))

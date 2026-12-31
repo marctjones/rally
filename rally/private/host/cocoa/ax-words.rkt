@@ -21,9 +21,20 @@
           'list "AXList" 'list-box "AXList" 'list-item "AXRow" 'list-box-option "AXRow" 'tree "AXOutline" 'tree-item "AXRow"
           'tab-list "AXTabGroup" 'tab "AXRadioButton"
           'menu-bar "AXMenuBar" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-item-checkbox "AXMenuItem"
-          'grid "AXTable" 'row "AXRow" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
+          'grid "AXTable" 'row "AXRow" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"
+          ;; AppKit names some of these and WebKit the others, which VoiceOver knows from web pages
+          'heading "AXHeading" 'paragraph "AXStaticText" 'caption "AXStaticText" 'list-marker "AXListMarker"
+          'document "AXGroup" 'article "AXGroup" 'figure "AXGroup" 'main "AXGroup" 'navigation "AXGroup" 'search "AXGroup" 'region "AXGroup"
+          'alert "AXGroup" 'status "AXGroup" 'log "AXGroup" 'status-bar "AXGroup" 'application "AXGroup"
+          'table "AXTable" 'meter "AXLevelIndicator" 'scroll-bar "AXScrollBar"
+          'date-field "AXDateField" 'time-field "AXTimeField" 'color-well "AXColorWell" 'canvas "AXImage"))
 (define (ax-role-of role) (hash-ref ax-roles role "AXGroup"))
-(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(tree-item) "AXOutlineRow"] [(tab) "AXTabButton"] [else #f]))
+(define ax-subroles
+  (hasheq 'switch "AXSwitch" 'toggle-button "AXToggle" 'tree-item "AXOutlineRow" 'tab "AXTabButton"
+          'main "AXLandmarkMain" 'navigation "AXLandmarkNavigation" 'search "AXLandmarkSearch" 'region "AXLandmarkRegion"
+          'document "AXDocument" 'article "AXDocumentArticle" 'application "AXWebApplication"
+          'alert "AXApplicationAlert" 'status "AXApplicationStatus" 'status-bar "AXApplicationStatus" 'log "AXApplicationLog"))
+(define (ax-subrole-of role) (hash-ref ax-subroles role #f))
 
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))

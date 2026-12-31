@@ -103,7 +103,7 @@
   (for/fold ([b 0]) ([s (in-list states)])
     (bitwise-ior b (case s [(disabled) 512] [(busy) 16] [(read-only) 256] [(multiselectable) 2] [else 0]))))
 
-(define keyed-views '(list list-box tree grid menu))   ; their 'select takes a row's key
+(define keyed-views '(list list-box tree table grid menu))   ; their 'select takes a row's key
 
 (define (rect->json b)
   (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
@@ -124,7 +124,7 @@
   (define extras (accessibility-node-extras n))
   (define (extra k) (let ([x (assq k extras)]) (and x (cdr x))))
   ;; rows are counted in a table; a list's have their position in it
-  (define table? (memq (accessibility-node-role n) '(grid row cell column-header row-header)))
+  (define table? (memq (accessibility-node-role n) '(table grid row cell column-header row-header)))
   (define v (accessibility-node-value n))
   (define (number-extra k) (let ([n (extra k)]) (and n (exact->inexact n))))
   (define name (or (accessibility-node-name n) (and window? window-name)))
@@ -142,7 +142,7 @@
                                                [(memq 'checkbox-role states) "false"] [else #f]))
                           ;; a row or a tab that can be chosen and is not says so, or no adapter offers to choose it (#299)
                           (cons 'selected (cond [(memq 'selected states) #t]
-                                                [(and (memq (accessibility-node-role n) '(list-item list-box-option tree-item tab))
+                                                [(and (memq (accessibility-node-role n) '(list-item list-box-option tree-item tab row))
                                                       (memq 'select (accessibility-node-actions n)))
                                                  'false]
                                                 [else #f]))
@@ -178,9 +178,13 @@
     (cond [window? "window"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "multilineTextInput"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'protected states)) "passwordInput"]
+          ;; AccessKit lets a terminal's text be read, and not a log's
+          [(and (eq? (accessibility-node-role n) 'log) (accessibility-node-content n)) "terminal"]
           ;; a list whose rows can be chosen: AccessKit has a selection for a list box and none for a list, which is for reading (#299)
           [(and (memq (accessibility-node-role n) '(list list-item)) (memq 'select (accessibility-node-actions n)))
            (if (eq? (accessibility-node-role n) 'list) "listBox" "listBoxOption")]
+          ;; and one for a grid, and none for a table
+          [(and (eq? (accessibility-node-role n) 'table) (memq 'select (accessibility-node-actions n))) "grid"]
           [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
   ;; so is a switch and a radio button; and a button that says so is what AccessKit tells as a toggle button

@@ -89,4 +89,4 @@
                  [else (and (property el 'on-pointer) (not (focus-event? e)) (begin (run-callback! el 'on-pointer e) #t))]))
   #:focusable? (lambda (el) (and (property el 'on-key) #t))
   #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))
-  #:role 'image)
+  #:role 'canvas)

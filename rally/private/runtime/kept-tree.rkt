@@ -80,7 +80,7 @@
 
 ;; ---- the tree -------------------------------------------------------------------------------------
 
-(define (window-node r) (with-overlays r (accessibility-root (root-element r)) accessibility-nodes))
+(define (window-node r) (with-overlays r (accessibility-window (root-element r) (accessibility-root (root-element r))) accessibility-nodes))
 (define (with-overlays r n nodes-of)
   (define overlays (reverse (root-overlays r)))
   (define modal (root-modal r))
@@ -136,7 +136,7 @@
   ;; an overlay that a modal one covers is not read, so nothing is kept of it
   (define overlays (root-overlays r))
   (define seen (make-hasheq))
-  (define top (with-overlays r own (lambda (el) (hash-set! seen el #t) (nodes-of el #f))))
+  (define top (with-overlays r (accessibility-window top-element own) (lambda (el) (hash-set! seen el #t) (nodes-of el #f))))
   (for ([el (in-list overlays)] #:unless (hash-ref seen el #f)) (hash-set! entries el hidden))
   (set-kept-top! k top)
   (compare! k top))
