@@ -19,12 +19,22 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A packaged program that runs in a namespace of its own can start extensions and decode pictures apart** (#768). Rally there took it for a program without a Racket. It now finds what `raco rally-bundle` left beside the program, so a program has to be packaged again.
   The private `startable-again!` does nothing now and will go in a later version: a program that calls it can drop the call.
 - **A picture that is drawn turned has a smooth edge** (#770), where it had a jagged one. With `gfx-set-smoothing!` at `'unsmoothed` it stays as it was.
-- **The Windows and Linux packages of AccessKit, the sandbox and SQLite carry all licence texts** (#1043). Those of the Zig compiler's runtime, which is linked into them, were missing, in earlier versions too: on Windows Zig's and musl's, both MIT, and mingw-w64's, and on Linux Zig's. A program that was packaged with an earlier version lacks them as well, and gets them when it is packaged again.
+- **The Windows and Linux packages of AccessKit, the sandbox and SQLite carry all licence texts** (#1043). Those of the Zig compiler's runtime, which is linked into them, were missing in all earlier versions: on Windows Zig's and musl's, both MIT, and mingw-w64's, and on Linux Zig's. A program that was packaged with an earlier version lacks them as well, and gets them when it is packaged again. The Windows packages without the texts are taken down after this release, but for those of 0.19 to 0.28 and of 0.56 to 0.74, which stay for now. The other versions before 0.82 can then no longer be installed on Windows: move to 0.82.
 
 The native libraries are new, set 25, in the release `rally-native-0.82`. The interface of the drawing library is number 9, so a program that builds it from the submodule has to build it again.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.82"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.82"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. Everything passed the first time. Only the tool that packs the native libraries and texts like this one changed after it.
+- **The new drawing**, by the native library's own tests: the same shapes in memory, on the Mac's GPU, in a PDF and in an XPS document.
+- **Speed and memory** beside 0.81, on Linux: no slower in what was timed, and 1 MB more memory.
+- **The native libraries** of set 25, loaded on all six systems they are for.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.81.
+
+Not tried: the new drawing on a computer with a real screen, and a page with it printed on paper. Then all that 0.81 and the versions before it list as not tried.
 
 ## 0.81, beta (31 December 2026)
 
