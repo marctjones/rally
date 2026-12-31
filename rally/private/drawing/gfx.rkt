@@ -49,7 +49,7 @@
 ;;   #(link x y w h address)                 see draw-link!
 ;;       these three are there only on a surface that has a marking, and say something only in a PDF
 (require "../base/contract.rkt" racket/list racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
-         (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt" "page-structure.rkt")
+         (only-in (submod "picture.rkt" stored) from-file picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt" "page-structure.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
 (provide current-picture-decoder)     ; checked by itself: with a contract no other parameter could be made from it (windows/picture-worker.rkt)
@@ -180,7 +180,7 @@
 ;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one, or 'file for what the file says of it.
 ;; too-large: gives the answer for one that is over the limit, from its width and height.
 (define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
-  (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large))
+  (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large #f))
 ;; The same for a picture that a stranger may have made: current-picture-decoder reads it, when there is one. That is a procedure of a
 ;; file's bytes and the most pixels, or #f, that answers as a drawing backend's read-picture does (windows/picture-worker.rkt; #445).
 (define current-picture-decoder
@@ -189,13 +189,14 @@
                        v)
                   'current-picture-decoder))
 (define (read-picture-apart from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
-  (read-with (or (current-picture-decoder) (drawing-backend-read-picture (current-drawing-backend))) from scale too-large))
-(define (read-with decode from scale too-large)
+  (define apart (current-picture-decoder))
+  (read-with (or apart (drawing-backend-read-picture (current-drawing-backend))) from scale too-large (and apart #t)))
+(define (read-with decode from scale too-large apart?)
   (define most (current-picture-limit))
   (define bs (cond [(bytes? from) from] [(input-port? from) (bytes-up-to from most)] [else (call-with-input-file from (lambda (in) (bytes-up-to in most)))]))
   (define p (and bs (decode bs most)))
   (cond [(pair? p) (too-large (car p) (cdr p))]
-        [else (and p (picture-at-scale p (if (eq? scale 'file) (file-scale bs) scale)))]))
+        [else (and p (picture-at-scale (if (regexp-match? #rx#"^\377\330\377" bs) (from-file p (if apart? 'apart (bytes->immutable-bytes bs))) p) (if (eq? scale 'file) (file-scale bs) scale)))]))
 ;; All that in has, or #f where that is more than a file of most pixels takes, with no packing and room for what else it says.
 (define (bytes-up-to in most)
   (cond

@@ -15,6 +15,10 @@
 ;;
 ;;   (picture-stored p)              the pixels, as bytes; new ones each time, read back, when a backend has them
 ;;   (picture-held p)                what has them. Pictures that differ only in scale share it, and a backend knows its copy by it
+;;   (picture-file p)                the JPEG file it was read from: a page of a PDF is given that, as good as it was and far smaller than the
+;;                                   pixels (rally #763). 'apart when a stranger's file was read in another program, since this one should not read it
+;;                                   either: the page gets the pixels as a new JPEG. #f for any other picture
+;;   (from-file p file)
 ;;   (hold-elsewhere! p read-back)   lets go of the bytes. (read-back) -> the same ones again, from any thread, as long as p is there
 (require racket/unsafe/ops racket/contract/base file/convertible "png.rkt")
 (define count/c exact-positive-integer?)
@@ -35,13 +39,15 @@
     [picture-high (-> picture? count/c)]
     [picture-stored (-> picture? bytes?)]
     [picture-held (-> picture? held?)]
+    [picture-file (-> picture? (or/c #f 'apart bytes?))]
+    [from-file (-> picture? (or/c 'apart (and/c bytes? immutable?)) picture?)]
     [hold-elsewhere! (-> picture? (-> bytes?) void?)]
     [picture-at-scale (-> picture? scale/c picture?)])))
 
 ;; A whole scale is exact, so a picture at one has an exact size.
 ;; what has the pixels: bytes, or a procedure that reads them back. some: a few of the bytes, from when it is a procedure, which tell most
 ;; pictures apart: a program that shows one new picture after another has each compared with the last
-(struct held ([pixels #:mutable] [some #:mutable]) #:authentic)
+(struct held ([pixels #:mutable] [some #:mutable] file) #:authentic)
 (struct picture (wide high scale held)
   #:guard (lambda (wide high scale held who) (values wide high (if (integer? scale) (inexact->exact scale) scale) held))
   #:property prop:custom-write (lambda (p out mode) (fprintf out "#<picture ~ax~a>" (picture-wide p) (picture-high p)))
@@ -57,7 +63,9 @@
         (lambda (p hash) (hash (list (picture-high p) (picture-wide p))))))
 
 ;; stored: bytes nobody else holds
-(define (stored->picture w h scale stored) (picture w h scale (held stored #f)))
+(define (stored->picture w h scale stored) (picture w h scale (held stored #f #f)))
+(define (picture-file p) (held-file (picture-held p)))
+(define (from-file p file) (picture (picture-wide p) (picture-high p) (picture-scale p) (held (picture-stored p) #f file)))
 (define (picture-stored p)
   (define pixels (held-pixels (picture-held p)))
   (if (bytes? pixels) pixels (pixels)))

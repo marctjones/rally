@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-built-file built
@@ -70,6 +70,8 @@
 
 (define image (find "rs_image" (_fun _bytes _int _int _size f:-> _uint32)))
 (define (rs-image stored wide high) (or-fail "image" (image stored wide high (* 4 wide))))
+;; a JPEG file, for pages -> an id for its picture, or 0 when Skia reads no such one
+(define rs-photo (find "rs_photo" (_fun (b : _bytes) (_size = (bytes-length b)) f:-> _uint32)))
 ;; most: how many pixels it may have. -> wide, high and the pixels, the last empty when there are more than that, with the size of the
 ;; picture, or when it cannot be read, with 0 and 0
 (define decode (find "rs_decode" (_fun (b : _bytes) (_size = (bytes-length b)) _uint64 (size : (_vector o _int 2)) (p : (_ptr o _pointer))

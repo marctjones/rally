@@ -64,8 +64,8 @@
 (define (on-gpu? f) (eq? (frame-kind f) 'metal))
 
 ;; A document written a page at a time. write-page: id, width, height, words and their count -> the bytes that come next
-(define ((page-writer id write-page [numbers #f]) p)
-  (define ws (make-words numbers))
+(define ((page-writer id write-page [numbers #f] #:photos? [photos? #f]) p)
+  (define ws (make-words numbers #:photos? photos?))
   (put-list! ws (pdf-page-ops p))
   (begin0 (write-page id (real->double-flonum (pdf-page-width p)) (real->double-flonum (pdf-page-height p)) (words-data ws) (words-count ws))
           (void/reference-sink p)))
@@ -73,7 +73,7 @@
   (define structure (parts-numbered parts))
   (define id (rs-pdf (string->bytes/utf-8 (told info structure))))
   (define numbers (for/hasheq ([p (in-list structure)] [n (in-naturals 1)]) (values (car p) n)))
-  (values (page-writer id rs-pdf-page (and (pair? structure) numbers)) (lambda () (rs-pdf-end id))))
+  (values (page-writer id rs-pdf-page (and (pair? structure) numbers) #:photos? #t) (lambda () (rs-pdf-end id))))
 ;; What a PDF is made with, as native/rally-skia/src/pdf.rs reads it: records of fields, the document's own first and then one for each part.
 (define (told info structure)
   ;; the two bytes that end a field and a record, and line breaks, are in no name
