@@ -154,7 +154,7 @@
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base (only-in ffi/unsafe cpointer?) (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
-         "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
+         "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar?) (only-in "../../tree/keys.rkt" key/c)
          (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
          (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)
          (only-in "../../tree/service.rkt" host-service? find-host-service)
@@ -346,7 +346,7 @@
          #:window-set-title! (-> any/c string? any) #:window-close! (-> any/c any)
          #:window-request-frame! (-> any/c any) #:window-set-input-rect! (-> any/c (or/c #f rect?) any)
          #:window-set-input-enabled! (-> any/c boolean? any)
-         #:window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)
+         #:window-set-menu-bar! (-> any/c (or/c #f menu-bar?) any)
          #:window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))
          #:appearance (-> system-look?)
          #:choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)

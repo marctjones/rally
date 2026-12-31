@@ -27,7 +27,7 @@ the File menu and what the window says and asks of them. Where the tabs are is t
                     (if (dock-close-edit? edit)
                         (document-set-close! files (dock-close-edit-pane edit))
                         (signal-update! layout (lambda (l) (dock-apply l edit)))))))
-(set-menu-bar! (menu-bar (bar-menu "&File" (document-set-menu files))))
+(set-menu-bar! (menu-bar (document-set-menu files)))
 (offer-recovery! "Notes" (lambda (r) (document-set-recover! files r)))]
 
 @defproc[(document-set [make (-> exact-positive-integer? document?)]
@@ -55,7 +55,9 @@ they were opened, and the document in front, or @racket[#f].}
 @defproc[(document-set-tab-title [set document-set?] [id exact-positive-integer?]) signal?]{A signal of the document's title, with a
 mark after it while it has unsaved changes.}
 
-@defproc[(document-set-menu [set document-set?]) list?]{New, Open, Open Recent, Save, Save As and Close Tab, for a File menu. The last
+@defproc[(document-set-menu [set document-set?] [#:title title string? "&File"]) bar-menu?]{The File menu of a @racket[menu-bar], with
+@racket[document-set-entries] in it.}
+@defproc[(document-set-entries [set document-set?]) (listof menu-entry?)]{New, Open, Open Recent, Save, Save As and Close Tab, for a File menu. The last
 three are about the document in front, and cannot be used while there is none.}
 @defproc[(document-set-action [set document-set?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
 @defproc[(open-document-set-window [set document-set?] [tree element?] [option any/c] ...) window?]{As @racket[open-window], with the

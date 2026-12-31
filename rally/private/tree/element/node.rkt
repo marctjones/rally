@@ -37,7 +37,7 @@
                  ;; host: at the top of a tree that shows somewhere, what holds it (tree-host), else #f. owner: whose code made it (owner.rkt)
                  [host #:mutable] owner [data* #:mutable]
                  [context-cache #:mutable] [boundary? #:mutable]
-                 ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
+                 ;; #f, or a `painted`, above: what its painter drew when it last ran (runtime/root/paint.rkt)
                  [painted #:mutable]
                  ;; the controls it is, the outermost first: names (mark-control!)
                  [controls #:mutable]
@@ -122,7 +122,7 @@
   (when made-hook (made-hook el))
   el)
 (define (new-element c key)
-  (element (next-id!) c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
+  (element (next-id!) c key #f '() '() (hasheq) (hasheq) '() all-kinds
            no-size no-bounds #f #f #f #f (current-owner) #f #f #f #f '() (site-now)))
 ;; Of an element that Rally made later, where what it is in was made
 (define (element-made-site el) (and el (or (element-site el) (element-made-site (element-parent el)))))
@@ -134,7 +134,6 @@
 (define (control? v name) (and (element? v) (memq name (element-controls v)) #t))
 (define no-size (size 0 0))
 (define no-bounds (rect 0 0 0 0))
-(define (seteq*) '())
 
 ;; What raising raises for a wrong value says at its end where the program made el
 (define-syntax-rule (element-error el raising) (placed-at "made at" (element-made-site el) raising))

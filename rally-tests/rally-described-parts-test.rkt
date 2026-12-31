@@ -6,7 +6,7 @@
          "../rally/private/description/describe.rkt" "../rally/private/description/description-view.rkt" "../rally/private/description/place-view.rkt" "../rally/private/description/view-kinds.rkt" "../rally/private/description/view-queue.rkt"
          (only-in "../rally/private/tree/view-values.rkt" description-limits [description forged] [cell-data* forged-cell])
          "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/base/text-lib.rkt" (only-in "../rally/private/base/rich-text.rkt" state-rich-text text-table-at text-table-rows) "../rally/private/drawing/text-style.rkt" "../rally/private/tree/text-decoration.rkt"
-         "../rally/private/elements/signal-view.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" (only-in "../rally/private/elements/grid/selection.rkt" select!) "../rally/private/host/headless.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/clipboard.rkt" (only-in "../rally/private/mechanisms/edit-menu.rkt" edit-menu) "../rally/private/theme/default.rkt"
+         "../rally/private/elements/signal-view.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" (only-in "../rally/private/elements/grid/selection.rkt" select!) "../rally/private/host/headless.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/clipboard.rkt" (only-in "../rally/private/mechanisms/edit-menu.rkt" edit-entries) "../rally/private/theme/default.rkt"
          (only-in "../rally/private/entry/test-kit.rkt" wait-until))
 
 ;; A described view in a headless window. say!: the author's next description. events: what it was told since the last time.
@@ -361,15 +361,15 @@ after")
   (parameterize ([current-clipboard (memory-clipboard "before")])
     (define (copied) (define got #f) (request-clipboard '(text) (lambda (_form v) (set! got v))) got)
     (select! (el) (grid-selection 0 0 1 1))
-    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (root-perform! (headless-root hl) (car (edit-entries #:commands '(copy))))
     (check-equal? (copied) "0.0\t0.1\n1.0\t1.1")
     (events)
     (select! (el) (grid-selection 0 0 300 0))
-    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (root-perform! (headless-root hl) (car (edit-entries #:commands '(copy))))
     (check-equal? (copied) "0.0\t0.1\n1.0\t1.1" "not with holes in it")
     (check-not-false (member '(0 0 300 0) (needs (events))))
     (say! (sheet (list (block 201 0 300 2))))
-    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (root-perform! (headless-root hl) (car (edit-entries #:commands '(copy))))
     (check-equal? (length (regexp-split #rx"\n" (copied))) 301)))
 
 ;; ---- authors that are trusted with nothing -----------------------------------------------------------------

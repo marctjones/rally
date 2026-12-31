@@ -45,12 +45,13 @@
     [ex
      (define font (look-ref (element-look el) 'font))
      (define s (src el)) (define rs (list-view-rows el))
-     (define widest
-       (for/fold ([m 0]) ([i (in-range (rows-count rs))])
+     ;; the widest label beside the widest detail, so that nothing is cut and the details of all rows have one column
+     (define-values (label detail)
+       (for/fold ([label 0] [detail 0]) ([i (in-range (rows-count rs))])
          (define it (source-row-item (rows-ref rs i)))
-         (define-values (lw lh) (text-size (source-label s it) font))
          (define d (source-detail s it))
-         (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
+         (values (max label (text-width (source-label s it) font)) (if d (max detail (+ (text-width d font) detail-gap)) detail))))
+     (define widest (+ label detail))
      (define icons (if (icon-column? el 0 (rows-count rs)) (+ (icon-size-of el) gap) 0))
      (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
            (+ (list-pad-of el)

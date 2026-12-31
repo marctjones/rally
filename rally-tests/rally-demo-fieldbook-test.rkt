@@ -96,8 +96,8 @@
 (test-case "a step that something stands on is not taken back, and the reason is said"
   (define w2 (work-change w "New Table" (lambda (s) (define-values (s1 _) (new-table s "Boats")) s1)))
   (define w3 (work-change w2 "New Record" (lambda (s) (define-values (s1 _) (add-record s (table "Boats" s))) s1)))
-  (check-regexp-match #rx"without its table" (off-because-why (work-take-back w3 (work-step-id (second (work-steps w3))))))
-  (check-regexp-match #rx"needs a table|built on" (off-because-why (work-take-back w (work-step-id (last (work-steps w)))))))
+  (check-regexp-match #rx"without its table" (off-because-why (work-take-back-off w3 (work-step-id (second (work-steps w3))))))
+  (check-regexp-match #rx"needs a table|built on" (off-because-why (work-take-back-off w (work-step-id (last (work-steps w)))))))
 
 (test-case "rows from elsewhere go into the table that has their names"
   (define p (plan-import s "friend" (text->rows sample-rows)))

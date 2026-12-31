@@ -5,7 +5,8 @@
 (require rackunit "pixels.rkt" racket/list racket/class racket/math (only-in "../rally/private/drawing/color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../rally/private/drawing/theme.rkt" theme-refine) (only-in "../rally/private/mechanisms/style.rkt" element-style)
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/elements/menu-strip.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) (only-in "../rally/private/runtime/display-list.rkt" element-display-list))
+         "../rally/private/elements/menu-strip.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) (only-in "../rally/private/runtime/display-list.rkt" element-display-list)
+         (only-in "../rally/private/tree/action.rkt" action? action-title) "../rally/private/mechanisms/edit-menu.rkt" (only-in "../rally/private/base/words.rkt" current-words))
 
 (define log '())
 (define (did! what) (lambda () (set! log (cons what log))))
@@ -330,3 +331,24 @@
   (check-false (ring?) "a press")
   (key! hl 'right)
   (check-true (ring?) "and a key again"))
+
+(define (shown-title e) (cond [(action? e) (action-title e)] [(menu-separator? e) '-] [(submenu? e) (submenu*-label e)] [else (menu-command*-label e)]))
+(define (bar-shape mb) (for/list ([m (in-list (menu-bar*-menus mb))]) (cons (bar-menu*-label m) (map shown-title (bar-menu*-items m)))))
+(define usual '("Undo" "Redo" - "Cut" "Copy" "Paste" - "Select All"))
+
+(test-case "edit-menu gives a menu of the bar, and edit-entries what is in it (#786)"
+  (define one (menu-command "One" void))
+  (check-equal? (bar-shape (menu-bar (bar-menu "&File" one) (edit-menu))) `(("&File" "One") ("&Edit" ,@usual)))
+  (check-equal? (bar-shape (menu-bar (edit-menu #:title "&Text" #:commands '(copy)))) '(("&Text" "Copy")))
+  (parameterize ([current-words (hasheq 'edit-menu "&Bearbeiten" 'copy "Kopieren")])
+    (check-equal? (bar-shape (menu-bar (edit-menu #:commands '(copy)))) '(("&Bearbeiten" "Kopieren"))))
+  (check-equal? (map shown-title (edit-entries)) usual))
+(test-case "a list of entries is spliced in, wherever one entry may be, and a list of menus into a bar (#786)"
+  (define one (menu-command "One" void)) (define two (menu-command "Two" void))
+  (check-equal? (bar-shape (menu-bar (bar-menu "&Edit" (edit-entries) menu-separator one))) `(("&Edit" ,@usual - "One")))
+  (check-equal? (bar-shape (menu-bar (list (bar-menu "A" one) (bar-menu "B" two)) (bar-menu "C" '()))) '(("A" "One") ("B" "Two") ("C")))
+  (check-equal? (map shown-title (submenu*-items (submenu "S" (list one two) menu-separator one))) '("One" "Two" - "One"))
+  (define m (menu (list one (list two menu-separator) (submenu "S" (list one two)))))
+  (check-equal? (length (menu-entries m)) 4)
+  (menu-set-entries! m (list (list one two)))
+  (check-equal? (length (menu-entries m)) 2))

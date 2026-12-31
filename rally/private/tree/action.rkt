@@ -51,7 +51,7 @@
                (#:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal?)
                 #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?)
                 #:edit (or/c #f edit/c))
-               action?)]
+               action?) #:called (id title)]
   [action-with (->* (action?)
                     (#:id symbol? #:title string? #:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c enabled/c signal?)
                      #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?) #:edit (or/c #f edit/c))
@@ -86,6 +86,7 @@
   #:transparent
   #:property prop:owned (list (lambda (a) (action*-owner a)) (lambda (a) #f) (lambda (a) #f))
   #:property prop:object-name (lambda (a) (action*-id a))
+  #:property prop:custom-write (lambda (a out _mode) (fprintf out "#<action ~a ~s>" (action*-id a) (action*-title a)))
   #:property prop:procedure (lambda (a) (or (action-off-because a) (perform a))))
 
 (define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run [run #f]
@@ -100,7 +101,7 @@
                      #:checked? [checked? (action*-checked? a)] #:icon [icon (action*-icon a)] #:edit [edit (action*-edit a)])
   (define new (action id title #:keys keys #:enabled? enabled? #:run (or run (action*-run a)) #:checked? checked? #:icon icon #:edit edit))
   (if run new (struct-copy action* new [owner (action*-owner a)])))   ; whose run it still is
-(define action? action*?)
+(define (action? v) (action*? v))
 (define action-id action*-id)
 (define action-title action*-title)
 (define action-keys action*-keys)

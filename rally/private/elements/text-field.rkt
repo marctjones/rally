@@ -43,11 +43,11 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/invalid.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/invalid.rkt" (only-in "../base/words.rkt" word) racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" perform) "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
          "line-input.rkt" "../drawing/text-layout.rkt"
-         (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
+         (only-in "../mechanisms/edit-menu.rkt" edit-entries edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
          "../paint-kit/base.rkt")
 (provide invalid invalid? invalid-message parse-with    ; base/invalid.rkt has them
          (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
@@ -72,17 +72,17 @@
 
 ;; ---- the element ----------------------------------------------------------------------------------
 
-;; A value's text.
+;; A value's text. A #:format that raises is told to the invoker, and the text is the value as it is written.
 (define (text-of el v)
   (define fmt (property el 'format))
-  (cond [fmt (fmt v)]
+  (cond [fmt (perform #:default (format "~a" v) #:element el #:name 'format fmt v)]
         [(string? v) v]
         [else (placed (raise-arguments-error 'text-field "a value that is not a string needs #:format" "value" v))]))
-;; A text's value, or an `invalid`.
+;; A text's value, or an `invalid`, which it also is where #:parse or #:validate raises.
 (define (read-value el s)
   (define parse (property el 'parse)) (define validate (property el 'validate))
-  (define v (if parse (parse s) s))
-  (define problem (and validate (not (invalid? v)) (validate v)))
+  (define v (if parse (perform #:default (invalid (word 'not-right)) #:element el #:name 'parse parse s) s))
+  (define problem (and validate (not (invalid? v)) (perform #:default (word 'not-right) #:element el #:name 'validate validate v)))
   (if problem (invalid problem) v))
 
 ;; The editing state, kept with the element, and under 'for the value it was made for or last stood for. Another
@@ -208,7 +208,7 @@
   (and (hash-ref (element-data el) 'selection-drawn? #f)
        (text-input-on-selection? (state el) (shown-text el (text-field-text el)) (font el) (scroll-of el) (inner-w el) (- x box-pad-x))))
 ;; Its own menu: a password can be put in, but not taken out.
-(define (own-menu el) (edit-menu #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
+(define (own-menu el) (edit-entries #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
 
 ;; Puts the caret, or with extend? the selection's end, at the character nearest x.
 (define (place-at! el x extend?)

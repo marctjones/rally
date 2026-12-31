@@ -13,14 +13,14 @@
 ;; offered at the next start when the program ended without asking. The window opens where it was closed last, and Find is a
 ;; small window that stays in front of it.
 (require racket/contract/base racket/file racket/lazy-require racket/list racket/string
-         (only-in "../rally/main.rkt" action action-id action? default-text-keymap column keep-settings! edit-menu row setting signal signal-map signal-peek signal-set! signal-update! signal? text text-field text? toolbar with-transaction) "../rally/dock.rkt" "../rally/editor.rkt" "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?) "../rally/private/windows/documents.rkt")
+         (only-in "../rally/main.rkt" action action-id action? default-text-keymap column keep-settings! edit-entries row setting signal signal-map signal-peek signal-set! signal-update! signal? text text-field text? toolbar with-transaction) "../rally/dock.rkt" "../rally/editor.rkt" "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?) "../rally/private/windows/documents.rkt")
 (provide
  (contract-out
   [make-editor (->* () (#:show-find (-> any) #:choose-path (-> (-> (or/c #f path-string?) any) any) #:keep (or/c #f string?)) editor?)]
   [editor? (-> any/c boolean?)]
   [editor-view (-> editor? element?)]
   [make-find-view (->* (editor?) (#:on-close (-> any)) element?)]
-  [editor-menu-bar (-> editor? menu-bar*?)]
+  [editor-menu-bar (-> editor? menu-bar?)]
   [editor-action (-> editor? symbol? action?)]
   [editor-open! (->* (editor?) (#:text string? #:path (or/c #f path-string?) #:recover (or/c #f recovery?)) any)]
   [editor-leave! (-> editor? (-> any) any)]
@@ -225,7 +225,7 @@
 (define (editor-menu-bar e)
   (define (a id) (editor-action e id))
   (menu-bar (bar-menu "&File" (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as))
-            (bar-menu "&Edit" (edit-menu #:run (lambda (command) (define v (editor-text-view e)) (when v (text-view-run! v command)))) menu-separator (a 'find) (a 'find-next))
+            (bar-menu "&Edit" (edit-entries #:run (lambda (command) (define v (editor-text-view e)) (when v (text-view-run! v command)))) menu-separator (a 'find) (a 'find-next))
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold) menu-separator (a 'zoom-in) (a 'zoom-out) (a 'actual-size))))
 
 (module+ main

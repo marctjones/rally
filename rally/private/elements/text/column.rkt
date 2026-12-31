@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The text view's text column, with what is beside it, and the text laid out for it (text-flow.rkt).
-(require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
+(require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" (only-in "../../tree/floating.rkt" floating?) (only-in "../../tree/action.rkt" perform) "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" (only-in "../../mechanisms/flow-heights.rkt" flow-heights-flow) "../../mechanisms/text-floats.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-room
@@ -134,7 +134,10 @@
 ;; What stands beside the text (rally #537), as its flow takes it, or #f where nothing does. column: as floats-in has it; the rest as make-floats has it
 (define (floats-of el text properties column most starts-page? key)
   (define say (property el 'floating))
-  (define all (if say (floats-in text properties say (lambda (v) (known-size el v)) column) '()))
+  (define (asked name)
+    (perform #:default #f #:element el #:kind 'layout #:name 'floating
+             (lambda () (define v (say name)) (if (or (not v) (floating? v)) v (element-error el (raise-result-error 'text-view "(or/c #f floating?) from #:floating" v))))))
+  (define all (if say (floats-in text properties asked (lambda (v) (known-size el v)) column) '()))
   (and (pair? all) (make-floats all #:most most #:starts-page? starts-page? #:key key)))
 (define (text-floats el text properties)
   (define on (paper el))

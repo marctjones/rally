@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Rows as elements (#:row; rally #137).
-(require racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../runtime/element-services.rkt"
+(require racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" perform) "../../mechanisms/layout.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/input.rkt" "../../mechanisms/item-source.rkt" "../../base/row-scroll.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt"
          "../row-viewport.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt")
 (provide on-row-control? control-at? row-view-of layout)
@@ -101,15 +101,20 @@
        (set-list-state-row-views-held! (state el) #t)
        old]
       [else
-       (define made (make it sel?))
+       ;; where #:row fails, the row keeps the element it had, or has an empty one, until its item changes
        (vector it sel?
-               (cond [(element? made) (if old (replace! (vector-ref old 2) made) made)]
-                     ;; inputs: the element made before is brought up to date in what differs, and stays
-                     [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
-                                         (update-element! (vector-ref old 2) made)
-                                         (inputs->element made))]
-                     [else (element-error el (raise-arguments-error 'list-view "#:row did not give an element or inputs"
-                                                  "item" it "it gave" made))]))]))
+               (or (perform #:default #f #:element el #:name 'row
+                     (lambda ()
+                       (define made (make it sel?))
+                       (cond [(element? made) (if old (replace! (vector-ref old 2) made) made)]
+                             ;; inputs: the element made before is brought up to date in what differs, and stays
+                             [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
+                                                 (update-element! (vector-ref old 2) made)
+                                                 (inputs->element made))]
+                             [else (element-error el (raise-arguments-error 'list-view "#:row did not give an element or inputs"
+                                                          "item" it "it gave" made))])))
+                   (and old (vector-ref old 2))
+                   (column)))]))
   (define entries (make-hasheqv))     ; row -> its entry, for this layout; two rows of one key are refused
   (define rows-of (make-hash))
   (define (entry! i)

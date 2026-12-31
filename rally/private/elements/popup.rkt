@@ -17,7 +17,7 @@
 ;; lists and small forms: the focus goes to its content, or to the first element in it that can take it, and a press
 ;; outside only closes it. 'suggestions leaves the focus where it is, as a list under the field that is typed in does
 ;; (controls/combo-box.rkt). 'tooltip leaves the pointer alone too. 'modal is for a dialog's layer over all of the window
-;; (dialog.rkt), which may say where the focus goes, a procedure under 'first-focus in its element-data.
+;; (dialog.rkt), which may say where the focus goes, a procedure of Rally's own under 'first-focus in its element-data.
 ;; An element under 'pass-through in a popup's own element-data hears the pointer's moves over it while the popup is open
 ;; (menu-strip.rkt; element-services.rkt's root-open-overlay!).
 (require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../runtime/element-services.rkt"

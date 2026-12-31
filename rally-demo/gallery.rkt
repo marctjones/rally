@@ -20,7 +20,7 @@
   [make-gallery (->* () (#:pages (listof page?)) gallery?)]
   [gallery? (-> any/c boolean?)]
   [gallery-view (-> gallery? element?)]
-  [gallery-menu-bar (-> gallery? menu-bar*?)]
+  [gallery-menu-bar (-> gallery? menu-bar?)]
   [gallery-action (-> gallery? symbol? action?)]
   [gallery-attach! (->* (gallery? root? #:frame! (-> any) #:soon (-> (-> any) any)) (#:appearance (-> system-look?)) void?)]
   [gallery-theme (-> gallery? system-look? theme?)]

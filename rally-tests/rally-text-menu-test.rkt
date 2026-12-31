@@ -82,7 +82,7 @@
 (test-case "#:context-menu adds to the menu, takes its place, or takes it away; a procedure may take the element"
   (define fixed #f)
   (define f (text-field "teh" #:context-menu
-                        (lambda (el) (append (list (action 'the "the" #:run (lambda () (set! fixed el))) menu-separator) (edit-menu #:commands '(paste))))))
+                        (lambda (el) (append (list (action 'the "the" #:run (lambda () (set! fixed el))) menu-separator) (edit-entries #:commands '(paste))))))
   (define hl (show f))
   (right-press! hl f field-edges)
   (check-equal? (map car (filter pair? (offered (opened hl)))) '("the" "Paste"))
@@ -122,7 +122,7 @@
 (test-case "one list is the Edit menu, a toolbar and a context menu; what no element takes is grey"
   (with-clipboard
    (lambda ()
-     (define commands (edit-menu))
+     (define commands (edit-entries))
      (define f (text-field "one two" #:context-menu commands))
      (define elsewhere (button "Elsewhere" #:key 'elsewhere))
      (define bar (toolbar commands))

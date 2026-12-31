@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the keyboard, an input method and the menus do in a text view.
 (require "../../base/text-lib.rkt" "../../base/words.rkt" "../../tree/element.rkt" (only-in "../../tree/keys.rkt" system-text-keymap) (only-in "../../tree/action.rkt" action) (only-in "../../tree/key-profile.rkt" default-text-keymap)
-         "../../mechanisms/input.rkt" (only-in "../../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../../mechanisms/menu-bar.rkt" menu-separator)
+         "../../mechanisms/input.rkt" (only-in "../../mechanisms/edit-menu.rkt" edit-entries edit-commands) (only-in "../../mechanisms/menu-bar.rkt" menu-separator)
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-compose) (only-in "../../tree/text-decoration.rkt" recognized-name) "state.rkt" "document.rkt" "completions.rkt" "change.rkt")
 (provide own-menu on-key on-edit on-text edits-of)
 
@@ -11,7 +11,7 @@
   (define has (hash-values keymap))
   (define (bound commands) (filter (lambda (c) (memq c has)) commands))
   (append (link-entry el)
-          (edit-menu #:keymap (or (property el 'keymap) (system-text-keymap)) #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
+          (edit-entries #:keymap (or (property el 'keymap) (system-text-keymap)) #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
           (if (and (property el 'styled?) (not (property el 'read-only?)))
               (style-menu el keymap (if (property el 'keymap) (bound style-commands) style-commands))
               '())))

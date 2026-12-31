@@ -162,8 +162,8 @@
 
   ;; the menus are those of the window at the front
   (define menus
-    (menu-bar (bar-menu "&File" (document-menu file) menu-separator print)
-              (bar-menu "&Edit" (edit-menu #:run (lambda (command) (text-view-run! editor command))) menu-separator
+    (menu-bar (bar-menu "&File" (document-entries file) menu-separator print)
+              (bar-menu "&Edit" (edit-entries #:run (lambda (command) (text-view-run! editor command))) menu-separator
                         find next previous menu-separator time-and-date)
               (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
   (define window

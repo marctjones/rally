@@ -1,8 +1,16 @@
-# From 0.82 to the next version
+# Unreleased
 
 - **A callback that sets a signal and then reads what follows that signal** reads the old state until it returns (#775): a property that is bound to the signal (`(property el 'text)`), or a second signal or a variable that an observer of the first one sets. Every callback is a transaction now, and observers hear when it ends. Read the signal itself (`signal-ref`, `signal-peek`), or what the callback just computed. A callback that needs the observers to have run before it goes on does the rest in `(call-soon (lambda () ...))`.
 - **`signal-ref`, `signal-peek`, `signal-observe!` and `signal-observe-weakly!` on another thread than the interface thread** raise (#780). A worker thread gets the value before it starts, or asks with `(call-now (lambda () (signal-ref s)))`; it sets with `signal-post!` as before. In the Rally language a `state` is a signal: what a recognizer's or a completion source's procedure needs of it is taken before, as in `(let ([known clients]) (recognizer known (lambda (name) (member name known))))`.
 - **A program that calls `rs_paint` of `native/rally-skia` itself** leaves out the last two arguments, the damage rectangles (#781), and builds the library again: its interface number has moved on.
+- **`keyed-view` calls `make` again** for an item that is not `equal?` to the last one with its key, and puts the new element in the place of the old one (#776). A program that kept the element itself in a variable asks the view for it now. Where a control in the element is dragged, or items change often, let `make` return inputs or give the element signals: the element stays then.
+- **`work-undo`, `work-redo` and `work-take-back`** give the same work back where they gave an `off-because` (#777). Ask `(work-undo-off w)`, `(work-redo-off w)` or `(work-take-back-off w id)` whether it can be done: `#f`, or the reason why not.
+- **A procedure that fails while a window is laid out or drawn** is reported and given an answer of Rally's own, where the error came out of the frame (#779): `signal-view` keeps the last element, a dock's tab shows its key, a pane or a row is empty, a field shows the value as `~a` writes it. A test that expected the error from `headless-frame!` reads it from the invoker.
+- **A growing child in a row that is too narrow** is no longer squeezed below its longest word or its `#:min-width` (#784): the others that grow give way first, and then the row runs over. A child that should rather be cut takes a `#:max-width`.
+- **`edit-menu`, `document-menu` and `document-set-menu`** give a menu of the bar, not a list (#786). Write `(menu-bar (document-menu file) (edit-menu))` for `(menu-bar (bar-menu "&File" (document-menu file)) (bar-menu "&Edit" (edit-menu)))`. Where the list itself is used, in a menu with more entries, a toolbar or a `#:context-menu`, it is `(edit-entries)`, `(document-entries file)` and `(document-set-entries files)`.
+- **`signal-set!` and `signal-update!`** return `(void)` (#783). A program that used the result reads the signal after it: `(signal-peek s)`.
+- **No name is stable for now** (#818). Nothing has to change, but the 130 names that were promised may change like any other: read this page when you go to a new version.
+- The text of errors for wrong arguments is new (#785). An action, a command and a menu print as `#<action save "Save">`, and no longer with all that is in them.
 
 # From 0.80 to 0.81
 

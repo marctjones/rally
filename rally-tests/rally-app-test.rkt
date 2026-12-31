@@ -131,7 +131,7 @@
   (define a (matters #:start (lambda () (work (start) #:check (lambda (v) (and (hash-has-key? v 1) "The lease has to stay closed."))))))
   (define o (app-open a))
   (command-run-with close o (hash 'matter 1))
-  (check-equal? (off-because-why (work-undo (signal-peek (opened-work o)))) "The lease has to stay closed.")
+  (check-equal? (off-because-why (work-undo-off (signal-peek (opened-work o)))) "The lease has to stay closed.")
   (shut! o))
 
 (test-case "each window has a menu bar of its own, a dialog has its owner's, and others the application's"

@@ -54,9 +54,9 @@
 
 ;; Rally's own modules call each other without contracts, and a program's calls are checked (rally #490, private/base/contract.rkt). So a
 ;; name that reaches a public module by a way that leaves its contract behind would be checked by nothing. The procedures that have none here
-;; check their arguments themselves (an element's constructor, a struct's). A new one belongs under a contract, or the number goes up with it.
+;; check their arguments themselves (an element's constructor, a struct's, those that base/called.rkt writes the checks of). A new one belongs under a contract, or the number goes up with it.
 (define without-contract
-  (hash 'main 34 'grid 24 'dock 12 'documents 5 'print 1 'forms 5 'records 4 'transfer 9 'system 4 'owners 5 'editor 53 'element 118 'draw 50 'text 34 'pictures 1 'test 81 'description 16 'describe 16 'door 3 'door-tools 2 'prompt 1 'dev 1))
+  (hash 'main 42 'grid 24 'dock 12 'documents 5 'print 1 'forms 5 'records 4 'transfer 9 'system 4 'owners 5 'editor 53 'element 118 'draw 50 'text 34 'pictures 1 'test 81 'description 16 'describe 16 'door 3 'door-tools 2 'prompt 1 'dev 1))
 (test-case "a public name keeps its contract"
   (define checked
     (for/sum ([(f most) (in-hash without-contract)])

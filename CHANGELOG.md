@@ -1,14 +1,22 @@
 # Changelog
 
-What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: all but
-the stable names may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
+What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: any name
+may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
 
 ## Unreleased
 
 - **No observer hears half of an update** (#775): every call of a program's code through the invoker is a transaction, so two signals that a callback, a timer or an observer sets are told of once, together, when it returns. Before, only `with-transaction` did that, and an observer of a computed signal saw one signal new and the next still old. A callback that sets a signal and then reads what an observer keeps up to date now reads the old state until it returns; [docs/MIGRATION.md](docs/MIGRATION.md) says what to write. A loop that turns inside a call, as for a dialog's answer, shows what the call changed before it.
 - **Signals belong to the interface thread for reading too** (#780): `signal-ref`, `signal-peek`, `signal-observe!` and `signal-observe-weakly!` raise on another thread once there is an interface thread, as `signal-set!` did, and say what to do instead. Two threads that make elements or signals at once no longer get the same id.
-- **A grid lays each child out once** (#778). Grids nested 12 deep around one text that changed its height ran 8,191 layouts and took 42 ms; see the figures in this release's notes.
 - The Skia library: the threads that draw a large frame in bands each have bytes of the frame of their own, and no slice of it is shared (#781). `rs_paint` no longer takes damage rectangles, which Rally never gave.
+- **`keyed-view` shows an item that changed under its key** (#776). It gives the item to `make` again; the new element takes over the focus, what was typed and how far it was scrolled. Before, the old element stayed with what it said, unless `make` returned inputs.
+- **`work-undo`, `work-redo` and `work-take-back` always give a work** (#777): the same one where there is nothing to undo. Before they gave an `off-because`, which `(signal-update! the-work work-undo)` stored in place of the work. Why there is nothing to do is what `work-undo-off`, `work-redo-off` and `work-take-back-off` say.
+- **A fault in a procedure that a program gives to an element no longer stops the window** (#779). What makes, chooses, formats, checks or draws something for `signal-view`, `dock`, `slider`, `text-field`, a text view, a list or a theme is called as an action is: a fault is reported with the element and the name of the argument, and the rest of the window goes on. What a frame had still to do when it was left is done in the next one.
+- **A menu never cuts a shortcut** (#782): it is as wide as its longest label beside its longest shortcut, and where a window leaves it less, the label is cut.
+- **A child that grows in a row or in a `wrap-row` keeps the width of its longest word** (#784), as in a flexbox of the web. Where the row is too narrow for that, it runs over, and says so in the layout warnings.
+- **`edit-menu`, `document-menu` and `document-set-menu` give a menu** (#786), which goes into a bar as it is: `(menu-bar (document-menu file) (edit-menu))`. `#:title` gives it another title. The lists that they gave before are `edit-entries`, `document-entries` and `document-set-entries`. `menu-bar` takes a list of menus among its menus, and `menu` a list of entries among its entries, as `bar-menu` and `submenu` did.
+- **`signal-set!` and `signal-update!` return nothing** (#783), as `set-box!` does. They returned the value, which a module and the prompt printed.
+- **The promise of stable names is suspended** while the names are redesigned (#818), and will be made again over the new names. Until then every name may change, each change has a line in [docs/MIGRATION.md](docs/MIGRATION.md), and a name that is gone says what to write instead.
+- **A wrong argument is told in a few lines** (#785), with the argument, what it takes and the line of the call, by `open-window`, `action`, `command`, `menu`, `submenu`, `bar-menu`, `menu-bar`, `signal-set!`, `signal-update!` and `signal-observe!`, as elements did already. It took up to 55 lines. An option that they have not is an error when the program is compiled, with the name that was probably meant. `bar-menu?`, `menu-bar?` and `submenu?` are new in `rally`.
 
 ## 0.81, beta (31 December 2026)
 

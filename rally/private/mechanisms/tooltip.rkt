@@ -20,6 +20,7 @@
 (define pad-x 8) (define pad-y 5)
 (define tooltip-max-width 320)
 
+;; A procedure here is a root's own, which root.rkt makes: a program's was asked by element-theme
 (define (theme-of el) (let ([t (property el 'theme)]) (if (procedure? t) (t) (or t (current-theme)))))
 (define (font-of el) (theme-type (theme-of el) 'caption))
 

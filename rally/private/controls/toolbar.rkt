@@ -23,7 +23,7 @@
 ;; padding of their own. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require "../base/contract.rkt" racket/list "../drawing/gfx.rkt" "../tree/element.rkt"
-         "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
+         "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-separator? menu-label-text submenu? submenu*-label submenu*-items
                                    submenu*-on)
          (only-in "../runtime/element-services.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "../elements/menu-button.rkt" menu-button)
          "../tree/signal.rkt" "../base/words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
@@ -51,7 +51,7 @@
     (define made
       (for/list ([k (in-list (flatten kids))] #:when k)
         (cond [(action? k) (cons (action-button k edits) k)]
-              [(submenu*? k) (cons (submenu-button k) k)]
+              [(submenu? k) (cons (submenu-button k) k)]
               [(menu-separator? k)
                (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
               [else (cons k #f)])))

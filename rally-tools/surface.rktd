@@ -501,7 +501,7 @@
     dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?))
   ("rally/private/mechanisms/edit-menu.rkt"
    ((rally)
-    edit-commands edit-menu))
+    edit-commands edit-entries edit-menu))
   ("rally/private/mechanisms/grid-source.rkt"
    ((rally/grid)
     cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align
@@ -555,7 +555,7 @@
     grid-type stack-type wrap-row-type))
   ("rally/private/mechanisms/menu-bar.rkt"
    ((rally)
-    bar-menu menu-bar menu-separator? shortcut->string)
+    bar-menu bar-menu? menu-bar menu-bar? menu-separator? shortcut->string submenu?)
    ((rally/element)
     shortcut-matches?)
    ((rally/element)
@@ -620,7 +620,9 @@
   ("rally/private/tree/work.rkt"   ; a program's value with its steps (#730): new
    ((rally/work)
     work work->steps-data work-change work-differences work-forget-steps work-history work-pause work-redo work-redo-action work-restart work-step-author work-step-id
-    work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?))
+    work-step-label work-step-time work-step? work-steps work-take-back work-undo work-undo-action work-value work?)
+   ((rally/work)   ; why each can't be done, apart from doing it: new
+    work-redo-off work-take-back-off work-undo-off))
   ("rally/private/tree/request.rkt"   ; who asked (#700): new
    ((rally)
     author author-kind author-name author? call-as-author current-author))
@@ -771,11 +773,11 @@
     script-part? script-parts script-problems script-result script-run script? steps->script steps-done))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents)
-    document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!
+    document-set document-set-action document-set-close! document-set-entries document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents)
-    document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
+    document document-action document-check! document-close! document-entries document-kept document-leave! document-menu document-moved! document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-save-copy! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"
@@ -812,47 +814,10 @@
     current-choice-answer current-file-choice current-host-loop headless-activate! headless-close-box! headless-control headless-window-key!
     headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)))
 
- ;; every element takes these options (docs/DESIGN.md 13.2)
- (stable-options key name role grow width height min-width min-height max-width max-height visible? enabled? tooltip keys style-class
-   align-self grid-row grid-column row-span column-span)
+ ;; empty while the promise is suspended (docs/DESIGN.md 13.2)
+ (stable-options)
 
- (stable
-  ("Signals" rally
-    (signal name equal?) signal? writable-signal? signal-ref signal-peek signal-set! signal-update! signal-post! (computed name equal?)
-    (signal-map equal?) signal-observe! with-transaction while-attached!)
-  ("Windows and the loop" rally
-    (open-window title width height min-width min-height resizable? theme follow-appearance can-close? on-close owner modal? icon) window?
-    window-close! window-closed? window-content window-to-front! wait-for-windows call-soon call-now call-after focus!
-    (ask-choice title detail default until) (choose-file title directory name filters multiple?) request-clipboard-text set-clipboard-text!)
-  ("Layout" rally
-    (row gap align padding) (column gap align padding) stack (wrap-row gap line-gap align padding)
-    (grid columns rows column-gap row-gap padding) fr (scroll-area scroll) (split-pane position min max orientation on-change)
-    (reveal open? gap align padding))
-  ("Controls" rally
-    element? (text wrap? align font foreground) (button action) (icon-button action) (checkbox checked? on-change)
-    (switch checked? on-change) (choice label selected on-change) (radio-group label selected on-change orientation)
-    (slider value min max step format on-change orientation) slider-value (progress value)
-    (number-field min max step decimals placeholder validate on-change on-enter)
-    (text-field placeholder obscured? parse format validate on-change on-enter on-problem) text-field-text text-field-value
-    (text-area on-change wrap? read-only? lines) text-area-text (combo-box placeholder format parse validate on-change)
-    (tabs selected on-change) (tab icon) toolbar (image size) (icon size) (canvas on-pointer on-key))
-  ("Lists and data" rally
-    (list-source label key icon detail cells enabled? separator?)
-    (list-view source row row-height columns selected selection selected-keys on-select on-select-keys on-activate activate-on empty sorted on-sort)
-    (tree label item-key icon leaf? selected on-select on-activate expanded on-expand) mutable-items items? items-count items-ref items->list
-    items-set! items-insert! items-append! items-remove! items-move! items-reset! items-revision items-filter items-sort signal-view
-    (keyed-view key) (task-view done pending failed) inputs)
-  ("Look" rally
-    light-theme dark-theme high-contrast-theme (system-theme accent density) (rally-theme scheme accent density))
-  ("Drawing" rally/draw
-    rect rect? rect-x rect-y rect-w rect-h (font family size weight slant) font? path fill-rect! fill-rounded-rect! fill-path! stroke-rect!
-    stroke-rounded-rect! (stroke-line! cap dash) draw-label! draw-text-layout! text-size (lay-out-text width direction) styled-run
-    text-layout-width text-layout-height (draw-image! part size) call-with-clip call-with-translation picture? (render-picture scale)
-    read-picture write-picture picture-size)
-  ("Tests" rally/test
-    (find role name value states without) (find-all role name value states without) (click! button clicks mods) press! type!
-    (wait-until what timeout) (make-headless width height theme) headless-frame! window-picture run-host-step! headless-close-box!
-    current-choice-answer current-file-choice))
+ (stable)
 
  (renames)
 

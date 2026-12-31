@@ -5,7 +5,7 @@
 ;;
 ;;   (define d (document content #:read read-notes #:write write-notes #:recovery "Notes"))
 ;;   (open-document-window d (column editor))
-;;   (set-menu-bar! (menu-bar (bar-menu "&File" (document-menu d)) ...))
+;;   (set-menu-bar! (menu-bar (document-menu d) ...))
 ;;
 ;; The program says what a document is: content is a signal of what a person edits, an immutable value; read makes such a
 ;; value from a file and write puts one in a file. Everything else follows. What the document is to the outside, its
@@ -15,7 +15,7 @@
 ;; Copies go to rally/platform/recovery's folders, never over the person's file unless #:autosave? says so. They are written
 ;; on a thread, from the content as it was, so typing goes on meanwhile.
 (require "../base/contract.rkt" racket/file racket/list racket/path
-         "window.rkt" "application.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt"
+         (except-in "window.rkt" open-window) (only-in (submod "window.rkt" checked) open-window) "application.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt"
          (only-in "../base/platform-lib.rkt" app-name? flush-to-disk! write-whole-file!
                   recoveries recovery? recovery-discard! recovery-file recovery-path recovery-slot recovery-stamp recovery-time
                   slot-delete! slot-moved! slot-release! slot-write! take-slot) (only-in "../tree/element-author.rkt" element?))
@@ -37,7 +37,8 @@
   [document-kept (-> document? signal?)]
   [document-not-kept (-> document? signal?)]
   [document-action (-> document? (or/c 'new 'open 'save 'save-as 'close) action?)]
-  [document-menu (-> document? (listof menu-entry?))]
+  [document-menu (->* (document?) (#:title string?) bar-menu?)]
+  [document-entries (-> document? (listof menu-entry?))]
   [document-new! (-> document? void?)]
   [document-open! (-> document? path-string? boolean?)]
   [document-save! (->* (document?) ((-> any)) void?)]
@@ -107,7 +108,8 @@
   d)
 
 (define (document-action d id) (cdr (assq id (document*-actions d))))
-(define (document-menu d)
+(define (document-menu d #:title [title (word 'file-menu)]) (bar-menu title (document-entries d)))
+(define (document-entries d)
   (define (a id) (document-action d id))
   (define (reopen p) (document-leave! d (lambda () (document-open! d p))))
   (list (a 'new) (a 'open) (recent-files-menu reopen) menu-separator (a 'save) (a 'save-as) menu-separator (a 'close)))

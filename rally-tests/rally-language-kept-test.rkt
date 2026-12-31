@@ -158,9 +158,9 @@
       (button "Cy" #:action (lambda () (add "Cy")))
       (button "Too many" #:action (lambda () (step "Many" (set! names '("a" "b" "c" "d")))))
       (button "Fewer" #:action (lambda () (step "Fewer" (set! names '("a")))))
-      (button "Fewer back" #:action (lambda () (define r (work-take-back this-work (work-step-id (first (work-steps this-work))))) (when (work? r) (set! this-work r))))
+      (button "Fewer back" #:action (lambda () (set! this-work (work-take-back this-work (work-step-id (first (work-steps this-work)))))))
       (text (format "loads ~a" loads))))
-  (require (only-in "../rally/work.rkt" work? work-take-back work-steps work-step-id)))
+  (require (only-in "../rally/work.rkt" work-take-back work-steps work-step-id)))
 (require (prefix-in three: 'three))
 
 (test-case "a step in a command gives its name and its author; a choice shows the options there are now; a new file is told"

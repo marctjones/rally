@@ -211,11 +211,12 @@
                 table)
               #:equal? (lambda (a b) #f)))
   (define outer standing?)
-  (define options (sort (cons (cons '#:key key) (map cons kws vals)) keyword<? #:key car))
+  ;; what is shown follows its item by itself, so the view is given the keys alone: an element stays while its key does
+  (define keys (computed (lambda () (let ([now (signal-ref all)]) (if (list? now) (map key now) now)))))
+  (define options (sort (cons (cons '#:key values) (map cons kws vals)) keyword<? #:key car))
   (keyword-apply keyed-view (map car options) (map cdr options)
-                 (list all
-                       (lambda (x)
-                         (define k (key x))
-                         (define last x)     ; what an item that is gone was, for whoever still asks
+                 (list keys
+                       (lambda (k)
+                         (define last (hash-ref (signal-peek by-key) k))     ; what an item that is gone was, for whoever still asks
                          (define item (pick (lambda (items) (set! last (hash-ref items k last)) last) by-key))
                          (in-branch outer (lambda () (without-reading (lambda () (make item)))))))))

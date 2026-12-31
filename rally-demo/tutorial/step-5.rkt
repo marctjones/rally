@@ -144,7 +144,7 @@
 
   (set-menu-bar!
    (menu-bar (bar-menu "&File" open save)
-             (bar-menu "&Edit" (edit-menu))
+             (edit-menu)
              (bar-menu "&Tasks" remove-done menu-separator hide-done)))
   (define window
     (open-window (column (toolbar #:name "Tasks"

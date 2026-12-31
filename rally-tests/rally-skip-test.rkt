@@ -135,13 +135,14 @@
   (check-equal? (element-children v) (list (third was) (first was)))
   (check-equal? (map element-key (element-children v)) '("c" "a")))
 
-(test-case "a keyed view whose make gives elements keeps them, as before"
-  (define items (signal '((1 . "one"))))
+(test-case "a keyed view whose make gives elements makes the one of a changed item again, and keeps the others"
+  (define items (signal '((1 . "one") (2 . "two"))))
   (define v (keyed-view items (lambda (it) (text (cdr it))) #:key car))
-  (define one (car (element-children v)))
-  (signal-set! items '((1 . "uno")))
-  (check-eq? (car (element-children v)) one)
-  (check-equal? (property one 'text) "one"))
+  (define hl (make-headless (column v) #:theme light-theme))
+  (define two (second (element-children v)))
+  (signal-set! items '((1 . "uno") (2 . "two")))
+  (check-equal? (map (lambda (e) (property e 'text)) (element-children v)) '("uno" "two"))
+  (check-eq? (second (element-children v)) two))
 
 (test-case "a signal view whose make gives inputs updates its child in place"
   (define s (signal '("a" . 1)))

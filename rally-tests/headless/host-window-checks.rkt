@@ -2,7 +2,9 @@
 ;; windows/window.rkt on the headless host (RALLY_HOST=headless), run in its own process by
 ;; rally-tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
-(require rackunit racket/file racket/list syntax/macro-testing "../../rally/private/windows/window.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/mechanisms/layout.rkt"
+(require rackunit racket/file racket/list syntax/macro-testing (submod "../../rally/private/windows/window.rkt" checked)
+         (only-in "../../rally/private/windows/window.rkt" current-file-choice current-choice-answer set-event-wrapper! host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale host-screen-work
+                  placement placement? placement-x placement-y placement-width placement-height placement-screen placement-state placement->datum datum->placement) "../../rally/private/controls/simple.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt" (only-in "../../rally/private/entry/test-kit.rkt" wait-until) (only-in "../../rally/private/drawing/theme.rkt" set-theme-source! theme-axis) (only-in "../../rally/private/paint-kit/base.rkt" element-look look-ref) "../../rally/private/mechanisms/menu-bar.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/tree/element-author.rkt"
          "../../rally/private/elements/menu-strip.rkt" "../../rally/private/host/native/backend.rkt" (except-in "../../rally/private/host/native/driver.rkt" current-event-wrapper)
          (only-in "../../rally/private/elements/text-field.rkt" text-field text-field-value)

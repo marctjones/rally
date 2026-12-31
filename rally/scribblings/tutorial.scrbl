@@ -107,7 +107,7 @@ The menu bar is the application's. macOS shows it at the top of the screen, and 
 
 @excerpt["step-4.rkt" set-menu-bar!]
 
-@racket[edit-menu] is the usual list of editing commands, which work on the field that has the keyboard.
+@racket[edit-menu] is the usual menu of editing commands, which work on the field that has the keyboard.
 
 The list now shows @racketidfont{shown}, the tasks without those that are done while they are hidden. @racket[items-filter]
 gives items that follow others:

@@ -39,7 +39,7 @@
 (define (move-to! hl m i) (define-values (x y) (row-center m i)) (headless-move! hl x y) (headless-frame! hl))
 (define (click-on! hl m i) (define-values (x y) (row-center m i)) (headless-click! hl x y) (headless-frame! hl))
 (define (labels m) (for/list ([e (in-list (menu-entries m))])
-                     (cond [(menu-item? e) (menu-item-label e)] [(submenu*? e) (list (submenu*-label e))] [else e])))
+                     (cond [(menu-item? e) (menu-item-label e)] [(submenu? e) (list (submenu*-label e))] [else e])))
 
 (test-case "the keyboard: Down to the submenu shows it, Right goes in, Left comes out, Return runs and closes all"
   (define-values (hl r m) (context))
@@ -150,7 +150,7 @@
   (define wrap (action 'wrap "Wrap" #:run (did 'wrap)))
   (define items (list wrap (submenu "&View" (menu-command "Zoom In" (did 'in) #:shortcut '(meta #\=)) wrap)
                       (submenu "Off" #:enabled? #f wrap)))
-  (check-true (menu-bar*? (menu-bar (bar-menu "Window" items))))
+  (check-true (menu-bar? (menu-bar (bar-menu "Window" items))))
   ;; the context menu
   (define target (button "Target" #:context-menu items))
   (define bar (toolbar items))
@@ -600,3 +600,38 @@
   (check-equal? (underlines m) 2)
   (key! hl 'down) (key! hl 'down) (key! hl 'right) (headless-frame! hl)
   (check-equal? (underlines (menu-open-submenu m)) 1 "its submenu does too"))
+
+;; Each row's drawn texts, with where they begin, from the top
+(define (drawn-rows m)
+  (define texts
+    (let walk ([ops (element-display-list m)])
+      (append-map (lambda (op)
+                    (case (car op)
+                      [(text) (list (list (list-ref op 4) (list-ref op 3) (apply string-append (map car (car (list-ref op 1))))))]
+                      [(clip) (walk (list-ref op 5))]
+                      [else '()]))
+                  ops)))
+  (for/list ([row (in-list (group-by (lambda (t) (quotient (inexact->exact (floor (car t))) 30)) texts))]) (map cdr row)))
+(define (row-texts m) (map (lambda (row) (map cadr row)) (drawn-rows m)))
+(define (laid-menu entries #:max-width [most #f])
+  (define m (menu entries))
+  (when most (set-property! m 'max-width most))
+  (headless-frame! (make-headless (column #:align 'start m) #:width 600 #:height 300 #:theme light-theme))
+  m)
+(define export (menu-command "Export as PDF" void #:shortcut '(meta shift #\e)))
+(define export-keys (shortcut->string '(meta shift #\e)))
+
+(test-case "a menu has room for its longest label beside its longest shortcut (#782)"
+  (check-equal? (row-texts (laid-menu (list export))) (list (list "Export as PDF" export-keys)))
+  (check-equal? (row-texts (laid-menu (list export (submenu "More" (item "One"))))) (list (list "Export as PDF" export-keys) '("More" "▸")))
+  (check-equal? (row-texts (laid-menu (list export (item "A label that is a good deal longer than the first"))))
+                (list (list "Export as PDF" export-keys) '("A label that is a good deal longer than the first")))
+  ;; the longest label has no shortcut, and the longest shortcut a short label
+  (define short (menu-command "Go" void #:shortcut '(meta #\g)))
+  (check-equal? (row-texts (laid-menu (list export short))) (list (list "Export as PDF" export-keys) (list "Go" (shortcut->string '(meta #\g))))))
+
+(test-case "a menu that is too narrow cuts the label, and never the shortcut (#782)"
+  (define m (laid-menu (list export) #:max-width 150))
+  (define row (car (row-texts m)))
+  (check-regexp-match #rx"^E.*…$" (car row))
+  (check-equal? (cadr row) export-keys))

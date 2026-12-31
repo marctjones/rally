@@ -6,7 +6,7 @@
 ;; tell!: given what a test looks at: the grid, all the expenses and those shown
 (window (expenses start #:tell [tell! void]) "Expenses" #:width 670 #:height 480
         #:on-open (lambda () (tell! table items shown))
-        #:menus (menu-bar (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)) menu-separator add delete))
+        #:menus (menu-bar (bar-menu "&Edit" undo redo menu-separator (edit-entries #:commands '(cut copy paste select-all)) menu-separator add delete))
   (define items (mutable-items start))
   (state sought "")
   (state order #f)          ; #f, or (cons column 'ascending or 'descending)

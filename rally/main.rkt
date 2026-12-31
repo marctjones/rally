@@ -60,13 +60,13 @@
  (only-in (submod "private/elements/text.rkt" checked) text?)
  (only-in (submod "private/entry/reach.rkt" checked) root-focused set-theme-source!)
  (only-in (submod "private/mechanisms/arriving.rkt" checked) arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
- (only-in (submod "private/mechanisms/edit-menu.rkt" checked) edit-commands edit-menu)
+ (only-in (submod "private/mechanisms/edit-menu.rkt" checked) edit-commands edit-entries edit-menu)
  (only-in (submod "private/mechanisms/item-source.rkt" checked) item-source? list-source rows? tree-source)
  (only-in "private/mechanisms/items.rkt" gen:items)
  (only-in (submod "private/mechanisms/items.rkt" checked) items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "private/mechanisms/layout.rkt" auto column grid grid-type row stack stack-type wrap-row wrap-row-type)
  (only-in (submod "private/mechanisms/layout.rkt" checked) column? fr fr-weight fr? grid? px row? stack? wrap-row?)
- (only-in (submod "private/mechanisms/menu-bar.rkt" checked) bar-menu menu-bar menu-entry? menu-separator? shortcut->string submenu)
+ (only-in (submod "private/mechanisms/menu-bar.rkt" checked) bar-menu bar-menu? menu-bar menu-bar? menu-entry? menu-separator? shortcut->string submenu submenu?)
  (only-in (submod "private/runtime/root.rkt" checked) element-root-of root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names high-contrast-theme light-theme motion-durations rally-theme semantic-roles system-theme type-sizes)
  (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
@@ -81,7 +81,8 @@
  (only-in (submod "private/tree/subscribe.rkt" checked) subscribe!)
  (only-in (submod "private/tree/text-span.rkt" checked) text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?)
  (only-in (submod "private/windows/application.rkt" checked) application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
- (only-in "private/windows/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
+ (only-in "private/windows/window.rkt" datum->placement host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement?)
+ (only-in (submod "private/windows/window.rkt" checked) ask-choice call-after call-now call-soon choose-file focus! open-window request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  "private/base/gone.rkt")
 (provide
  action
@@ -110,6 +111,7 @@
  author?
  auto
  bar-menu
+ bar-menu?
  button
  button-style-names
  button-text
@@ -164,6 +166,7 @@
  dialog?
  easing/c
  edit-commands
+ edit-entries
  edit-menu
  edit/c
  effect-names
@@ -264,6 +267,7 @@
  make-theme
  menu
  menu-bar
+ menu-bar?
  menu-entry?
  menu-separator
  menu-separator?
@@ -386,6 +390,7 @@
  stepper-type
  stepper?
  submenu
+ submenu?
  subscribe!
  switch
  switch-style-names

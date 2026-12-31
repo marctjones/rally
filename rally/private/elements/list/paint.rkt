@@ -195,14 +195,14 @@
     (define label (source-label s it))
     (define spans (and (columns el) (column-spans el w)))
     (define whole-detail (and (not spans) (source-detail s it)))
-    ;; a long one leaves the label its room, up to half of the row
+    ;; Where the two don't fit, a list's detail leaves the label its width, up to half of the row. A menu's is a shortcut, which says
+    ;; nothing once it is cut: the label is cut instead
     (define detail
-      (let ([room (- w inset x2)])
-        (define (wide t) (let-values ([(tw th) (text-size t font)]) (+ (exact-ceiling tw) 24)))
-        (if (and whole-detail (> (wide whole-detail) (/ room 2)))
-            (fit-text whole-detail (max 0 (- room 24 (min (wide label) (quotient (exact-floor room) 2)))) font)
-            whole-detail)))
-    (define dw (if detail (let-values ([(dw dh) (text-size detail font)]) (+ (exact-ceiling dw) 24)) 0))
+      (and whole-detail
+           (let* ([room (- w inset x2)]
+                  [left (- room detail-gap (if (menu? el) 0 (min (text-width label font) (quotient (exact-floor room) 2))))])
+             (if (<= (text-width whole-detail font) left) whole-detail (fit-text whole-detail (max 0 left) font)))))
+    (define dw (if detail (+ (text-width detail font) detail-gap) 0))
     (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
     (define shown (fit-text label (max 0 (- label-end x2)) font))
     (define-values (tw th) (text-size shown font))

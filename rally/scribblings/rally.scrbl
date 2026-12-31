@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require scribble/example "constructor-entry.rkt" "stable-names.rkt" "include-subsection.rkt" "version.rkt"
+@(require scribble/example "constructor-entry.rkt" "include-subsection.rkt" "version.rkt"
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
@@ -26,7 +26,7 @@
                      (only-in rally/private/tree/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/tree/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
+                     (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-command-single-key menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*-menus bar-menu* bar-menu*-label bar-menu*-items menu-command* menu-command? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
@@ -98,8 +98,8 @@ everywhere, and @racketmodname[rally/owners] for a program that runs other peopl
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
 gives a model tools for that. The reference has a section
-for each, and a name's entry is in the section of the module that provides it. The names that nearly every program uses are
-stable: @secref["stable-names"] lists them, and says what is promised. Every other name may still change.
+for each, and a name's entry is in the section of the module that provides it. Every name may still change:
+@secref["stable-names"] says why no name is promised now.
 
 New here? Start with @secref["tutorial"], which makes a small application step by step. @secref["language"] is a shorter way to write the same programs. The other sections are the reference.
 
@@ -116,9 +116,6 @@ An application: signals, actions, layout, controls and views, menus, data, windo
 
 @subsection{Signals}
 @declare-exporting[rally]
-@stable[signal signal? writable-signal? signal-ref signal-peek signal-set! signal-update! signal-post! computed signal-map signal-observe!
-        with-transaction]
-
 A @deftech{signal} is a value that tells whatever depends on it when it changes. State is a
 writable signal; a value derived from others is a @racket[computed] signal, which can be read but
 not set. Elements read signals; actions write them. Data flows one way.
@@ -134,9 +131,9 @@ holds is no change; @racket[#:equal? eq?] suits a large value.}
 @defproc[(signal-ref [s signal?]) any/c]{The value of @racket[s] now. Inside @racket[computed],
 reading a signal makes the computed signal depend on it.}
 @defproc[(signal-peek [s signal?]) any/c]{The value of @racket[s] now, without depending on it.}
-@defproc[(signal-set! [s writable-signal?] [v any/c]) any/c]{Stores @racket[v] and tells the
+@defproc[(signal-set! [s writable-signal?] [v any/c]) void?]{Stores @racket[v] and tells the
 observers of @racket[s], unless @racket[v] is the same as the value it replaces.}
-@defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) any/c]{Stores
+@defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) void?]{Stores
 @racket[(f (signal-peek s))].}
 @defproc[(signal-post! [s writable-signal?] [v any/c]) void?]{Sets @racket[s] from another thread:
 the change is queued, and the interface's thread makes what is queued as one transaction. Of several values posted to one
@@ -528,8 +525,6 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 
 @subsection{Rally's own themes}
 @declare-exporting[rally/test rally]
-@stable[light-theme dark-theme high-contrast-theme system-theme rally-theme]
-
 @defproc[(rally-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
                        [#:family family theme-family? rally-family]
@@ -621,8 +616,6 @@ all of them. Under one of Windows' contrast themes the accent is the theme's col
 
 @subsection{Layout}
 @declare-exporting[rally]
-@stable[row column stack wrap-row grid fr]
-
 @constructor-entry[(rally/private/mechanisms/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
@@ -669,8 +662,6 @@ that compose them.
 
 @subsection{Text}
 @declare-exporting[rally]
-@stable[text]
-
 @constructor-entry[(rally/private/elements/text text) #:content (text) ([content (or/c text-content/c signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts @seclink["common-properties"]{every common property}. Given more width than its text needs, it draws at the
@@ -723,8 +714,6 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @declare-exporting[rally]
-@stable[image icon canvas]
-
 @constructor-entry[(rally/private/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
 icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name]. With a @racket[#:size] of @racket[#f] it is as large as the theme's metric
@@ -751,8 +740,6 @@ picture in the middle of a box, an icon in the look's foreground.}
 
 @subsection{Buttons}
 @declare-exporting[rally]
-@stable[button]
-
 @constructor-entry[(rally/private/elements/button button) ([content (or/c #f string? signal? element?)] ...)
                    element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
@@ -774,14 +761,12 @@ no @racket[#:name].}
 
 @subsection{Text fields}
 @declare-exporting[rally]
-@stable[text-field text-field-text text-field-value]
-
 @constructor-entry[(rally/private/elements/text-field text-field) #:content (value) ([value any/c ""])
                    element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
 that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces. A right press opens
-a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
+a menu of the editing commands (@racket[edit-entries]), of which a password's field offers Paste and Select All;
 @racket[#:context-menu] gives another, and @racket[#f] none.
 
 A second click selects the word there and a third all of the text; in a password's field a second click selects all.
@@ -906,8 +891,6 @@ it, so what it steps must have keys for the same.}
 
 @subsection{Scrolling}
 @declare-exporting[rally]
-@stable[scroll-area]
-
 @constructor-entry[(rally/private/elements/scroll-area scroll-area) ([child element?])
                    element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
@@ -937,8 +920,6 @@ moved.}
 
 @subsection{Sliders}
 @declare-exporting[rally]
-@stable[slider slider-value]
-
 @constructor-entry[(rally/private/elements/slider slider) ()
                    element?]{A value picked along a track, from @racket[#:min] to @racket[#:max] in steps of @racket[#:step], or
 any value between with a step of @racket[#f]. The pointer drags the thumb or presses the track; the arrow keys move a step,
@@ -961,8 +942,6 @@ three parts; the least is at the right or the bottom with @racket[from-end?].}
 
 @subsection{Progress bars}
 @declare-exporting[rally]
-@stable[progress]
-
 @constructor-entry[(rally/private/elements/progress progress) ()
                    element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
 a @racket[#:name]. While it is not known a part of the bar goes along it, or stands still in a theme for reduced motion.}
@@ -982,8 +961,6 @@ With no @racket[value], @racket[phase] is how far the moving part has come, or @
 
 @subsection{Content that opens and closes}
 @declare-exporting[rally]
-@stable[reveal]
-
 @constructor-entry[(rally/private/elements/reveal reveal) ([child (or/c #f element?)] ...)
                    element?]{A column of the children that shows while @racket[#:open?] is true: the inside of an expander, or a line that says what
 is wrong. It slides out from under what is above it, and what is below makes room. While it is closed it takes no room, and
@@ -1002,8 +979,6 @@ neither Tab nor a screen reader comes to it. The transition of the element style
 
 @subsection{Split panes}
 @declare-exporting[rally]
-@stable[split-pane]
-
 @constructor-entry[(rally/private/elements/split-pane split-pane) ([first element?] [second element?])
                    element?]{Two panes with a divider a person can drag or move with the arrow keys. Each pane is
 laid out at exactly its share and clipped to it, so each is a @tech{relayout boundary} and a
@@ -1236,8 +1211,6 @@ window in a @racket[scroll-area]. The menu bar's shortcuts go on working: give a
 
 @subsection{Lists, trees and menus}
 @declare-exporting[rally]
-@stable[list-view]
-
 @constructor-entry[(rally/private/elements/list-view list-view) ()
                    element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
 type-ahead. Only the rows on screen are made. The role picks the keyboard profile: a tree opens
@@ -1447,9 +1420,6 @@ drags nothing.
 
 @subsection{Items}
 @declare-exporting[rally]
-@stable[mutable-items items? items-count items-ref items->list items-set! items-insert! items-append! items-remove! items-move!
-        items-reset! items-revision]
-
 @deftech{Items} are the data under a list, a tree or a grid: so many values, read by position. Rally
 reads them through a generic interface, so a view can show data where it is kept (rally #137).
 
@@ -1516,7 +1486,6 @@ their rows are drawn again.}
 the items.}
 
 @subsubsection{Items made from other items}
-@stable[items-filter items-sort]
 What other toolkits call a filter or sort model. Each of these gives @tech{items} that follow their source: it tells
 its own changes from the source's, so a list over it keeps its selection and its place while the data is searched,
 sorted or added to. Nothing is computed until something reads the result, and they chain (rally #255).
@@ -2006,8 +1975,6 @@ every cell of @racket[range], but for those that a merged cell covers: @racket[g
 
 @subsection{Views of a signal}
 @declare-exporting[rally]
-@stable[signal-view keyed-view]
-
 @constructor-entry[(rally/private/elements/signal-view signal-view) ([value signal?] [make (-> any/c (or/c element? inputs?))])
                    signal-view?]{
 The element that @racket[make] returns for the signal's value, made again when the value changes.
@@ -2017,9 +1984,12 @@ with its scrolling and selection. When @racket[make] returns @tech{inputs} and @
 @defproc[(keyed-view [items signal?] [make (-> any/c (or/c element? inputs?))] [#:key key (-> any/c any/c)]
                      [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical]) element?]{
 One element for each item of a list a signal holds, in a @racket[column] or a @racket[row], whose
-keywords it accepts. An item whose @racket[key] stays keeps its element and that element's state;
-two items with one key are an error. When @racket[make] returns @tech{inputs}, an item that changed
-under its key updates its element.}
+keywords it accepts. An item that stays (@racket[equal?] to the last one with its @racket[key]) keeps its element and that element's state;
+two items with one key are an error.
+
+An item that changed under its key is given to @racket[make] again. The new element takes the old one's place, and takes over what the person did there: the
+focus, what was typed, how far it was scrolled. So a change costs a new element for each item that changed. When @racket[make] returns @tech{inputs}, the element stays and
+changes only where they differ. Do that, or give the element signals of what changes, where items change often, or while a control in the element is dragged.}
 @defproc[(signal-view? [v any/c]) boolean?]{}
 @defproc[(signal-view-child [v signal-view?]) element?]{The child shown now.}
 
@@ -2039,8 +2009,6 @@ built on: a @racket[text-area] those of a @racket[text-view], such as @racket[#:
 
 @subsection[#:tag "simple-controls"]{Checkboxes, switches and radio buttons}
 @declare-exporting[rally]
-@stable[checkbox switch radio-group]
-
 @constructor-entry[(rally/private/controls/simple checkbox) ([content (or/c string? signal? element?)])
                    element?]{A toggle button with a check mark;
 see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
@@ -2083,8 +2051,6 @@ for on, 1; the off side is the right with @racket[from-end?].}
 
 @subsection{Choices}
 @declare-exporting[rally]
-@stable[choice]
-
 @constructor-entry[(rally/private/controls/choice choice) ([choices list?])
                    element?]{A button that shows the chosen item and opens the choices in a popup. Up and
 Down on the closed choice step through them. @racket[#:label], @racket[#:selected] and @racket[#:on-change] are as those of a @racket[radio-group].}
@@ -2095,16 +2061,17 @@ Down on the closed choice step through them. @racket[#:label], @racket[#:selecte
 @subsection{Menus}
 @declare-exporting[rally]
 
-@defproc[(menu [entries (listof menu-entry?)]
+@defproc[(menu [entries (listof (or/c menu-entry? (listof menu-entry?)))]
                [#:on-close on-close (or/c #f (-> any)) #f]
                [#:keys keys hash? (hash)])
-         element?]{A menu of @tech{actions}, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
+         element?]{A menu of @tech{actions}, for @racket[#:context-menu] or a popup. A list among the entries is
+spliced in. @racket[on-close] runs when an
 item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
 @defproc[(menu-entry? [v any/c]) boolean?]{What a menu, a menu of a menu bar and a submenu take: an @tech{action},
 @racket[menu-separator], or a @racket[submenu] of these. One list serves all three, and a @racket[toolbar] too.}
 @defproc[(submenu [label string?] [entry (or/c menu-entry? (listof menu-entry?))] ...
                   [#:enabled? enabled? any/c #t])
-         submenu*?]{A submenu (File, Open Recent), to any depth: a row that shows a menu of its own beside it. A @litchar{&} in
+         submenu?]{A submenu (File, Open Recent), to any depth: a row that shows a menu of its own beside it. A @litchar{&} in
 @racket[label] marks its mnemonic, as in an action's title. One that is not @racket[enabled?], or that has an @racket[off-because] there, shows and does not open, and its
 commands' shortcuts do not run.
 
@@ -2117,7 +2084,7 @@ the submenu keeps it open while it crosses the rows below; a row it stops on is 
 The macOS menu bar shows it as a menu beside its row too, and updates it in place. So does the menu of a tray icon on
 Windows.}
 @defproc[(menu? [v any/c]) boolean?]{}
-@defproc[(menu-set-entries! [m menu?] [entries (listof menu-entry?)]) void?]{
+@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-entry? (listof menu-entry?)))]) void?]{
 Gives an open menu new entries in place: the same element, the highlight on the same position. An open
 submenu whose row is still a submenu takes its new entries the same way.}
 
@@ -2127,11 +2094,13 @@ submenu whose row is still a submenu takes its new entries the same way.}
 A menu bar as plain data: what @racket[set-menu-bar!] (in @racketmodname[rally]) shows,
 natively on macOS and drawn by Rally (@racketmodname[rally/private/elements/menu-strip]) on Windows and
 Linux.
-@defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{A menu bar of these menus, from left to right.}
-@defproc[(bar-menu [label string?] [item (or/c menu-entry? (listof menu-entry?))] ...) bar-menu*?]{A menu
+@defproc[(menu-bar [menu (or/c bar-menu? (listof bar-menu?))] ...) menu-bar?]{A menu bar of these menus, from left to right. A list of
+menus is spliced in. The usual ones are made by @racket[edit-menu] and @racket[document-menu].}
+@defproc[(bar-menu [label string?] [item (or/c menu-entry? (listof menu-entry?))] ...) bar-menu?]{A menu
 of @tech{actions}, separators and submenus. A list of them, as a toolbar or a context menu takes,
 is spliced in. An item may also be a signal of a list of them, which the menu follows, as Open Recent does.}
-@defthing[menu-separator 'separator]{A line between groups of a menu.}
+@defthing[menu-separator 'separator]{A line between groups of a menu. It is a value, so it is written without parentheses; @racket[toolbar-separator] is
+a function, since it takes a direction.}
 
 @defproc[(shortcut->string [s (or/c #f shortcut/c)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
@@ -2142,12 +2111,13 @@ is spliced in. An item may also be a signal of a list of them, which the menu fo
 (shortcut->string '(meta shift #\z) #:os 'windows)
 (shortcut->string '(meta shift #\z) #:os 'macosx)]
 
-@defproc[(menu-separator? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(menu-bar? [v any/c]) boolean?]{}
+              @defproc[(bar-menu? [v any/c]) boolean?]{}
+              @defproc[(submenu? [v any/c]) boolean?]{}
+              @defproc[(menu-separator? [v any/c]) boolean?]{})]{What @racket[menu-bar], @racket[bar-menu] and @racket[submenu] made, and a line between groups.}
 
 @subsection{Icon buttons}
 @declare-exporting[rally]
-@stable[icon-button]
-
 @constructor-entry[(rally/private/controls/icon-button icon-button) ([icon (or/c symbol? picture?)])
                    element?]{A subtle button showing an icon. An icon alone must have a name, which
 assistive technology reads and which is its tooltip; given an @tech{action}, its title is the name.}
@@ -2155,9 +2125,7 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 
 @subsection{Toolbars}
 @declare-exporting[rally]
-@stable[toolbar]
-
-@constructor-entry[(rally/private/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator submenu*? (listof any/c))] ...)
+@constructor-entry[(rally/private/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator submenu? (listof any/c))] ...)
                    element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The actions and submenus
@@ -2168,12 +2136,10 @@ is, so a Copy button copies from the text field the person is in, and is dimmed 
 with its title that opens its menu below it.}
 @defproc[(toolbar? [v any/c]) boolean?]{}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
-         element?]{}
+         element?]{A line between groups of a @racket[toolbar], an element. Among a toolbar's arguments @racket[menu-separator] does too.}
 
 @subsection{Tabs}
 @declare-exporting[rally]
-@stable[tabs tab]
-
 @constructor-entry[(rally/private/controls/tabs tabs) ([entries (listof tab?)])
                    element?]{A strip of labels over one page at a time. A page made from a thunk is made
 the first time its tab is chosen, and kept.}
@@ -2193,8 +2159,6 @@ which is what takes the focus.}
 
 @subsection{Trees}
 @declare-exporting[rally]
-@stable[tree]
-
 @constructor-entry[(rally/private/controls/tree tree) ([roots (or/c list? signal?)] [children (-> any/c list?)])
                    element?]{A @racket[list-view] with the @racket['tree] role over a
 @racket[tree-source], given every keyword of @racket[list-view] too, such as @racket[#:on-activate] and
@@ -2206,8 +2170,6 @@ gives the later columns, as a list with columns does (rally #587).}
 
 @subsection{Number fields}
 @declare-exporting[rally]
-@stable[number-field]
-
 @constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c #f rational? signal?)])
                    element?]{A @racket[text-field] for a number from @racket[#:min] to @racket[#:max], with a
 @racket[stepper]. Up and Down go by @racket[#:step], and Page Up and Page Down by ten of them, and stop at the ends of the
@@ -2237,8 +2199,6 @@ number's text and back, as the field has them: written as the person's system wr
 
 @subsection{Combo boxes}
 @declare-exporting[rally]
-@stable[combo-box]
-
 @constructor-entry[(rally/private/controls/combo-box combo-box) ([value (or/c any/c signal?)] [choices (or/c list? signal?)])
                    element?]{A @racket[text-field] that takes any text, with a list of values to choose from. Typing opens the list
 with those that go with the text, and the focus stays in the field; Up, Down and the button beside the field open all of
@@ -2272,8 +2232,6 @@ no other, use @racket[choice].}
 
 @subsection{A field of several lines}
 @declare-exporting[rally]
-@stable[text-area text-area-text]
-
 @constructor-entry[(rally/private/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
 string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
 unless one is given, or with @racket['all] that of the text. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
@@ -2485,8 +2443,6 @@ they were declared in, and texts without regard to case; @racket[orders] gives a
 
 @subsection{Showing the result of slow work}
 @declare-exporting[rally]
-@stable[task-view]
-
 @constructor-entry[(rally/private/controls/task-view task-view) ([input signal?] [work (-> any/c any/c)])
                    signal-view?]{
 Runs @racket[(work (signal-ref input))] on a thread of its own, which takes turns with the interface thread, and shows
@@ -2523,8 +2479,6 @@ after a failure, make the attempt part of the input: @racket[(signal-map list pa
 
 @subsection[#:tag "windows"]{Windows}
 @declare-exporting[rally]
-@stable[open-window window? window-close! window-closed? window-content window-to-front! focus!]
-
 What an application uses to open windows and to ask the system for things. The operations are the same on every
 @deftech{host}: @racket['cocoa] on macOS, @racket['gtk] (GTK 4) on Linux and @racket['win32] on Windows, each the
 default there, and @racket['headless], which has no windows on a screen and is for tests of an application. The
@@ -2727,7 +2681,7 @@ element has the keys from now on, and loses the focus if the window's next frame
 @defproc[(window-set-fullscreen! [window window?] [on? boolean?] [#:screen screen exact-nonnegative-integer? 0])
          void?]{Has the window fill the display at the index @racket[screen] of @racket[(screens)], or leave full
 screen. Raises @racket[exn:fail:contract] when there is no such display.}
-@defproc[(set-menu-bar! [bar menu-bar*?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
+@defproc[(set-menu-bar! [bar menu-bar?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
 menu bar: the system's own on macOS, and one that Rally draws in each window elsewhere. The bar follows the
 @racket[enabled?] signals of its actions. Set another bar to change it.}
 @defproc[(set-app-name! [name string?]) void?]{The application's name: macOS shows it in the menu bar and the Dock, and
@@ -2742,8 +2696,6 @@ GTK files recent documents under it. Call it before the first window opens. It d
 
 @subsection{The loop and timers}
 @declare-exporting[rally]
-@stable[wait-for-windows call-soon call-now call-after]
-
 @defproc[(wait-for-windows) any]{Returns when all windows are closed. On the @racket['headless] host it also runs the loop, on
 the thread that calls it.}
 
@@ -2790,8 +2742,6 @@ A program that shows a button to stop what hangs, in a process of its own, or th
 
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
-@stable[run-host-step!]
-
 @defproc[(run-host-step! [#:timeout timeout (or/c #f (>=/c 0)) 0]) any]{One turn of the loop, for a test: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
 @racket[#f], and does what there is. The thread that calls it is the @tech{interface thread} from then on. It is an error where the
 loop has a thread of its own.}
@@ -2801,8 +2751,6 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
 
 @subsection{Dialogs, the clipboard and displays}
 @declare-exporting[rally]
-@stable[ask-choice choose-file request-clipboard-text set-clipboard-text!]
-
 @defproc[(choose-file [window (or/c #f window?)] [mode (or/c 'open 'save 'folder)]
                       [on-done (-> (or/c #f (listof path?)) any)]
                       [#:title title (or/c #f string?) #f]
@@ -3013,26 +2961,32 @@ know the type leaves the event alone, and the key is lost to no other element.
 @subsection{The editing commands}
 @declare-exporting[rally]
 
-The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
-@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: @racket[edit-menu] for a menu bar, and @racket[edit-entries] for a menu that has
+more, a @racket[toolbar] or a @racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
-@defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
+@defproc[(edit-menu [#:title title string? "&Edit"]
+                    [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
-                    [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
+                    [#:run run (or/c #f (-> edit/c any)) #f]) bar-menu?]{The Edit menu of a @racket[menu-bar], with
+@racket[edit-entries] in it. Its usual title is Rally's word for it (@racket[current-words]).}
+@defproc[(edit-entries [#:commands commands (listof edit/c) edit-commands]
+                       [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
+                       [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
 standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
 usual order whatever theirs is, in Rally's words (@racket[current-words]), each with the key @racket[keymap] has for it. The element with
 the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do.
 Where the element with the focus takes no such command, as a button that was just clicked, @racket[run] is given its name. An
-application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Put more before it or after it
-for a menu that has both.}
+application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Where a menu has
+more, the list goes among its other entries.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
-(define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define note (text-field "recieve" #:context-menu (lambda () (list spelling (edit-entries #:commands '(cut copy paste))))))
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-entries))
 (define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
-(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
+(define bar (menu-bar (edit-menu)))
+(define larger (menu-bar (bar-menu "&Edit" (edit-entries) menu-separator find)))]
 
 @subsection{Rally's own words}
 @declare-exporting[rally]
@@ -3050,7 +3004,7 @@ that takes what is put in and returns the text, for a language with more plurals
 @examples[#:eval ev
 (hash-ref english-words 'select-all)
 (parameterize ([current-words (hasheq 'select-all "Alles auswählen")])
-  (map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu #:commands '(copy select-all))))]
+  (map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-entries #:commands '(copy select-all))))]
 
 @subsection[#:tag "drag"]{Drag and drop}
 @declare-exporting[rally/element rally/transfer]
@@ -3980,8 +3934,6 @@ applied underneath.
 
 @subsection{Geometry}
 @declare-exporting[rally/element rally/draw]
-@stable[rect rect? rect-x rect-y rect-w rect-h]
-
 @deftogether[(@defstruct*[size ([w real?] [h real?]) #:transparent]
               @defstruct*[rect ([x real?] [y real?] [w real?] [h real?]) #:transparent])]{A size and a rectangle.}
 @deftogether[(@defproc[(rect-right [r rect?]) real?]
@@ -4102,9 +4054,6 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
-@stable[fill-rect! fill-rounded-rect! fill-path! stroke-rect! stroke-rounded-rect! stroke-line! draw-image! call-with-clip
-        call-with-translation]
-
 Every call names its colour and its line's width, so none depends on what an earlier one left behind. A colour is a
 @racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
 gradient too, laid over the shape's box. Text is drawn by
@@ -4198,8 +4147,6 @@ many device pixels each is.}
 
 @subsection{Paths}
 @declare-exporting[rally/draw]
-@stable[path]
-
 @defproc[(path [steps list?] [#:rule rule (or/c 'nonzero 'evenodd) 'nonzero]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
 @itemlist[
  @item{@racket['(move x y)] starts a part of the outline. Every part starts with one.}
@@ -4220,8 +4167,6 @@ the steps and the rule it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@stable[picture? render-picture read-picture write-picture picture-size]
-
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
 @deftogether[(@defproc[(picture? [v any/c]) boolean?]
@@ -4314,8 +4259,6 @@ so after 436 ms, and without it after 519 (2026-12-29).
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]
-@stable[font font?]
-
 @defproc[(font [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) 'system] [#:size size (>/c 0) 14]
                [#:weight weight (or/c (integer-in 100 1000) symbol?) 'normal] [#:slant slant (or/c 'normal 'slant 'italic) 'normal]
                [#:features features (hash/c string? exact-nonnegative-integer? #:immutable #t) (hash)]) font?]{What text asks for,
@@ -4391,8 +4334,6 @@ one in a view, use @racket[image].}
 
 @subsection[#:tag "text-layout"]{Text layout}
 @declare-exporting[rally/draw]
-@stable[draw-text-layout! lay-out-text styled-run text-layout-width text-layout-height]
-
 This section is for authors of elements that draw text a person can point at or edit. An application uses
 @racket[text] and @racket[text-field], which need none of it. Every control draws its text as a text
 layout, so letters are joined and ordered as their script asks in a button, a list row or a menu as they are in a
@@ -4516,8 +4457,6 @@ never pays for them.}
 
 @subsection{The shared look: the public part}
 @declare-exporting[rally/draw]
-@stable[draw-label! text-size]
-
 @deftogether[(@defproc[(text-size [s string?] [font font? (theme-font (current-theme))]) (values real? real?)]
               @defproc[(fit-text [s string?] [width real?] [font font? (theme-font (current-theme))]) string?]
               @defproc[(draw-label! [g gfx?] [s string?] [x real?] [y real?] [font font?]
@@ -4987,8 +4926,6 @@ An invoker that keeps what failed, so that it can be shown and run again (rally 
 
 @subsection[#:tag "common-properties"]{Elements and their properties}
 @declare-exporting[rally/element rally]
-@stable[element?]
-
 Every element is made by a constructor that takes its @deftech{properties} as keyword arguments,
 checked by each property's contract, and its children as positional arguments; @racket[#f]
 children are dropped. An unknown keyword is an error that names the closest property.
@@ -5035,7 +4972,7 @@ Every element accepts these properties:
       (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)], and Shift with a
       digit or sign means the Shift key and that key (@racket['(meta shift #\7)]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
-      nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
+      nothing or the element; a text field and a text view have one of their own (@racket[edit-entries]);
       @racket[#:tooltip].}
 @item{Drag and drop: @racket[#:drag], a procedure of a position in the element that gives what a press there drags, and
       @racket[#:drop], a @racket[drop-target] (@secref["drag"]).}
@@ -5301,8 +5238,6 @@ they now stand, so reordering a long list lays out only its parent. An element g
 
 @subsection[#:tag "lifetimes"]{What lives as long as a view}
 @declare-exporting[rally/element rally]
-@stable[while-attached!]
-
 @defproc[(while-attached! [el element?] [start (-> any)]) element?]{Ties an application's work to @racket[el]
 and returns @racket[el], so a function that makes a view can wrap what it returns. @racket[start] runs each
 time @racket[el] joins a @tech{root}, once the frame's layout is done. When @racket[el] leaves, or its window
@@ -5368,8 +5303,6 @@ needs one: a list that names each of its items, or a text that shows each as an 
 
 @subsubsection[#:style 'unnumbered]{Rebuilding without redoing, from @racketmodname[rally] and @racketmodname[rally/element]}
 @declare-exporting[rally/element rally]
-@stable[inputs]
-
 @defproc[(inputs [type element-type?] [arg any/c] ...) inputs?]{Takes the keywords, the content and the
 children that @racket[type]'s constructor takes, and checks them the same way, but makes nothing. A
 child is inputs or an element. Two children with one @racket[#:key] are an error.}
@@ -5839,8 +5772,6 @@ keyword of @racket[list-source] gave.}
 
 @subsubsection[#:style 'unnumbered]{Item sources, from @racketmodname[rally]}
 @declare-exporting[rally]
-@stable[list-source]
-
 @defproc[(list-source [items (or/c list? items?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
@@ -6404,8 +6335,6 @@ Tests: the headless host, handles by role and name, and the accessibility tree.
 
 @subsection{Testing an application's windows}
 @declare-exporting[rally/test]
-@stable[headless-close-box! current-choice-answer current-file-choice]
-
 With @envvar{RALLY_HOST} set to @tt{headless} before the first use of a window, an application's own windows run with
 no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-windows] runs, and the clipboard is in
 memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
@@ -6463,8 +6392,6 @@ and with @racket[#f], the default, as the person's system says.}
 
 @subsection{Tests that find by role and name}
 @declare-exporting[rally/test]
-@stable[find find-all click! press! type! wait-until]
-
 A test names what it acts on as a screen reader does, by role and name, and acts on it as a person does. So it does not break when
 a button moves, and it fails when a person could not reach the button.
 
@@ -6538,8 +6465,6 @@ font, one system's measures, and no motion.}
 
 @subsection{The headless host}
 @declare-exporting[rally/test]
-@stable[make-headless headless-frame! window-picture]
-
 Runs a tree with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
                         [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
@@ -7364,11 +7289,11 @@ on the bar with the mnemonics underlined; Alt+letter opens a menu; Left, Right, 
 Escape move, open and leave; in an open menu Left and Right open its neighbours. Commands'
 shortcuts run before the focused element sees the key (@racket[root-add-key-hook!]). To assistive
 technology the strip is a menu bar whose titles are menu items.
-@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
+@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar?) #f]
                          [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
          element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.
 Titles that the window has no room for go on in a line below, as with a large text size or in a narrow window.}
-@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
+@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar?)]) void?]{New data;
 an open menu takes its new entries in place.}
 @defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
 @defproc[(menu-bar-frame-content [f menu-bar-frame?]) element?]{}
@@ -8044,21 +7969,22 @@ A bar holds actions, and a host shows commands: what each action is now.
                        [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
-         menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
+         menu-command?]{@racket[shortcut] lists modifiers and a key in Mod terms:
 @racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A list of these, as
 @racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
 shows @racket[icon], also the system's own menu bars on macOS and Windows.}
+@defproc[(menu-command? [v any/c]) boolean?]{}
 @defproc[(menu-bar-with-application [bar menu-bar?] [settings (or/c #f action?)] [about (or/c #f action?)] [own-menu? boolean?])
          menu-bar?]{@racket[bar] with the application's Settings and About where the system expects them. With @racket[own-menu?] the
 system shows them in a menu of the application's, and @racket[bar] is without them. Otherwise each stays where @racket[bar] has it,
 or else Settings ends the first menu and About is in a Help menu at the end.}
 
-@defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
-@defproc[(menu-command-single-key [c menu-command*?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
-@defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(menu-command-shortcut [c menu-command?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-command-single-key [c menu-command?]) (or/c #f pair?)]{The first that is one key and no sequence, for a menu bar of the system's that knows none.}
+@defproc[(menu-bar-command-for [bar menu-bar?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                                [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
-         (or/c #f menu-command*? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+         (or/c #f menu-command? more-keys?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
 command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
 whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
 text, and runs nothing. A value for which @racket[more-keys?] is true says that the key begins a sequence of a command's.}
@@ -8067,33 +7993,33 @@ text, and runs nothing. A value for which @racket[more-keys?] is true says that 
 
 @defproc[(menu-label-mnemonic-index [label string?]) (or/c #f exact-nonnegative-integer?)]{Where the marked letter is in a label as it is shown.}
 
-@defproc[(bar-items-commands [items (listof menu-entry?)]) (listof menu-command*?)]{Every command among
+@defproc[(bar-items-commands [items (listof menu-entry?)]) (listof menu-command?)]{Every command among
 @racket[items], those inside enabled submenus too, in order: how a host finds the command a shortcut runs.}
 
 @defproc[(bar-items-flat [items (listof menu-entry?)]) (listof menu-entry?)]{@racket[items] with each enabled
 submenu's own items in its place, between separators, for a host that cannot show a submenu.}
 
-@defproc[(menu-bar-commands [bar menu-bar*?]) menu-bar*?]{The bar with each action as the command it
+@defproc[(menu-bar-commands [bar menu-bar?]) menu-bar?]{The bar with each action as the command it
 is now, for a host. Read inside a @racket[computed] signal, it follows the actions'
 @racket[enabled?] signals.}
 
-@defproc[(action->command [a action?]) menu-command*?]{}
+@defproc[(action->command [a action?]) menu-command?]{}
 
-@deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
-              @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
+@deftogether[(@defproc[(menu-command-ready? [c menu-command?] [edits edits/c]) boolean?]
+              @defproc[(menu-bar-ready [bar menu-bar?] [edits edits/c]) menu-bar?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
 
-@deftogether[(@defproc[(menu-command-on [c menu-command*?] [edits edits/c]) (or/c boolean? off-because?)]
-              @defproc[(menu-command*-enabled? [c menu-command*?]) boolean?]
-              @defproc[(submenu*-enabled? [s submenu*?]) boolean?]
+@deftogether[(@defproc[(menu-command-on [c menu-command?] [edits edits/c]) (or/c boolean? off-because?)]
+              @defproc[(menu-command*-enabled? [c menu-command?]) boolean?]
+              @defproc[(submenu*-enabled? [s submenu?]) boolean?]
               @defproc[(menu-entry-off-because [entry any/c]) (or/c #f off-because?)]
-              @defproc[(menu-bar-off-because-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)] [#:os os (or/c 'macosx 'unix 'windows) (current-os)]) (or/c #f off-because?)])]{
+              @defproc[(menu-bar-off-because-for [bar menu-bar?] [key (or/c char? symbol?)] [mods (listof symbol?)] [#:os os (or/c 'macosx 'unix 'windows) (current-os)]) (or/c #f off-because?)])]{
 The first says whether a command is on now, with why not where it says so, as @racket[action-off-because] does. The two after it say only whether an entry is on, and @racket[menu-entry-off-because] only why it is off.
 @racket[menu-bar-off-because-for] is for a key that no enabled command took: why the command with that shortcut is off.}
 
-@defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
+@defproc[(menu-command-check [c menu-command?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 
-@deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
+@deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof menu-entry?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
                                          [on (or/c boolean? off-because?)] [checked? boolean?] [checkable? boolean?]

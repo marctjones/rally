@@ -8,7 +8,7 @@
 (define ((note n s) h) (hash-set h 'notes (hash-set (hash-ref h 'notes) n s)))
 (define helper (call-as-author (author 'script "Helper") current-author))
 (define labels (lambda (w) (map work-step-label (work-steps w))))
-(define (why r) (and (off-because? r) (off-because-why r)))
+(define (why r) (and r (off-because-why r)))
 
 (test-case "a change is a step, and one that changes nothing is none"
   (define w (work start))
@@ -19,8 +19,23 @@
   (check-eq? (work-change a "Close" (put 'open? #f)) a)
   (check-equal? (work-value (work-undo a)) start)
   (check-equal? (work-value (work-redo (work-undo a))) (work-value a))
-  (check-equal? (why (work-undo w)) "Nothing to undo")
-  (check-equal? (why (work-redo a)) "Nothing to redo"))
+  (check-equal? (why (work-undo-off w)) "Nothing to undo")
+  (check-equal? (why (work-redo-off a)) "Nothing to redo"))
+(test-case "a step back that can't be made gives the same work, so that a signal keeps it"
+  (define s (signal (work start)))
+  (define w (signal-peek s))
+  (for ([f (list work-undo work-redo (lambda (w) (work-take-back w 7)))])
+    (signal-update! s f)
+    (check-eq? (signal-peek s) w))
+  (check-equal? (why (work-take-back-off w 7)) "This was taken back already")
+  (define a (work-change w "Close" (put 'open? #f)))
+  (check-false (work-undo-off a))
+  (check-false (work-redo-off (work-undo a)))
+  (check-false (work-take-back-off a (work-step-id (first (work-steps a)))))
+  (define kept (work-change (work start #:check (lambda (v) (and (hash-ref v 'open?) "It stays closed"))) "Close" (put 'open? #f)))
+  (check-eq? (work-undo kept) kept)
+  (check-equal? (why (work-undo-off kept)) "It stays closed")
+  (check-equal? (off-because-why (action-off-because (work-undo-action (signal kept)))) "It stays closed"))
 (test-case "changes of one group and one author are one step, until a pause"
   (define (type w s) (work-change w "Edit title" (put 'title s) #:group 'title))
   (define w (type (type (work start) "L") "Le"))
@@ -38,21 +53,21 @@
   (define w2 (work-take-back w (second ids)))
   (check-equal? (work-value w2) (hash 'title "Lease" 'open? #f 'notes (hash 1 "a" 2 "B")))
   (check-equal? (labels w2) '("Note 2" "Close"))
-  (check-equal? (why (work-take-back w2 (second ids))) "This was taken back already")
+  (check-equal? (why (work-take-back-off w2 (second ids))) "This was taken back already")
   (check-equal? (work-value (work-redo w2)) (work-value w))
   (define w3 (work-take-back w2 (third ids)))
   (check-equal? (work-value (work-undo w3)) start "Undo goes on with what is left"))
 (test-case "what a later step was built on stays, and it says so"
   (define w (work-change (work-change (work start) "Rename" (put 'title "L1")) "Rename again" (put 'title "L2") #:author helper))
   (define id (work-step-id (second (work-steps w))))
-  (check-equal? (why (work-take-back w id)) "Something later was built on it: Rename again, by Helper")
+  (check-equal? (why (work-take-back-off w id)) "Something later was built on it: Rename again, by Helper")
   (check-equal? (work-value (work-take-back w id #:dependents 'with)) start))
 (test-case "a list is compared by position, and a struct as a whole"
   (struct matter (name) #:transparent)
   (define w (work-change (work-change (work (map matter '("a" "b" "c"))) "First" (lambda (l) (cons (matter "A") (cdr l)))) "Last" (lambda (l) (list-set l 2 (matter "C")))))
   (check-equal? (work-value (work-take-back w (work-step-id (second (work-steps w))))) (map matter '("a" "b" "C")))
   (define whole (work-change (work-change (work (matter "a")) "One" (lambda (_) (matter "b"))) "Two" (lambda (_) (matter "c"))))
-  (check-true (off-because? (work-take-back whole (work-step-id (second (work-steps whole))))))
+  (check-true (off-because? (work-take-back-off whole (work-step-id (second (work-steps whole))))))
   (check-equal? (work-value (work-undo (work-undo whole))) (matter "a")))
 (test-case "whose steps Undo takes back is one setting"
   (define (both w) (work-change (work-change w "Mine" (put 'title "M")) "Helper's" (put 'open? #f) #:author helper))
@@ -61,14 +76,14 @@
   (check-equal? (labels own) '("Helper's" "Mine") "all are listed")
   (define undone (work-undo own))
   (check-equal? (work-value undone) (hash-set start 'open? #f))
-  (check-equal? (why (work-undo undone)) "Nothing to undo")
+  (check-equal? (why (work-undo-off undone)) "Nothing to undo")
   (check-equal? (work-value (work-redo undone)) (work-value own)))
 (test-case "a step of another's in the way is named, where the value is one whole"
   (define w (work-change (work-change (work 1 #:undo-wants (lambda (a) (eq? a 'person))) "Two" (lambda (_) 2)) "Three" (lambda (_) 3) #:author helper))
-  (check-equal? (why (work-undo w)) "Something later was built on it: Three, by Helper"))
+  (check-equal? (why (work-undo-off w)) "Something later was built on it: Three, by Helper"))
 (test-case "and where it set the same key"
   (define w (work-change (work-change (work start #:undo-wants (lambda (a) (eq? a 'person))) "Mine" (put 'title "M")) "Helper's" (put 'title "H") #:author helper))
-  (check-equal? (why (work-undo w)) "Something later was built on it: Helper's, by Helper"))
+  (check-equal? (why (work-undo-off w)) "Something later was built on it: Helper's, by Helper"))
 (test-case "the author is who asked"
   (define w (call-as-author helper (lambda () (work-change (work start) "Close" (put 'open? #f)))))
   (check-equal? (work-step-author (first (work-steps w))) helper))
@@ -76,11 +91,11 @@
   ;; note 1 names a person who must be there
   (define (check v) (and (equal? (hash-ref v 'about #f) "Ada") (not (hash-ref v "Ada" #f)) "Ada is still named"))
   (define w (work-change (work-change (work (hash) #:check check) "Add Ada" (put "Ada" #t)) "Write" (put 'about "Ada")))
-  (check-equal? (why (work-take-back w (work-step-id (second (work-steps w))))) "Ada is still named")
+  (check-equal? (why (work-take-back-off w (work-step-id (second (work-steps w))))) "Ada is still named")
   (check-equal? (work-value (work-undo (work-undo w))) (hash)))
 (test-case "another file: nothing of the old one is left"
   (define w (work-restart (work-change (work start) "Close" (put 'open? #f)) (hash)))
-  (check-equal? (work-value w) (hash)) (check-equal? (work-steps w) '()) (check-true (off-because? (work-undo w))))
+  (check-equal? (work-value w) (hash)) (check-equal? (work-steps w) '()) (check-true (off-because? (work-undo-off w))))
 (test-case "the differences are for a store of the program's own, forth and back"
   (define w (work-change (work start) "Several" (lambda (h) ((note 2 "B") (hash-remove ((put 'new 1) h) 'title)))))
   (define (sorted l) (sort l string<? #:key (lambda (d) (format "~a" (cadr d)))))
@@ -157,12 +172,10 @@
     (random-seed seed)
     (define w
       (for/fold ([w (work start)]) ([i 25])
-        (define r
-          (case (random 6)
-            [(0) (work-undo w)] [(1) (work-redo w)]
-            [(2) (let ([s (work-steps w)]) (if (pair? s) (work-take-back w (work-step-id (list-ref s (random (length s))))) w))]
-            [else (work-change w (format "Step ~a" i) (put (random 4) i) #:author (if (zero? (random 2)) helper 'person))]))
-        (if (work? r) r w)))
+        (case (random 6)
+          [(0) (work-undo w)] [(1) (work-redo w)]
+          [(2) (let ([s (work-steps w)]) (if (pair? s) (work-take-back w (work-step-id (list-ref s (random (length s))))) w))]
+          [else (work-change w (format "Step ~a" i) (put (random 4) i) #:author (if (zero? (random 2)) helper 'person))])))
     (define again (work-restart (work #f) (work-value w) #:steps (work->steps-data w)))
     (check-true (and (member (told again) (list (told w) (filter (lambda (t) (member t (told again))) (told w)))) #t) (format "seed ~a" seed))
     (define first-value (for/fold ([a again]) ([_ (work-steps again)]) (work-undo a)))

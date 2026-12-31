@@ -21,7 +21,7 @@
   (when enter? (headless-key! h 'enter))
   (headless-frame! h))
 (define (value b table record label) (define s (now b)) (define t (table-called s table)) (record-text s (store-thing s (record-called s t record)) (field-called s t label)))
-(define (undo! b) (move! b (lambda (w) (define r (work-undo w)) (if (work? r) r w))))
+(define (undo! b) (move! b work-undo))
 (define (press! h name) (click! (find h #:role 'button #:name name)) (headless-frame! h))
 (define (shown? h rx) (pair? (find-all h #:name rx)))
 
@@ -294,4 +294,4 @@
   (define-values (b h) (open))
   (parameterize ([current-invoker direct-invoker])
     (for ([_ 25]) (undo! b) (headless-frame! h)))
-  (check-false (work? (work-undo (signal-peek (book-state b))))))
+  (check-true (off-because? (work-undo-off (signal-peek (book-state b))))))

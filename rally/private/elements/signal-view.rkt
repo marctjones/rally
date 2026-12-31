@@ -10,7 +10,8 @@
 ;;   (signal-view mode (lambda (m) (if (eq? m 'edit) (editor) (viewer))))
 ;;
 ;; keyed-view: the elements of a list a signal holds. Each item has one element, made by (make item)
-;; the first time its key appears and kept, with its state, while the key stays. The elements are a
+;; the first time its key appears and kept, with its state, while the item stays. One that changed under its key is
+;; made again, and takes over what the person did there. The elements are a
 ;; column, or a row with #:orientation 'horizontal, that takes a column's keywords.
 ;;
 ;;   (keyed-view files (lambda (f) (file-row f)) #:key file-path #:gap 2)
@@ -23,7 +24,7 @@
 ;;
 ;; Both take the keywords of the element they make, checked against its properties; the two positional arguments are
 ;; checked here.
-(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
 (provide signal-view-type
          (rename-out [make-signal-view signal-view]) keyed-view   ; constructors, which carry their contracts
          (contract-out [signal-view? (-> any/c boolean?)]
@@ -86,11 +87,13 @@
   (define was (hash-ref keep v #f))
   (cond [(and was (eq? (car was) el)) (cdr was)]
         [else (define k (made))
-              (when was (carry-state! (cdr was) k))
-              (hash-set! keep v (cons el k))
+              (when (and k was) (carry-state! (cdr was) k))
+              (when k (hash-set! keep v (cons el k)))
               k]))
 
 ;; The element made for the value now, made on first need.
+;; A make that raises, or gives something else, is told to the invoker, once for the value. The view then keeps the child it has, or an
+;; empty one, until the next value.
 (define (signal-view-child el)
   (define v (property el 'value))
   (define data (element-data el))
@@ -98,14 +101,17 @@
     [(and (hash-has-key? data 'child) (equal? (hash-ref data 'shown) v)) (hash-ref data 'child)]
     [else
      (define keep (and (property el 'keep?) (hash-ref! data 'kept make-hash)))
+     (define before (hash-ref data 'child #f))
      (define (made)
-       (define k ((property el 'make) v))
-       (cond [(element? k) k]
-             [(not (inputs? k)) (element-error el (raise-result-error 'signal-view "(or/c element? inputs?)" k))]
-             ;; a kept child stays as it is, for its own value to come back to
-             [(or keep (not (hash-ref data 'child #f))) (inputs->element k)]
-             [else (update-element! (hash-ref data 'child) k)]))
-     (define k (if keep (kept-child el keep v made) (made)))
+       (invoke-callback #:element el #:name 'make #:default #f
+         (lambda ()
+           (define k ((property el 'make) v))
+           (cond [(element? k) k]
+                 [(not (inputs? k)) (element-error el (raise-result-error 'signal-view "(or/c element? inputs?)" k))]
+                 ;; a kept child stays as it is, for its own value to come back to
+                 [(or keep (not before)) (inputs->element k)]
+                 [else (update-element! before k)]))))
+     (define k (or (if keep (kept-child el keep v made) (made)) before (column)))
      (hash-set! data 'shown v)
      (hash-set! data 'child k)
      (unless (equal? (element-children el) (list k)) (set-children! el (list k)))

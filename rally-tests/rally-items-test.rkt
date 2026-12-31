@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Items that change (rally #137): a list view follows its data's changes by what changed, so that a
 ;; change in a long list costs a page of rows, and the rows in view and the selection stay where they are.
-(require rackunit (rename-in rackcheck [property property*]) racket/list
+(require (only-in "../rally/private/tree/invoker.rkt" current-invoker) rackunit (rename-in rackcheck [property property*]) racket/list
          (only-in "../rally/private/tree/element-author.rkt" [property el-property])
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/tree/signal.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/elements/text.rkt"  "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/choice.rkt" (only-in "../rally/private/controls/simple.rkt" checkbox) "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
@@ -421,8 +421,11 @@
   (check-equal? (element-children el) '()))
 
 (test-case "#:row: a function that gives no element, and a menu, are refused with the reason"
-  (check-exn #rx"did not give an element or inputs"
-             (lambda () (shown (list-view #:grow 1 #:source (list-source '(a)) #:row (lambda (item selected?) "a")) 200 200)))
+  (define told '())
+  (parameterize ([current-invoker (lambda (thunk default _) (with-handlers ([exn:fail? (lambda (e) (set! told (cons (exn-message e) told)) default)]) (thunk)))])
+    (shown (list-view #:grow 1 #:source (list-source '(a)) #:row (lambda (item selected?) "a")) 200 200))
+  (check-equal? (length told) 1)
+  (check-regexp-match #rx"did not give an element or inputs" (car told))
   (check-exn #rx"no menu"
              (lambda () (shown (list-view #:role 'menu #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200)))
   (check-exn #rx"#:columns"

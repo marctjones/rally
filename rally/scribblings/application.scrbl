@@ -92,7 +92,7 @@ content is and how it is read and written.
             #:write (lambda (s path) (write-file! path (lambda (out) (write-string s out))))
             #:recovery "Notes"))
 (open-document-window file (text-area notes #:on-change (lambda (s) (signal-set! notes s))))
-(set-menu-bar! (menu-bar (bar-menu "&File" (document-menu file))))
+(set-menu-bar! (menu-bar (document-menu file)))
 (offer-recovery! "Notes" (lambda (r) (document-recover! file r)))]
 
 @defproc[(document [content signal?]
@@ -149,7 +149,10 @@ A title, file or @racket[#:can-close?] that is given is used in place of the doc
 @racket[current-seconds] counts them, or @racket[#f] when there is none; and why the last try to keep one
 failed, a string, or @racket[#f]. A program shows that one, since a crash would lose the work. A program that keeps copies of its own with
 @racketidfont{slot-write!} of @racketidfont{rally/platform/recovery} gives it the stamp, so that a document made from such a copy knows whether its file has changed since.}
-@defproc[(document-menu [document document?]) list?]{New, Open, Open Recent, Save, Save As and Close, for a File menu.}
+@defproc[(document-menu [document document?] [#:title title string? "&File"]) bar-menu?]{The File menu of a @racket[menu-bar], with
+@racket[document-entries] in it.}
+@defproc[(document-entries [document document?]) (listof menu-entry?)]{New, Open, Open Recent, Save, Save As and Close, for a File menu that
+has more: @racket[(bar-menu "&File" (document-entries file) menu-separator print)].}
 @defproc[(document-action [document document?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
 
 A program with several documents in a window, or that does other things as well, calls what the actions do:

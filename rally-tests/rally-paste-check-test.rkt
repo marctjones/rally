@@ -70,7 +70,7 @@
     (define t (as-part (a-text #:styled? #t)))
     (define hl (shown t))
     (check-taken t (choose! hl t title)))
-  (define t (as-part (a-text #:menu (edit-menu))))
+  (define t (as-part (a-text #:menu (edit-entries))))
   (define hl (shown t))
   (check-taken t (choose! hl t "Paste")))
 

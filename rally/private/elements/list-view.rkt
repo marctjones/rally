@@ -47,7 +47,7 @@
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require "../base/contract.rkt" racket/list racket/set "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt"
          "../mechanisms/item-source.rkt" "../tree/drag.rkt" "../paint-kit/scroll-bar.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt"
-         (only-in "list/state.rkt" kept list-view-hold-selection!) (only-in "list/kind.rkt" list-view-role column/c columns measured? many?)
+         (only-in "list/state.rkt" kept list-view-hold-selection!) (only-in "list/kind.rkt" list-view-role column/c columns horizontal? many? measured? menu?)
          (only-in "list/rows.rkt" list-view-rows said-of-none n-rows) (only-in "list/measured.rkt" intrinsic)
          (only-in "list/geometry.rkt" list-view-top list-view-visible-rows list-view-row-rect list-view-row-at)
          (only-in "list/scroll.rkt" seen list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
@@ -106,6 +106,7 @@
                          [on-sort #f accessibility #:event (lambda (el column direction) (cons column direction))    ; as #:sorted takes it
                                   #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (or/c 'ascending 'descending) any)))]))
   #:content 'source
+  #:min-content (lambda (el) (and (not (menu? el)) (not (horizontal? el)) 0))   ; what is cut can be scrolled to, or ends in an ellipsis
   #:intrinsic intrinsic
   #:layout layout
   #:paint (lambda (el g w h)

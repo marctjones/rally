@@ -51,11 +51,15 @@ opened, with the same @racket[undo-wants], @racket[check] and @racket[limit]. It
 
 @section[#:style 'unnumbered]{Going back}
 
-@deftogether[(@defproc[(work-undo [work work?]) (or/c work? off-because?)]{}
-              @defproc[(work-redo [work work?]) (or/c work? off-because?)]{})]{The work without its last step, or with that again; or why there is none, as @racket[off-because] says
-it, such as that a later step was built on it.}
-@defproc[(work-take-back [work work?] [id exact-nonnegative-integer?] [#:dependents dependents (or/c 'refuse 'with) 'refuse]) (or/c work? off-because?)]{The work without one step,
-whoever made it and whatever came later. When later steps were built on it, it is refused and the reason names one, or with @racket['with] these go too.}
+@deftogether[(@defproc[(work-undo [work work?]) work?]{}
+              @defproc[(work-redo [work work?]) work?]{})]{The work without its last step, or with that again. Where there is none, or it can't be done, it is the same work, so
+@racket[(signal-update! state work-undo)] is always safe.}
+@defproc[(work-take-back [work work?] [id exact-nonnegative-integer?] [#:dependents dependents (or/c 'refuse 'with) 'refuse]) work?]{The work without one step,
+whoever made it and whatever came later. When later steps were built on it, it is refused, which gives the same work, or with @racket['with] these go too.}
+@deftogether[(@defproc[(work-undo-off [work work?]) (or/c #f off-because?)]{}
+              @defproc[(work-redo-off [work work?]) (or/c #f off-because?)]{}
+              @defproc[(work-take-back-off [work work?] [id exact-nonnegative-integer?] [#:dependents dependents (or/c 'refuse 'with) 'refuse]) (or/c #f off-because?)]{})]{Why
+the step back can't be made, such as that a later step was built on it, which is named, or what @racket[check] said; @racket[#f] when it can.}
 @deftogether[(@defproc[(work-undo-action [state signal?] [#:move move (-> (-> work? work?) any) (lambda (f) (signal-update! state f))]) action?]{}
               @defproc[(work-redo-action [state signal?] [#:move move (-> (-> work? work?) any) (lambda (f) (signal-update! state f))]) action?]{})]{Undo and Redo for a menu bar or a button,
 with their usual keys, for the work in @racket[state]. They say why they are off. A program that writes each change to a store gives @racket[move], which is called with the

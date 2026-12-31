@@ -242,7 +242,7 @@
           (matter 'lease) (matter 'licence)
           (row #:gap 8 (button #:key 'undo #:action (work-undo-action state)) (button #:key 'redo #:action (work-redo-action state)))
           (history-list (signal-map (lambda (w) (cons (work-history w) (work-value w))) state) #:key 'steps #:grow 1
-                        #:on-undo (lambda (step) (signal-update! state (lambda (w) (define r (work-take-back w step #:dependents 'with)) (if (work? r) r w)))))
+                        #:on-undo (lambda (step) (signal-update! state (lambda (w) (work-take-back w step #:dependents 'with)))))
           ;; what its file would hold beside the value, for whoever gets the file can read it
           (checkbox "Keep the steps in the file" #:checked? keep? #:key 'keep #:on-change (lambda (on?) (signal-set! keep? on?)))
           (text (computed (lambda ()

@@ -147,7 +147,7 @@ after the dialog goes into the function they are given.}
 (list @gui{checkable-menu-item%} @elem{@racket[action] with @racket[#:checked?]})
 (list @gui{separator-menu-item%} @racket[menu-separator])
 (list @gui{popup-menu%} @elem{the @racket[#:context-menu] of any element})
-(list @gui{append-editor-operation-menu-items} @racket[edit-menu])
+(list @gui{append-editor-operation-menu-items} @racket[edit-entries])
 (list @gui{get-file, put-file, get-directory} @elem{@racket[choose-file] with @racket['open], @racket['save] or @racket['folder]})
 (list @gui{message-box} @racket[ask-choice])
 (list @gui{the-clipboard} @elem{@racket[request-clipboard-text], @racket[set-clipboard-text!]})

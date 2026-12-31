@@ -51,7 +51,7 @@
     (for ([c (in-list items)])
       (cond
         [(menu-separator? c) (AppendMenuW popup MF_SEPARATOR 0 #f)]
-        [(submenu*? c)
+        [(submenu? c)
          (AppendMenuW popup (bitwise-ior MF_POPUP (if (submenu*-enabled? c) 0 MF_GRAYED))
                       (cast (popup-of (submenu*-items c)) _pointer _uintptr) (submenu*-label c))]
         [else (add-command! popup c)]))

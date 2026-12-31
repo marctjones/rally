@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The dock element (rally #124), headless: the tree follows the layout value, each thing a person does
 ;; is reported as an edit, panes keep their elements and the focus, and what assistive technology reads.
-(require rackunit racket/list
+(require (only-in "../rally/private/tree/invoker.rkt" current-invoker) rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/elements/dock.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
@@ -318,8 +318,11 @@
   (define d (dock #:layout (dock-layout (dock-tabs '(a))) #:pane (lambda (id) (inputs text-type "from inputs"))))
   (void (make-headless d #:theme light-theme))
   (check-equal? (property (dock-pane-element d 'a) 'text) "from inputs")
-  (check-exn #rx"element or inputs from #:pane"
-             (lambda () (make-headless (dock #:layout (dock-layout (dock-tabs '(a))) #:pane (lambda (id) 'nothing)) #:theme light-theme))))
+  (define told '())
+  (parameterize ([current-invoker (lambda (thunk default _) (with-handlers ([exn:fail? (lambda (e) (set! told (cons (exn-message e) told)) default)]) (thunk)))])
+    (make-headless (dock #:layout (dock-layout (dock-tabs '(a))) #:pane (lambda (id) 'nothing)) #:theme light-theme))
+  (check-equal? (length told) 1)
+  (check-regexp-match #rx"element or inputs from #:pane" (car told)))
 
 (test-case "every theme draws a dock, a drag's mark and all"
   (for ([th (list light-theme dark-theme high-contrast-theme)])

@@ -115,7 +115,7 @@
   (check-pred off-because? (keep-script! b (steps->script "Big job" (take done 1))))
   (check-equal? (names) '("Big job") "a name that is taken is refused"))
 
-(define (undo-one!) (move! b (lambda (w) (define r (work-undo w)) (if (work? r) r w))))
+(define (undo-one!) (move! b work-undo))
 (test-case "a script can use one that was made before it"
   (define ran (findf (lambda (d) (eq? 'big-job (done-step-command d))) (signal-peek (steps-to-pick b))))
   (keep-script! b (script-ask (steps->script "Again" (list ran)) 'record #t))

@@ -666,7 +666,7 @@
     (grid-view-select! el '(cell 1 2))
     (key! hl #\a) (key! hl #\v M)
     (check-equal? (grid-view-draft el) "ax\ny" "with its lines")
-    (root-perform! r (car (edit-menu #:commands '(paste)))) (headless-frame! hl)
+    (root-perform! r (car (edit-entries #:commands '(paste)))) (headless-frame! hl)
     (check-equal? (grid-view-draft el) "ax\nyx\ny")
     (key! hl 'escape))
   ;; the answer comes when another cell is open
