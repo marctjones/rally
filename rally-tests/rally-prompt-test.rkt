@@ -11,11 +11,12 @@
 (define app (simplify-path (build-path dir "app.rkt")))
 (define (write-app! label)
   (display-to-file #:exists 'truncate
-    (string-append "#lang racket/base\n(require rally rally/dev)\n(provide w)\n(define count (signal 0))\n(define secret 41)\n"
+    (string-append "#lang racket/base\n(require rally rally/dev)\n(provide w spinning)\n(define count (signal 0))\n(define secret 41)\n"
                    "(define (label n) (format \"" label " ~a\" n))\n"
                    "(define (panel) (column (text (signal-map (lambda (n) (label n)) count)) (button \"Add\" #:action (lambda () (signal-update! count add1)))))\n"
                    "(define-once w (open-window (reloadable 'panel (panel)) #:title \"Counter\" #:width 300 #:height 200))\n"
-                   "(define (spin) (let loop () (loop)))\n")
+                   "(define-once spinning (make-semaphore 0))\n"
+                   "(define (spin) (semaphore-post spinning) (let loop () (loop)))\n")
     app))
 (write-app! "Count")
 
@@ -84,6 +85,12 @@
   (check-equal? (ask "$1") "$1 window “Counter”")
   (check-equal? (ask ",reload") "nothing changed"))
 
+;; The program spins from a timer, and does by the time this returns: a machine that is slow, or busy with something else of the program's, is waited for.
+(define (spin-after! ms)
+  (define spinning (dynamic-require app 'spinning))
+  (let loop () (when (semaphore-try-wait? spinning) (loop)))
+  (check-equal? (ask (format "(void (call-after ~a spin))" ms)) "")
+  (check-not-false (sync/timeout 30 spinning) "it spins"))
 (define (break-soon!) (thread (lambda () (sleep 0.3) (break-thread prompt))))
 (test-case "Control-C ends an evaluation, and the program goes on"
   (break-soon!)
@@ -91,8 +98,7 @@
   (check-equal? (ask "(+ 2 2)") "4"))
 
 (test-case "Control-C ends a wait for a program that is busy, and ,stop what it is busy with"
-  (check-equal? (ask "(void (call-after 300 spin))") "")
-  (sleep 0.4)
+  (spin-after! 300)
   (break-soon!)
   (type! "(+ 3 3)")
   (check-regexp-match #rx"busy with timer" (heard-until #rx"^stopped"))
@@ -102,8 +108,8 @@
 
 (test-case ",stop ends a tight loop each time, wherever Racket had stopped it"
   (for ([_ 12])
-    (ask "(void (call-after 20 spin))")
-    (sleep 0.06)
+    (spin-after! 20)
+    (sleep 0.04)
     (check-regexp-match #rx"^ended " (ask ",stop"))))
 
 (test-case ",pick gives the element that is pressed, and the window does not get the press"
