@@ -55,6 +55,7 @@ changes nothing.
 @defproc[(paginate-text-soon [document editor-state?] [setup page-setup?]
                              [on-pages (-> (listof print-page?) any)]
                              [#:on-progress on-progress (-> (real-in 0 1) any) void]
+                             [#:on-problem on-problem (-> any/c any) raise]
                              [#:font font (or/c #f font?) #f]
                              [#:line-spacing line-spacing (>=/c 1) 1.25]
                              [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
@@ -64,7 +65,10 @@ changes nothing.
          (-> void?)]{The pages of a document, as @racket[paginate-text] gives them, made a few milliseconds at a time at the turns of the host's loop, between which windows are drawn and hear the person.
 It returns at once. @racket[on-pages] is called with the pages once all are made, and before that @racket[on-progress] now and then with how much is done, from 0
 to 1. The answer is a procedure that ends the work when it is called before then; @racket[on-pages] is not called after it. Both are for the
-@tech{interface thread}. The pages are those of @racket[document] as it was given: what is typed meanwhile is not on them.}
+@tech{interface thread}. The pages are those of @racket[document] as it was given: what is typed meanwhile is not on them.
+
+An error, as of a header's procedure, ends the work. @racket[on-problem] is called with what was raised, in place of @racket[on-pages], so that a window that shows how far the
+work is can say so. Without it the error is reported as that of any callback is.}
 
 @racketblock[
 (define stop!
@@ -128,7 +132,7 @@ A page that a program draws itself is one paragraph.
 A picture that @racket[read-picture] read from a JPEG file is in the PDF as that very file.}
 
 @defproc[(pages->pdf-soon [pages (and/c (listof print-page?) pair?)] [out output-port?] [on-done (-> any)]
-                          [#:on-progress on-progress (-> (real-in 0 1) any) void]
+                          [#:on-progress on-progress (-> (real-in 0 1) any) void] [#:on-problem on-problem (-> any/c any) raise]
                           [#:title title string? ""] [#:author author string? ""] [#:subject subject string? ""]
                      [#:language language string? ""] [#:created created (or/c #f date?) #f] [#:modified modified (or/c #f date?) #f]) (-> void?)]{Writes to
 @racket[out] the PDF that @racket[pages->pdf] makes, a page at a time at the turns of the host's loop, between which windows are drawn and hear
@@ -137,7 +141,7 @@ each take no more memory than ten. @racket[on-progress] is called after each pag
 open, for @racket[on-done] to close.
 
 The answer is a procedure that ends the work when it is called before then. Nothing is called after it, and what is in @racket[out] is not a whole
-file. An error, of a page's drawing or of @racket[out], ends the work too, and is reported as that of any callback is. All of these are called on the @tech{interface thread}.
+file. An error, of a page's drawing or of @racket[out], ends the work too: @racket[on-problem] is called with what was raised, in place of @racket[on-done]. Without it the error is reported as that of any callback is. All of these are called on the @tech{interface thread}.
 
 @racketblock[
 (define out (open-output-file "scans.pdf" #:exists 'truncate))

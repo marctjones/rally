@@ -6,6 +6,13 @@
 (provide (contract-out [paragraph-pages (listof page?)]))
 
 (define hebrew "שלום עולם. זאת פסקה שנקראת מימין לשמאל.")
+;; Its long words say where they may be divided, with soft hyphens (rally #762).
+(define divided
+  (string-replace
+   (string-append "Words that say where they may be di|vid|ed get a hy|phen where a row ends in one: in|ter|na|tion|al|i|za|tion, "
+                  "un|der|stand|ing, rep|re|sen|ta|tion, com|mu|ni|ca|tion, re|spon|si|bil|i|ty, ad|min|is|tra|tion, doc|u|men|ta|tion, "
+                  "trans|for|ma|tion, con|sid|er|a|tion and char|ac|ter|is|tics.")
+   "|" "\u00AD"))
 (define paragraphs
   (list "A heading"
         (string-append "This paragraph is long enough to wrap, so that each of its rows can be seen to stand at the start, in the middle or "
@@ -13,6 +20,7 @@
                        "click in it and select some of it: the caret and the selection stay with the letters.")
         hebrew
         "مرحبا بالعالم. تُقرأ هذه الفقرة من اليمين إلى اليسار."
+        divided
         "A short last line."))
 (define sample (string-join paragraphs "\n"))
 (define heading-at 0)
@@ -79,6 +87,15 @@
                   (expect "all start at the start" (andmap near? (map car justified) (map car at-start)) #t)
                   (expect "all but the last end at the end" (andmap near? (map cdr (drop-right justified 1)) (map cdr (drop-right at-end 1))) #t)
                   (expect "the last is as it was" (near? (cdr (last justified)) (cdr (last at-start))) #t)))
+         (check "a word divided at the end of a row has a hyphen there, and elsewhere none"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define from (caar (regexp-match-positions (regexp-quote divided) sample)))
+                  (define wide
+                    (for/list ([c (in-string divided)] [i (in-naturals from)] #:when (char=? c #\u00AD))
+                      (for/sum ([r (in-list (text-view-range-rects v i (add1 i)))]) (rect-w r))))
+                  (expect "some are drawn" (pair? (filter (lambda (w) (> w 2)) wide)) #t)
+                  (expect "most are not" (> (count (lambda (w) (< w 1)) wide) 30) #t)))
          (check "a click finds the letter it is on, however the paragraph is aligned"
                 (lambda (hl el)
                   (define v (part el 'view))

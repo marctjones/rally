@@ -105,7 +105,12 @@ impl Fonts {
 }
 
 /// shift: how far to the right of x Skia puts what the line holds (Part::unshift).
-struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64, spaces: Vec<Space>, shift: f64 }
+struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64, spaces: Vec<Space>, shift: f64, hyphen: Option<Hyphen> }
+/// The hyphen drawn where a line ends at a soft one (U+00AD): the byte of that, and the glyph. It stands for the character, whose own
+/// glyph has no width and is left out.
+#[derive(Clone, Copy)]
+struct Hyphen { at: usize, glyph: u16, width: f64 }
+impl Line { fn leaves_out(&self, at: usize, glyph: u16) -> bool { self.hyphen.is_some_and(|h| h.at == at && h.glyph != glyph) } }
 /// White space a line ends in, which Skia neither draws nor counts in the line's width: the byte it is at, and its place.
 struct Space { at: usize, x: f64, width: f64 }
 /// A tab: the byte it is at, how wide a space is in its font, and how much wider than that it is.
@@ -189,7 +194,7 @@ impl Shaped {
         let ink = (runs[5] >= 0.0).then_some(runs[5] as u32);
         for p in &mut label.places { p.y += look.drawn }
         let glyphs = Glyphs { font: look.font.clone(), ids: label.ids, places: label.places, starts: label.starts.iter().map(|s| *s as usize).collect(), text: text.to_string() };
-        let line = Line { from: 0, to: n, x: 0.0, top: 0.0, width: label.width as f64, height: look.height, baseline: look.baseline, spaces: Vec::new(), shift: 0.0 };
+        let line = Line { from: 0, to: n, x: 0.0, top: 0.0, width: label.width as f64, height: look.height, baseline: look.baseline, spaces: Vec::new(), shift: 0.0, hyphen: None };
         Some(Shaped {
             parts: Vec::new(), text: text.to_string(), styles: vec![Style { bytes: 0..n, flags: runs[4] as u32, ink, raised: 0.0, under: None }], boxes: Vec::new(), rtl: false, lines: vec![line],
             pieces: Some(glyphs.blob().map(|b| Piece { line: 0, at: 0, ink, mark: Mark::Glyphs(b) }).into_iter().collect()), justified: None,
@@ -207,6 +212,7 @@ impl Shaped {
         if width < 0.0 { ps.set_text_align(TextAlign::Left); }
         ps.set_replace_tab_characters(true);     // to spaces, once lines may break at them: a font's own tab has any width, or none
         ps.set_letter_spacing_by_css_spec(true);     // or a tab beside Arabic text cannot be made wider
+        ps.set_render_soft_hyphens(true);     // a word divided at one (U+00AD) shows it
         ps.set_text_direction(if rtl { TextDirection::RTL } else { TextDirection::LTR });
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text
             ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, Form::Any));
@@ -298,7 +304,7 @@ impl Shaped {
             b.add_text(" ");
             let mut space = b.build();
             space.layout(f32::INFINITY);
-            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0 }).collect();
+            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0, hyphen: None }).collect();
         }
         let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None,
                                   asked: Some(Asked { runs: runs.to_vec(), families: families.to_string(), width, indent, direction }) };
@@ -461,6 +467,20 @@ impl Part {
             l.shift = left - l.x - spaces;
         }
     }
+    /// The hyphens Skia adds, by line. One comes as a run of its own that says it is the soft hyphen's, at the end of the line: the last run
+    /// that says so, or in a right-to-left paragraph the first.
+    fn hyphens(&mut self, text: &str, rtl: bool) -> Vec<Option<Hyphen>> {
+        let (from, first) = (self.from, self.line);
+        let mut runs: Vec<Vec<Hyphen>> = vec![Vec::new(); self.para.line_number()];
+        self.visit(|line, i| for (g, b) in i.glyphs().iter().zip(i.utf8_starts()) {
+            let at = from + *b as usize;
+            if text[at..].starts_with('\u{AD}') { runs[line - first].push(Hyphen { at, glyph: *g, width: (i.advance_x() - i.origin().x) as f64 }) }
+        });
+        runs.iter().map(|told| {
+            let h = *if rtl { told.first() } else { told.last() }?;
+            (told.iter().filter(|o| o.at == h.at).count() > 1).then_some(h)
+        }).collect()
+    }
     /// Where the pen is at each glyph, from its run's origin, in the order of visit: line, glyph, x. What visit tells is where
     /// the glyph is drawn, and a mark is drawn away from the pen, over a letter.
     fn pens(&mut self) -> Vec<(usize, u16, f32)> {
@@ -493,6 +513,7 @@ fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], rig
             let pen = |g: usize| ps.get(g).map_or_else(|| i.positions()[g].x, |p| p.2);     // where it is drawn, for want of better
             // positions are from the run's origin, and its advance is where it ends in the paragraph
             for g in 0..gs.len() {
+                if lines[line].leaves_out(from + starts[g] as usize, gs[g]) { continue }
                 let next = if g + 1 < gs.len() { pen(g + 1) } else { i.advance_x() - x };
                 let (byte, left, w) = (from + starts[g] as usize, dx - lines[line].shift + (x + pen(g)) as f64, (next - pen(g)) as f64);
                 match all.last_mut() {
@@ -549,6 +570,7 @@ fn stop_tabs(tabs: &mut [Tab], clusters: &[Cluster]) -> bool {
 /// start each time: `bytes` has the first, and of equal spaces side by side in one run Skia is asked for one.
 fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units, text: &str, bytes: &Bytes, styles: &[Style], rtl: bool, width: f64) {
     let mut top = part.y;
+    let mut hyphens = if width < 0.0 || !text[part.from..].contains('\u{AD}') { Vec::new() } else { part.hyphens(text, rtl) };
     let metrics = part.para.get_line_metrics();
     for (n, l) in metrics.iter().enumerate() {
         let (from, to, inked) = (units.chars(start + l.start_index), units.chars(start + l.end_index), units.chars(start + l.end_excluding_whitespaces));
@@ -579,11 +601,12 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
         }
         // in right-to-left text they are at the line's left; a line of no width starts at 0, and its letters move to make room
         let before = if rtl { taken } else { 0.0 };
+        let hyphen = hyphens.get_mut(n).and_then(Option::take);     // which Skia leaves out of the line's width
         // Skia tells the left end with what Part::unshift takes off, for a line that starts with a tab, so it is worked out here
-        let x = part.x + if width < 0.0 || !rtl { 0.0 } else { (width - l.width).max(0.0) - before };
+        let x = part.x + if width < 0.0 || !rtl { 0.0 } else { (width - l.width - hyphen.map_or(0.0, |h| h.width)).max(0.0) - before };
         if width < 0.0 { part.x += before }
         for s in &mut spaces { s.x = if rtl { x + taken - s.x - s.width } else { x + l.width + s.x } }
-        lines.push(Line { from, to, x, top, width: l.width + taken, height: l.height, baseline: part.y + l.baseline, spaces, shift: 0.0 });
+        lines.push(Line { from, to, x, top, width: l.width + taken + hyphen.map_or(0.0, |h| h.width), height: l.height, baseline: part.y + l.baseline, spaces, shift: 0.0, hyphen });
         top += l.height;
     }
 }
@@ -621,14 +644,15 @@ fn cut<G>(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], just
                 let style = of(from);
                 let to = (from..i.count()).find(|g| of(*g) != style).unwrap_or(i.count());
                 let Style { flags, ink, raised, under, .. } = styles[style];
-                let first = starts[from..to].iter().min().copied().unwrap_or(0);
-                let last = starts[from..to].iter().max().copied().unwrap_or(0);
+                let kept: Vec<usize> = (from..to).filter(|g| !lines[line].leaves_out(starts[*g], gs[*g])).collect();
+                let first = kept.iter().map(|g| starts[*g]).min().unwrap_or(0);
+                let last = kept.iter().map(|g| starts[*g]).max().unwrap_or(0);
                 let end = ends.get(ends.partition_point(|e| *e <= last)).copied().unwrap_or(text.len());
                 let glyphs = Glyphs {
-                    font: i.font().clone(), ids: gs[from..to].to_vec(), text: text[first..end].to_string(), starts: starts[from..to].iter().map(|s| s - first).collect(),
-                    places: (from..to).map(|g| Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y)).collect(),
+                    font: i.font().clone(), ids: kept.iter().map(|g| gs[*g]).collect(), text: text[first..end].to_string(), starts: kept.iter().map(|g| starts[*g] - first).collect(),
+                    places: kept.iter().map(|&g| Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y)).collect(),
                 };
-                if let Some(glyphs) = make(glyphs) { out.push(Piece { line, at: first, ink, mark: Mark::Glyphs(glyphs) }) }
+                if let Some(glyphs) = (!kept.is_empty()).then(|| make(glyphs)).flatten() { out.push(Piece { line, at: first, ink, mark: Mark::Glyphs(glyphs) }) }
                 if flags & 5 != 0 {
                     let (by, wider) = moved(to - 1);
                     let (left, right) = (o.x + ps[from].x + moved(from).0, by + wider + if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });

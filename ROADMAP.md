@@ -17,14 +17,11 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.78
+## After 0.80
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Marc chose what comes next on 2026-12-31, after a review of how Rally uses Skia, a release each:
-
-1. **Drawing into the window's own memory.** On Linux, handing the finished pixels to the window takes longer than drawing them, and on Windows the window is held twice. How much can be gained is not proven, so it is measured first.
-2. **Accessible PDFs**: headings, the reading order, descriptions of pictures, links and the language, which screen readers and archives need.
+Next are **accessible PDFs** (#766), which Marc chose on 2026-12-31 after a review of how Rally uses Skia: headings, the reading order, descriptions of pictures, links and the language, which screen readers and archives need. With them bookmarks, an author and dates, and photographs that keep the size of their files (#763).
 
 After that, what is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
@@ -532,3 +529,13 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **A large picture shown small is clear, and a very large window is repainted on several cores** (#759).
 - **The language says where a mistake is**, and refuses state that is read once by a definition of several names (#756).
+
+## 0.79: three corrections in how Skia is used (released)
+
+- **Chinese and Japanese text scrolls without stopping** (#760).
+- **A photograph shows the colours that its file means** (#761).
+- **A word divided at a soft hyphen has a hyphen there** (#762).
+
+## 0.80: drawing into the window's own memory (released)
+
+- **A window on Linux is redrawn in about half the time, and is held once in memory**, on Windows too (#765).

@@ -1,6 +1,13 @@
-# After 0.78
+# From 0.79 to 0.80
 
 - **Only for a window backend of a program's own:** `popup-surfaces` has a new field before `present!`, `pixels!`; give it `#f`. `make-backend` takes `#:window-pixels!`, which may be left out (#765).
+
+# From 0.78 to 0.79
+
+Nothing has to change. Two things may look different:
+
+- **`read-picture`** gives a file with a colour profile in other colours than before, those that other programs show. A picture kept from an earlier version is not equal to the same file read again (#761).
+- **A row that ends at a soft hyphen (U+00AD)** shows one, and is wider by it (#762).
 
 # From 0.77 to 0.78
 

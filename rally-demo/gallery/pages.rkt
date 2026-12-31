@@ -68,6 +68,7 @@
   (define (write-pdf! pages)
     (define out (open-output-bytes))
     (set! stop! (pages->pdf-soon pages out #:title "Report" #:author "The library" #:language "en" #:on-progress (so-far "Writing")
+                                 #:on-problem (lambda (_problem) (signal-set! printed "The PDF could not be made"))
                                  (lambda () (signal-set! printed (format "A PDF of ~a pages, ~a KB" (length pages) (quotient (file-position out) 1024)))))))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
