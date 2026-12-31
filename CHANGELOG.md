@@ -21,7 +21,16 @@ The native libraries are new, set 22, in the release `rally-native-0.78`. Their 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.78"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.78"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. One test failed, on Windows: a page that the web page window's test shows told the test six things, and one of them never came. The test now has the page say such a thing again. It and
+  all of the Windows part were run again, and passed.
+- **The native libraries** were built for all three systems and loaded there. Their own tests ran on macOS, Linux and Windows. Drawing in bands is compared with drawing on one core, 50 times over on Linux.
+- **Every page of the gallery**, light and dark, compared with 0.77 by pixels on Linux: only pictures shown small differ. Drawn on four cores, a few half-covered pixels differ too, by 1 in 255.
+- **Speed and memory** beside 0.77, on Linux without a window. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.77.
+
+Not tried: how much several cores help on Windows, which was not measured, and in a real window on Linux; and the clear small pictures on a Mac's screen, by a person. Then all that 0.77 and the versions before it list as not tried.
 
 ## 0.77, beta (30 December 2026)
 
