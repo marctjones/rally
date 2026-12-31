@@ -4177,7 +4177,7 @@ On a page of a PDF or a printer text that is masked is text still. A mask by lig
       #:by 'lightness)))]}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
 pixels, as lines and boxes should, or are smoothed between them, as curves should. A surface starts
-@racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
+@racket['aligned]. A picture that is drawn turned has its edge smoothed in both of the first two. A mode lasts until it is set again, or until the @racket[call-with-clip] or
 @racket[call-with-translation] it was set in ends.}
 @deftogether[(@defproc[(gfx-size [g gfx?]) (values real? real?)]
               @defproc[(gfx-backing-scale [g gfx?]) (and/c real? positive?)])]{A surface's size in logical pixels, and how
