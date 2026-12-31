@@ -17,13 +17,16 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.81
+## After 0.82
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
 What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
 A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
+
+Next for drawing, in the order that Marc chose on 31 December 2026: letter shapes by language, font settings and the space between letters; the frames of moving pictures, and large photographs
+read at a smaller size; and, after drawing with a graphics card on Windows and Linux, a program's own shaders and filters.
 
 Beside the releases, without a number yet:
 
@@ -542,3 +545,8 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 
 - **A PDF says what is on its pages**: headings, which are its bookmarks too, paragraphs, lists, tables, notes, links and what pictures show, with a language, an author and dates (#766).
 - **A photograph is in a PDF as its own file** (#763), and a program hears when a page of one fails (#769).
+
+## 0.82: more of Skia for programs (released)
+
+- **Shapes that are joined, cut and asked about, many dots and triangles in one call, blend modes, a drawing seen from the side, a gradient round a point, and gradients that mix colours as they look** (#774).
+- **A packaged program in a namespace of its own can start extensions** (#768), and **a picture drawn turned has a smooth edge** (#770).
