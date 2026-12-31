@@ -23,7 +23,7 @@ The items in section 12 stayed open at the sign-off.
 
 Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
 Section 12 lists what is still open.
-Section 13 is the next expansion: designs Marc approved on 2026-12-22, none of them built. A paragraph in an
+Section 13 is the next expansion: designs Marc approved on 2026-12-22, none of them built. Section 14 is the redesign after 0.82, which Marc asked for on 2026-12-31. A paragraph in an
 earlier section that begins **Planned** says what section 13 will change there; the text around it stays true until then.
 
 ## 1. What Rally is
@@ -2868,3 +2868,137 @@ in `call-retryable` runs again, since what it did before it failed was done; an 
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
 - `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed. A door has the same rule, `(door #t)` (#527), and `door-read-only` is a name of `rally/element` too, so that
   a part that marks itself with it brings no door.
+
+## 14. The redesign after 0.82 (Marc, 2026-12-31; not built)
+
+A review of 0.81 against the leading toolkits found the engine's design sound, one idea written several times above it, inner loops
+slower than the design needs, and platform work that stops half way. Marc asked on 2026-12-31 for all of its changes, the deep
+decisions included, with no regard to programs written for earlier releases. This section is the final form that the releases of
+[ROADMAP.md](../ROADMAP.md), "The redesign", build towards. Where an earlier section says otherwise, this one governs once its
+release is out, and that release rewrites the earlier section.
+
+Decisions of earlier sections that this section ends: the promise of stable names (section 11, "The first stable release", and
+2026-12-30) is suspended until the new names stand; "nothing is added" to small controls and diagrams (section 1) no longer holds,
+by Marc's rule of 2026-12-31 that a toolkit does not leave a capability out because few would use it; a call from other code is no
+longer ended by a break (section 5); a partial repaint no longer equals a whole one to the pixel (section 6); web content may sit in a
+window through a system view (section 1 ruled it out).
+
+What stays as it is: the signal graph, `define-element` and the property table as data, display lists kept per element and sent
+once a frame, the replay check, the text model of `rally-text`, the items protocol with keys and exact scrolling, the host
+contract and its test, themes as one immutable value, contracts on a program's calls only, and the layers.
+
+Each later release builds on these final forms. A design marked open has two good forms and waits for Marc; its issues say which
+form they assume and what changes with the other.
+
+**D1. Properties are slots.** `define-element` gives each property an index at expansion time. An element holds one vector of
+slots; a slot is a value, a signal, or unset. The style resolves into a parallel vector shared by all elements of one (type,
+states, classes). `(property el 'name)` with a literal name expands to vector reads: own, style, default. A property every element has sits at the same index in every type; any other literal name is resolved once at its place of use to a number, and each type maps that number to its index. A signal in a slot is
+read when the property is read (`signal-peek`), so an element outside a root is never stale; being attached only connects the
+edge that invalidates. A type's pointer is swapped once at reload, so `latest` leaves the read path. `locals`, `style-map`,
+the catch-up on join and the `data*` bag go; a type declares `#:state (field default) ...` and gets a struct; engine extras are
+one typed struct made on demand; flags and states are fixnum masks; children are a growable vector; the context is pushed down
+the subtree (no process-wide epoch); an element holds its root, so "attached?" is constant time.
+
+**D2. One scheduling rule for signals.** Every call through the invoker and every host turn is a transaction: observers hear
+once, after it. A loop that turns inside a waiting call (a dialog's answer) tells what is pending before its first turn, and each of its turns is a transaction of its own. The graph's dynamic state (`reading`, `pending`) is module state under `dynamic-wind`, not parameters. Observers
+are kept in the order they were added. A bound property is a direct edge from signal to (element, slot), not an observer.
+`signal-ref`, `signal-peek` and `signal-observe!` raise off the interface thread; ids come from an atomic counter. Layer 1 owns
+a thread-safe queue `(call-soon thunk)`; `signal-post!` and a new `signal-post-update!` are built on it.
+
+**D3. Views: signals and two structural forms.** Open, asked of Marc 2026-12-31 (the other form is a reconciled description tree, as Humble UI and React
+have). Recommended and assumed: authors build with constructors given signals, plus `(show signal make)` for one of several
+children and `(each items #:key k make)` for a list, where `make` receives a signal of its item, so a changed item under the same
+key can never show old data. `signal-view`, `keyed-view`, `choose-child` and `each-child` become these two. Comparing `inputs`
+is internal to descriptions and reload. One `match-children` (key, then type and order) serves all callers. Structure changes run
+in a phase of their own at the start of a frame, through the invoker; `#:intrinsic` and `#:layout` are pure and call no
+program code. A control's value may be `(bind s)`: the value and the write-back as one argument, so rule 4 (an element writes
+only what it was handed for writing) holds and the hand-written write-back goes. `#lang rally` becomes a thin notation over the
+library with the same names.
+
+**D4. One command.** `command` has typed parameters, an effect (`read`, `ask`, `change`), and a reason when it is off. An action
+is a command with no parameters as a menu or a button shows it. `change-command`, `door-tool` with `door-operation`,
+`extension-command`, `document-action`, `work-undo-action` and `script` steps are entries of one command table; menus, key
+profiles, the palette, scripts, the recorder, tests and a model's tools read it.
+
+**D5. One history.** `work` is already built on the text's history; what is double is the public surface. `work` holds steps of any kind of change behind one small interface (apply, invert, map through, describe);
+a text's change set is one kind, with undo by source and author as rally-text has it. One Undo action, one list of steps, one
+format for saved steps. `work-undo` gives the same work when there is nothing to undo; the reason is on the action.
+
+**D6. One vocabulary.** `#:value` with `#:on-change` for every control with one value; `#:selection` with `#:on-select` for
+views with a selection, and the callback gets what the property takes (keys); a list's present `#:selection 'one | 'many` becomes `#:multiple?`; `#:key` is identity everywhere and an element's own
+is `#:id`; `#:shortcuts` on commands, `#:keys` only on elements; `#:label` is a string or content and the per-item function is
+`#:item-label`; every list of choices may be a signal; `tabs` takes ids, not an index.
+
+**D7. One collection, two tables.** Any view of rows takes a list, a vector, a `gen:items` value or a signal of one; paging is the
+one advanced source. `table-view` replaces list columns, tree columns and `record-table`: columns are `table-column` values
+(`#:id #:title #:width #:min-width #:resizable? #:sort-key #:align #:cell #:editor`), a cell is a string (painted, the fast
+path) or an element from a pool per column, and widths, order, hidden columns and sort are one `table-state` value reported by
+one `#:on-state`. `grid-view` stays the spreadsheet and gains optional row keys so a selection follows its data.
+
+**D8. Eleven modules, and packages.** `rally`, `rally/data`, `rally/commands`, `rally/documents`, `rally/text`, `rally/grid`,
+`rally/draw`, `rally/system`, `rally/element`, `rally/test`, `rally/dev`; `rally/language` stays for `#lang rally` and no program requires it. Packages: `rally-kit`, `rally-automation` (the door,
+its client, MCP for a shipped program), `rally-extensions` (owners' limits, sandboxed extensions, the picture worker),
+`rally-web-page`, `rally-search`, `rally-bundle`, `rally-rhombus`. The promise of stable names (2026-12-30) is suspended until
+the subtraction is done, then made again over the new names.
+
+**D9. Owners without breaks.** An owner is a label and a custodian. The invoker catches and reports; the watchdog reports a
+stall. `end-call!`, `unbroken`, `interruptible`, `hearing-breaks` and the limit for one call go. Code that must be held runs in a
+process (`rally-extensions`).
+
+**D10. Painting.** The display list per element stays the contract. A partial repaint uses the canvas's own clip and may differ
+from a whole one by one level at antialiased edges; the pin pixels, the shader round solid colours and the aliased bands go. The
+wire format is bytes with an opcode and a length for each operation, and one version number. A layer tree: scroll content,
+overlays and any element with `#:layer? #t` or a moving transform keep an image in the library (tiles for tall content); a frame
+composes layers with a transform, a clip and an opacity; the library animates a layer's transform and opacity between Racket's
+frames on its own thread. Paths and paints are interned by id.
+
+**D11. Text view.** One persistent balanced tree of paragraphs beside the rope; a node caches characters, lines, rows, height and
+its shaped pieces, and an edit rebuilds one path. Caret, hit and range rectangles are answered by the Skia library
+(`rs-caret`, `rs-hit`, `rs-range-rects`); caret and selection are painted in a layer of their own. The editor state is per view
+and holds the one selection. Every host binds one document-backed input protocol (text in a range, selection, marked range,
+replace a range, rectangle of a range, position at a point), with TSF on Windows. Words, sentences and line breaks come from ICU
+(UAX 29). The text view splits into an editor core, a fragmenter that fills regions (pages, columns, linked boxes), and a
+document view; `paginate` uses the same fragmenter.
+
+**D12. Layout.** The protocol stays (constraints down, sizes up). A child keeps a small cache of constraints to size, used in
+every mode, and a panel lays a child out once; a grid sizes rows by a dry query. An element keeps its resolved layout inputs in a
+struct rebuilt only when a `measure` property changes. A dirty element is laid out again under its last constraints and the climb
+stops when its size, natural size and minimum are unchanged. New words: a baseline as a third result of layout,
+`#:align 'baseline`, padding of one, two or four values with start and end, `margin`, `#:justify`, an `overlay` panel, grid
+tracks that know spans, `minmax` and auto-placement.
+
+**D13. Hosts.** Open, asked of Marc 2026-12-31 (the other form keeps the hosts in Racket and generates and checks their bindings). Recommended and
+assumed: a native library `rally-host` in Rust behind the existing backend contract: commands in, a ring of events out, one wake
+handle; Linux first (Wayland and X11 directly, on its own thread), then Windows with the swap chain, macOS last. The Racket
+backends stay until each native one passes `host-contract.rkt`. Until then GTK is handed a texture inside its frame clock and the
+forced Cairo renderer and the patched class table go where Rally draws on the graphics card; drawing in memory may keep Cairo, by a measurement of memory. The interface holds with the system's thread and Racket's thread apart, has no callback into Racket and no command that waits for the system, and lets a window be open without a surface, so that the experimental hosts for phones use it too.
+
+**D14. Accessibility.** The vocabulary grows: heading (with level), paragraph, document, landmarks, alert, status, figure, meter,
+scroll bar and the rest; states mixed, required, visited, modal, current; actions scroll into view, scroll by page, set scroll
+offset, realise a row; text runs carry attributes; a program's commands reach assistive technology as named actions. One bridge:
+compact node records over a C interface that the Rust side turns into AccessKit's types. The macOS pull bridge stays only if it
+wins a measurement on long texts.
+
+**D15. Input.** Routing walks down first (`#:on-preview`), then up. `capture-pointer!` and `release-pointer!`. Access keys from
+"&" in a button's or a label's text; `#:default?` and `#:cancel?` on a button, resolved by the nearest focus scope;
+`#:tab-index` or a `focus-group`. Every input event has an OS timestamp; a key event has a physical code, a repeat flag and a
+location; pens report tilt, twist and tool. Gestures are `gesture-recognizer` values that compete in an arena. A pointer-cancel event is a type of its own.
+
+**D16. Records.** `define-record ... #:key #:label` gives the kind. Value kinds for date, time, money, reference and list-of. A
+`(selection collection)` with `current`, `select!` and `change!` that a form and a table share.
+
+**D17. One kernel.** Open, asked of Marc 2026-12-31: whether Rackmac's kernel adopts Rally's commands, work and kinds, Rally takes the kernel's, or both
+stay. Recommended: Rally's are finished first (D4, D5, D16), then Rackmac adopts them, and what it needs that they lack is filed
+as Rally's requirements.
+
+**D18. Tokens and variants.** Typed references (`(role 'accent)`, `(metric 'radius-md)`, `(effect 'menu-shadow)`), a component
+tier (`button.radius`) that a subtree can override, style classes as a set or typed variants, styles keyed by the type value,
+spacing tokens, a schema for axes.
+
+**D19. Motion.** Transitions keep value and velocity; springs are physical and go on from the current state; an `animation` value
+with play, pause, reverse, seek, repeat and an end event; a scoped "with this transition"; leaving finished for overlays and
+hidden elements.
+
+**D20. Windows.** One immutable `window-attributes` value: title bar mode (system, overlay, none), drag regions, caption insets,
+always on top, opacity, minimise, backdrop. Popups always native where the host has surfaces. A `native-view` service for a
+system view in a layout. Screens have ids, names and rates, with a change event. Context menus are native on macOS.

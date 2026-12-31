@@ -23,12 +23,66 @@ A release gets its number when it is next. One that is ready does not wait for o
 
 What is left are the issues of the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26), and what people who use Rally report.
 
-A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, diagrams, themes and small controls, and the language in Rhombus's notation; their faults are corrected.
+A new idea has to pass the test in [docs/DESIGN.md](docs/DESIGN.md), "What belongs in it". Nothing is added to sandboxed extensions, more themes, and the language in Rhombus's notation; their faults are corrected. Small controls and diagrams are open again: a toolkit does not leave a capability out because few would use it (Marc, 2026-12-31).
 
 Beside the releases, without a number yet:
 
 - **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
   designer itself is an application and no part of Rally. Marc decides after the trial.
+
+## The redesign (after 0.82)
+
+A review of 0.81 against the leading toolkits (2026-12-31) found Rally's engine sound, one idea written several times above it, inner loops slower than the design needs, and work on the systems that stops half way. Marc asked the same day for all of its changes, with no regard to programs written for earlier releases. The final forms are in [docs/DESIGN.md](docs/DESIGN.md), section 14; each release below builds towards them and rewrites the sections it changes.
+
+There are 31 releases and 251 issues. Each issue says the fault or the goal, the new design, the files, how to know it is done, the measurement where speed is the point, and which model suits it (labels `model:fable`, `model:opus`, `model:sonnet`). A release keeps to one kind of change. The letters are lanes, not numbers: a release gets its number when it goes out.
+
+**What is under way stays.** 0.82 goes out as it is. Graphics card drawing on Windows and Linux is finished as it is being built, with the making of the surface and the presenting kept in the Rust library. The second release of Skia's drawing (letter shapes by language, font settings, spacing, whole words in Japanese, Chinese and Thai) builds its native side before P1 and leaves the names to T1, T5 and P12. The PDF viewer comes after A6, so that it is written once in the new names. Hosts for phones are experimental, stand beside this order and hold no release.
+
+**Three decisions are open**, asked of Marc on 2026-12-31: how views are built (signals with two list forms, or a compared tree), where the hosts live (a Rust library, or Racket with checked bindings), and whether Rackmac adopts Rally's framework. The issues assume the first of each and say what changes otherwise.
+
+Three lanes run side by side. Within a lane the order is fixed, and a release that is ready does not wait for another lane.
+
+### The core and the names
+
+- **A1** [core faults](https://github.com/marctjones/rally/milestone/110) (14 issues). Depends on nothing. The promise of stable names is suspended here.
+- **A2** [measures and tests the redesign is held to](https://github.com/marctjones/rally/milestone/111) (9 issues). After A1. No change in behaviour: the figures and tests the rest is held to, and code moved to its final folders.
+- **A3** [properties in slots](https://github.com/marctjones/rally/milestone/112) (9 issues). After A2.
+- **A4** [signals and structure](https://github.com/marctjones/rally/milestone/113) (7 issues). After A3.
+- **A5** [layout cost](https://github.com/marctjones/rally/milestone/114) (5 issues). After A3.
+- **A6** [one vocabulary and two list forms](https://github.com/marctjones/rally/milestone/115) (11 issues). After A4.
+- **A7** [one command](https://github.com/marctjones/rally/milestone/116) (9 issues). After A6.
+- **A8** [one history](https://github.com/marctjones/rally/milestone/117) (5 issues). After A7.
+- **A9** [records and the selection](https://github.com/marctjones/rally/milestone/118) (5 issues). After A7.
+- **A10** [one collection and the table](https://github.com/marctjones/rally/milestone/119) (8 issues). After A6 and A5.
+- **A11** [modules, packages and the documents](https://github.com/marctjones/rally/milestone/120) (10 issues). After A7 to A10. The promise of stable names is made again here.
+- **A12** [Rackmac on the framework](https://github.com/marctjones/rally/milestone/121) (6 issues). After A11, and after Marc's answer on one kernel. Its first issue, public names for what Rackmac takes from `rally/private`, does not wait.
+
+### Text
+
+- **T1** [text geometry from Skia, a caret layer, words from ICU](https://github.com/marctjones/rally/milestone/122) (5 issues). After A1. Its native side comes with the second release of Skia's drawing.
+- **T2** [input methods that read the document](https://github.com/marctjones/rally/milestone/123) (8 issues). After T1. Needs real input methods on each system, on GitHub's machines and by a person.
+- **T3** [the kept layout tree and one selection](https://github.com/marctjones/rally/milestone/124) (6 issues). After T1 and A3.
+- **T4** [the text view in three parts and one fragmenter](https://github.com/marctjones/rally/milestone/125) (6 issues). After T3.
+- **T5** [text extras: typography, syntax, markers, spelling, commands](https://github.com/marctjones/rally/milestone/126) (14 issues). After T3.
+
+### Drawing and the systems
+
+- **P1** [painting made plain](https://github.com/marctjones/rally/milestone/127) (8 issues). After graphics card drawing. No further drawing operation is added before its new format for a frame, so each is added once.
+- **P2** [the layer tree, composed off the interface thread](https://github.com/marctjones/rally/milestone/128) (8 issues). After P1; easier after A3.
+- **P3** [accessibility says more, through one bridge](https://github.com/marctjones/rally/milestone/129) (9 issues). After A1.
+- **P4** [input goes down and then up, with complete events](https://github.com/marctjones/rally/milestone/130) (8 issues). After A4.
+- **P5** [layout words](https://github.com/marctjones/rally/milestone/131) (7 issues). After A5.
+- **P6** [the host library, its interface, and Linux](https://github.com/marctjones/rally/milestone/132) (10 issues). Its first three issues are right under both answers and wait for nothing. The rest after P1 and Marc's answer on the hosts.
+- **P7** [the host library on Windows](https://github.com/marctjones/rally/milestone/133) (5 issues). After P6.
+- **P8** [the host library on macOS](https://github.com/marctjones/rally/milestone/134) (5 issues). After P7.
+- **P9** [windows, popups and system views](https://github.com/marctjones/rally/milestone/135) (10 issues). Menus on macOS at once; the rest after P6.
+- **P10** [controls built from shared parts, overlays, fields and tiers](https://github.com/marctjones/rally/milestone/136) (14 issues). After A6 and P5.
+- **P11** [tokens, variants and motion](https://github.com/marctjones/rally/milestone/137) (9 issues). After A3; its animation value after A4.
+- **P12** [drawing completed, and the rest of Skia](https://github.com/marctjones/rally/milestone/138) (9 issues). After P1.
+- **P13** [gestures as recogniser values that compete in an arena](https://github.com/marctjones/rally/milestone/139) (5 issues). After P4.
+- **P14** [shipping a program: signing, notarising, updating, toasts](https://github.com/marctjones/rally/milestone/140) (7 issues). At any time.
+
+**What a person notices first:** A1 corrects ten faults of the core rules. A3 to A5 make layout several times cheaper. T1 to T3 end the cost of a typed letter that the releases on typing tuned around. T2 and P3 are what people who write Chinese or Japanese, or who use a screen reader, cannot work around.
 
 ## 0.12: dependable (released)
 
