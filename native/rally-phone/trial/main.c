@@ -12,8 +12,8 @@
 #define BOOT_EXTERN extern
 #define RACKET_API_EXTERN extern
 #include "chezscheme.h"
-#include "racketcs.h"
 #include "racketcsboot.h"
+#include "racketcs.h"
 
 #define TAG "RallyTrial"
 static char files[512];            /* where the app's files are unpacked: boot/, collects/ and etc/ */

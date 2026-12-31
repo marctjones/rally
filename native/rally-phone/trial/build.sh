@@ -14,7 +14,9 @@ libs=$work/apk/lib/x86_64; mkdir -p "$libs" "$work/apk/assets" "$work/classes" "
 cc=("$ndk/x86_64-linux-android30-clang" -std=gnu11 -O2 -Wall -Wextra -fPIC -shared -Wl,-z,max-page-size=16384)
 
 "${cc[@]}" "$phone/core.c" "$phone/android/host.c" -landroid -Wl,-soname,librally_phone.so -o "$libs/librally_phone.so"
-"${cc[@]}" -Wno-unused-parameter -I"$kit/include" "$here/main.c" "$kit/lib/libracketcs.a" -llog -lz -lm -ldl -Wl,-soname,librally_trial.so -o "$libs/librally_trial.so"
+# Racket's library is compiled for a program and not for a library, so its names have to be bound here
+"${cc[@]}" -Wno-unused-parameter -I"$kit/include" "$here/main.c" "$kit/lib/libracketcs.a" -llog -lz -lm -ldl -Wl,-soname,librally_trial.so \
+  -Wl,-Bsymbolic -Wl,--exclude-libs,ALL -o "$libs/librally_trial.so"
 cp "$skia" "$libs/librally_skia.so"
 "$ndk/llvm-strip" "$libs/librally_skia.so"
 
