@@ -546,12 +546,9 @@ The issues are on the milestone [94](https://github.com/marctjones/rally/milesto
 - **A PDF says what is on its pages**: headings, which are its bookmarks too, paragraphs, lists, tables, notes, links and what pictures show, with a language, an author and dates (#766).
 - **A photograph is in a PDF as its own file** (#763), and a program hears when a page of one fails (#769).
 
-## 0.83: no freeze while typing from the start (released)
+## 0.84: no freeze while typing from the start, and windows on the graphics card everywhere (released)
 
 - **Typing on from the moment a long document opens no longer freezes** (#745): what is probably garbage is collected while somebody types, however much of it there is.
-
-## 0.84: windows on the graphics card everywhere (released)
-
 - **Windows on Linux and Windows are drawn on the graphics card where there is one** (#1044), and on the processor otherwise. It has yet to run on a real card.
 
 ## 0.82: more of Skia for programs (released)

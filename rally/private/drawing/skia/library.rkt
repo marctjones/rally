@@ -100,7 +100,7 @@
   (if (negative? (car said)) (fail "measure a path") (apply values said)))
 
 ;; words: the list; n: how many of them count
-(define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size (_pointer = #f) (_size = 0) f:-> _size)))
+(define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size f:-> _size)))
 (define (rs-paint pointer wide high stride scale words n)
   (define bad (paint pointer wide high stride scale words n))
   (check-list-read bad))

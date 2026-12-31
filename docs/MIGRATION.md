@@ -1,4 +1,4 @@
-# From 0.83 to 0.84
+# From 0.82 to 0.84
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 10, and Rally does not load one of number 9.
 - **On Linux and Windows windows are drawn on the graphics card** where there is one (#1044). Shades at edges may differ a little from those that the processor draws, so a program that compares pixels of a real window with saved ones sets `RALLY_GPU` to `off`. The headless host and pictures are as before.

@@ -206,15 +206,17 @@ pub unsafe extern "C" fn rs_encode(px: *const u8, w: c_int, h: c_int, stride: us
 }
 fn info(w: c_int, h: c_int) -> ImageInfo { ImageInfo::new((w, h), ColorType::BGRA8888, AlphaType::Premul, None) }
 
-/// Lays a display list (frame.rs) on w x h pixels, `scale` of them to a unit. rects: the damage, 4 words each, in units;
-/// none for all. -> 0, or 1 more than the word the list could not be read at. What came before it has been drawn.
+/// Lays a display list (frame.rs) on w x h pixels, `scale` of them to a unit. A list that is to change a part of them only says so
+/// itself, with a clip (operation 9). -> 0, or 1 more than the word the list could not be read at. What came before it has been drawn.
+/// # Safety
+/// px has stride x h bytes that nothing else reads or writes until this returns, and ops has len words.
 #[no_mangle]
-pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize, scale: f64, ops: *const f64, len: usize, rects: *const f64, nrects: usize) -> usize {
-    let (ops, rects) = (many(ops, len), many(rects, nrects.saturating_mul(4)));
+pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize, scale: f64, ops: *const f64, len: usize) -> usize {
+    let ops = many(ops, len);
     with(1, |s| {
         if px.is_null() || w <= 0 || h <= 0 || stride < 4 * w as usize { return Err(format!("a frame of {w} x {h} with rows of {stride} bytes")) }
         let frame = frame::Frame { px, wide: w, high: h, stride };
-        frame::paint_pixels(frame, s, scale, ops, rects, frame::bands).ok_or("Skia took no such frame".into())
+        frame::paint_pixels(frame, s, scale, ops, frame::bands).ok_or("Skia took no such frame".into())
     })
 }
 /// A PDF, written a page at a time. told: its title, structure and so on, as pdf.rs says. -> its id, which rs_pdf_end ends, or 0
