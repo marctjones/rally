@@ -17,7 +17,14 @@ The native libraries are those of 0.79, set 23.
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.80"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.80"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
-@RUN@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. Everything passed the first time.
+- **The frames compared**: what is on the screen beside what was drawn, on Linux, and no pixel differs.
+- **Speed and memory** beside 0.78, in real windows on Linux and Windows. The figures are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.79.
+
+Not tried: the speed on a computer with a real screen and graphics card, and in a large window on Windows, since the machine's screen there is small. Then all that 0.79 and the versions before it list as not tried.
 
 ## 0.79, beta (31 December 2026)
 
