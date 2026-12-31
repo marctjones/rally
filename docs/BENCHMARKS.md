@@ -73,7 +73,13 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 
 **Packaged** (`raco rally-bundle`, 11 launches): the first frame after 499 ms for the small window and 515 for the form, against 518 and 543 started with `racket` in
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
-In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
+In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. The difference is the end of the
+start (#986): Rally puts Racket's full collections off until the first pause after it, and the gallery then takes one or two of 130 to 170 ms, the last 4 to 5 s after its launch. Spread over
+30 s that is 4 to 10 ms a second; later there is nothing of the kind.
+
+**What a program at rest wakes for** (#986, the gallery on Linux, X11, 45 s from 8 s after its launch): no thread of Racket's wakes at all. One thread does twice a second, for 0.09 ms of
+processor time a second in all: that of the `blocking` library in AccessKit's connection to assistive technology, which looks every 500 ms whether to end and never does. A program whose desktop has no
+accessibility bus does not have it. On Windows the check "a window at rest sleeps" (`rally-tests/windows/win32-host-checks.rkt`) says the figure and holds a limit.
 
 ## 0.66's corrections beside 0.64, 30 December 2026
 

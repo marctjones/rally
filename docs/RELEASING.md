@@ -16,6 +16,23 @@ gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f r
 - Name every file in one run: a newer quick run of the same branch and system stops the one before it.
 - Above all for what differs between systems: windows, keys, fonts and text widths, files, processes, the sandbox.
 
+## Foreign calls against the headers
+
+After a change to a foreign function, a structure, a COM method, a message to Cocoa or a number of the system's: what the sources say of them is compiled against each system's own headers, on Linux (x86-64 and ARM64), macOS and Windows
+(both for ARM64 and x86-64). Nothing is run and no window opens. It takes about three minutes, and a full round and the native libraries' builds do the same (`foreign.yml`).
+
+```
+gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all' -f 'inputs[tests]=headers'
+```
+
+An error names the module and the line, the argument that is wrong, and what the header has: `rally/private/host/gtk/ffi.rkt:58 ... argument<3, int, rally::Int<long int> >`. The run's artifact `foreign` has the report of what
+is covered and what is not. On one's own machine, with GTK's, libsecret's, CUPS', Enchant's, SQLite's and ICU's headers:
+
+```
+racket rally-tools/foreign-check.rkt --emit linux /tmp/foreign
+cd /tmp/foreign; g++ -std=c++17 -fsyntax-only $(pkg-config --cflags gtk4 libsecret-1 enchant-2 sqlite3) linux.cpp
+```
+
 ## Before a release: the whole Linux suite
 
 The suite, the sources' own tests and the manual's test run on a cloud machine first, on the commit that is to be released. A full round does

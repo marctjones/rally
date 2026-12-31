@@ -1187,6 +1187,15 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - Foreign resources (#465): what C gives is let go of in one place, by whoever asked for it, also when something raises. What a Racket value holds goes by a
   will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. The pixels of a large one are with Skia alone once it has been drawn, and are read back for who asks (#675). Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
+- Foreign types are checked by machine (#987). Racket believes what a `_fun` says, and a wrong width, or a field at a wrong place, corrupts memory in silence. `rally-tools/foreign-check.rkt` reads the hosts' and services'
+  sources and writes, for each system, a C++ file of static assertions, which the system's compiler holds against its own headers: each function's arguments and answer, by width, sign, kind and what a pointer points to, and where "..." begins;
+  each `define-cstruct`'s size and fields; the methods of COM, by their places; the messages to Cocoa's objects; and the numbers. For that a source says things in a form that can be read:
+  a number under a header's own name (`WM_PAINT`) is the header's, and one of Rally's own has a name with a small letter or a dash;
+  a size or a place in a structure is `(define-abi-fact NAME number #:c "offsetof(...)")`, never a bare number (`rally-tests/rally-host-callbacks-test.rkt`);
+  the type of a callback that the header names is `(c-type "WNDPROC" (_fun ...))`; and a COM method has its name beside its index, `(com-call 9 'ITaskbarList3::SetProgressValue ...)`.
+  What it cannot see: whether a pointer may be null, who owns it, and a signal of GTK's, whose types stand in no declaration.
+- A wait is for an event, never for a time (#986): the loop inside a handler waits for its answer as well (`native-host-step!`, `#:also`); a dialog on Windows that is taken away gets a message, also before it shows;
+  and a clipboard that another program holds, of which Windows says nothing, is tried again on a thread beside the interface thread (`host/win32/clip-line.rkt`).
 - Events wait in `native/event-queue.rkt`, one for all three systems (#465).
 - What another program gives has a limit that is looked at before anything is copied (`native/clip-parts.rkt`, #440): `current-text-limit`, `current-picture-limit`.
 - The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
