@@ -181,6 +181,7 @@
     (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px (car (gpop-margins p))) sx left)
                           (- (+ (gdk_popup_get_position_y s) py (cadr (gpop-margins p))) sy top)))))
 
+(define (popup-pixels! p wide high) (and (gpop-open? p) (strips-pixels! (gpop-strips p) wide high)))
 (define (popup-present! p bm damage)
   (when (gpop-open? p) (show-frame! (gpop-strips p) bm damage)))
 (define (popup-close! p)
@@ -198,4 +199,4 @@
 ;; For make-backend.
 (define gtk-popups
   (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
-                  popup-present! popup-close!))
+                  popup-pixels! popup-present! popup-close!))

@@ -24,10 +24,13 @@
   (rs-encode (picture-stored p) (picture-wide p) (picture-high p) (eq? format 'jpeg)))
 
 ;; A frame's pixels are Racket's memory, which stays in its place and goes when the frame's pointer does. It is clear, or white
-;; when nothing can be seen through it. own: how many bytes that memory has, which may be more than the frame takes.
-(define (make-frame wide high scale transparent? kinds [old #f])
+;; when nothing can be seen through it. own: how many bytes that memory has, which may be more than the frame takes;
+;; 0 for memory that the host gave.
+(define (make-frame wide high scale transparent? kinds [old #f] [given #f])
   (or (and (memq 'metal kinds) (make-gpu-frame skia-backend wide high scale transparent?))
-      (make-pixel-frame wide high scale transparent? old)))
+      (if given
+          (blank! (frame skia-backend wide high scale transparent? 'pixels (car given) (cdr given) 0))
+          (make-pixel-frame wide high scale transparent? old))))
 (define (make-pixel-frame wide high scale transparent? old)
   (define stride (* 4 wide)) (define size (* stride high))
   (define there (if (and old (eq? (frame-backend old) skia-backend) (eq? (frame-kind old) 'pixels)) (frame-own old) 0))
@@ -35,10 +38,11 @@
   ;; one that follows another may be followed by a larger one, as when a window's edge is dragged
   (define room (cond [serves? there] [old (+ size (quotient size 8))] [else size]))
   (define pixels (if serves? (frame-pointer old) (malloc room 'atomic-interior)))
-  (define f (frame skia-backend wide high scale transparent? 'pixels pixels stride room))
+  (blank! (frame skia-backend wide high scale transparent? 'pixels pixels stride room)))
+(define (blank! f)
   ;; by Skia: Racket's memset goes byte by byte, 45 ms for a window of 2880 x 1800 pixels, at each step of a resize
   (define ws (make-words))
-  (put-blank! ws wide high transparent?)
+  (put-blank! ws (frame-wide f) (frame-high f) (frame-transparent? f))
   (paint-pixels f ws 1)      ; in pixels, so that no edge is left out at a scale such as 1.75
   f)
 (define (paint-pixels f ws scale)

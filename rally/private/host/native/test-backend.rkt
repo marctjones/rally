@@ -118,6 +118,7 @@
                     (lambda (t . asked) (define p (pop t asked '())) (set! pops (append pops (list p))) p)
                     (lambda (p . asked) (set-pop-asked! p asked))
                     (lambda (p) (define at (pop-place p)) (values (car at) (cadr at)))
+                    #f
                     (lambda (p bm damage) (set-pop-presents! p (keep-recent (cons (list bm damage) (pop-presents p)))))
                     (lambda (p) (set! pops (remq p pops)))))
   ;; an event, or a thunk that makes one when the loop takes it

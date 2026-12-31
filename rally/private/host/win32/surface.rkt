@@ -1,19 +1,22 @@
 #lang racket/base
 ;; What a window shows, kept in memory for Windows to copy from (layer 3): a 32-bit bitmap, its rows from the top down and its pixels
-;; premultiplied BGRA, selected into a device context of its own.
+;; premultiplied BGRA, selected into a device context of its own. The driver draws on that memory, so a frame is not copied (rally #765).
 ;;
-;;   (surface-for old frame)          a surface of the frame's size: old, or a new one in its place, with old (or #f) freed
-;;   (surface-copy! s frame damage)   copies the damaged rectangles of a frame of pixels, or all of it where damage is #f -> the RECTs
-;;                                    they are in s
+;;   (make-surface wide high)         a surface of that many pixels, which hold anything
+;;   (surface-pixels s)               its memory for a frame, as (cons pointer stride)
+;;   (surface-for old next frame)     the one that shows the frame: next when the frame was drawn on it, old when it has the frame's size, or a new one.
+;;                                    old and next may be #f. Whichever is not it goes
+;;   (surface-show! s frame damage)   -> the RECTs of the damaged rectangles, or of all of it where damage is #f. Of a frame on other memory they are copied
 ;;   (surface-argb s x y)             a pixel as (list alpha red green blue), or #f outside it (tests)
-;;   (free-surface! s)
+;;   (let-go-of-surface! s)           Windows copies from it no more; the memory goes when no frame has it
+;;   (free-surface! s)                its memory too, at once: no frame is on it that anybody uses
 ;;   (make-dib wide high)             such a bitmap alone -> (values HBITMAP pointer); the caller deletes it
 (require ffi/unsafe racket/math "ffi.rkt" "../../base/geom.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
-(provide surface-for surface-copy! surface-argb free-surface! make-dib
+(provide make-surface surface-pixels surface-for surface-show! surface-argb let-go-of-surface! free-surface! make-dib
          surface-dc surface-wide surface-high)
 
-(struct surface (dc bitmap replaced bits wide high))   ; replaced: what the context held before
+(struct surface (dc free! replaced bits wide high))   ; free!: deletes the bitmap, once; replaced: what the context held before
 
 (define (make-dib wide high)
   (define header (make-BITMAPINFOHEADER (ctype-sizeof _BITMAPINFOHEADER) wide (- high) 1 32 BI_RGB 0 0 0 0 0))
@@ -21,22 +24,31 @@
   (unless bitmap (error 'make-dib "CreateDIBSection failed: ~a" (GetLastError)))
   (values bitmap bits))
 
-(define (surface-for old f)
-  (define-values (wide high) (values (frame-wide f) (frame-high f)))
-  (cond
-    [(and old (= wide (surface-wide old)) (= high (surface-high old))) old]
-    [else
-     (when old (free-surface! old))
-     (define-values (bitmap bits) (make-dib wide high))
-     (define dc (CreateCompatibleDC #f))
-     (surface dc bitmap (SelectObject dc bitmap) bits wide high)]))
-(define (free-surface! s)
+(define (make-surface wide high)
+  (define-values (bitmap bits) (make-dib wide high))
+  (define there? #t)
+  (define (free!) (when there? (set! there? #f) (DeleteObject bitmap)))
+  (register-finalizer bits (lambda (_bits) (free!)))   ; a frame has the pointer, and may outlive the window
+  (define dc (CreateCompatibleDC #f))
+  (surface dc free! (SelectObject dc bitmap) bits wide high))
+(define (surface-pixels s) (cons (surface-bits s) (* 4 (surface-wide s))))
+(define (surface-of? s f) (and s (eq? (surface-bits s) (frame-pointer f))))
+(define (surface-for old next f)
+  (define s (cond [(surface-of? next f) next]
+                  [(and old (= (frame-wide f) (surface-wide old)) (= (frame-high f) (surface-high old))) old]
+                  [else (make-surface (frame-wide f) (frame-high f))]))
+  (when (and old (not (eq? s old))) (free-surface! old))
+  (when (and next (not (eq? s next))) (let-go-of-surface! next))
+  s)
+(define (let-go-of-surface! s)
   (SelectObject (surface-dc s) (surface-replaced s))
-  (DeleteObject (surface-bitmap s))
-  (DeleteDC (surface-dc s))
-  (void))
+  (void (DeleteDC (surface-dc s))))
+(define (free-surface! s)
+  (let-go-of-surface! s)
+  (void ((surface-free! s))))
 
-(define (surface-copy! s f damage)
+(define (surface-show! s f damage)
+  (define theirs? (not (surface-of? s f)))
   (define k (frame-scale f))
   (define-values (row stride) (values (* 4 (surface-wide s)) (frame-stride f)))
   (begin0
@@ -44,8 +56,9 @@
       (define-values (x0 y0) (values (max 0 (exact-floor (* k (rect-x d)))) (max 0 (exact-floor (* k (rect-y d))))))
       (define x1 (max x0 (min (surface-wide s) (exact-ceiling (* k (rect-right d))))))
       (define y1 (max y0 (min (surface-high s) (exact-ceiling (* k (rect-bottom d))))))
-      (for ([y (in-range y0 y1)])
-        (memcpy (surface-bits s) (+ (* y row) (* 4 x0)) (frame-pointer f) (+ (* y stride) (* 4 x0)) (* 4 (- x1 x0))))
+      (when theirs?
+        (for ([y (in-range y0 y1)])
+          (memcpy (surface-bits s) (+ (* y row) (* 4 x0)) (frame-pointer f) (+ (* y stride) (* 4 x0)) (* 4 (- x1 x0)))))
       (make-RECT x0 y0 x1 y1))
     (GdiFlush)))
 

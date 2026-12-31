@@ -105,7 +105,7 @@
              (deliver-answers!)
              (pump-bridges!)
              (without-crossings (event-take! queue)))
-   #:open-window (lambda (o) (start!) (open-window o)) #:window-present! present! #:window-size window-size #:window-scale scale-of
+   #:open-window (lambda (o) (start!) (open-window o)) #:window-pixels! window-pixels! #:window-present! present! #:window-size window-size #:window-scale scale-of
    #:window-set-title! (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
    #:window-close! close! #:window-request-frame! request-frame!
    #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled!

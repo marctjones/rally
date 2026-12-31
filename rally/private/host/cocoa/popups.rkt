@@ -85,7 +85,7 @@
 ;; For make-backend.
 (define cocoa-popups
   (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
-                  popup-present! popup-close!))
+                  #f popup-present! popup-close!))
 
 ;; What a backdrop of w's lies behind: the window, or the popup that holds the middle of it.
 (define (place-of-backdrop w b)

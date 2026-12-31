@@ -717,6 +717,11 @@ texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372)
 the window's edge does not take memory for all its pixels at each step. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
 paints all of it again in memory and goes on there.
 
+On Linux and Windows the driver draws on memory that the host gave (`window-pixels!`, and `pixels!` for a popup, #765), and the host shows it from there, so a finished frame is not copied and the window is held once. On Linux the
+nodes of GTK's drawing read their strip of it when GTK draws them (`host/gtk/strips.rkt`); on Windows it is the bitmap that Windows copies from (`host/win32/surface.rkt`). What the window shows meanwhile may have no part of a frame that is half drawn. It has none: Skia
+draws a frame in one call, and both systems ask for the picture on the thread that dispatches, never during that call. When the size changes, the old picture stays until the new frame is presented: Windows has another bitmap for the
+new one, and on Linux Cairo makes a copy for the nodes that GTK still has as their surface goes. The memory is there for as long as a frame has its pointer, also after the window is closed. A frame on other memory is copied, as before.
+
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
 The interface thread waits until that copy is scheduled, not until it is done (#432): from then on the system holds back whoever reads the surface.
@@ -1595,7 +1600,7 @@ their folders' format and where answers are kept are the application's. Things o
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
 - A window's last frame is there as strips across it, 64 pixels high or a little more, each a node of Cairo's kind in what GTK draws (`host/gtk/strips.rkt`, #709). GTK draws again what differs from what it drew before, and a drawing area's own drawing
-  counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the nodes of the strips that its damage touches. Textures would do too, but GTK's Cairo renderer copies every one of them for each frame. For that the area is of a class
+  counts as one thing, so it drew the whole window again for a letter: 10 ms in a large one. Now a frame changes the nodes of the strips that its damage touches; their pixels are the frame's own (#765). Textures would do too, but GTK's Cairo renderer copies every one of them for each frame. For that the area is of a class
   of Rally's own, a `GtkDrawingArea` in all but its snapshot function. A strip's edge lies on a whole point and a whole pixel at every scale of 120ths, so that two meet without a seam.
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.

@@ -12,7 +12,7 @@
 ;;          win32-window-composition, win32-window-scale-of
 ;;
 ;; Every handle's lifetime is explicit: a window owns its HWND, its popups (popups.rkt), one surface (surface.rkt; replaced only
-;; when the window's pixel size changes), its icon, and its
+;; when the window's pixel size changes; its bitmap also belongs to the frame drawn on it, and goes with the last of the two), its icon, and its
 ;; AccessKit adapter; close! frees them all, in that order's reverse. The process owns one window
 ;; class, one message-only window (the clipboard's owner) and the task dialog's activation context.
 ;; rally-tests/windows/win32-host-checks.rkt holds the counts to a budget.
@@ -163,7 +163,8 @@
               options                        ; the window-options it was opened with
               [icon #:mutable]               ; its HICON, or #f
               [waits #:mutable]              ; how many modal windows it waits for, disabled meanwhile
-              [secure? #:auto #:mutable])    ; a password field has the focus: no input method then
+              [secure? #:auto #:mutable]     ; a password field has the focus: no input method then
+              [next #:auto #:mutable])       ; the surface that the driver has for a frame of another size, until that is presented, or #f
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
 (define (win32-window-popups w) (popups-open (wwin-popups w)))
@@ -305,15 +306,24 @@
   (free b))
 
 ;; ---- presenting -------------------------------------------------------------------------------------
-;; Copies the damaged part of a frame of pixels into the window's surface, then has Windows repaint that part.
+;; A surface for the driver to draw on, which takes the window's place for one with the frame that is on it: until then Windows may ask for what the window shows.
+(define (window-pixels! w wide high)
+  (and (not (wwin-closed? w))
+       (call-as-atomic
+        (lambda ()
+          (when (wwin-next w) (let-go-of-surface! (wwin-next w)))
+          (set-wwin-next! w (make-surface wide high))
+          (surface-pixels (wwin-next w))))))
+;; Has Windows repaint the damaged part from the surface that the frame is on.
 (define (present! w f damage)
   (unless (wwin-closed? w)
     (call-as-atomic
      (lambda ()
        (define old (wwin-surface w))
-       (define s (surface-for old f))
+       (define s (surface-for old (wwin-next w) f))
        (set-wwin-surface! w s)
-       (define rects (surface-copy! s f (and (eq? s old) damage)))
+       (set-wwin-next! w #f)
+       (define rects (surface-show! s f (and (eq? s old) damage)))
        (show! w)
        (for ([r (in-list rects)]) (InvalidateRect (wwin-hwnd w) r 0))
        (UpdateWindow (wwin-hwnd w))))))
@@ -327,7 +337,8 @@
   (when (and hdc (wwin-surface w))
     (define r (PAINTSTRUCT-rcPaint ps))
     (BitBlt hdc (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))
-            (surface-dc (wwin-surface w)) (RECT-left r) (RECT-top r) SRCCOPY))
+            (surface-dc (wwin-surface w)) (RECT-left r) (RECT-top r) SRCCOPY)
+    (GdiFlush))   ; Windows has read the pixels before anything is drawn on them again
   (EndPaint (wwin-hwnd w) ps))
 
 ;; The pixel the window shows at device pixel (x, y), as (list a r g b), or #f (tests)
@@ -358,7 +369,9 @@
          (when (and (zero? (wwin-waits o)) (not (wwin-closed? o))) (EnableWindow (wwin-hwnd o) 1)))
        (DestroyWindow hwnd)
        (when (wwin-icon w) (DestroyIcon (wwin-icon w)) (set-wwin-icon! w #f))
-       (when (wwin-surface w) (free-surface! (wwin-surface w)) (set-wwin-surface! w #f))))))
+       (for ([s (in-list (list (wwin-surface w) (wwin-next w)))] #:when s) (let-go-of-surface! s))
+       (set-wwin-surface! w #f)
+       (set-wwin-next! w #f)))))
 
 (define (set-title! w s)
   (set-wwin-title! w s)
@@ -786,7 +799,7 @@
    #:name 'win32 #:frame-kinds '() #:start! start!
    #:event-evt (lambda () (event-queue-evt queue))
    #:pump! (lambda () (event-take! queue))
-   #:open-window open-window #:window-present! present! #:window-size window-size #:window-scale scale-of
+   #:open-window open-window #:window-pixels! window-pixels! #:window-present! present! #:window-size window-size #:window-scale scale-of
    #:window-set-title! set-title!
    #:window-close! close! #:window-request-frame! request-frame!
    #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled!
@@ -799,7 +812,7 @@
    #:window-begin-drag! hand-over-drag! #:window-answer-drag! (lambda (w action) (answer-drag! (wwin-target w) action))
    #:popups (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
                             (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
-                            popup-place! popup-position-of popup-present! popup-close!)
+                            popup-place! popup-position-of popup-pixels! popup-present! popup-close!)
    #:window-set-edited! #f #:window-set-file! #f #:window-set-dark! set-dark! #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list system-clipboard
                     (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) app-progress win32-keeper

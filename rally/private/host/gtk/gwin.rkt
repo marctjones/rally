@@ -2,7 +2,7 @@
 ;; A window as the GTK host has it (layer 3, Linux only): its widgets and what is known of it, and when it gets a frame.
 (require ffi/unsafe/atomic "ffi.rkt" "strips.rkt")
 (provide (struct-out gwin) (struct-out visit) gtk-window-widget gtk-window-input-method
-         gtk-window-draw-times scale-of window-size present! request-frame! give-frame!)
+         gtk-window-draw-times scale-of window-size window-pixels! present! request-frame! give-frame!)
 
 (struct gwin (window area im key strips   ; strips: what it shows (strips.rkt); area is their widget
               [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
@@ -35,6 +35,7 @@
   (define w (gtk_widget_get_width (gwin-area gw))) (define h (gtk_widget_get_height (gwin-area gw)))
   (if (and (positive? w) (positive? h)) (values w h) (values (gwin-w gw) (gwin-h gw))))
 
+(define (window-pixels! gw wide high) (and (not (gwin-closed? gw)) (strips-pixels! (gwin-strips gw) wide high)))
 (define (present! gw bm damage)
   (unless (gwin-closed? gw)
     (show-frame! (gwin-strips gw) bm damage)

@@ -26,11 +26,15 @@
 ;;   (window-present! h frame damage)    the drawing seam: the driver draws, the backend shows.
 ;;                                       frame (drawing/drawing-backend.rkt): at the window's scale, its
 ;;                                       pixels w*scale x h*scale; damage: rects in points changed
-;;                                       since the last present. The backend copies what it needs
-;;                                       before it returns, so the driver may draw again at once.
+;;                                       since the last present. The driver may draw again at once: of a frame
+;;                                       on other memory than window-pixels! gave, the backend copies what it needs before it returns.
 ;;                                       -> #f when the frame is a texture that was lost, and nothing was shown: the driver
 ;;                                       presents all of it again in memory. Of a frame of pixels
 ;;                                       the answer says nothing
+;;   (window-pixels! h wide high) -> (cons pointer stride) or #f     memory for the window's next frame of pixels in memory, that many wide and high, which the backend
+;;                                       shows without a copy (#765). It holds anything. It takes the place of what this gave for the window before, on which nobody
+;;                                       draws again, and is there for as long as a frame has it. What the window shows stays until the
+;;                                       frame is presented. #f, and so the field, where a backend has none: the driver takes memory of its own
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
 ;;   (window-resize! h w ht)             gives its content another size, which the driver keeps at least its smallest. Its
@@ -73,6 +77,7 @@
 ;;                                       edge, and what the pointer does over it is not the popup's
 ;;   (place! p anchor w h placement direction margins)    the same anew, when any of them changed
 ;;   (position p) -> (values x y)        where it is, without its margins; a host-popup-moved event says that it changed since
+;;   (pixels! p wide high) -> (cons pointer stride) or #f     as window-pixels!; the field is #f where a backend has none
 ;;   (present! p frame damage)           as window-present!, with transparency; the frame is the popup's own, margins and all
 ;;   (close! p)
 ;; What the pointer does over a popup comes as its window's own host-pointer and host-wheel events, in its window's
@@ -148,7 +153,7 @@
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
-(require racket/contract/base (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
+(require racket/contract/base (only-in ffi/unsafe cpointer?) (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
          "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
          (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
          (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)
@@ -159,6 +164,7 @@
 (define extent/c (and/c rational? positive?))
 (define least/c (and/c rational? (>=/c 0)))
 (define scale/c (and/c real? positive?))
+(define pixels/c (or/c #f (-> any/c exact-positive-integer? exact-positive-integer? (or/c #f (cons/c cpointer? exact-positive-integer?)))))
 (define popup-placement/c (or/c 'below 'right 'pointer))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 
@@ -220,7 +226,7 @@
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
       (host-popup-moved? v) (host-popups-dismissed? v) (host-seen? v) (host-call? v)))
 
-(struct popup-surfaces (room open! place! position present! close!))
+(struct popup-surfaces (room open! place! position pixels! present! close!))
 (define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
 
 (struct host-capabilities (os key-os native-menu-bar?) #:transparent)
@@ -228,7 +234,7 @@
   (host-capabilities os (host-os->key-os os) bar?))
 
 (struct backend (name frame-kinds start! event-evt pump!
-                 open-window window-present! window-size window-scale window-set-title! window-close!
+                 open-window window-pixels! window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
                  appearance choose-file! ask-choice!
@@ -243,7 +249,7 @@
                  capabilities)
   #:constructor-name unchecked-backend)
 (define (make-backend #:name name #:frame-kinds frame-kinds #:start! start! #:event-evt event-evt #:pump! pump!
-                      #:open-window open-window #:window-present! window-present! #:window-size window-size
+                      #:open-window open-window #:window-pixels! [window-pixels! #f] #:window-present! window-present! #:window-size window-size
                       #:window-scale window-scale #:window-set-title! window-set-title! #:window-close! window-close!
                       #:window-request-frame! window-request-frame! #:window-set-input-rect! window-set-input-rect!
                       #:window-set-input-enabled! window-set-input-enabled! #:window-set-menu-bar! window-set-menu-bar!
@@ -257,7 +263,7 @@
                       #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input!
                       #:services services #:capabilities capabilities)
   (unchecked-backend name frame-kinds start! event-evt pump!
-           open-window window-present! window-size window-scale window-set-title! window-close!
+           open-window window-pixels! window-present! window-size window-scale window-set-title! window-close!
            window-request-frame! window-set-input-rect! window-set-input-enabled!
            window-set-menu-bar! window-attach-accessibility!
            appearance choose-file! ask-choice!
@@ -326,6 +332,7 @@
      [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any/c)]
      [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any)]
      [position (-> any/c (values point/c point/c))]
+     [pixels! pixels/c]
      [present! (-> any/c frame? (listof rect?) any)]
      [close! (-> any/c any)])]
   [struct host-capabilities
@@ -361,4 +368,5 @@
          #:window-set-secure-input! (or/c #f (-> any/c boolean? any))
          #:services (listof host-service?)
          #:capabilities host-capabilities?)
+        (#:window-pixels! pixels/c)
         backend?)]))

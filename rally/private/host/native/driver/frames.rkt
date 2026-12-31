@@ -30,10 +30,14 @@
 ;; w and h are the root's whole points.
 (define (ensure-frame! nw w h s)
   (unless (frame-of? (native-window-frame nw) w h s)
-    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw)) #:old (native-window-frame nw)))))
-;; A frame for w x h points, of a kind the backend shows. old: one whose memory it may take over; a host copies what it presents.
-(define (new-frame w h s kinds #:transparent? [transparent? #f] #:old [old #f])
-  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds old))
+    (define b (native-window-backend nw))
+    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds b) #:old (native-window-frame nw) #:pixels (pixels-from (backend-window-pixels! b) (native-window-handle nw))))))
+;; A frame for w x h points, of a kind the backend shows. old: one whose memory it may take over; a host copies what it presents. pixels: #f, or a
+;; procedure that gives the backend's own memory for a frame of so many pixels, wide and high, which it need not copy
+(define (new-frame w h s kinds #:transparent? [transparent? #f] #:old [old #f] #:pixels [give (lambda (wide high) #f)])
+  (define-values (wide high) (values (pixels w s) (pixels h s)))
+  ((drawing-backend-make-frame (current-drawing-backend)) wide high s transparent? kinds old (give wide high)))
+(define ((pixels-from pixels! handle) wide high) (and pixels! (pixels! handle wide high)))
 (define (pixels v s) (inexact->exact (ceiling (* s v))))
 (define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))
 ;; Paints damage on f and presents that, by (paint f damage) and (present f damage), which answer #f when the texture f is
@@ -62,7 +66,7 @@
     (define all (rect 0 0 w h))
     (define damage (if old? (for/list ([c (in-list (cdr d))]) (rect-translate c (- x) (- y))) (list all)))
     (set-shown-frame! p
-      (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-frame-kinds backend) #:transparent? #t)) damage all
+      (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-frame-kinds backend) #:transparent? #t #:pixels (pixels-from (popup-surfaces-pixels! (backend-popups backend)) (shown-handle p)))) damage all
                          (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c x y))))
                          (lambda (f rects) ((popup-surfaces-present! (backend-popups backend)) (shown-handle p) f rects))))))
 

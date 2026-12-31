@@ -8,7 +8,7 @@
 ;;   (popups-room ps)                                those of a backend's popup-surfaces, position to close!, which take a popup
 ;;   (popup-open! ps anchor w h placement direction margins)
 ;;   (popup-place! p anchor w h placement direction margins)
-;;   (popup-position-of p) (popup-present! p frame damage) (popup-close! p)
+;;   (popup-position-of p) (popup-pixels! p wide high) (popup-present! p frame damage) (popup-close! p)
 ;;   (popups-follow! ps)                             the window has moved or its scale changed: so do they
 ;;   (popups-own? ps hwnd)                           whether hwnd is one of them
 ;;   (close-popups! ps)
@@ -17,13 +17,13 @@
 ;; All of it runs on the thread that owns the windows, in atomic mode where it calls Windows.
 (require racket/list racket/match racket/math ffi/unsafe ffi/unsafe/atomic "ffi.rkt" "displays.rkt" "surface.rkt" "pointer.rkt"
          "../native/callback.rkt" "../native/backend.rkt" "../../base/geom.rkt")
-(provide make-popups popups-room popup-open! popup-place! popup-position-of popup-present! popup-close!
+(provide make-popups popups-room popup-open! popup-place! popup-position-of popup-pixels! popup-present! popup-close!
          popups-follow! popups-own? close-popups! popups-open popup-hwnd popup-margins popup-argb)
 
 (struct popups (window hwnd scale pointer post! [open #:mutable]))   ; open: newest first
 (define (make-popups window hwnd scale pointer post!) (popups window hwnd scale pointer post! '()))
 ;; asked: what it was last placed by; x y: its corner in the window's points, without its margins; surface: #f until it is presented
-(struct popup (of hwnd [asked #:mutable] [x #:mutable] [y #:mutable] [surface #:mutable]))
+(struct popup (of hwnd [asked #:mutable] [x #:mutable] [y #:mutable] [surface #:mutable] [next #:auto #:mutable]))   ; next: as a window's (backend.rkt)
 (define (popup-margins p) (last (popup-asked p)))   ; (list left top right bottom)
 (define (popup-argb p x y) (and (popup-surface p) (surface-argb (popup-surface p) x y)))
 
@@ -130,18 +130,27 @@
   (let ([p (malloc 4 'raw)])
     (for ([b (in-list '(0 0 255 1))] [i (in-naturals)]) (ptr-set! p _uint8 i b))
     p))
+(define (popup-pixels! p wide high)
+  (and (memq p (popups-open (popup-of p)))
+       (call-as-atomic
+        (lambda ()
+          (when (popup-next p) (let-go-of-surface! (popup-next p)))
+          (set-popup-next! p (make-surface wide high))
+          (surface-pixels (popup-next p))))))
 (define (popup-present! p f damage)
   (when (memq p (popups-open (popup-of p)))
     (call-as-atomic
      (lambda ()
        (define old (popup-surface p))
-       (define s (surface-for old f))
+       (define s (surface-for old (popup-next p) f))
        (set-popup-surface! p s)
-       (surface-copy! s f (and (eq? s old) damage))
+       (set-popup-next! p #f)
+       (surface-show! s f (and (eq? s old) damage))
        (define-values (x y) (corner p))
        (when (zero? (UpdateLayeredWindow (popup-hwnd p) #f (make-POINT x y) (make-POINT (surface-wide s) (surface-high s))
                                          (surface-dc s) (make-POINT 0 0) 0 alpha-blend ULW_ALPHA))
          (log-warning "rally win32: UpdateLayeredWindow failed: ~a" (GetLastError)))
+       (GdiFlush)   ; as a window's
        (unless old (ShowWindow (popup-hwnd p) SW_SHOWNOACTIVATE)))))
   #t)
 
@@ -154,5 +163,5 @@
        (pointer-window-closes! (popups-pointer ps) (popup-hwnd p))
        (hash-remove! of-hwnd (address (popup-hwnd p)))
        (DestroyWindow (popup-hwnd p))
-       (when (popup-surface p) (free-surface! (popup-surface p)))))))
+       (for ([s (in-list (list (popup-surface p) (popup-next p)))] #:when s) (let-go-of-surface! s))))))
 (define (close-popups! ps) (for-each popup-close! (popups-open ps)))

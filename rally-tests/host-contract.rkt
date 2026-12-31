@@ -7,9 +7,10 @@
 ;;   (check-host-contract b #:clipboard? c? #:in-memory? i? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
-(require rackunit "pixels.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
+(require rackunit (only-in racket/math exact-ceiling) "pixels.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] current-text-limit clipboard-read clipboard-write clip as-text as-html as-own as-picture)
-         (only-in "../rally/private/drawing/gfx.rkt" render-picture fill-rect!))
+         (only-in "../rally/private/drawing/gfx.rkt" render-picture fill-rect!)
+         "../rally/private/drawing/drawing-backend.rkt" "../rally/private/drawing/current-backend.rkt" (submod "../rally/private/drawing/picture.rkt" stored))
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t])
@@ -136,6 +137,30 @@
     (define-values (fw fh) ((backend-window-size b) fixed))
     (check-true (and (near? fw 200) (near? fh 120)))
     (for-each close! (list nested modal owned least fixed)))
+
+  (when (backend-window-pixels! b)
+    (test-case (string-append label ": the memory it gives for a frame holds one, also after another size, and after the window (#765)")
+      (define w (open "Own memory" 120 80))
+      (define (drawn-on memory wide high)
+        (define f ((drawing-backend-make-frame (current-drawing-backend)) wide high 1 #t '() #f memory))
+        (check-eq? (frame-pointer f) (car memory))
+        (check-equal? (frame-stride f) (cdr memory))
+        (check-true (for/and ([b (in-bytes (picture-stored ((drawing-backend-read-frame (current-drawing-backend)) f)))]) (zero? b)) "it is clear")
+        f)
+      (define-values (sw sh) ((backend-window-size b) w))
+      (define s ((backend-window-scale b) w))
+      (for ([more (in-list '(0 40 0))])
+        (define-values (wide high) (values (+ more (exact-ceiling (* s sw))) (+ more (exact-ceiling (* s sh)))))
+        (define f (drawn-on ((backend-window-pixels! b) w wide high) wide high))
+        ((backend-window-present! b) w f (list (rect 0 0 sw sh)))
+        ((backend-window-present! b) w f (list (rect 5 5 10 10)))
+        (pump-all))
+      (define last-one (drawn-on ((backend-window-pixels! b) w 50 60) 50 60))
+      (close! w)
+      (pump-all)
+      (collect-garbage)
+      (check-equal? (picture-wide ((drawing-backend-read-frame (current-drawing-backend)) last-one)) 50)
+      (check-false ((backend-window-pixels! b) w 10 10) "a closed window has none")))
 
   (when (backend-popups b)
     (test-case (string-append label ": a popup goes past the window's edge, where it is told, and shows a transparent frame (#253)")
