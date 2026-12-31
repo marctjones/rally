@@ -28,7 +28,7 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_decode` | a picture file's pixels, in sRGB, whatever profile the file has. One with more than the caller allows is told apart, by its size, before there is room made for them |
 | `rs_photo` | a JPEG file as a picture for pages: a PDF gets the file's own bytes, or a new JPEG where the file is turned or its colours are not sRGB's |
 | `rs_encode` | pixels as a PNG or JPEG file |
-| `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
+| `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA); a list that changes a part only has a clip round it |
 | `rs_pdf`, `rs_pdf_page`, `rs_pdf_end` | write a PDF of display lists, a page each: each call answers the next bytes of the file, so that no more than a page's pictures are held. Its text can be searched, Arabic too. `rs_pdf` takes what the document says of itself, and the structure of all of its pages, for screen readers: headings, tables, descriptions of pictures. Operations 24 to 26 say what belongs to which part, and where links go. Bookmarks are made of the headings |
 | `rs_xps`, `rs_xps_page`, `rs_xps_end` | write such pages as an XPS document, which is what Windows prints: each call answers the next bytes of the file, so that no more than a page is held. Skia as it is built here has no XPS, so `src/xps.rs` reads the display list itself. Text is text in its own font, embedded whole; a font that may not be embedded, or one that varies and is not at its default, is drawn as outlines. Blurs, filters and letters in colours are pictures at 300 dots to the inch |
 | `rs_error` | why the last call could not |

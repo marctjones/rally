@@ -83,7 +83,7 @@
 (define (rs-encode stored wide high jpeg?) (some-or-fail "write a picture" (rs-encode* stored wide high (* 4 wide) (if jpeg? 1 0))))
 
 ;; words: the list; n: how many of them count
-(define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size (_pointer = #f) (_size = 0) f:-> _size)))
+(define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size f:-> _size)))
 (define (rs-paint pointer wide high stride scale words n)
   (define bad (paint pointer wide high stride scale words n))
   (check-list-read bad))

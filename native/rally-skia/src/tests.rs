@@ -13,8 +13,12 @@ const WHITE: f64 = 0xFFFFFFFFu32 as f64;
 struct Shot(Vec<u8>);
 impl Shot {
     fn new() -> Shot { Shot(vec![255; W * H * 4]) }
+    /// rects: the parts to draw again, 4 words each, in units; none for all. A part is the list inside a clip, as Rally sends it
     fn draw(&mut self, scale: f64, ops: &[f64], rects: &[f64]) -> usize {
-        unsafe { rs_paint(self.0.as_mut_ptr(), W as i32, H as i32, W * 4, scale, ops.as_ptr(), ops.len(), rects.as_ptr(), rects.len() / 4) }
+        let mut paint = |ops: &[f64]| unsafe { rs_paint(self.0.as_mut_ptr(), W as i32, H as i32, W * 4, scale, ops.as_ptr(), ops.len()) };
+        if rects.is_empty() { return paint(ops) }
+        // the words of the clip come before the list's: an answer that points into the list is moved back by them
+        rects.chunks_exact(4).map(|d| match paint(&[&[9.0][..], d, ops, &[12.0]].concat()) { 0 => 0, bad => bad.saturating_sub(5).max(1) }).max().unwrap_or(0)
     }
     fn of(ops: &[f64]) -> Shot { let mut s = Shot::new(); assert_eq!(s.draw(1.0, ops, &[]), 0, "{}", why()); s }
     fn at(&self, x: usize, y: usize) -> (u8, u8, u8) { let i = 4 * (x + y * W); (self.0[i], self.0[i + 1], self.0[i + 2]) }
@@ -1035,7 +1039,7 @@ fn banded(wide: usize, high: usize, scale: f64, ops: &[f64], bands: usize, on: &
     let several = std::cell::Cell::new(false);
     let mut px = on.to_vec();
     let frame = frame::Frame { px: px.as_mut_ptr(), wide: wide as i32, high: high as i32, stride: wide * 4 };
-    let bad = with(usize::MAX, |s| unsafe { frame::paint_pixels(frame, s, scale, ops, &[], |_| { several.set(true); bands }) }.ok_or("no frame".into()));
+    let bad = with(usize::MAX, |s| unsafe { frame::paint_pixels(frame, s, scale, ops, |_| { several.set(true); bands }) }.ok_or("no frame".into()));
     (px, bad, several.get())
 }
 fn picture(w: usize, h: usize, at: impl Fn(usize, usize) -> [u8; 4]) -> u32 {
@@ -1220,4 +1224,68 @@ fn a_page_of_a_pdf_and_of_xps_takes_a_drawn_hyphen() {
     let pdf = pdf_of(&[]);
     let bytes = [pdf_page(pdf, 400.0, 200.0, &text_op(id, BLACK)).unwrap(), pdf_end(pdf)].concat();
     if let Some(f) = std::env::var_os("RALLY_SKIA_PDF_SOFT") { std::fs::write(f, bytes).unwrap() }
+}
+
+#[test]
+fn each_band_has_bytes_of_its_own() {
+    // What a band may touch (frame.rs, "several cores"): its rows and its two pins. No two bands share a pixel, none has one of the
+    // first or last row but its pins, and together the rows are all that lies between those two.
+    for (wide, high) in [(8, 9), (400, 200), (1201, 803), (2880, 1800)] {
+        let frame = frame::Frame { px: std::ptr::null_mut(), wide, high, stride: wide as usize * 4 };
+        for (from, to) in [(0, high), (0, high / 2), (3, high - 2), (high / 3, high), (1, high - 1)] {
+            for n in 2..=4 {
+                let shares: Vec<frame::Share> = (0..n).map(|i| frame::Share::of(frame, from, to, i, n)).collect();
+                let mut next = from.max(1);
+                for (i, s) in shares.iter().enumerate() {
+                    let r = s.rows();
+                    assert_eq!((r.left, r.right, r.top), (0, wide, next), "bands follow one another");
+                    assert!(r.bottom >= r.top && r.top >= 1 && r.bottom <= high - 1);
+                    next = r.bottom;
+                    for p in s.pins() {
+                        assert!(p.x >= 0 && p.x < wide && (p.y == 0 || p.y == high - 1));
+                        for (j, o) in shares.iter().enumerate() { assert!(i == j || !o.pins().contains(&p), "a pin of two bands"); }
+                    }
+                }
+                assert_eq!(next, to.min(high - 1));
+            }
+        }
+    }
+}
+
+#[test]
+fn bands_draw_what_one_thread_does_where_a_clip_reaches_the_first_row_and_the_last() {
+    let (w, h) = (1200, 800);
+    let old: Vec<u8> = (0..w * h * 4).map(|i| if i % 4 == 3 { 255 } else { (i * 13) as u8 }).collect();
+    let words = shape(&[plain("Words over the edge of a band, and more of them")], 300.0, 0).0 as f64;
+    let mut inside = vec![1.0, 0.0, WHITE, 0.0, 0.0, 1200.0, 800.0];
+    for i in 0..30 {
+        let (x, y) = (i as f64 * 39.3, i as f64 * 27.1 - 5.0);
+        inside.extend([2.0, 0.0, 0xA03366CCu32 as f64, x, y, 150.5, 71.3, 14.0, 3.0, 0.0, RED, 3.0, x, 0.0, 1199.0 - x, 800.0, 7.0, words, -1.0, x, y, BLACK]);
+    }
+    inside.extend([vec![20.0, 600.0, 400.0, 17.0, 1.2, 0.9], vec![2.0, 0.0, 0xC0008000u32 as f64, -500.0, -390.0, 1000.0, 780.0, 40.0], vec![12.0]].concat());
+    inside.extend(masked(1.0, &oval([0.0, 0.0], 0.0, 0.0)));
+    // clips whose bounds are the frame's first row, its last, both, and a column from the top to the bottom
+    for clip in [[0.0, 0.0, 1200.0, 800.0], [0.0, 0.0, 1200.0, 1.0], [0.0, 799.0, 1200.0, 1.0], [500.0, 0.0, 3.5, 800.0], [0.5, 0.5, 1199.0, 799.0]] {
+        let o = [&[9.0][..], &clip, &inside, &[12.0]].concat();
+        for scale in [1.0, 1.5] {
+            let (one, bad, _) = banded(w, h, scale, &o, 1, &old);
+            assert_eq!(bad, 0, "{}", why());
+            for n in [2, 3, 4] {
+                let (many, bad, _) = banded(w, h, scale, &o, n, &old);
+                assert_eq!(bad, 0);
+                let apart: Vec<u8> = one.iter().zip(&many).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 0).collect();
+                assert!(apart.iter().all(|d| *d == 1) && apart.len() < w * h * 4 / 200, "{n} bands at {scale} in {clip:?}: {} bytes, by {:?}", apart.len(), apart.iter().max());
+            }
+        }
+    }
+}
+
+#[test]
+fn bands_many_times_over_draw_the_same() {
+    // threads that reached into one another's rows would show as a frame that differs from run to run
+    let ops = everything();
+    let (w, h) = (1200, 800);
+    let old = vec![255u8; w * h * 4];
+    let first = banded(w, h, 1.25, &ops, 4, &old).0;
+    for _ in 0..50 { assert!(banded(w, h, 1.25, &ops, 4, &old).0 == first); }
 }

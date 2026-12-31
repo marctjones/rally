@@ -38,11 +38,11 @@
 //! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. A colour is 0xAARRGGBB.
 use crate::{text::{Mark, Shaped}, State};
 use skia_safe::{
-    annotate, pdf, canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
+    annotate, pdf, canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, Bitmap, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
     MipmapMode, Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
 };
-use std::{collections::HashMap, panic, sync::OnceLock, thread};
+use std::{collections::HashMap, ffi::c_void, panic, sync::OnceLock, thread};
 
 /// What a list is drawn on. Blur differs: pixels in memory are blurred at a reduced size, and paper gets the tint alone.
 #[derive(Clone, Copy, PartialEq)]
@@ -87,21 +87,73 @@ fn laid(c: &Canvas, s: &mut Held, scale: f64, ops: &[f64], part: Option<&[f64]>,
 // A large part of a frame in memory is drawn in bands of whole rows, a thread each, which all play the whole list, each in a clip of
 // its own: most of the time goes into filling pixels and not into reading the list. The pixels are the ones that a single
 // thread draws, since a clip here leaves no trace (see below), but for a shade of 1 in 255 in some that an edge covers in part.
+//
+// Every band draws on a canvas over the whole frame, because Skia reckons a smoothed edge from where the canvas's bounds cut the shape:
+// on a canvas of its own rows a band's slanted line had other pixels, by up to 24 in 255. So the threads share the frame's memory,
+// and what keeps them apart is which bytes each one touches (rally #781):
+//
+//   the nth of n bands   its rows, top..bottom, and of the frame's first row and of its last the one pixel at x = n (Share::pins),
+//                        which it reads, lets Skia draw on and then writes back
+//   the first and last row   no band's: they are drawn afterwards, on this thread, when the others are done
+//
+// A band's canvas is made from the frame's address (Share::canvas), and Skia writes only inside the clip that the band lays round each
+// drawing: its rows and those two pixels. The library's own code reads and writes the two pixels through the address as well. No slice
+// or other reference to the frame's bytes exists while the threads run, so none can cover a byte that another thread writes.
 
 /// A frame in memory: BGRA, premultiplied
 #[derive(Clone, Copy)]
 pub struct Frame { pub px: *mut u8, pub wide: i32, pub high: i32, pub stride: usize }
 impl Frame {
-    /// draw on its canvas. None when Skia takes no such frame
+    fn all(&self) -> IRect { IRect::from_wh(self.wide, self.high) }
+    /// Draws on its canvas, on one thread. None when Skia takes no such frame
     /// # Safety
-    /// px has stride x high bytes. Threads that do this at once draw on pixels of their own each.
+    /// px has stride x high bytes, and nothing else reads or writes them meanwhile.
     unsafe fn on<T>(&self, draw: impl FnOnce(&Canvas) -> T) -> Option<T> {
         let bytes = std::slice::from_raw_parts_mut(self.px, self.stride * self.high as usize);
         surfaces::wrap_pixels(&crate::info(self.wide, self.high), bytes, self.stride, None).map(|mut s| draw(s.canvas()))
     }
 }
+
+/// A band's part of a frame that several threads draw on at once: the nth, with the rows top..bottom.
+#[derive(Clone, Copy)]
+pub struct Share { frame: Frame, nth: i32, top: i32, bottom: i32 }
+impl Share {
+    /// The nth of n bands of the rows from..to. The first row of a frame and its last are in no band, and there are no more bands than
+    /// the frame has pixels in a row, so that each has its own in those two rows.
+    pub fn of(frame: Frame, from: i32, to: i32, nth: i32, n: i32) -> Share {
+        let (from, to) = (from.max(1), to.min(frame.high - 1));
+        let row = |i: i32| from + ((to - from) as i64 * i as i64 / n as i64) as i32;
+        Share { frame, nth, top: row(nth), bottom: row(nth + 1) }
+    }
+    pub fn rows(&self) -> IRect { IRect::new(0, self.top, self.frame.wide, self.bottom) }
+    /// The pixels outside its rows that are this band's: they give a region the bounds of the whole frame (Clip::pins).
+    pub fn pins(&self) -> [IPoint; 2] { [(self.nth, 0).into(), (self.nth, self.frame.high - 1).into()] }
+    /// The ends of its own first row, which do the same from left to right
+    fn ends(&self) -> [IPoint; 2] { [(0, self.top).into(), (self.frame.wide - 1, self.top).into()] }
+    /// What one of its pins or a pixel of its rows holds; and then it holds `new`. None for any other pixel.
+    /// # Safety
+    /// As Frame::on, but for the bytes that are this band's (see above): other threads may be at the rest.
+    unsafe fn pin(&self, p: IPoint, new: Option<[u8; 4]>) -> Option<[u8; 4]> {
+        if !(self.pins().contains(&p) || self.rows().contains(p)) || p.x >= self.frame.wide { return None }
+        // SAFETY: inside the frame, and a pin of this band or in its rows, which no other thread reads or writes. Through the address: no
+        // reference is made
+        let at = self.frame.px.add(p.y as usize * self.frame.stride + 4 * p.x as usize) as *mut [u8; 4];
+        let held = at.read();
+        if let Some(new) = new { at.write(new); }
+        Some(held)
+    }
+    /// A canvas over the whole frame, made from its address alone. None when Skia takes no such frame
+    /// # Safety
+    /// As Frame::on, but for the bytes that are this band's; what is drawn must be clipped to them (Clip::band).
+    unsafe fn canvas<T>(&self, draw: impl FnOnce(&Canvas) -> T) -> Option<T> {
+        let mut pixels = Bitmap::new();
+        if !pixels.install_pixels(&crate::info(self.frame.wide, self.frame.high), self.frame.px as *mut c_void, self.frame.stride) { return None }
+        Canvas::from_bitmap(&pixels, None).map(|c| draw(&c))
+    }
+}
+
 /// What goes to another thread. The threads only read what they share, whose counts of references Skia keeps in one step each, and the
-/// caller waits for them inside the library's lock.
+/// caller waits for them inside the library's lock. Of the frame each has bytes of its own (Share).
 struct Across<T>(T);
 unsafe impl<T> Send for Across<T> {}
 impl<T> Across<T> { fn get(self) -> T { self.0 } }
@@ -117,22 +169,21 @@ const LEAST: usize = 4_000_000;
 
 /// paint for a frame in memory, in as many bands as `bands` says for the count of pixels it may change. None: Skia took no such frame
 /// # Safety
-/// As Frame::on
-pub unsafe fn paint_pixels(f: Frame, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], bands: impl Fn(usize) -> usize) -> Option<usize> {
-    if !rects.is_empty() { return f.on(|c| paint(c, s, scale, ops, rects, On::Pixels)) }
-    let all = IRect::from_wh(f.wide, f.high);
+/// px has stride x high bytes, which nothing else reads or writes until this returns.
+pub unsafe fn paint_pixels(f: Frame, s: &mut State, scale: f64, ops: &[f64], bands: impl Fn(usize) -> usize) -> Option<usize> {
+    let all = f.all();
     let split = prepare(s, scale, ops, On::Pixels).and_then(|t| t.apart(all)).map(|(b, pixels)| (b, bands(pixels) as i32));
     let Some((b, n)) = split.filter(|(b, n)| *n > 1 && f.wide >= 2 * n && b.height() >= 4 * n) else {
+        // SAFETY: the caller's word, and this thread alone draws
         return f.on(|c| laid(c, &mut Held::own(s), scale, ops, None, On::Pixels, None))
     };
-    // The first row and the last come after the bands, which borrow pixels of them (Clip::pins)
-    let (top, bottom) = (b.top.max(1), b.bottom.min(f.high - 1));
-    let row = |i: i32| top + ((bottom - top) as i64 * i as i64 / n as i64) as i32;
     let (texts, images) = (&s.texts, &s.images);
-    let draw = |shown: IRect, nth: Option<i32>| unsafe {
-        f.on(|c| laid(c, &mut Held { texts, images, layers: None }, scale, ops, None, On::Pixels, Some(Clip { shown, band: nth.map(|n| (n, shown.top, all)) })))
+    let band = |i: i32| {
+        let share = Share::of(f, b.top, b.bottom, i, n);
+        // SAFETY: the caller's word for the frame; of it this thread touches the bytes of the ith band, which are no other band's, and
+        // everything drawn is inside Clip::band
+        unsafe { share.canvas(|c| laid(c, &mut Held { texts, images, layers: None }, scale, ops, None, On::Pixels, Some(Clip::band(share)))) }
     };
-    let band = |i: i32| draw(IRect::new(0, row(i), f.wide, row(i + 1)), Some(i));
     let mut bad = thread::scope(|scope| {
         let others: Vec<_> = (1..n).map(|i| {
             let work = Across(&band);
@@ -142,7 +193,14 @@ pub unsafe fn paint_pixels(f: Frame, s: &mut State, scale: f64, ops: &[f64], rec
         // one that could not be started is drawn here
         others.into_iter().map(|(i, t)| match t { Ok(t) => t.join().map_or_else(|e| panic::resume_unwind(e), Across::get), Err(_) => band(i) }).fold(first, |a, b| a.max(b))
     });
-    for y in [0, f.high - 1] { if b.top <= y && y < b.bottom { bad = bad.max(draw(IRect::new(0, y, f.wide, y + 1), None)); } }
+    // The first row and the last, of which the bands had a pixel each: the threads are over, and the frame is this thread's again
+    for y in [0, f.high - 1] {
+        if b.top <= y && y < b.bottom {
+            let row = Clip { shown: IRect::new(0, y, f.wide, y + 1), share: None };
+            // SAFETY: the caller's word, and this thread alone draws
+            bad = bad.max(f.on(|c| laid(c, &mut Held { texts, images, layers: None }, scale, ops, None, On::Pixels, Some(row))));
+        }
+    }
     bad
 }
 
@@ -382,19 +440,30 @@ pub fn dashed(path: Path, p: &Paint, dashes: Option<PathEffect>) -> (Path, Paint
 // where that reaches past it: for a smoothed edge as a region with the same bounds as the whole canvas, by way of the pixels at
 // two of its corners (or others: Clip::pins), which get back what they held. The GPU and paper have the canvas's own clip, and None here.
 
-/// A clip in a canvas's pixels. band: which of the bands this is that are drawn at once, its first row, and the whole frame.
+/// A clip in a canvas's pixels. share: for one of the bands that are drawn at once, while what it draws on is the frame itself and
+/// no layer of the band's own.
 #[derive(Clone, Copy)]
-struct Clip { shown: IRect, band: Option<(i32, i32, IRect)> }
+struct Clip { shown: IRect, share: Option<Share> }
 impl Clip {
-    fn all(c: &Canvas) -> Clip { Clip { shown: whole(c), band: None } }
+    fn all(c: &Canvas) -> Clip { Clip { shown: whole(c), share: None } }
+    fn band(share: Share) -> Clip { Clip { shown: share.rows(), share: Some(share) } }
     fn none(self) -> Clip { Clip { shown: IRect::new_empty(), ..self } }
-    /// Pixels that give a region the bounds of all the canvas. Those of a band are no other's: a pixel of the frame's first row and one of
-    /// its last, which no band draws, and the ends of its own first row. In a layer all pixels are the band's. Nothing else gives a canvas other
-    /// bounds than the frame's in a band (Survey::apart).
+    /// For what is drawn on a layer inside the clip: the layer's pixels are its thread's own.
+    fn on_layer(self) -> Clip { Clip { share: None, ..self } }
+    /// Pixels that give a region the bounds of all the canvas: two of its corners. Those of a band are no other's: its pixel of the
+    /// frame's first row and of its last, and the ends of its own first row.
     fn pins(&self, all: IRect) -> Vec<IPoint> {
-        match self.band {
-            Some((nth, top, frame)) if frame == all => vec![(nth, all.top).into(), (nth, all.bottom - 1).into(), (all.left, top).into(), (all.right - 1, top).into()],
-            _ => vec![(all.left, all.top).into(), (all.right - 1, all.bottom - 1).into()],
+        match self.share {
+            Some(share) => [share.pins(), share.ends()].concat(),
+            None => vec![(all.left, all.top).into(), (all.right - 1, all.bottom - 1).into()],
+        }
+    }
+    /// What a pin holds; and then it holds `new`.
+    fn pixel(&self, c: &Canvas, p: IPoint, new: Option<[u8; 4]>) -> Option<[u8; 4]> {
+        match self.share {
+            // SAFETY: Share::canvas's, which made the canvas that this clip is laid on
+            Some(share) => unsafe { share.pin(p, new) },
+            None => pixel(c, p, new),
         }
     }
 }
@@ -408,11 +477,12 @@ fn narrowed(c: &Canvas, clip: Clip, by: Option<Rect>) -> Clip {
 /// The pixels that something drawn in b may change.
 fn reach(c: &Canvas, b: Rect) -> IRect { c.local_to_device_as_3x3().map_rect(b).0.with_outset((2.0, 2.0)).round_out() }
 
-/// What to go back to after a clip was laid: the canvas's saves, and what the pins held.
-struct Cut { saves: usize, pins: Vec<(IPoint, [u8; 4])> }
+/// What to go back to after a clip was laid: the canvas's saves, and what the pins held, with the clip that knows whose they are.
+struct Cut { saves: usize, pins: Vec<(IPoint, [u8; 4])>, of: Option<Clip> }
+impl Cut { fn none(c: &Canvas) -> Cut { Cut { saves: c.save_count(), pins: Vec::new(), of: None } } }
 /// Lays the clip round something that is drawn in b. None when nothing of that is inside it.
 fn cut(c: &Canvas, clip: Option<Clip>, b: Rect, smooth: bool) -> Option<Cut> {
-    let mut cut = Cut { saves: c.save_count(), pins: Vec::new() };
+    let mut cut = Cut { of: clip, ..Cut::none(c) };
     let Some(clip) = clip else { return Some(cut) };
     let all = whole(c);
     let b = IRect::intersect(&reach(c, b), &all)?;
@@ -422,7 +492,7 @@ fn cut(c: &Canvas, clip: Option<Clip>, b: Rect, smooth: bool) -> Option<Cut> {
     if smooth {
         for p in clip.pins(all) {
             if clip.shown.contains(p) { continue }
-            if let Some(held) = pixel(c, p, None) {
+            if let Some(held) = clip.pixel(c, p, None) {
                 cut.pins.push((p, held));
                 shown.op_rect(IRect::from_xywh(p.x, p.y, 1, 1), skia_safe::region::RegionOp::Union);
             }
@@ -434,9 +504,9 @@ fn cut(c: &Canvas, clip: Option<Clip>, b: Rect, smooth: bool) -> Option<Cut> {
 }
 fn mend(c: &Canvas, cut: Cut) {
     c.restore_to_count(cut.saves);
-    for (p, held) in cut.pins { pixel(c, p, Some(held)); }
+    if let Some(clip) = cut.of { for (p, held) in cut.pins { clip.pixel(c, p, Some(held)); } }
 }
-/// What a pixel of the canvas, or of the layer being drawn, holds; and then it holds `new`.
+/// What a pixel of the canvas, or of the layer being drawn, holds; and then it holds `new`. For a canvas that one thread draws on.
 fn pixel(c: &Canvas, p: IPoint, new: Option<[u8; 4]>) -> Option<[u8; 4]> {
     let top = c.access_top_layer_pixels()?;
     let (x, y) = (usize::try_from(p.x - top.origin.x).ok()?, usize::try_from(p.y - top.origin.y).ok()?);
@@ -494,7 +564,7 @@ impl<'a> Mask<'a> {
         if self.light { p.set_color_filter(luma_color_filter::new()); }
         c.save_layer(&SaveLayerRec::default().bounds(&self.layer(on)).paint(&p));
         if on == On::Paper { c.clip_rect(self.b, ClipOp::Intersect, true); }
-        let read = play(c, s, &mut Reader { ops: self.ops, at: 0 }, on, clip, edges, &mut 0);
+        let read = play(c, s, &mut Reader { ops: self.ops, at: 0 }, on, clip.map(Clip::on_layer), edges, &mut 0);
         c.restore();
         read
     }
@@ -590,14 +660,14 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 within(clip, b, true, &|| { c.draw_path(&path, &p); });
             }
             19 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut::none(c), picture: false, mask: None });
                 c.save();
                 let path = read_path(r)?;
                 c.clip_path(&path, ClipOp::Intersect, true);
                 if let Some(all) = clip { clip = Some(narrowed(c, all, Some(*path.bounds()))); }
             }
             20 => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut::none(c), picture: false, mask: None });
                 c.save();
                 let o = r.take(5)?;
                 c.translate(point(o[0], o[1]));
@@ -653,7 +723,7 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 within(clip, b.with_outset((far, far)), true, &|| { c.draw_round_rect(b, q, q, &p); });
             }
             op @ (9 | 10) => {
-                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), pins: Vec::new() }, picture: false, mask: None });
+                open.push(Open { edges, clip, cut: Cut::none(c), picture: false, mask: None });
                 c.save();
                 if op == 10 { let o = r.take(2)?; c.translate(point(o[0], o[1])); }
                 else {
@@ -669,18 +739,18 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 // where none of it shows, what is in it is read and passed over
                 let held = cut(c, clip, b, true);
                 let shows = held.is_some();
-                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), pins: Vec::new() }), picture: true, mask: None });
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut::none(c)), picture: true, mask: None });
                 if shows { c.save_layer_alpha_f(b, a.clamp(0.0, 1.0)); }
-                clip = clip.map(|all| if shows { narrowed(c, all, Some(b)) } else { all.none() });
+                clip = clip.map(|all| if shows { narrowed(c, all, Some(b)).on_layer() } else { all.none() });
             }
             23 => {
                 let m = Mask::read(r)?;
                 let held = cut(c, clip, m.b, true);
                 let shows = held.is_some();
-                open.push(Open { edges, clip, cut: held.unwrap_or(Cut { saves: c.save_count(), pins: Vec::new() }), picture: true, mask: shows.then_some(m) });
+                open.push(Open { edges, clip, cut: held.unwrap_or(Cut::none(c)), picture: true, mask: shows.then_some(m) });
                 if shows { c.save_layer(&SaveLayerRec::default().bounds(&m.layer(on))); }
                 if shows && on == On::Paper { c.save(); c.clip_rect(m.b, ClipOp::Intersect, true); }
-                clip = clip.map(|all| if shows { narrowed(c, all, Some(m.b)) } else { all.none() });
+                clip = clip.map(|all| if shows { narrowed(c, all, Some(m.b)).on_layer() } else { all.none() });
             }
             12 => {
                 let g = open.pop()?;
