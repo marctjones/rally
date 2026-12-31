@@ -33,7 +33,7 @@
     (define linux (skia-texts "aarch64-unknown-linux-gnu"))
     (define windows (skia-texts "x86_64-pc-windows-msvc"))
     (check-equal? (remove* linux mac) '("LICENSE.spider-symbol"))
-    (check-equal? (remove* linux windows) '("LICENSE.expat"))))
+    (check-equal? (remove* linux windows) '("LICENSE.d3d12-memory-allocator" "LICENSE.expat" "LICENSE.spirv-cross"))))
 
 (test-case "a packaged program has the texts of what went into it"
   (display-lines-to-file (list "#lang racket/base" (format "~s" `(require (file ,(path->string (simplify-path main)))))) (build-path dir "tried.rkt"))

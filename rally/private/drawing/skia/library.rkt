@@ -17,7 +17,7 @@
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
  rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem
- rs-card-open rs-card-frame rs-card-paint rs-card-read rs-card-show rs-card-shown rs-card-present rs-card-unpresent rs-card-forget rs-card-close rs-card-kept)
+ rs-card-open rs-card-name rs-card-frame rs-card-paint rs-card-read rs-card-show rs-card-shown rs-card-present rs-card-unpresent rs-card-forget rs-card-close rs-card-kept)
 
 (define-built-file built
   (string-append "../../../../native/rally-skia/target/release/" (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia"
@@ -134,6 +134,8 @@
 (define (find-off-mac name type) (and (memq (system-type 'os*) '(linux windows)) (find name type)))
 (define card-open (find-off-mac "rs_card_open" (_fun _pointer _bool f:-> _int)))
 (define (rs-card-open load any?) (= 1 (card-open load any?)))
+(define card-name (find-off-mac "rs_card_name" (_fun (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
+(define (rs-card-name) (call-as-atomic (lambda () (bytes->string/utf-8 (card-name) #\?))))
 (define rs-card-frame (find-off-mac "rs_card_frame" (_fun _int _int f:-> _uint32)))   ; 0 when there is none
 (define card-paint (find-off-mac "rs_card_paint" (_fun _uint32 _double _f64vector _size f:-> _size)))
 (define (rs-card-paint id scale words n)

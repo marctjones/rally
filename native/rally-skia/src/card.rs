@@ -4,7 +4,7 @@
 //!
 //! A frame is a texture that stays, drawn on by damage. What the host shows of it is a copy, since what the system has may not change: there are a
 //! few, and one that comes free is brought up to date by what changed since it was last shown.
-use crate::{frame, info, many, with};
+use crate::{frame, info, keep, many, with};
 use skia_safe::{canvas::SrcRectConstraint, gpu::{self, DirectContext}, BlendMode, IRect, Image, Paint, Rect, Surface};
 use std::{cell::RefCell, collections::HashMap, ffi::{c_int, c_void}, slice};
 #[cfg(target_os = "linux")]
@@ -17,7 +17,7 @@ mod system;
 #[derive(Default)]
 struct Frames { all: HashMap<u32, Frame>, last: u32 }
 struct Frame { surface: Surface, shown: system::Shown }
-struct Card { ctx: DirectContext, system: system::System, frames: Frames }
+struct Card { ctx: DirectContext, name: String, system: system::System, frames: Frames }
 thread_local! { static CARD: RefCell<Option<Card>> = const { RefCell::new(None) }; }
 
 /// What f does with the card. It is let go of when it turns out to be lost.
@@ -63,11 +63,14 @@ unsafe fn boxes(rects: *const i32, n: usize) -> Vec<IRect> { many(rects, n.satur
 #[no_mangle]
 pub unsafe extern "C" fn rs_card_open(load: *const c_void, any: c_int) -> c_int {
     with(0, |_| {
-        let (system, ctx) = system::System::open(load, any != 0)?;
-        CARD.set(Some(Card { ctx, system, frames: Frames::default() }));
+        let (system, ctx, name) = system::System::open(load, any != 0)?;
+        CARD.set(Some(Card { ctx, name, system, frames: Frames::default() }));
         Ok(1)
     })
 }
+/// What the card calls itself. The bytes are kept as rs_families' are. -> their count
+#[no_mangle]
+pub unsafe extern "C" fn rs_card_name(out: *mut *const u8) -> usize { with(0, |_| on_card(|card| Ok(keep(card.name.clone().into_bytes(), out)))) }
 /// A frame of w x h pixels, which hold anything. -> its number, or 0
 #[no_mangle]
 pub extern "C" fn rs_card_frame(w: c_int, h: c_int) -> u32 {

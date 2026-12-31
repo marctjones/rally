@@ -76,10 +76,11 @@
     (make-directory* (build-path folder name))
     (for ([f (in-list files)]) (copy-file f (build-path folder name (file-name-from-path f)))))
   ;; Expat is built with every Skia, but only in Windows' library is any of it left (looked for in the six libraries of set 13; #574)
+  ;; What Skia draws with Direct3D with is in Windows' alone
   ;; Spider Symbol is a font of a few hundred bytes in what Skia has for macOS alone (src/utils/mac/SkCTFont.cpp)
   (define (in-it? file)
     (define name (path->string (file-name-from-path file)))
-    (cond [(regexp-match? #rx"expat$" name) (regexp-match? #rx"windows" target)]
+    (cond [(regexp-match? #rx"(expat|spirv-cross|d3d12-memory-allocator)$" name) (regexp-match? #rx"windows" target)]
           [(regexp-match? #rx"(spider-symbol|objc2)$" name) (regexp-match? #rx"apple" target)]
           [(regexp-match? #rx"webview2" name) (regexp-match? #rx"windows" target)]     ; Microsoft's loader is linked in too, from its SDK
           [(regexp-match? #rx"dlopen2$" name) (regexp-match? #rx"linux" target)]

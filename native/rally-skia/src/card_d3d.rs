@@ -18,7 +18,7 @@ const BUFFERS: u32 = 2;
 fn said(what: &str) -> impl Fn(windows::core::Error) -> String + '_ { move |e| format!("{what}: {e}") }
 
 impl System {
-    pub unsafe fn open(_load: *const c_void, any: bool) -> Result<(System, DirectContext), String> {
+    pub unsafe fn open(_load: *const c_void, any: bool) -> Result<(System, DirectContext, String), String> {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).map_err(said("DXGI"))?;
         let mut why = "Direct3D has no graphics card here".to_string();
         let mut found = None;
@@ -34,12 +34,13 @@ impl System {
             found = Some((adapter, d));
         }
         let (adapter, device) = found.ok_or(why)?;
+        let name = adapter.GetDesc1().map(|d| String::from_utf16_lossy(&d.Description).trim_end_matches('\0').to_string()).unwrap_or_default();
         let kind = D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() };
         let queue: ID3D12CommandQueue = device.CreateCommandQueue(&kind).map_err(said("Direct3D gave no queue"))?;
         let composition: IDCompositionDevice = DCompositionCreateDevice(None).map_err(said("DirectComposition"))?;
         let backend = BackendContext { adapter, device, queue: queue.clone(), memory_allocator: None, protected_context: Protected::No };
         let ctx = gpu::direct_contexts::make_d3d(&backend, None).ok_or("Skia cannot draw with this Direct3D")?;
-        Ok((System { windows: HashMap::new(), composition, queue, factory }, ctx))
+        Ok((System { windows: HashMap::new(), composition, queue, factory }, ctx, name))
     }
     pub fn forget(&mut self, _shown: Shown) {}
     unsafe fn window(&self, hwnd: HWND, w: i32, h: i32) -> windows::core::Result<Window> {

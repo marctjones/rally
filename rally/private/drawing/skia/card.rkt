@@ -27,7 +27,7 @@
            (say 'info "Rally draws on the processor: ~a" problem)]
           [else
            (set-card-functions! show present unpresent)
-           (say 'info "Rally draws on the graphics card")]))
+           (say 'info "Rally draws on the graphics card: ~a" (rs-card-name))]))
   (eq? ready #t))
 (define (lost! why)
   (when (eq? ready #t)

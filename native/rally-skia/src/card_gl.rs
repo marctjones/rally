@@ -36,7 +36,7 @@ pub struct Shown(Vec<Copy>);
 pub struct System { gl: Gl, going: Vec<Copy> }
 
 impl System {
-    pub unsafe fn open(load: *const c_void, any: bool) -> Result<(System, DirectContext), String> {
+    pub unsafe fn open(load: *const c_void, any: bool) -> Result<(System, DirectContext, String), String> {
         if load.is_null() { return Err("there is no OpenGL here".into()) }
         let load: Load = std::mem::transmute(load);
         let gl = Gl::new(load).ok_or("this OpenGL is older than 3.2")?;
@@ -46,7 +46,7 @@ impl System {
         if !any && software(&name) { return Err(format!("OpenGL has no graphics card here: {name}")) }
         let interface = gl::Interface::new_load_with_cstr(|n| load(n.as_ptr())).ok_or("Skia cannot use this OpenGL")?;
         let ctx = gpu::direct_contexts::make_gl(interface, None).ok_or_else(|| format!("Skia cannot draw with {name}"))?;
-        Ok((System { gl, going: Vec::new() }, ctx))
+        Ok((System { gl, going: Vec::new() }, ctx, name.into_owned()))
     }
     pub fn forget(&mut self, shown: Shown) {
         self.going.extend(shown.0);
