@@ -21,7 +21,9 @@
                   (action (string->symbol s) s #:checked? (signal-map (lambda (v) (equal? v s)) size)
                           #:run (lambda () (signal-set! size s) (signal-set! last-run s)))))
   (define more (submenu "&More" (submenu "&Size" sizes) (action 'about-note "&About" #:run (did "About"))))
-  (define entries (list cut copy paste menu-separator show-grid more))
+  ;; Its keys show whole beside its long title, and beside a row with a submenu
+  (define export (action 'export-note "&Export as Portable Document" #:keys '((meta shift #\e)) #:run (did "Export")))
+  (define entries (list cut copy paste menu-separator show-grid export more))
   (define open? (signal #f))
   ;; Drawn on every system. While the page shows, F10 and Alt go to this bar and not to the window's.
   (define barred

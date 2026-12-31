@@ -5,11 +5,13 @@
 (require racket/contract/base racket/math "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt"
          (only-in "../../drawing/look.rkt" text-size) (only-in "../../drawing/theme.rkt" theme-metric)
          (only-in "../../runtime/element-services.rkt" element-theme) (only-in "state.rkt" state list-state-across list-state-usual-height set-list-state-usual-height!))
-(provide indent chevron-of icon-size-of gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
+(provide indent chevron-of icon-size-of gap detail-gap text-width sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
   column-spans measured? content-height? tiled? tile-size-of across lines-of line-h tiles-across shown-changed many? list-pad-of rows-top)
 
 (define indent 16)
 (define gap 6)
+(define detail-gap 24)     ; at least this between a row's label and its detail
+(define (text-width s font) (let-values ([(w _h) (text-size s font)]) (exact-ceiling w)))
 (define sep-h 9)
 (define tab-pad 12)
 (define (src el) (property el 'source))
