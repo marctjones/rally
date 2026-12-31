@@ -2,25 +2,30 @@
 ;; A display list (gfx.rkt) as the words the Skia library draws it by (layer 0); native/rally-skia/src/frame.rs says what they
 ;; are.
 ;;
-;;   (make-words)              an empty buffer of them, a words?
+;;   (make-words)              an empty buffer of them, a words?. #:photos?: whether photos are put as their files
+;;                             #:numbers: for a page of a PDF, the number that each part of the document has in it, and #f for what has no parts
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-blank! ws w h transparent?)   what a new frame of w x h points begins with: clear, or white when nothing can be seen through it
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
 (require "../../base/contract.rkt" racket/flonum racket/list (only-in racket/math pi) ffi/vector
          "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
-         "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe memcpy _double void/reference-sink) (only-in racket/unsafe/ops unsafe-f64vector-set!))
+         "../shaped-text.rkt" "../page-structure.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe memcpy _double void/reference-sink) (only-in racket/unsafe/ops unsafe-f64vector-set!))
 (provide (contract-out
           [words? (-> any/c boolean?)]
-          [make-words (-> words?)]
+          [make-words (->* () ((or/c #f (hash/c part? exact-positive-integer? #:flat? #t)) #:photos? any/c) words?)]
           [words-count (-> words? exact-nonnegative-integer?)]
           [words-data (-> words? f64vector?)]
           [put-clear! (-> words? rect? void?)]
           [put-blank! (-> words? real? real? boolean? void?)]
           [put-list! (-> words? list? void?)]))
 
-(struct words (data count) #:mutable #:constructor-name new-words)
-(define (make-words) (new-words (make-f64vector 1024) 0))
+;; now: the number of the part that is being put
+(struct words (data count [numbers #:auto] [now #:auto] [photos? #:auto]) #:mutable #:auto-value #f #:constructor-name new-words)
+(define (make-words [numbers #f] #:photos? [photos? #f])
+  (define ws (new-words (make-f64vector 1024) 0))
+  (set-words-numbers! ws numbers) (set-words-now! ws 0) (set-words-photos?! ws photos?)
+  ws)
 (define (put-word! ws v)
   (define n (words-count ws))
   (define data
@@ -103,6 +108,23 @@
        (put! ws 23 (if (eq? (at 1) 'lightness) 1 0) (at 2) (at 3) (at 4) (at 5))
        (put-counted! ws (at 6))
        (put-group! ws (at 7))]
+      [(part)
+       (define numbers (words-numbers ws)) (define before (words-now ws)) (define p (at 1))
+       (cond
+         [numbers
+          (define n (if (eq? p 'decoration) -1 (hash-ref numbers p)))
+          (set-words-now! ws n)
+          (put! ws 24 n)
+          (put-list! ws (at 2))
+          (set-words-now! ws before)
+          (put! ws 24 before)]
+         [else (put-list! ws (at 2))])]
+      [(letters) (put-letters! ws (at 1) (at 2))]
+      [(link)
+       (when (words-numbers ws)
+         (define address (string->bytes/utf-8 (at 5)))
+         (put! ws 26 (at 1) (at 2) (at 3) (at 4) (bytes-length address))
+         (for ([b (in-bytes address)]) (put-word! ws b)))]
       [(layer)
        (define keeper (at 1))
        (put! ws 17 (if keeper (layer-id keeper) 0) (at 2) (at 5) (at 6) (at 7) (at 8))
@@ -111,6 +133,16 @@
        (for ([f (in-list (at 3))]) (put-filter! ws f))
        (put-counted! ws (at 9))]
       [else (raise-argument-error 'put-list! "a display-list operation" op)])))
+;; Each text of the list, with what its letters belong to before it: at bytes of the text, as the library counts.
+(define (put-letters! ws parts ops)
+  (define numbers (words-numbers ws))
+  (for ([op (in-list ops)])
+    (when (and numbers (eq? (vector-ref op 0) 'text))
+      (define string (apply string-append (map styled-run-text (shaped-text-runs (vector-ref op 1)))))
+      (put! ws 25 (words-now ws) (length parts))
+      (for ([p (in-list parts)])
+        (put! ws (string-utf-8-length string 0 (min (car p) (string-length string))) (if (cdr p) (hash-ref numbers (cdr p)) (words-now ws)))))
+    (put-list! ws (list op))))
 ;; how many words a list takes, known once they are there, and those
 (define (put-counted! ws ops)
   (define count-at (words-count ws))
@@ -233,6 +265,16 @@
   (define copy (keep (rs-image (picture-stored p) wide high) size))
   (when (> size small) (hold-elsewhere! p (lambda () (read-back copy wide high))))
   copy)
+;; A photo's, for a page of a PDF: the file it was read from (rally #763).
+(define photos (make-ephemeron-hasheq))
+(define (photo-id p)
+  (define copy
+    (hash-ref! photos (picture-held p)
+      (lambda ()
+        (define file (picture-file p))
+        (define id (rs-photo (if (eq? file 'apart) (rs-encode (picture-stored p) (picture-wide p) (picture-high p) #t) file)))
+        (and (positive? id) (keep id)))))
+  (if copy (kept-id copy) (picture-id p)))
 ;; Drawn pixel for pixel on nothing, a picture is its own pixels again.
 (define (read-back copy wide high)
   (define stored (make-bytes (* 4 wide high)))
@@ -242,5 +284,5 @@
   stored)
 ;; part: of the picture, in its own units
 (define (put-picture! ws p x y w h part)
-  (put! ws 13 (picture-id p) x y w h)
+  (put! ws 13 (if (and (words-photos? ws) (picture-file p)) (photo-id p) (picture-id p)) x y w h)
   (for ([v (in-list part)]) (put-word! ws (* v (picture-scale p)))))

@@ -2,7 +2,8 @@
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../tree/floating.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt")
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt" "parts.rkt" (submod "../../paint-kit/text-flow.rkt" in-parts)
+         (submod "../../drawing/gfx.rkt" recording))
 (require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
 (provide paint paint-placement! paint-overlay)
 
@@ -41,7 +42,9 @@
         (define at (float-at (shown-float-float one)))
         (when (and tint s (for/or ([span (in-list (selected-spans s))]) (and (<= (car span) at) (< at (cdr span))))) (fill-rect! g tint (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
       (define on (or (shown-float-sheet one) (rect 0 0 w h)))
-      (call-with-clip g (rect-x on) (rect-y on) (rect-w on) (rect-h on) draw)))
+      (define (shown!) (call-with-clip g (rect-x on) (rect-y on) (rect-w on) (rect-h on) draw))
+      (define about (inline-image-description c))
+      (if (equal? about "") (shown!) (draw-marked! g (list 'float (float-at (shown-float-float one))) 'Figure shown! #:alt about #:leaf? #t))))
   (define-values (under over) (partition float-under? all))
   (define-values (edges-under edges-over) (partition float-under? edges))
   (for-each (painted #f) edges-under)
@@ -72,14 +75,15 @@
           (filter (lambda (r) (and (= (placed-row-x r) tx) (for/or ([sheet (in-list kind)]) (<= (cdr sheet) (placed-row-top r) (placed-row-bottom r) (+ (cdr sheet) (sheet-height (setup-of sheet))))))) rows)))
     (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
       (lambda ()
-        (paint-placement! el g (placement f (on-these again)) #f tx tw tx tw)
+        (paint-placement! el g (placement f (on-these again)) #f tx tw tx tw #:in #f)     ; a table's first rows, which were read where it begins
         (paint-placement! el g (placement f (on-these (placement-rows p))) s tx tw tx tw)
-        (for ([e (in-list edges)] #:when (or (null? (cdr kinds)) (assv (sub1 (edge-page e)) kind))) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
+        (for ([e (in-list edges)] #:when (or (null? (cdr kinds)) (assv (sub1 (edge-page e)) kind))) (paint-placement! el g (edge-placement e) #f tx tw tx tw #:in (and (eq? (edge-side e) 'foot) (list (cons (list 'note (edge-part e)) 'Note))))))))
   (beside el g s w h (lambda () (for-each paint-kind kinds))))
 
 ;; Draws the rows of a placement (placed-text.rkt), in the view el's look, with the selection and the carets of state s, or none for #f. tx, tw: the text's
 ;; column, which cuts the letters; gx, gw: where the ground of a line is that has one.
-(define (paint-placement! el g placement s tx tw gx gw)
+;; in: what the text stands in on a page of a PDF, as parts.rkt has it, or #f where it is no part of what is read there.
+(define (paint-placement! el g placement s tx tw gx gw #:in [in '()])
   (define look (element-look el))
   (define f (placement-flow placement))
   (define focused? (typing? el))
@@ -130,14 +134,17 @@
     (when (and (pair? (gutter-columns el)) (not (and cell (> (text-table-cell-column cell) 0)))) (paint-gutter el g f r row-y))
     (in-column (placed-line-row l)
       (lambda ()
-        (draw-flow-row! g f r x row-y
-          #:under (lambda ()
+        (define part (and in (line-parts g f r (and cell (flow-row-table (flow-place-row p))) cell in)))
+        (draw-flow-row-in-parts! g f r x row-y
+                  (lambda ()
                     (for ([span (in-list spans)])
                       (define from (car span)) (define to (cdr span))
                       (for ([sp (in-list (flow-spans f r from to))]) (draw-look! g (+ x (car sp)) y (cdr sp) rh sel-look (fill-ground #f)))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
-                        (draw-look! g (+ x (if (flow-row-rtl? r) (- (flow-row-left r) 6) (flow-row-width r))) y 6 rh sel-look (fill-ground #f))))))
+                        (draw-look! g (+ x (if (flow-row-rtl? r) (- (flow-row-left r) 6) (flow-row-width r))) y 6 rh sel-look (fill-ground #f)))))
+                  part (lambda () (line-letters g f r)))
+        (when part (draw-links! g f r x row-y part))
         ;; an image covers what is under it, so a selected one is tinted
         (when (and sel (pair? spans))
           (define covered (append* (for/list ([span (in-list spans)]) (flow-spans f r (car span) (cdr span)))))

@@ -435,11 +435,17 @@ fn pdf_page(id: u32, w: f64, h: f64, ops: &[f64]) -> Option<Vec<u8>> {
     let (mut p, mut n) = (null(), 0);
     unsafe { (rs_pdf_page(id, w, h, ops.as_ptr(), ops.len(), &mut p, &mut n) == 1).then(|| many(p, n).to_vec()) }
 }
+/// A document with a title, whose structure has these items, each: how deep, its type, what stands for it, columns, rows, a head's scope
+fn pdf_of(items: &[(u32, &str, &str, u32, u32, &str)]) -> u32 {
+    let mut told = "A title\x1fSomebody\x1f\x1fen-CA\x1f2026 12 31 6 0 0 -300\x1f\x1f\x1e".to_string();
+    for (depth, kind, alt, columns, rows, scope) in items { told += &format!("{depth}\x1f{kind}\x1f{alt}\x1f{columns}\x1f{rows}\x1f{scope}\x1f{}\x1f\x1e", if *kind == "TD" { "Empty" } else { "" }); }
+    unsafe { rs_pdf(told.as_ptr(), told.len()) }
+}
 fn pdf_end(id: u32) -> Vec<u8> { kept(|p| unsafe { rs_pdf_end(id, p) }) }
 
 #[test]
 fn a_pdf_of_two_pages() {
-    let id = unsafe { rs_pdf(b"A title".as_ptr(), 7) };
+    let id = pdf_of(&[]);
     let first = pdf_page(id, 400.0, 200.0, &text_op(shape(&[plain("Findable מילה كلمة")], -1.0, 0).0, BLACK)).unwrap();
     let second = pdf_page(id, 400.0, 200.0, &glass(10.0)).unwrap();
     let bytes = [first, second, pdf_end(id)].concat();
@@ -448,17 +454,44 @@ fn a_pdf_of_two_pages() {
     if let Some(f) = std::env::var_os("RALLY_SKIA_PDF") { std::fs::write(f, bytes).unwrap() }
     let mut p = null();
     assert_eq!(unsafe { rs_pdf_end(id, &mut p) }, 0, "it has ended");
-    let id = unsafe { rs_pdf(null(), 0) };
+    let id = pdf_of(&[]);
     assert!(pdf_page(id, 400.0, 200.0, &[1.0, 0.0]).is_none());
     assert!(why().contains("word 0"), "{}", why());
     assert!(!pdf_end(id).is_empty(), "given up");
+}
+
+/// The structure, a link in a line of text and the bookmarks are in the file. Skia does not pack a structure's own objects, so they are read as they are.
+#[test]
+fn a_pdf_with_its_structure() {
+    let id = pdf_of(&[(0, "H1", "", 1, 1, ""), (0, "P", "", 1, 1, ""), (1, "Link", "", 1, 1, ""), (0, "Figure", "A red square", 1, 1, ""), (0, "Table", "", 1, 1, ""), (1, "TR", "", 1, 1, ""), (2, "TH", "", 2, 1, "Column"), (2, "TD", "", 1, 1, ""), (0, "Note", "A note", 1, 1, "")]);
+    assert!(id > 0, "{}", why());
+    let line = |words: &str| shape(&[plain(words)], -1.0, 0).0;
+    let two = shape(&[plain("Read "), Run("this", 0.0, RED, [0.0; 3])], -1.0, 0).0;
+    let to = b"https://example.com/";
+    let ops: Vec<f64> = [
+        vec![24.0, 1.0], text_op(line("The heading"), BLACK),
+        vec![24.0, 2.0, 25.0, 2.0, 1.0, 5.0, 3.0], text_op(two, BLACK),
+        vec![24.0, 3.0, 26.0, 40.0, 10.0, 30.0, 20.0, to.len() as f64], to.iter().map(|b| *b as f64).collect(),
+        vec![24.0, 4.0], vec![1.0, 0.0, 0xFFFF0000u32 as f64, 10.0, 100.0, 20.0, 20.0],
+        vec![24.0, 7.0], text_op(line("Head"), BLACK), vec![24.0, 9.0], text_op(line("A note"), BLACK), vec![24.0, -1.0, 1.0, 0.0, 0xFF000000u32 as f64, 10.0, 130.0, 20.0, 1.0],
+    ].concat();
+    let page = pdf_page(id, 400.0, 200.0, &ops).unwrap_or_else(|| panic!("{}", why()));
+    let file = [page, pdf_end(id)].concat();
+    if let Some(f) = std::env::var_os("RALLY_SKIA_PDF") { std::fs::write(f, &file).unwrap() }
+    let has = |s: &str| file.windows(s.len()).any(|w| w == s.as_bytes());
+    for s in ["/StructTreeRoot", "/S /H1", "/S /Link", "/Alt (A red square)", "/ColSpan 2", "/Scope /Column", "/S /TD", "/S /Note", "/ID (", "/Lang (en-CA)", "/URI (https://example.com/)", "/Outlines", "/Title (The heading)", "/Author (Somebody)", "/MarkInfo"] { assert!(has(s), "{s}"); }
+    // it says nothing on pixels, and what cannot be read is refused
+    let seen = Shot::of(&[vec![24.0, 2.0, 26.0, 0.0, 0.0, 9.0, 9.0, 1.0, 65.0], text_op(two, BLACK)].concat());
+    assert_eq!(seen.apart(&Shot::of(&text_op(two, BLACK))), 0);
+    assert_eq!(pdf_of(&[(1, "P", "", 1, 1, "")]), 0, "in an item that is not there");
+    assert_eq!(unsafe { rs_pdf(null(), 0) }, 0);
 }
 
 /// A page's picture is in the bytes that come with the page, so that nothing of it has to be held for the next.
 #[test]
 fn a_pdf_hands_out_each_page_with_its_pictures() {
     let noise = |seed: u32| { let mut x = seed; (0..200 * 200 * 4).map(|i| { x = x.wrapping_mul(1664525).wrapping_add(1013904223); if i % 4 == 3 { 255 } else { (x >> 24) as u8 } }).collect::<Vec<u8>>() };
-    let id = unsafe { rs_pdf(null(), 0) };
+    let id = pdf_of(&[]);
     for seed in 1..5 {
         let im = unsafe { rs_image(noise(seed).as_ptr(), 200, 200, 800) };
         let n = pdf_page(id, 200.0, 200.0, &[13.0, im as f64, 0.0, 0.0, 200.0, 200.0, 0.0, 0.0, 200.0, 200.0]).unwrap_or_else(|| panic!("{}", why())).len();
@@ -767,11 +800,37 @@ fn a_wave_in_a_colour_of_its_own_under_text_that_keeps_its() {
     assert!((11..right - 1).all(|x| (top..=bottom).any(|y| s.at(x, y).0 < 200)));
 }
 
+/// A photo goes into a PDF as its file has it, and one that is turned as a JPEG too.
+#[test]
+fn a_pdf_holds_a_photo_as_its_file() {
+    let (w, h) = (600, 400);
+    let px: Vec<u8> = (0..w * h).flat_map(|i| { let (x, y) = (i % w, i / w); [(x * 7 % 251) as u8, (y * 5 % 241) as u8, ((x + y) * 3 % 239) as u8, 255] }).collect();
+    let file = kept(|p| unsafe { rs_encode(px.as_ptr(), w as i32, h as i32, 4 * w, 1, p) });
+    // an EXIF part that says that the photo is to be turned a quarter
+    let mut turned = file[..2].to_vec();
+    turned.extend(b"\xFF\xE1\x00\x22Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0");
+    turned.extend(&file[2..]);
+    for (f, w, h, same) in [(&file, w, h, true), (&turned, h, w, false)] {
+        let im = unsafe { rs_photo(f.as_ptr(), f.len()) };
+        assert!(im > 0, "{}", why());
+        let id = pdf_of(&[]);
+        let page = pdf_page(id, 200.0, 200.0, &[13.0, im as f64, 0.0, 0.0, 200.0, 200.0, 0.0, 0.0, w as f64, h as f64]).unwrap_or_else(|| panic!("{}", why()));
+        assert!(page.windows(10).any(|w| w == b"/DCTDecode"));
+        let size = format!("/Width {w}");
+        assert!(page.windows(size.len()).any(|p| p == size.as_bytes()), "{size}");
+        assert_eq!(page.windows(file.len()).any(|w| w == &file[..]), same);
+        pdf_end(id);
+        rs_forget(im);
+    }
+    let png = kept(|p| unsafe { rs_encode(px.as_ptr(), w as i32, h as i32, 4 * w, 0, p) });
+    assert_eq!(unsafe { rs_photo(png.as_ptr(), png.len()) }, 0, "a PNG is no photo");
+}
+
 #[test]
 fn a_pdf_with_dashes_waves_and_raised_text() {
     let (id, _) = shape_raised(&[Raised(Run("x", 17.0, -1.0, [0.0; 3]), 0.0, RED), Raised(plain("2"), 6.0, -1.0)], -1.0, 0.0, 0, 0);
     let ops = [text_op(id, BLACK), corner([1.0, 1.0, 4.0, 0.0], &[5.0, 9.0]), dashes([10.0, 20.0, 60.0, 20.0], 4.0, BUTT, &[10.0, 5.0])].concat();
-    let id = unsafe { rs_pdf(null(), 0) };
+    let id = pdf_of(&[]);
     let pdf = [pdf_page(id, 200.0, 200.0, &ops).unwrap(), pdf_end(id)].concat();
     assert!(pdf.starts_with(b"%PDF"), "{}", why());
 }
@@ -916,7 +975,7 @@ fn pages_have_the_same_fills_and_masks() {
                small(100.0, 100.0, [0.6, 0.3], -20.0, 2.0), small(310.0, 115.0, [-0.4, 0.0], 0.0, 1.0),
                vec![1.0, 3.0, 320.0, 10.0, 330.0, 20.0, 1.0, 2.0, 0.0, RED, 1.0, BLUE, 310.0, 5.0, 60.0, 50.0], words(1.0, 0.0, &fade), words(0.0, 60.0, &faint), shapes].concat();
     let ours = Shot::of(&ops);
-    let id = unsafe { rs_pdf(null(), 0) };
+    let id = pdf_of(&[]);
     let pdf = [pdf_page(id, W as f64, H as f64, &ops).unwrap_or_else(|| panic!("{}", why())), pdf_end(id)].concat();
     let id = rs_xps();
     let page = kept(|p| unsafe { rs_xps_page(id, W as f64, H as f64, ops.as_ptr(), ops.len(), p) });
@@ -1158,7 +1217,7 @@ fn a_page_of_a_pdf_and_of_xps_takes_a_drawn_hyphen() {
     let page = kept(|p| unsafe { rs_xps_page(xps, W as f64, H as f64, text_op(id, BLACK).as_ptr(), 6, p) });
     assert!(!page.is_empty(), "{}", why());
     kept(|p| unsafe { rs_xps_end(xps, null(), 0, p) });
-    let pdf = unsafe { rs_pdf(null(), 0) };
+    let pdf = pdf_of(&[]);
     let bytes = [pdf_page(pdf, 400.0, 200.0, &text_op(id, BLACK)).unwrap(), pdf_end(pdf)].concat();
     if let Some(f) = std::env::var_os("RALLY_SKIA_PDF_SOFT") { std::fs::write(f, bytes).unwrap() }
 }

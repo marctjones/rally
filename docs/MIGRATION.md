@@ -1,3 +1,8 @@
+# From 0.80 to 0.81
+
+- **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.
+- PDFs say what is on their pages (#766), and are larger by that: one of 300 pages of text by 200 KB. Say the language of the text with `#:language`.
+
 # From 0.79 to 0.80
 
 - **Only for a window backend of a program's own:** `popup-surfaces` has a new field before `present!`, `pixels!`; give it `#f`. `make-backend` takes `#:window-pixels!`, which may be left out (#765).

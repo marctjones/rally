@@ -1,6 +1,6 @@
 #lang racket/base
 ;; How a list looks.
-(require racket/math racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt"
+(require racket/math racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" (submod "../../drawing/gfx.rkt" recording) "../../tree/element.rkt" "../../mechanisms/layout.rkt"
          "../../runtime/element-services.rkt" "../../runtime/moving.rkt" "../../mechanisms/item-source.rkt" "../../drawing/icon.rkt"
          (only-in "../../drawing/look.rkt" text-size fit-text draw-label! draw-label-mark!) "../../paint-kit/base.rkt" "state.rkt" "kind.rkt"
          "rows.rkt" "measured.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt" "../sorting.rkt")
@@ -44,6 +44,7 @@
   (when bg (if (> radius 0) (fill-rounded-rect! g bg 0 0 w h radius) (fill-rect! g bg 0 0 w h)))
   (define shown (shown-rects el))
   (define sel (selected-index el))
+  (when (positive? (header-h el)) (as-row g el 'headings void))     ; they are read first, and drawn last
   (define (rows!) (if (tiled? el) (paint-tiles el g h looks shown sel) (paint-rows el g w h looks shown sel)))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (define hh (header-h el))
@@ -126,9 +127,11 @@
        (define dim? (and on? (source-dimmed? s it)))
        (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
        (define font (look-ref rl 'font (look-ref look 'font)))
-       (if h?
-           (paint-tab el g it rx rw rh font ink)
-           (paint-line el g w r ry rh looks font ink icons? #:selected? sel? #:plain? (and on? (not dim?)) #:enabled? on?))
+       (as-row g el (source-row-key r)
+         (lambda ()
+           (if h?
+               (paint-tab el g it rx rw rh font ink)
+               (paint-line el g w r ry rh looks font ink icons? #:selected? sel? #:plain? (and on? (not dim?)) #:enabled? on?))))
        (when (ringed? i)
          (if h?
              (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
@@ -141,6 +144,15 @@
     (define x (rect-x between)) (define width (rect-w between))
     (paint-mark (if (and h? rtl?) (- w x width) x) (rect-y between) width (rect-h between))))
 
+;; On a page a row is an item of a list, or a row of a table where the list has columns (rally #766). A row that is an element of the
+;; program's is one by itself (root/parts.rkt).
+(define (as-row g el key draw)
+  (cond
+    [(property el 'row) (draw)]
+    [(columns el) (draw-marked! g (list 'row key) 'TR draw)]
+    [else (draw-marked! g (list 'row key) 'LI (lambda () (draw-marked! g 'body 'LBody draw)))]))
+(define (as-cell g el i draw #:heading? [heading? #f])
+  (if (columns el) (draw-marked! g (list 'cell i) (if heading? 'TH 'TD) draw #:scope (and heading? 'column)) (draw)))
 ;; The icon that shows before an item's label, a check mark for one that is on; or #f.
 (define (icon-of s it) (or (source-icon s it) (and (eq? (source-checked s it) 'on) 'checkmark)))
 
@@ -196,16 +208,16 @@
     (define-values (tw th) (text-size shown font))
     (define in (if spans (aligned (car (columns el)) (- label-end x2) tw) 0))
     (define lx (x-of (+ x2 in) tw)) (define ly (+ ry (floor (/ (- rh th) 2))))
-    (draw-label! g shown lx ly font ink)
+    (as-cell g el 0 (lambda () (draw-label! g shown lx ly font ink)))
     (define mark (and (property el 'show-mnemonics) (source-mnemonic s it)))
     (when (and mark (< mark (string-length label)) (equal? shown label)) (draw-label-mark! g label mark lx ly font ink))
     (define quiet-ink (look-ref (hash-ref looks 'detail) 'foreground ink))
     (when spans
       (define cell-ink (if (and plain? (not sel?)) quiet-ink ink))
-      (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))])
+      (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))] [i (in-naturals 1)])
         (define cs (fit-text c (max 0 (- (cdr span) gap)) font))
         (define-values (cw ch) (text-size cs font))
-        (draw-label! g cs (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) font cell-ink)))
+        (as-cell g el i (lambda () (draw-label! g cs (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) font cell-ink)))))
     (when detail
       (define-values (sw sh) (text-size detail font))
       (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) font (if (and on? (not sel?)) quiet-ink ink)))))
@@ -238,7 +250,7 @@
       (define dim? (and on? (source-dimmed? s it)))
       (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
       (define quiet-ink (if (and on? (not sel?)) (look-ref (hash-ref looks 'detail) 'foreground ink) ink))
-      (paint-tile el g it x y tw th (look-ref rl 'font (look-ref look 'font)) ink quiet-ink))
+      (as-row g el (source-row-key r) (lambda () (paint-tile el g it x y tw th (look-ref rl 'font (look-ref look 'font)) ink quiet-ink))))
     (when ring? (draw-ring! g el (+ x 1) (+ y 1) (- tw 2) (- th 2) (hash-set look 'radius round)))))
 (define (paint-tile el g it x y w h font ink quiet-ink)
   (define s (src el))
@@ -268,7 +280,7 @@
     (define t (fit-text (car c) (max 0 (- (cdr span) gap mark-w)) font))
     (define-values (cw ch) (text-size t font))
     (define x (+ (car span) (aligned c (- (cdr span) gap) (+ cw mark-w))))
-    (draw-label! g t (x-of x cw) (floor (/ (- hh ch) 2)) font ink)
+    (as-row g el 'headings (lambda () (as-cell g el i #:heading? #t (lambda () (draw-label! g t (x-of x cw) (floor (/ (- hh ch) 2)) font ink)))))
     (when mark
       (draw-icon! g mark (x-of (+ x cw 4) (chevron-of el)) (floor (/ (- hh (chevron-of el)) 2)) (chevron-of el) ink))
     (when (and (focused? el) (eqv? i (heading-on el)))

@@ -1294,3 +1294,16 @@ A list of 5,000 rows, one pixel to a unit. Milliseconds from a turn of the wheel
 | Windows, 848 x 605 | 1.5 to 1.8 | 1.2 to 1.4 |
 
 A new size costs what it did. On Linux the process held 286 MB for 305 in the large window. Windows was measured in small windows only, since the machine's screen is no larger.
+
+## A document as a PDF, 0.78 and 0.81, Linux, 2026-12-31
+
+A text of 1,500 paragraphs, 300 pages of A4, on a cloud machine, headless; the later two of three runs. The pages say what is on them now (#766).
+
+| | 0.78 | 0.81 |
+|---|---|---|
+| `paginate-text` | 148 to 153 ms | 199 to 200 ms |
+| `pages->pdf` | 78 to 79 ms | 78 to 80 ms |
+| the file | 304 KB | 510 KB |
+| memory in use after it | 183 MB | 181 MB |
+
+A photograph of 512 x 512 in a JPEG of 77 KB makes a PDF of 79 KB, for 752 KB as pixels (#763).

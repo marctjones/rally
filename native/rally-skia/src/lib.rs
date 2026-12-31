@@ -1,7 +1,7 @@
 //! Skia behind a small C interface, for Rally's renderer. The README beside this says what each function takes.
 //! Any thread may call: shaped text, pictures and fonts are shared, and one lock lets one call at them at a time. Nothing here
 //! unwinds into its caller: a panic becomes the function's "could not" answer, and rs_error says why.
-use skia_safe::{graphics, images, surfaces, AlphaType, Color, ColorSpace, ColorType, Data, EncodedImageFormat, Image, ImageInfo};
+use skia_safe::{graphics, images, surfaces, AlphaType, Codec, Color, ColorSpace, ColorType, Data, EncodedImageFormat, EncodedOrigin, Image, ImageInfo};
 use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{LazyLock, Mutex, PoisonError}};
 
 mod frame;
@@ -50,7 +50,7 @@ unsafe fn many_mut<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { if n == 0 || p.i
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
 #[no_mangle]
-pub extern "C" fn rs_interface() -> c_int { 7 }
+pub extern "C" fn rs_interface() -> c_int { 8 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
@@ -139,6 +139,29 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size
 /// An id for a picture that rs_paint and rs_gpu_paint keep from one frame to the next (operation 17), until rs_forget. -> 0 when it cannot
 #[no_mangle]
 pub extern "C" fn rs_layer() -> u32 { with(0, |s| Ok(s.id())) }
+/// A photo in a JPEG file's bytes, for pages alone: its size in pixels is that of the picture that rs_decode gives. A PDF is given these very
+/// bytes, unless the file says that it is turned or has colours that are not sRGB's: then the photo as it should look, as a JPEG again. -> its
+/// id, which stands for a picture's, or 0 when it is no such file
+#[no_mangle]
+pub unsafe extern "C" fn rs_photo(bytes: *const u8, len: usize) -> u32 {
+    with(0, |s| {
+        let data = Data::new_copy(many(bytes, len));
+        let codec = Codec::from_data(data.clone()).ok_or("not a picture Skia reads")?;
+        if codec.encoded_format() != EncodedImageFormat::JPEG { return Err("not a JPEG".into()) }
+        let plain = codec.origin() == EncodedOrigin::TopLeft && codec.info().color_space().is_none_or(|c| c.is_srgb());
+        let mut im = Image::from_encoded(data).ok_or("not a picture Skia reads")?;
+        if !plain {
+            let (w, h) = (im.width(), im.height());
+            let mut upright = surfaces::raster(&ImageInfo::new((w, h), ColorType::BGRA8888, AlphaType::Premul, ColorSpace::new_srgb()), None, None).ok_or("no memory for the photo")?;
+            upright.canvas().draw_image(&im, (0, 0), None);
+            let file = upright.image_snapshot().encode(None, EncodedImageFormat::JPEG, 95).ok_or("Skia could not write the photo")?;
+            im = Image::from_encoded(file).ok_or("Skia could not read the photo again")?;
+        }
+        let id = s.id();
+        s.images.insert(id, im);
+        Ok(id)
+    })
+}
 /// Pixels as rs_image takes them, as the bytes of a PNG file, or with jpeg 1 of a JPEG one, on white where they let the ground
 /// through. The bytes are kept as rs_pdf_page's are. -> their count, or 0
 #[no_mangle]
@@ -169,11 +192,11 @@ pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize
         frame::paint_pixels(frame, s, scale, ops, rects, frame::bands).ok_or("Skia took no such frame".into())
     })
 }
-/// A PDF, written a page at a time (pdf.rs). title: may be empty. -> its id, which rs_pdf_end ends
+/// A PDF, written a page at a time. told: its title, structure and so on, as pdf.rs says. -> its id, which rs_pdf_end ends, or 0
 #[no_mangle]
-pub unsafe extern "C" fn rs_pdf(title: *const u8, title_len: usize) -> u32 {
-    let title = String::from_utf8_lossy(many(title, title_len)).into_owned();
-    with(0, |s| { let id = s.id(); s.pdfs.insert(id, pdf::Pdf::new(title)); Ok(id) })
+pub unsafe extern "C" fn rs_pdf(told: *const u8, told_len: usize) -> u32 {
+    let told = String::from_utf8_lossy(many(told, told_len));
+    with(0, |s| { let made = pdf::Pdf::new(&told)?; let id = s.id(); s.pdfs.insert(id, made); Ok(id) })
 }
 /// A page of it, of a size in points. out: gets the bytes that come next in its file, kept until this thread's next bytes of a document,
 /// a picture or a list of families; n: their count, which may be 0. -> 1, or 0 when the page could not be written

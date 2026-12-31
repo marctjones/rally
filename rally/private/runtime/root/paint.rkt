@@ -4,7 +4,7 @@
          "../../drawing/on-the-way.rkt"
          (only-in "../../drawing/gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect!)
          (submod "../../drawing/gfx.rkt" recording) "../../drawing/effect.rkt" "../../drawing/display-difference.rkt" "../../drawing/covered-ground.rkt"
-         "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "glass.rkt")
+         "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "glass.rkt" "parts.rkt")
 (provide start-work! count-work! end-work! root-paint! root-paint-popup! record-element keep-painted! current-replay-check paint-element root-paint-element!)
 
 ;; x, y: where the parent is
@@ -165,6 +165,11 @@
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
 ;; ancestors' painters; #f: no painter runs, and each element is drawn as it was last. s: a scene.
 (define (paint-element el g clip ox oy under s [above 0])
+  ;; on a page (rally #766)
+  (if (and (gfx-marking g) (element-visible? el))
+      (draw-as-part! g el (lambda () (paint-element-itself el g clip ox oy under s above)))
+      (paint-element-itself el g clip ox oy under s above)))
+(define (paint-element-itself el g clip ox oy under s above)
   (when (element-visible? el)
     (define b (element-bounds el))
     (define fx (hash-ref (scene-effects s) el no-effect))
@@ -208,7 +213,8 @@
             [(zero? (ground-radius under)) (fill-rect! g (ground-paint under) left top (rect-w o) (rect-h o))]
             [else (fill-rounded-rect! g (ground-paint under) left top (rect-w o) (rect-h o) (ground-radius under))]))
         ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says
-        (define (draw! ops)
+        (define (draw! ops) (if (gfx-marking g) (draw-words! g el ops (lambda () (draw-own! ops))) (draw-own! ops)))
+        (define (draw-own! ops)
           (cond
             [(null? ops) (void)]
             [(element-type-repaint-boundary? (element-type el))

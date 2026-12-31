@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-photo rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-built-file built
@@ -70,6 +70,8 @@
 
 (define image (find "rs_image" (_fun _bytes _int _int _size f:-> _uint32)))
 (define (rs-image stored wide high) (or-fail "image" (image stored wide high (* 4 wide))))
+;; a JPEG file, for pages -> an id for its picture, or 0 when Skia reads no such one
+(define rs-photo (find "rs_photo" (_fun (b : _bytes) (_size = (bytes-length b)) f:-> _uint32)))
 ;; most: how many pixels it may have. -> wide, high and the pixels, the last empty when there are more than that, with the size of the
 ;; picture, or when it cannot be read, with 0 and 0
 (define decode (find "rs_decode" (_fun (b : _bytes) (_size = (bytes-length b)) _uint64 (size : (_vector o _int 2)) (p : (_ptr o _pointer))
@@ -90,7 +92,7 @@
 
 ;; A PDF, a page at a time: its id, and the bytes of its file that come with each page, which may be none, and with its end
 (define pdf (find "rs_pdf" (_fun (t : _bytes) (_size = (bytes-length t)) f:-> _uint32)))
-(define (rs-pdf title) (or-fail "start a PDF" (pdf title)))
+(define (rs-pdf told) (or-fail "start a PDF" (pdf told)))
 (define pdf-page (find "rs_pdf_page" (_fun _uint32 _double _double _f64vector _size (p : (_ptr o _pointer)) (n : (_ptr o _size)) f:-> (ok : _int) f:-> (and (= ok 1) (copied p n)))))
 (define-keeping (rs-pdf-page* id width height words n) pdf-page)
 (define (rs-pdf-page id width height words n) (or (rs-pdf-page* id width height words n) (fail "write a page of a PDF")))

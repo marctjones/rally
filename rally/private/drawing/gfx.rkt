@@ -44,8 +44,12 @@
 ;;   #(opacity alpha x y w h list)
 ;;   #(mask by x y w h mask list)            what list draws, as one picture, as far as what mask draws lets it show
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
-(require "../base/contract.rkt" racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
-         (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
+;;   #(part part list)                       what list draws belongs to the part (page-structure.rkt), or, for 'decoration, says nothing to a reader
+;;   #(letters parts list)                   see draw-in-parts!
+;;   #(link x y w h address)                 see draw-link!
+;;       these three are there only on a surface that has a marking, and say something only in a PDF
+(require "../base/contract.rkt" racket/list racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
+         (only-in (submod "picture.rkt" stored) from-file picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt" "page-structure.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
 (provide current-picture-decoder)     ; checked by itself: with a contract no other parameter could be made from it (windows/picture-worker.rkt)
@@ -71,7 +75,7 @@
   [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale (or/c size/c 'file) #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [current-picture-limit (parameter/c (or/c #f exact-positive-integer?))]
   [write-picture (->* (picture?) ((or/c 'png 'jpeg)) bytes?)]
-  [write-pdf (->* (size/c size/c) (#:title string?) #:rest (listof (-> gfx? any)) bytes?)]
+  [write-pdf (->* (size/c size/c) (#:title string? #:author string? #:subject string? #:language string? #:created (or/c #f date?) #:modified (or/c #f date?)) #:rest (listof (-> gfx? any)) bytes?)]
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
   [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
   [call-with-mask (->* (gfx? (-> any) real? real? real? real? (-> any)) (#:by (or/c 'alpha 'lightness)) any)]
@@ -80,8 +84,9 @@
   [call-with-translation (-> gfx? real? real? (-> any) any)]
   [call-with-transform (->* (gfx? real? real? (-> any)) (#:rotate real? #:scale (or/c real? (cons/c real? real?))) any)]))
 
-;; width, height: in units, and scale: device pixels to one, what the measuring calls answer. ops: what was drawn, newest first.
-(struct gfx (width height scale [ops #:mutable]))
+;; width, height: in units, and scale: device pixels to one, what the measuring calls answer. ops: what was drawn, newest first. marking: #f, or
+;; what keeps the parts of a page
+(struct gfx (width height scale [ops #:mutable] marking))
 (define gfx-backing-scale gfx-scale)
 (define (gfx-size g) (values (gfx-width g) (gfx-height g)))
 (define (record! g op) (set-gfx-ops! g (cons op (gfx-ops g))))
@@ -156,7 +161,7 @@
 
 ;; What draw draws on a surface of w x h units.
 (define (list-of w h scale draw)
-  (define g (gfx w h scale '()))
+  (define g (gfx w h scale '() #f))
   (draw g)
   (reverse (gfx-ops g)))
 
@@ -175,7 +180,7 @@
 ;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one, or 'file for what the file says of it.
 ;; too-large: gives the answer for one that is over the limit, from its width and height.
 (define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
-  (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large))
+  (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large #f))
 ;; The same for a picture that a stranger may have made: current-picture-decoder reads it, when there is one. That is a procedure of a
 ;; file's bytes and the most pixels, or #f, that answers as a drawing backend's read-picture does (windows/picture-worker.rkt; #445).
 (define current-picture-decoder
@@ -184,13 +189,14 @@
                        v)
                   'current-picture-decoder))
 (define (read-picture-apart from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
-  (read-with (or (current-picture-decoder) (drawing-backend-read-picture (current-drawing-backend))) from scale too-large))
-(define (read-with decode from scale too-large)
+  (define apart (current-picture-decoder))
+  (read-with (or apart (drawing-backend-read-picture (current-drawing-backend))) from scale too-large (and apart #t)))
+(define (read-with decode from scale too-large apart?)
   (define most (current-picture-limit))
   (define bs (cond [(bytes? from) from] [(input-port? from) (bytes-up-to from most)] [else (call-with-input-file from (lambda (in) (bytes-up-to in most)))]))
   (define p (and bs (decode bs most)))
   (cond [(pair? p) (too-large (car p) (cdr p))]
-        [else (and p (picture-at-scale p (if (eq? scale 'file) (file-scale bs) scale)))]))
+        [else (and p (picture-at-scale (if (regexp-match? #rx#"^\377\330\377" bs) (from-file p (if apart? 'apart (bytes->immutable-bytes bs))) p) (if (eq? scale 'file) (file-scale bs) scale)))]))
 ;; All that in has, or #f where that is more than a file of most pixels takes, with no packing and room for what else it says.
 (define (bytes-up-to in most)
   (cond
@@ -205,15 +211,24 @@
 (define (write-picture p [format 'png]) (with-file-scale ((drawing-backend-write-picture (current-drawing-backend)) p format) (picture-scale p)))
 
 ;; The bytes of a PDF whose pages are w x h points, 72 to the inch, each drawn by one procedure; a unit is a point.
-(define (write-pdf w h #:title [title ""] . draws)
-  (pdf-bytes (current-drawing-backend) title (for/list ([draw (in-list draws)]) (lambda () (pdf-page w h (list-of w h 1 draw))))))
+(define (write-pdf w h #:title [title ""] #:author [author ""] #:subject [subject ""] #:language [language ""] #:created [created #f] #:modified [modified #f] . draws)
+  (pdf-bytes (current-drawing-backend) (document-info title author subject language created modified) '() (for/list ([draw (in-list draws)]) (lambda () (pdf-page w h (list-of w h 1 draw))))))
 
 ;; ---- for Rally's own modules --------------------------------------------------------------------
 ;; The root, the hosts, text-layout.rkt and runtime/display-list.rkt, never an application.
 (module+ recording
   (provide
    (contract-out
-    [make-gfx (-> size/c size/c size/c gfx?)]
+    [make-gfx (->* (size/c size/c size/c) (#:marking (or/c #f marking?)) gfx?)]
+    [gfx-marking (-> gfx? (or/c #f marking?))]
+    [draw-marked! (->* (gfx? any/c (or/c symbol?) (-> any)) (#:alt (or/c #f string?) #:columns exact-positive-integer? #:rows exact-positive-integer? #:scope (or/c #f 'column 'row) #:leaf? boolean?) any)]
+    [draw-as! (-> gfx? part? (-> any) any)]
+    [draw-decoration! (-> gfx? (-> any) any)]
+    [draw-in-parts! (-> gfx? (listof (cons/c exact-nonnegative-integer? (or/c #f part?))) (-> any) any)]
+    [draw-link! (-> gfx? real? real? dim/c dim/c string? void?)]
+    [parts-drawn (-> list? (listof part?))]
+    [bare-text? (-> list? boolean?)]
+    [blank? (-> list? boolean?)]
     [recording-gfx (-> gfx? gfx?)]
     [measure-gfx (-> gfx?)]
     [recorded (-> gfx? list?)]
@@ -223,13 +238,55 @@
     [draw-layer! (-> gfx? (or/c #f layer-keeper?) exact-nonnegative-integer? (listof filter-value?) (or/c #f vector?) real? real? dim/c dim/c list? void?)]
     [draw-clear! (-> gfx? real? real? real? real? void?)]
     [draw-glass! (-> gfx? real? real? real? real? dim/c dim/c dim/c color/c void?)]))
-  (define (make-gfx w h scale) (gfx w h scale '()))
+  (define (make-gfx w h scale #:marking [m #f]) (gfx w h scale '() m))
   ;; An empty surface that measures as `over` does.
   (define (recording-gfx over) (struct-copy gfx over [ops '()]))
   ;; One for reading what is drawn where there is no window.
-  (define (measure-gfx) (gfx 1 1 1 '()))
+  (define (measure-gfx) (gfx 1 1 1 '() #f))
   ;; What was drawn, oldest first.
   (define (recorded g) (reverse (gfx-ops g)))
+  ;; What thunk draws belongs to a part, the one with this key in the part that is drawn now (page-structure.rkt), or to that one where it is a leaf.
+  ;; On a surface without a marking it is only drawn.
+  (define (draw-marked! g key kind thunk #:alt [alt #f] #:columns [columns 1] #:rows [rows 1] #:scope [scope #f] #:leaf? [leaf? #f])
+    (define m (gfx-marking g))
+    (define now (and m (marking-now m)))
+    (cond [(or (not m) (and now (part-leaf? now))) (thunk)]
+          [else (define p (marking-part! m key kind #:alt alt #:columns columns #:rows rows #:scope scope #:leaf? leaf?))
+                (draw-as! g p thunk)]))
+  ;; The same with a part that there is, on a surface with a marking.
+  (define (draw-as! g p thunk)
+    ;; what these have in them is parts, and nothing that is drawn, which is then decoration
+    (define (draw) (if (memq (part-kind p) '(L LI Table TR)) (draw-decoration! g thunk) (thunk)))
+    (record-group! g (lambda (inner) (unless (blank? inner) (set-part-empty?! p #f)) (vector 'part p inner)) (lambda () (call-in-part (gfx-marking g) p draw))))
+  ;; What thunk draws is decoration, but for the parts in it: a ground, a line, a header that stands on every page.
+  (define (draw-decoration! g thunk)
+    (if (gfx-marking g) (record-group! g (lambda (inner) (vector 'part 'decoration inner)) thunk) (thunk)))
+  ;; Of the text that thunk draws the letters from each place on, a character of the shaped text, belong to the part beside it, or for #f to the
+  ;; one around: for a link in a paragraph. The places rise.
+  (define (draw-in-parts! g parts thunk)
+    (if (and (gfx-marking g) (pair? parts)) (record-group! g (lambda (inner) (vector 'letters parts inner)) thunk) (thunk)))
+  ;; The box goes to an address, which belongs to the part that is drawn now.
+  (define (draw-link! g x y w h address) (when (gfx-marking g) (record! g (vector 'link x y w h address))))
+  ;; The parts that a list draws something of, in its order; one may be there more than once.
+  (define (parts-drawn ops)
+    (append* (for/list ([op (in-list ops)])
+               (case (vector-ref op 0)
+                 [(part) (define more (parts-drawn (vector-ref op 2)))
+                         (if (eq? (vector-ref op 1) 'decoration) more (cons (vector-ref op 1) more))]
+                 [(letters) (append (filter values (map cdr (vector-ref op 1))) (parts-drawn (vector-ref op 2)))]
+                 [else (parts-drawn (inside op))]))))
+  ;; Whether nothing is drawn by a list, though it may tell of parts that stand elsewhere too, or are empty.
+  (define (blank? ops)
+    (for/and ([op (in-list ops)])
+      (case (vector-ref op 0) [(smoothing) #t] [(text) (andmap (lambda (r) (string=? (styled-run-text r) "")) (shaped-text-runs (vector-ref op 1)))] [(clip translate transform clip-path opacity mask part letters) (blank? (inside op))] [else #f])))
+  ;; Whether a list draws text and has no part.
+  (define (bare-text? ops) (and (draws-text? ops) (null? (parts-drawn ops))))
+  (define (draws-text? ops) (for/or ([op (in-list ops)]) (or (eq? (vector-ref op 0) 'text) (draws-text? (inside op)))))
+  ;; the list in an operation that groups others
+  (define (inside op)
+    (case (vector-ref op 0)
+      [(clip translate transform clip-path opacity mask layer part letters) (vector-ref op (sub1 (vector-length op)))]
+      [else '()]))
   ;; Draws a list again with its origin at x, y. The list is shared, not copied.
   (define (draw-list! g ops x y) (record! g (vector 'translate x y ops)))
   ;; Draws shaped text with its top left at x, y, or one line of it, by its number, with the left end of its baseline

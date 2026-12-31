@@ -29,7 +29,7 @@
 ;;                  first; then the list is laid over what the frame holds. When it returns, a frame of pixels can be
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
 ;;   read-frame     frame -> its pixels, copied, as a picture; every kind can be read, though not always fast
-;;   start-pdf      title -> two procedures that write a PDF, a page at a time: page -> the next bytes of its file, and -> the last. Once a page
+;;   start-pdf      what the document says of itself, the parts of its pages (page-structure.rkt) -> two procedures that write a PDF, a page at a time: page -> the next bytes of its file, and -> the last. Once a page
 ;;                  is written nothing holds its pictures. The second is called once, also for a document that is given up
 ;;   start-xps      -> two procedures that write an XPS document, which is what Windows prints, a page at a time: page -> the next bytes of its
 ;;                  file, and title -> the last. The second is called once, also for a document that is given up
@@ -40,7 +40,7 @@
 ;; pointer names in that system's own way, and stride is #f: for 'metal, on macOS, a MTLTexture of the device in
 ;; drawing/metal.rkt, drawn on through the queue there. The backend made it, and lets go of it when nothing holds
 ;; the frame any more. own: the backend's, for nobody else to read.
-(require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt")
+(require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../base/geom.rkt" "picture.rkt" (submod "picture.rkt" stored) "shaped-text.rkt" "page-structure.rkt")
 (define count/c exact-positive-integer?)
 (define scale/c (and/c rational? (>/c 0)))
 (provide
@@ -56,13 +56,13 @@
      [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?) (or/c #f (cons/c cpointer? count/c))) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
-     [start-pdf (-> string? (values (-> pdf-page? bytes?) (-> bytes?)))]
+     [start-pdf (-> document-info? (listof part?) (values (-> pdf-page? bytes?) (-> bytes?)))]
      [start-xps (-> (values (-> pdf-page? bytes?) (-> string? bytes?)))])]
   [struct frame ([backend drawing-backend?] [wide count/c] [high count/c] [scale scale/c] [transparent? boolean?]
                  [kind symbol?] [pointer cpointer?] [stride (or/c #f count/c)] [own any/c])]
   [struct pdf-page ([width (and/c real? positive?)] [height (and/c real? positive?)] [ops list?])]
-  [pdf-steps (-> drawing-backend? string? (listof (-> pdf-page?)) output-port? (values (-> (real-in 0 1)) (-> void?)))]
-  [pdf-bytes (-> drawing-backend? string? (listof (-> pdf-page?)) bytes?)]
+  [pdf-steps (-> drawing-backend? document-info? (listof part?) (listof (-> pdf-page?)) output-port? (values (-> (real-in 0 1)) (-> void?)))]
+  [pdf-bytes (-> drawing-backend? document-info? (listof part?) (listof (-> pdf-page?)) bytes?)]
   [pixel-frame->picture (-> (and/c frame? frame-stride) picture?)]))
 
 (struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame start-pdf start-xps))
@@ -70,12 +70,13 @@
 ;; width and height are in points, 72 to the inch, and a unit of the list is one point
 (struct pdf-page (width height ops))
 
-;; A PDF, written to a port a page at a time. pages: a procedure for each, called only when it is that page's turn. -> two procedures:
+;; A PDF, written to a port a page at a time. parts: those that the pages have something of, in their order (page-structure.rkt): a PDF begins with
+;; them. pages: a procedure for each, called only when it is that page's turn. -> two procedures:
 ;; the first writes the next page, or at last the file's end, and answers how much is done, 1 once the file is whole; the second lets go of
 ;; the document, whether the file is whole or not, and may be called again.
-(define (pdf-steps backend title pages out)
+(define (pdf-steps backend info parts pages out)
   (define count (add1 (length pages)))
-  (define-values (page! end!) ((drawing-backend-start-pdf backend) title))
+  (define-values (page! end!) ((drawing-backend-start-pdf backend) info parts))
   (define left pages)
   (define ended? #f)
   (define (end-once!) (if ended? #"" (begin (set! ended? #t) (end!))))
@@ -89,9 +90,9 @@
   (values next! (lambda () (void (end-once!)))))
 
 ;; All of it at once.
-(define (pdf-bytes backend title pages)
+(define (pdf-bytes backend info parts pages)
   (define out (open-output-bytes))
-  (define-values (next! close!) (pdf-steps backend title pages out))
+  (define-values (next! close!) (pdf-steps backend info parts pages out))
   (dynamic-wind void (lambda () (let loop () (unless (= 1 (next!)) (loop)))) close!)
   (get-output-bytes out #t))
 

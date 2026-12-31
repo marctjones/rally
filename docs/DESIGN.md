@@ -1291,6 +1291,13 @@ what is higher than a page is cut through. What is outside a page is left out of
 - The PDF is written a page at a time too (#661, `native/rally-skia/src/pdf.rs`): Skia hands out a page's bytes with the page, its pictures among them, and holds none of them for
   the next. `pages->pdf` does so in one call. `pages->pdf-soon`, and the macOS and GTK hosts through `pdf-file-soon`, do a page a turn, so the windows go on, and the dialog comes once the file is whole. 200 pages
   with a picture of 1275 x 1650 each take 490 MB at most, as 10 do; before it was 1010 MB for 40.
+- What is on a page is told to screen readers in a PDF (#766). `drawing/page-structure.rkt` has the parts: a heading, a paragraph, a cell, each in another. A gfx made with a marking keeps which part a drawing belongs to, as groups
+  in its list, and any other gfx has no marking and pays nothing. An element is the part that its semantics say (`runtime/root/parts.rkt`); lists, grids and text views, which draw many things themselves, mark their rows, cells and paragraphs
+  (`elements/text/parts.rkt`). Whatever no part takes is decoration: grounds, lines, headers and footers, and the rows of a table that stand again on its next page. A part goes by its place in the text, so a paragraph on two pages is one part. Skia wants the
+  whole structure before the first page, and each page says its parts without being drawn (`marked-page`), so pages are still written one at a time.
+  A grid tells of all its cells before it draws one, so that its headings are read first and a row has a cell for each column. Skia leaves out what has nothing drawn in it unless an attribute names it,
+  so a row names its empty cells (`Empty`, of the owner `Rally`). PDF/UA also asks for XMP metadata and a description of each link, which Skia has no way to write (#773).
+- A picture that was read from a JPEG keeps its file's bytes, and a PDF is given those (#763). One that `current-picture-decoder` read, since a stranger may have made it, is not read again in this program: its pixels become a new JPEG.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
 - The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
@@ -2657,6 +2664,7 @@ Change first what is expensive to change later.
 | 0.78 | Pictures shown small are drawn from smaller copies, and a repaint of 4 million pixels or more in bands on several cores (#759, native set 22); the language says where a mistake is, and refuses `define-values` and `match-define` that read state once (#756) | Only for a program of the language with such definitions |
 | 0.79 | Skia keeps 32 MB of drawn letters (#760), a picture file is read into sRGB by its profile (#761), and a line that ends at a soft hyphen shows one (#762); native set 23 | Nothing |
 | 0.80 | A frame is drawn into the memory that the window is shown from, on Linux and Windows (#765) | `popup-surfaces` has a field more, for a window backend of a program's own |
+| 0.81 | PDFs that say what is on their pages (#766), photographs in them as their files (#763), `#:on-problem` where pages are made in turns (#769); native set 24 | The drawing library's interface is 8 |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

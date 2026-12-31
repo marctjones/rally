@@ -15,6 +15,7 @@
     (append-map (match-lambda
                   [(vector 'text shaped _ ...) (map styled-run-text (shaped-text-runs shaped))]
                   [(vector 'translate _ _ inner) (loop inner)]
+                  [(vector (or 'part 'letters) _ inner) (loop inner)]
                   [(vector 'clip _ _ _ _ inner) (loop inner)]
                   [(vector 'opacity _ _ _ _ _ inner) (loop inner)]
                   [_ '()])
@@ -135,6 +136,16 @@
   (check-regexp-match #rx"no such scan" (reported (lambda ()
                                                     (start (noisy-pages 3 (lambda (i) (when (= i 1) (error "no such scan")))))
                                                     (for ([_ 20]) (run-host-step!)))))
+  (check-false done?)
+  (define problems '())
+  (define (problem! x) (set! problems (cons (exn-message x) problems)))
+  (check-equal? (reported (lambda ()
+                            (pages->pdf-soon (noisy-pages 3 (lambda (i) (when (= i 1) (error "no such scan")))) (open-output-bytes) #:on-problem problem! (lambda () (set! done? #t)))
+                            (paginate-text-soon (long-document) (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (_n _count) (error "no such footer")))
+                                                #:on-problem problem! (lambda (_) (set! done? #t)))
+                            (turn-until (lambda () (= 2 (length problems))))
+                            (for ([_ 20]) (run-host-step!)))) "")
+  (check-equal? (sort problems string<?) '("no such footer" "no such scan") "each program hears it once (#769)")
   (check-false done?))
 
 (test-case "the file for the system's dialog is whole when it is given, and none is left of one that fails"

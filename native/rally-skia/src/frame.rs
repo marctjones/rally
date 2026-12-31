@@ -22,6 +22,11 @@
 //!                or size; with 0 it is not. A filter is 1 blur sigma | 2 saturation | 3 tint, a colour | 4 opacity
 //!  23 mask       1 by lightness or 0 by alpha, x y w h, how many words the mask takes, and those: what follows until 12, all of it in the
 //!                box, is one picture that shows as much at each place as the mask is opaque there, or light and opaque
+//!  24 part       the number of the item of a PDF's structure (pdf.rs) that what follows belongs to; 0 none, -1 decoration
+//!  25 parts      what the next text's (7) letters belong to: a number for what comes before the first place, how many places, and for each its
+//!                byte and a number, which holds from there on. After that text it is the first number again
+//!  26 link       x y w h, how many bytes, and those, a word each: the address that the box goes to, on a page of a PDF
+//!                24 to 26 say nothing about what is seen, and a list for anything but a PDF does without them
 //!
 //! A pen is how a line's ends and corners are and what it is broken into: cap (0 butt, 1 round, 2 square), join (0 miter, 1 round,
 //! 2 bevel), the miter's limit, how far into the dashes it starts, and how many lengths, on and off in turn, follow: an even number, 0
@@ -33,7 +38,7 @@
 //! spread, 0 in its colour, 1 the stops again, 2 the stops there and back. A colour is 0xAARRGGBB.
 use crate::{text::{Mark, Shaped}, State};
 use skia_safe::{
-    canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
+    annotate, pdf, canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, luma_color_filter, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, IPoint, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathEffect, PathFillType, Pixmap, Point, RRect, Rect,
     MipmapMode, Region, SamplingOptions, Shader, StrokeRec, TileMode, Contains, RoundOut,
 };
@@ -179,6 +184,9 @@ fn survey(s: &mut State, ops: &[f64], m: Matrix, on: On, outer: bool, t: &mut Su
             21 => { r.pass_paint()?; r.take(5)?; r.pass_pen()?; }
             22 => { r.pass_paint()?; r.take(1)?; r.pass_pen()?; r.pass_path()?; }
             7 => { let o = r.take(5)?; s.texts.get_mut(&(o[0] as u32))?.pieces(); }
+            24 => { r.take(1)?; continue }
+            25 => { r.take(1)?; let n = r.n()? as usize; r.take(n.checked_mul(2)?)?; continue }
+            26 => { r.take(4)?; let n = r.n()? as usize; r.take(n)?; continue }
             8 => { r.take(10)?; }
             9 => { place = Some(rect(r.take(4)?)); t.alone |= !m.rect_stays_rect(); open.push(m); }
             10 => { r.take(2)?; open.push(m); }
@@ -529,6 +537,7 @@ pub fn size_of(m: &Matrix) -> f32 { m.scale_x().hypot(m.skew_y()).max(m.skew_x()
 /// None when the list cannot be read; `start` is then the operation that was wrong.
 fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>, mut edges: Edges, start: &mut usize) -> Option<()> {
     let mut open: Vec<Open> = Vec::new();
+    let mut parts: Option<(f64, &[f64])> = None;     // operation 25, for the next text
     // draws in a box, inside the clip
     let within = |clip: Option<Clip>, b: Rect, smooth: bool, draw: &dyn Fn()| if let Some(held) = cut(c, clip, b, smooth) { draw(); mend(c, held); };
     while r.at < r.ops.len() {
@@ -603,8 +612,13 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                 let (x, y) = match only { None => (o[2], o[3]), Some(l) => { let (left, base) = t.origin(l)?; (o[2] - left, o[3] - base) } };
                 let mut p = Paint::default();
                 p.set_anti_alias(true);
+                let parts = parts.take();
                 for piece in t.cut_pieces().iter().filter(|p| only.is_none_or(|l| p.line == l)) {
                     p.set_color(piece.ink.map(Color::new).unwrap_or(color(o[4])));
+                    if let Some((before, places)) = parts {
+                        let part = places.chunks_exact(2).take_while(|w| w[0] <= piece.at as f64).last().map_or(before, |w| w[1]);
+                        pdf::set_node_id(c, part as i32);
+                    }
                     match &piece.mark {
                         Mark::Glyphs(b) => within(clip, b.bounds().with_offset(point(x, y)), false, &|| { c.draw_text_blob(b, point(x, y), &p); }),
                         Mark::Wave(path, thick) => {
@@ -618,6 +632,16 @@ fn play(c: &Canvas, s: &mut Held, r: &mut Reader, on: On, mut clip: Option<Clip>
                         Mark::Bar(b) => { let b = b.with_offset(point(x, y)); within(clip, b, true, &|| { c.draw_rect(b, &p); }); }
                     }
                 }
+                if let Some((before, _)) = parts { pdf::set_node_id(c, before as i32); }
+            }
+            24 => { let part = r.n()? as i32; if on == On::Paper { pdf::set_node_id(c, part); } }
+            25 => { let before = r.n()?; let n = r.n()? as usize; let places = r.take(n.checked_mul(2)?)?; if on == On::Paper { parts = Some((before, places)); } }
+            26 => {
+                let b = rect(r.take(4)?);
+                let n = r.n()? as usize;
+                // Skia wants a C string
+                let to: Vec<u8> = r.take(n)?.iter().map(|w| *w as u8).chain([0]).collect();
+                if on == On::Paper { annotate::rect_with_url(c, b, &Data::new_copy(&to)); }
             }
             8 => {
                 let o = r.take(10)?;

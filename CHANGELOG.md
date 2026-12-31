@@ -5,6 +5,29 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+## 0.81, beta (31 December 2026)
+
+**A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.
+
+- **PDFs that a screen reader can read** (#766): the pages of `paginate` and `paginate-text` say in a PDF what is a heading, a paragraph, a list, a table with its headings or a note, what a picture shows, and in which order all of it is read. Links can be followed, and headings are bookmarks. Headers, footers and pictures without a description are decoration. The free checker veraPDF finds this structure right. The files do not pass as PDF/UA, the standard for accessible PDFs, since they have no XMP metadata and links have no description of their own (#773). What is said takes room: a text of 300 pages makes a PDF of 510 KB, where it was 304.
+- `pages->pdf`, `pages->pdf-soon` and `write-pdf` take `#:author`, `#:subject`, `#:language`, `#:created` and `#:modified` beside `#:title` (#766). Say the language: a screen reader chooses its voice by it.
+- `pages->pdf-soon` and `paginate-text-soon` take `#:on-problem`, which is called with the error when a page fails, in place of the procedure for the end (#769). Before, a window that showed how far the work was went on showing it.
+- **Photos no longer make PDFs large** (#763): a picture read from a JPEG file is in a PDF as that file, and not as pixels: a photo of 77 KB took 752 KB, and takes 79 now.
+
+The native libraries are new, set 24, in the release `rally-native-0.81`. The interface of the drawing library is number 8, so a program that builds it from the submodule has to build it again.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.81"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.81"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- **A full round** on macOS, Windows and Linux with Racket 9.4, on Linux also with Racket 9.0, with all of Rally's internal checks on, and with Rhombus installed. One test failed on macOS, whose sample page was too short for a Mac's larger letters; with the test corrected, the Mac's part passed in a second run.
+- **The PDFs' structure**, by veraPDF 1.28.2 on four samples: it found three faults in tables and notes, which are corrected, and what is left is #773.
+- **The native libraries** of set 24, loaded on all six systems they are for.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.80.
+
+Not tried: a PDF read aloud by a screen reader. Then all that 0.80 and the versions before it list as not tried.
+
 ## 0.80, beta (31 December 2026)
 
 **Windows on Linux are redrawn in about half the time.** No program has to change, but for one that has a window backend of its own; [docs/MIGRATION.md](docs/MIGRATION.md) says what.
