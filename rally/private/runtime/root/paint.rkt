@@ -5,7 +5,7 @@
          (only-in "../../drawing/gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect!)
          (submod "../../drawing/gfx.rkt" recording) "../../drawing/effect.rkt" "../../drawing/display-difference.rkt" "../../drawing/covered-ground.rkt"
          "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "glass.rkt" "parts.rkt")
-(provide start-work! count-work! end-work! root-paint! root-paint-popup! record-element keep-painted! current-replay-check paint-element root-paint-element!)
+(provide start-work! count-work! end-work! root-paint! root-paint-popup! record-element keep-painted! keep-lists! current-replay-check paint-element root-paint-element!)
 
 ;; x, y: where the parent is
 (define (paint-ghosts! r g ghosts x y)
@@ -155,6 +155,13 @@
   (set! paint-clock (add1 paint-clock))
   (set-element-painted! el (struct-copy painted drawn [stamp paint-clock]))
   (clear-flag! el 'paint) (clear-flag! el 'repaint))
+;; el went into another container with all in it (move-child!): the lists that it and they drew are as new as any painter's
+;; run, so those that ran above its new place since are no reason to run its own. One that draws by what it is in is marked.
+(define (keep-lists! el)
+  (let keep! ([e el])
+    (define was (element-painted e))
+    (when (and was (painted-stamp was)) (set-element-painted! e (struct-copy painted was [stamp paint-clock])))
+    (for-each keep! (element-children e))))
 
 ;; For tests (runtime/display-list.rkt): #f, or a procedure given an element that is being replayed, the
 ;; list kept for it and what its painter draws now. The two differ when something the painter reads

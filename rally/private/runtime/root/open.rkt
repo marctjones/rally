@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A root made and closed, and what has left its tree let go of.
-(require "../../tree/element.rkt" "../../tree/action.rkt" "state.rkt" "scene.rkt" "damage.rkt" "effects.rkt" "leaving.rkt" "route.rkt"
-         "contacts.rkt" "popups.rkt" "overlays.rkt" "drag.rkt")
+(require racket/list "../../tree/element.rkt" "../../tree/action.rkt" "state.rkt" "scene.rkt" "damage.rkt" "effects.rkt" "leaving.rkt" "route.rkt"
+         "contacts.rkt" "popups.rkt" "overlays.rkt" "drag.rkt" "off.rkt" (only-in "paint.rkt" keep-lists!) (only-in "../../drawing/on-the-way.rkt" track-without))
 (provide make-root root-close! let-go-of-gone!)
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
@@ -25,7 +25,8 @@
      (lambda (el) (put-off! r (lambda () (settle-life! el))) (request))
      (lambda (el) (claim! r el))
      element-shown-bounds
-     (lambda () r)))
+     (lambda () r)
+     (lambda (el from) (note-moved! r el from))))
   (set-element-host! el (root-host r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
@@ -52,7 +53,9 @@
 (define (let-go-of-gone! r)
   (set-root-scrolling! r (filter (lambda (a) (still-in r a)) (root-scrolling r)))
   (set-root-focus-awaited?! r #f)
-  (define (gone? el) (and el (not (still-in r el))))
+  (let-go-of! r (lambda (el) (and el (not (still-in r el))))))
+;; The same of those that gone? says are r's no more
+(define (let-go-of! r gone?)
   (release-captures! r gone?)
   (let ([d (root-dragging r)])
     (when d
@@ -60,3 +63,44 @@
             [(gone? (dragging-target d)) (aim! r d #f #f)])))
   (when (gone? (root-hover r)) (hover-at! r (root-pointer r)))      ; what is there now
   (when (gone? (root-focus r)) (root-focus! r #f)))
+
+;; ---- an element moved, with all in it (move-child!, rally #1015) -----------------------------------------------------
+;;
+;; el is in r's tree now and showed before: in r, in another container, or in the root whose host is `from`. It is the element
+;; it was, so what r keeps of it by its container is brought in line here, and what another root kept of it comes over.
+(define (note-moved! r el from)
+  ;; its way to its place (effects.rkt) was reckoned in the container it left: it is at its place in the new one at once,
+  ;; and what else is on its way, an opacity or a shadow, goes on
+  (let ([kept (element-datum el 'effect #f)])
+    (when kept (hash-set! (element-data el) 'effect (cons (element-parent el) (track-without (cdr kept) 'place)))))
+  (if (eq? from (root-host r))
+      (keep-lists! el)
+      (hand-over! ((tree-host-root from)) r el)))
+;; old lets go of el and of what is in it, at once and not in its next frame: by then the new root may have given them the
+;; pointer or the focus, which old would take away. A press ends, the focus is no one's, a drag from there ends, and what
+;; opened for something in it closes. What waits for its time goes on in the new root: a wake, an animation, what is asked in
+;; each frame. Shadows and filters are noted anew there, as the styles are.
+(define (hand-over! old new el)
+  (define (moved? e) (and e (within? e el)))
+  (let-go-of! old moved?)
+  (let ([p (root-tip-pending old)]) (when (and p (moved? (tip-wait-owner p))) (set-root-tip-pending! old #f)))
+  (let ([said (root-explained old)]) (when (and said (moved? (car said))) (close-explained! old)))
+  (when (moved? (root-off-pressed old)) (set-root-off-pressed! old #f))
+  (for ([o (in-list (root-overlays old))] #:when (and ((of-kind? 'menu 'suggestions 'tooltip) o) (moved? (overlay-from o))))
+    (dismiss! old o))
+  ;; what was marked to be compared with what it drew: its place in old is painted as it is now
+  (define-values (differing staying) (partition (lambda (m) (moved? (car m))) (root-differing old)))
+  (set-root-differing! old staying)
+  (for ([m (in-list differing)]) (add-damage! old (cdr m)))
+  (drop-effects! old)
+  (for ([e+wake (in-list (entries-within (root-wakes old) el))])
+    (set-root-wakes! old (hash-remove (root-wakes old) (car e+wake)))
+    (set-root-wakes! new (hash-set (root-wakes new) (car e+wake) (cdr e+wake))))
+  (for ([e+kinds (in-list (entries-within (root-moving old) el))])
+    (set-root-moving! old (hash-remove (root-moving old) (car e+kinds)))
+    (set-root-moving! new (hash-set (root-moving new) (car e+kinds) (cdr e+kinds))))
+  (for* ([table (in-list (list root-sights root-stale-hints))] [e+v (in-list (entries-within (table old) el))])
+    (hash-remove! (table old) (car e+v))
+    (hash-set! (table new) (car e+v) (cdr e+v)))
+  ((root-request old))
+  ((root-request new)))

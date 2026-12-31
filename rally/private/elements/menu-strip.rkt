@@ -423,7 +423,8 @@
                (menu-bar-off-because-for (menu-bar-ready (menu-bar* (menus s)) (edits-now s)) key mods #:os (property s 'os))))
   (hash-set! (element-data f) 'content content)   ; where keys go while nothing has the focus (root.rkt)
   ;; the bar's keys come first in whichever root the frame is in, while it is in it
-  (while-attached! f (lambda ()
+  (while-attached! f #:each-root? #t
+                   (lambda ()
                        (define r (element-root-of f)) (define hook (key-hook (strip-of f)))
                        (root-add-key-hook! r hook)
                        (lambda () (root-remove-key-hook! r hook)))))

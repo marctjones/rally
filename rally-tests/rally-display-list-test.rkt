@@ -126,7 +126,7 @@
   (define nothing (lambda _ (void)))
   (define hl (make-headless b #:theme light-theme))   ; painted, so nothing is marked
   (set-element-host! b (tree-host (lambda (el kinds) (set! told (cons el told))) nothing nothing nothing nothing nothing (lambda () (hasheq))
-                                  nothing nothing nothing nothing nothing))
+                                  nothing nothing nothing nothing nothing nothing))
   (for ([_ 3]) (invalidate! b '(paint)))
   (check-equal? (count (lambda (el) (eq? el b)) told) 3)
   (check-equal? (count (lambda (el) (eq? el label)) told) 1))

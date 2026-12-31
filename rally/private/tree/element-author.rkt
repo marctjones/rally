@@ -43,9 +43,11 @@
   [append-child! (-> element? element? any)]
   [insert-child! (-> element? element? exact-nonnegative-integer? any)]
   [remove-child! (-> element? element? any)]
+  ;; child, new container, and its place there, counted without it; without one, the last (rally #1015)
+  [move-child! (->* (element? element?) (exact-nonnegative-integer?) any)]
   [set-children! (-> element? (listof element?) any)]
   ;; threads and subscriptions that live while it is in a root
-  [while-attached! (-> element? (-> any) element?)]
+  [while-attached! (->* (element? (-> any)) (#:each-root? any/c) element?)]
   ;; what an element is made from, as a value; rebuilding one from new inputs
   [inputs (unconstrained-domain-> inputs?)]
   [inputs? (-> any/c boolean?)]

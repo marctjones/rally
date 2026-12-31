@@ -110,7 +110,7 @@
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
-         append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
+         append-child! insert-child! remove-child! move-child! set-children! replace-children! element-ancestors element-root
          element-absolute-bounds element-descendants entries-within
          add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?

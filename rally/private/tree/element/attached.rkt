@@ -1,7 +1,7 @@
 #lang racket/base
 ;; An element in a root and out of it (rally #31): the thread that may change it, and what lives only while it is attached.
 (require "../owner.rkt" "../invoker.rkt" "../../base/interface-thread.rkt" "node.rkt")
-(provide check-thread! link! unlink! join! leave! set-host! (struct-out life) while-attached! settle-life!)
+(provide check-thread! tree-host-of attached? link! unlink! join! leave! rehost! set-host! (struct-out life) while-attached! settle-life!)
 
 ;; ---- in a root and out of it (rally #31) -----------------------------------------------------------
 ;;
@@ -13,7 +13,9 @@
 ;; change that attaches or detaches: they run no application callback, and what joined the tree must
 ;; be up to date before it is laid out. An application's work (while-attached!) waits until the
 ;; frame's layout is done, so an element that was only moved never notices.
-(define (attached? el) (and (element-host (element-root el)) #t))
+;; What holds the tree that el is in, or #f: its top has it.
+(define (tree-host-of el) (element-host (element-root el)))
+(define (attached? el) (and (tree-host-of el) #t))
 ;; A tree that shows somewhere is changed on the interface thread alone. One that is still being built is its maker's.
 (define (check-thread! who el)
   (unless (or (on-interface-thread?) (not (attached? el))) (check-interface-thread who)))
@@ -44,6 +46,24 @@
 (define join! (through-subtree start-link!))
 (define leave! (through-subtree stop-link!))
 
+;; el's subtree went from a tree that `from` holds into one that `to` holds, in one step (move-child!, rally #1015); #f is a tree
+;; that shows nowhere. Where it shows before and after, it never left: its links go on, and so does what while-attached!
+;; began, but for the work that goes by the root it is in, which ends and begins again in the new one. All that a move does
+;; to links, lives and hosts is here.
+(define (rehost! el from to)
+  (cond
+    [(eq? from to) (void)]
+    [(not from) (join! el to)]
+    [(not to) (leave! el from)]
+    [else
+     ((tree-host-moved to) el from)
+     (let walk ([e el])
+       (define lives (element-datum e 'lives '()))
+       (when (ormap life-each-root? lives)
+         (for ([l (in-list lives)] #:when (and (life-each-root? l) (life-running l))) (end-life! e l))
+         ((tree-host-life to) e))
+       (for-each walk (element-children e)))]))
+
 ;; The top of a tree gets a host, or loses it.
 (define (set-host! el host)
   (define old (element-host el))
@@ -54,9 +74,11 @@
 ;; Runs start each time el joins a root, under a custodian of its own that is shut down when el leaves:
 ;; a thread start makes ends then. When start gives a procedure, that is called first; signal-observe!
 ;; gives one. Gives el, so a view can wrap what it returns. running: #f, or (cons custodian stop).
-(struct life (start custodian [running #:mutable]))
-(define (while-attached! el start)
-  (hash-update! (element-data el) 'lives (lambda (ls) (append ls (list (life start (current-custodian) #f)))) '())
+;; each-root?: start goes by the root that el is in (it adds a hook to it, or opens something in it), so the work ends and begins
+;; again when el is moved into another root while it shows (move-child!); any other work goes on through such a move.
+(struct life (start custodian [running #:mutable] each-root?))
+(define (while-attached! el start #:each-root? [each-root? #f])
+  (hash-update! (element-data el) 'lives (lambda (ls) (append ls (list (life start (current-custodian) #f (and each-root? #t))))) '())
   (define host (element-host (element-root el)))
   (when host ((tree-host-life host) el))
   el)
@@ -66,10 +88,12 @@
     (define running (life-running l))
     (cond
       [(and (attached? el) (not running)) (invoke-callback #:element el #:name 'while-attached! start-life! l)]
-      [(and running (not (attached? el)))
-       (set-life-running! l #f)
-       (when (cdr running) (invoke-callback #:element el #:name 'while-attached! (cdr running)))
-       (custodian-shutdown-all (car running))])))
+      [(and running (not (attached? el))) (end-life! el l)])))
+(define (end-life! el l)
+  (define running (life-running l))
+  (set-life-running! l #f)
+  (when (cdr running) (invoke-callback #:element el #:name 'while-attached! (cdr running)))
+  (custodian-shutdown-all (car running)))
 (define (start-life! l)
   (define c (make-custodian (life-custodian l)))
   (set-life-running! l (cons c #f))        ; also when start raises: what it began ends with el

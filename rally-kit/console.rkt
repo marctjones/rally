@@ -45,7 +45,7 @@
     (text-view-select! el end end)
     ;; while it is in no window, behind another tab for one, the text goes on without it
     (define at-end? #t)
-    (while-attached! el
+    (while-attached! el #:each-root? #t
       (lambda ()
         (when at-end? (to-end! el))
         (define stop (transcript-watch! t (lambda () (follow el t))))

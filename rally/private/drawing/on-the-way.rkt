@@ -7,6 +7,7 @@
 ;;       'transition; was, the track of last time or #f. A first showing and a new theme are there at once
 ;;   (track-from theme target)   a track that has been at target for as long as it is there
 ;;   (track-now t now)    -> target with what is between, and the names that are not there yet
+;;   (track-without t name)   t as if name were seen for the first time by the next track-toward: it is there at once
 ;;   (run-toward was old new theme spec name now)   one value's: the run under way, or #f when it is there
 ;;   (run-now r now)      what it is now
 ;;   (duration-in theme t)   a transition's ms: 0 when the theme says 'reduced-motion?
@@ -18,6 +19,7 @@
   [track-toward (-> (or/c #f track?) theme? values/c real? track?)]
   [track-from (-> theme? values/c track?)]
   [track-now (-> track? real? (values values/c (listof symbol?)))]
+  [track-without (-> track? symbol? track?)]
   [run? (-> any/c boolean?)]
   [run-toward (-> (or/c #f run?) any/c any/c theme? transition-value/c symbol? real? (or/c #f run?))]
   [run-now (-> run? real? any/c)]
@@ -60,6 +62,7 @@
         still))
   (track theme target runs))
 (define (track-from theme target) (track theme target still))
+(define (track-without t name) (track (track-theme t) (hash-remove (track-target t) name) (hash-remove (track-runs t) name)))
 (define (track-now t now)
   (for/fold ([shown (track-target t)] [names '()]) ([(name r) (in-hash (track-runs t))])
     (values (hash-set shown name (run-now r now)) (cons name names))))

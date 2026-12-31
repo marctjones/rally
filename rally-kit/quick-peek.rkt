@@ -66,7 +66,7 @@
                            #:clip-children? #t #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
                            #:shadow 'shadow-flyout #:shadow-radius 'radius-lg
                            (signal-view shown (lambda (content) (or content (column))))))))
-    (while-attached! el
+    (while-attached! el #:each-root? #t
       (lambda ()
         (define r (element-root-of el))
         (define stop

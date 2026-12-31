@@ -56,7 +56,9 @@
 ;; changed and answers for the whole.
 ;;   (invalidated el kinds) (damaged el) (overflowed el) (leaving el) (subtree el kinds) (layout el) (life el) (claim-press el)
 ;;   (context) -> the inherited properties of the top   (fire el event within)   (shown-bounds el)   (root) -> the root
-(struct tree-host (invalidated damaged overflowed leaving subtree layout context fire life claim-press shown-bounds root))
+;;   (moved el from)   el, with all in it, was moved here with move-child! and stays attached: from the tree that the host
+;;                     `from` holds, which is this one where it only went to another container (rally #1015)
+(struct tree-host (invalidated damaged overflowed leaving subtree layout context fire life claim-press shown-bounds root moved))
 
 ;; ---- hooks, and whose they are (rally #412, #461) ---------------------------------------------------------------------
 ;;

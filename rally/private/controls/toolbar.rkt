@@ -73,7 +73,7 @@
   (define (look! r)
     (define focused (root-focused r))
     (unless (and focused (memq bar (element-ancestors focused))) (signal-set! edits (root-edits r))))
-  (while-attached! bar
+  (while-attached! bar #:each-root? #t
     (lambda ()
       (define r (element-root-of bar))
       (root-add-frame-hook! r look!)

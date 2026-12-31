@@ -44,7 +44,7 @@
   ;; when el leaves the tree, what it shows goes too
   (unless (hash-ref (element-data el) 'watched? #f)
     (hash-set! (element-data el) 'watched? #t)
-    (while-attached! el (lambda () (lambda () (hide! el)))))
+    (while-attached! el #:each-root? #t (lambda () (lambda () (hide! el)))))
   ;; the content is outside the popup's part of the tree, so it is given the popup's theme, unless it has
   ;; one of its own, and again whenever that changes, which lays the popup out (#69)
   (when want?
