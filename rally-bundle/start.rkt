@@ -28,8 +28,7 @@
 (define (start-program name thunk)
   (define arguments (current-command-line-arguments))
   (cond [(equal? arguments (vector picture-worker-argument)) ((dynamic-require picture-worker 'main))]
-        [else (startable-again!)
-              (dynamic-require startup #f)
+        [else (dynamic-require startup #f)
               (parameterize ([current-command-line-arguments (without-what-follows-a-link arguments)]) (run-program name thunk))]))
 ;; Windows gives the program a link that any web page can make up as (vector link-argument link). More than these two came out of the link (rally #641)
 (define (without-what-follows-a-link arguments)

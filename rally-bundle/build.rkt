@@ -2,7 +2,7 @@
 ;; What the three systems' builders share: an executable made as raco exe makes one, but with the program's modules as files beside it (#652), put in a
 ;; folder together with all it needs (the steps of raco distribute), and running the system's own tools.
 (require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "module-files.rkt" (only-in "../rally/platform/web-page.rkt" web-page-program) (only-in "../rally/platform/private/sqlite-ffi.rkt" own-sqlite-library)
-         "../rally/platform/private/optional-package.rkt" (only-in "../rally/private/base/own-program.rkt" extension-racket extension-racket-folder))
+         "../rally/platform/private/optional-package.rkt" (only-in "../rally/private/base/own-program.rkt" extension-racket extension-racket-folder say-startable!))
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -124,7 +124,9 @@
   (make-directory* home)
   (for ([part (in-list (directory-list modules))]) (rename-file-or-directory (build-path modules part) (build-path home part)))
   (delete-directory modules)
-  (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? built #".app") (build-path folder (file-name-from-path built) "Contents") folder))))
+  (define program-folder (if (path-has-extension? built #".app") (build-path folder (file-name-from-path built) "Contents") folder))     ; own-program's
+  (say-startable! program-folder)
+  (when (app-extensions? a) (write-extension-racket! program-folder)))
 ;; The Racket that extensions run in (rally #668). With no module in it, it takes its arguments as Racket does
 (define (write-extension-racket! folder)
   (define racket (extension-racket folder))

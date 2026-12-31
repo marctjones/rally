@@ -1547,7 +1547,7 @@ their folders' format and where answers are kept are the application's. Things o
 `rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
 
 - **It is the program's choice.** It takes a second Racket: about 0.4 s for the first picture on a cloud machine with Linux, and memory. An application of `raco rally-bundle`
-  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`); one of `raco exe` alone needs a second
+  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`). That it can is told by a file that the bundler leaves beside it, so that it holds in every namespace (#768); one of `raco exe` alone needs a second
   executable beside it. On Windows the access lists of Racket's folders are written to. A default would do all that in programs that show their own icons only.
 - **No quiet way back.** Where there is no sandbox a picture can't be read. `picture-worker-problem` says so beforehand, and the program decides.
 - **One worker for many pictures**, ended after 30 idle seconds. A new one for each would hold a bad picture apart from the next, and cost 0.4 s each time. With the kept one a photograph of 12 megapixels took 126 ms, against 62 in the program.
