@@ -60,6 +60,7 @@ JNIEXPORT void JNICALL Java_rally_phone_trial_TrialActivity_start(JNIEnv *e, jcl
   char lib[600];
   snprintf(files, sizeof files, "%s", d);
   setenv("HOME", d, 1); setenv("TMPDIR", t, 1);
+  setenv("RALLY_HOST", "phone", 1);                          /* this Racket calls Android linux */
   setenv("PLT_COMPILED_FILE_CHECK", "exists", 1);            /* unpacking gives the files times of its own */
   snprintf(lib, sizeof lib, "%s/librally_skia.so", l); setenv("RALLY_SKIA_LIB", lib, 1);
   snprintf(lib, sizeof lib, "%s/librally_phone.so", l); setenv("RALLY_PHONE_LIB", lib, 1);

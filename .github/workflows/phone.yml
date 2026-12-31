@@ -1,7 +1,7 @@
 # The first trial of Rally on a phone (rally #957): builds native/rally-phone/trial for Android, and runs it in an emulator. No release waits for it.
 # Only by hand, through test.yml, since GitHub starts by hand only what is on the default branch:
 #   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=phone'
-# Racket for Android is built from the fork's commit below, and Skia from native/rally-skia; both stay in the cache (20 minutes the first time).
+# Racket for Android comes ready from the fork, by its checksum; Skia is built from native/rally-skia, and stays in the cache.
 # The app and the pictures are in the artifact `phone-ANDROID`.
 name: phone
 on:
@@ -12,46 +12,12 @@ defaults:
   run:
     shell: bash
 env:
-  RACKET_COMMIT: 7d884d85f8d2dace2866e748814dd9678af2cd1e     # of marctjones/racket: 9.4
+  RACKET: https://github.com/marctjones/racket/releases/download/android-9.4-1/racket-9.4-android-x86_64.tar.gz
+  RACKET_SHA256: ab2b9fa82ae518e418ed81593bc0522d94c54d311f63172220d2eddda9b23e93
   TARGET: x86_64-linux-android
 jobs:
-  racket:
-    name: Racket for Android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        id: kept
-        with:
-          path: kit
-          key: racket-android-x86_64-${{ env.RACKET_COMMIT }}
-      - uses: actions/checkout@v7
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          repository: marctjones/racket
-          ref: ${{ env.RACKET_COMMIT }}
-          path: source
-          persist-credentials: false
-      - name: Build
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          export PATH=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
-          cd source
-          make fetch-pb | tail -2
-          mkdir -p racket/src/build && cd racket/src/build
-          quiet() { "$@" > out.log 2>&1 || { tail -50 out.log; exit 1; }; }
-          quiet ../configure --host=$TARGET --enable-racket=auto --disable-iconv --disable-curses CC=${TARGET}30-clang CC_FOR_BUILD=gcc AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip LDFLAGS=-Wl,-z,max-page-size=16384
-          quiet make -j4
-          quiet make install
-          cd ../../..
-          kit=$GITHUB_WORKSPACE/kit; mkdir -p $kit/boot
-          cp racket/lib/libracketcs.a racket/include/{chezscheme,racketcs,racketcsboot}.h $kit/
-          for b in petite scheme racket; do cp racket/src/build/cs/c/$b-v.boot $kit/boot/$b.boot; done
-          cp -r racket/collects $kit/collects
-          du -sh $kit/*
   app:
     name: Android ${{ matrix.android }}
-    needs: racket
     strategy:
       fail-fast: false
       matrix:
@@ -67,11 +33,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: kit
-          key: racket-android-x86_64-${{ env.RACKET_COMMIT }}
-          fail-on-cache-miss: true
+      - name: Racket for Android
+        run: |
+          curl -fsSL --retry 3 -o racket.tar.gz "$RACKET"
+          echo "$RACKET_SHA256  racket.tar.gz" | sha256sum -c
+          mkdir kit && tar xzf racket.tar.gz -C kit --strip-components=1
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: skia
         with:
@@ -99,7 +65,7 @@ jobs:
         run: |
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
           yes | $sdk --install emulator platform-tools 'platforms;android-35' '${{ matrix.image }}' > /dev/null
-          native/rally-phone/trial/build.sh kit kit/collects librally_skia.so out/rally-trial.apk
+          native/rally-phone/trial/build.sh kit librally_skia.so out/rally-trial.apk
       - name: Run it in the emulator
         timeout-minutes: 20
         run: |

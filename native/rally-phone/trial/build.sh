@@ -1,27 +1,25 @@
 #!/bin/bash
-# Builds the trial app: build.sh KIT RACKET-COLLECTS SKIA-LIBRARY OUT.apk
-#   KIT: libracketcs.a, its headers and boot/, for x86_64 Android; RACKET-COLLECTS: the collects/ of the same Racket, compiled;
+# Builds the trial app: build.sh KIT SKIA-LIBRARY OUT.apk
+#   KIT: Racket for x86_64 Android, unpacked (.github/workflows/phone.yml says from where);
 #   SKIA-LIBRARY: librally_skia.so for x86_64 Android. Rally is compiled already, by a Racket of the same version for Linux on x86-64,
 #   whose machine type is Android's too. Needs ANDROID_HOME with the NDK, platform 35 and build-tools, and a JDK.
 set -euo pipefail
-kit=$(realpath "$1") collects=$(realpath "$2") skia=$(realpath "$3") apk=$(realpath -m "$4")
+kit=$(realpath "$1") skia=$(realpath "$2") apk=$(realpath -m "$3")
 here=$(dirname "$(realpath "$0")"); phone=$(dirname "$here"); rally=$(realpath "$phone/../..")
 ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$ANDROID_HOME/platforms/android-35/android.jar
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-libs=$work/apk/lib/x86_64; mkdir -p "$libs" "$work/apk/assets" "$work/classes" "$work/program/collects"
+libs=$work/apk/lib/x86_64; mkdir -p "$libs" "$work/apk/assets" "$work/classes" "$work/program"
 cc=("$ndk/x86_64-linux-android30-clang" -std=gnu11 -O2 -Wall -Wextra -fPIC -shared -Wl,-z,max-page-size=16384)
 
 "${cc[@]}" "$phone/core.c" "$phone/android/host.c" -landroid -Wl,-soname,librally_phone.so -o "$libs/librally_phone.so"
-"${cc[@]}" -Wno-unused-parameter -I"$kit" "$here/main.c" "$kit/libracketcs.a" -llog -lz -lm -ldl -Wl,-soname,librally_trial.so -o "$libs/librally_trial.so"
+"${cc[@]}" -Wno-unused-parameter -I"$kit/include" "$here/main.c" "$kit/lib/libracketcs.a" -llog -lz -lm -ldl -Wl,-soname,librally_trial.so -o "$libs/librally_trial.so"
 cp "$skia" "$libs/librally_skia.so"
 "$ndk/llvm-strip" "$libs/librally_skia.so"
 
 # what is unpacked at the first run
-cp -r "$kit/boot" "$work/program/"
-mkdir "$work/program/etc"; echo '#hash()' > "$work/program/etc/config.rktd"
-cp -r "$collects/." "$work/program/collects/"
+cp -r "$kit"/{boot,collects,etc,licenses} "$work/program/"
 for c in rally rally-text; do cp -r "$rally/$c" "$work/program/collects/"; done
 mkdir "$work/program/collects/rally-trial"
 cp -r "$here/start.rkt" "$here/trial.rkt" "$here/compiled" "$work/program/collects/rally-trial/"
