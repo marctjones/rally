@@ -306,7 +306,7 @@ invoker and the last good value stays (`check-bound-values?` turns this off). An
 
 ### The tree and invalidation
 
-`append-child!`, `insert-child!`, `remove-child!` and `set-children!` change the tree; `invalidate!` marks flags,
+`append-child!`, `insert-child!`, `remove-child!`, `set-children!` and `move-child!` (below) change the tree; `invalidate!` marks flags,
 and `measure` climbs to the root so the next frame lays out the path to it. Every mark tells the root, which
 schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
 appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
@@ -322,6 +322,38 @@ a read straight after a change is right with no frame between, and a root's thun
 read. A change that reaches a subtree marks it in one walk and tells the root once (`invalidate-subtree!`). Tab
 order is one walk down, routing finds the target's origin once, the drawing theme is set only where a subtree's
 theme differs, and elements in one state share one merged style map.
+
+**`move-child!`** (`tree/element/children.rkt`, from `rally/element`; #1015) takes an element out of one container and puts it
+into another in one step: `(move-child! child new-parent [index])`. The index is the place among the new container's children
+counted without the child, so it means the same within one container; without one the child goes to the end. It is not a
+`remove-child!` and an `append-child!`: the element stays the one it is, with its children, its properties, its states and all
+that is kept of it (a scroll offset, a field's text and caret, row views), and nothing that follows for it stops or starts:
+its links go on, what `while-attached!` began goes on, the lists that it and its subtree drew are kept and their painters do not
+run, a transition under way goes on, and the root's focus, hover and press stay with it. What changes is where it is. Both
+containers are marked for `measure` and `accessibility`; the child is laid out again where the new container's constraints differ;
+where it showed is damaged, and where it shows; its way to its place is not animated from the old container, whose coordinates
+mean nothing in the new. Where the new place has another context (an inherited property, `enabled?`, `visible?`), the subtree
+is marked for what each property that differs affects, as when that property changes; an element that draws by what it is in
+(`look-from`) is styled and painted again. The kept accessibility tree reads both containers in the same reading, so the node
+keeps its id and one update says where it is.
+
+It is refused for an element in no container, for the top of a root or an overlay, into itself or into what is in it, and for an
+index past the end; and on another thread than the interface thread when either tree shows. It happens at once, in a handler and
+during a layout alike, as `set-children!` does: there is no structure phase yet (redesign A4), and until there is, a call queues
+nothing.
+
+Between two roots (a pane torn off into a window) it is allowed, and there the element does change what holds it. All that this
+does to the subtree is in two places: `rehost!` (`tree/element/attached.rkt`) for links, lives and hosts, and the host's `moved`
+(`tree-host-moved`; the root's `note-moved!` and `hand-over!`, `runtime/root/open.rkt`) for what a root keeps of an element. Links
+go on. What `while-attached!` began goes on too, except the work that was begun with `#:each-root? #t`, which says that it goes by
+the root its element is in (a toolbar's frame hook, the menu bar's key hook, a popup's overlay): that ends and begins again in the
+new root. The old root lets go at once, not in its next frame, since by then the new root may have given the element the pointer
+or the focus: a press ends without its release, the focus is no one's and is not carried, a drag from the subtree ends, a tooltip,
+menu or suggestions opened for something in it close, and shadows and filters are forgotten there. What waits for its time comes
+over: a wake (`element-wake!`), an animation (`element-animate!`), and what is asked in each frame (`element-watch-sight!`, a
+line of hints). In the new root the subtree is styled, laid out and painted anew, as one that joins, since the theme, the scale
+and the surface are others. The old root's damage covers where it was. Into a tree that shows nowhere the move is a leaving, as
+`remove-child!` is, and out of one a joining.
 
 ## 5. Signals and views
 
@@ -382,6 +414,8 @@ An element is attached while a root holds its tree, as the window's tree or as a
   a root, under a custodian that is shut down when it leaves, and that may give a procedure to call first. Both run
   once the frame's layout is done, through the invoker, so a move within a frame neither stops nor starts anything and
   application code never runs inside a layout. `place-view`'s thread and an open popup's overlay are tied this way.
+  `move-child!` into another root leaves the work running, as the element never left; work that reads the root it is in says
+  so with `#:each-root? #t`, and then ends and begins again in the new root (#1015; section 4, "The tree and invalidation").
 - A host calls `root-close!` when its window has closed. For a root dropped without it, Rally's own observers still hold
   their elements weakly.
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
