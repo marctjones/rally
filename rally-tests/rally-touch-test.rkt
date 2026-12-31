@@ -298,8 +298,24 @@
 
 (test-case "events have the time that the host gave them"
   (define times '())
-  (define c (canvas (lambda (g w h theme) (void)) #:on-pointer (lambda (e) (set! times (cons (event-time e) times)) #t)))
+  (define c (canvas (lambda (g w h theme) (void)) #:on-pointer (lambda (e) (unless (eq? (event-type e) 'pointer-leave) (set! times (cons (event-time e) times))) #t)))
   (define hl (show c))
   (root-pointer! (headless-root hl) 'pointer-down 5 5 #:time 1234.5)
   (root-pointer! (headless-root hl) 'pointer-up 5 5 #:time 1240)
   (check-equal? (remove-duplicates (reverse times)) '(1234.5 1240)))
+
+(test-case "how far a scroll runs on goes by when the finger moved, not by when that was heard"
+  (define (run-on apart)
+    (define area (scroll-area (apply column (for/list ([i 200]) (button (format "Row ~a" i) #:action void)))))
+    (define hl (show area))
+    (define r (headless-root hl))
+    (define t (current-inexact-milliseconds))
+    (define (finger! type y i) (root-pointer! r type 50 y #:device 'touch #:id 1 #:time (+ t (* i apart))))
+    (finger! 'pointer-down 95 0)
+    (for ([y '(80 60 40 20)] [i (in-naturals 1)]) (finger! 'pointer-move y i))   ; all of them heard at once
+    (finger! 'pointer-up 20 5)
+    (headless-frame! hl)
+    (define lifted (scroll-area-offset area))
+    (headless-tick! hl (+ (* 5 apart) 100))
+    (- (scroll-area-offset area) lifted))
+  (check-true (> (run-on 8) (* 1.5 (run-on 30)))))
