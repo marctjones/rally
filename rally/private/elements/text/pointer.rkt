@@ -155,6 +155,7 @@
        (define-values (p side) (position-at el (unzoomed el (event-x e)) (unzoomed el (event-y e))))
        (set-view! el (view-move (view el) p side)))
      (let-go! el) #f]
+    [(pointer-cancel) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (let-go! el) #f]
     [(pinch) (zoom el e)]
     [(wheel) (or (zoom el e) (wheel! el e))]
     [(focus) (invalidate! el '(paint)) #f]

@@ -13,6 +13,7 @@
 (define (down! hl x y [id 1]) (headless-down! hl x y #:device 'touch #:id id))
 (define (move! hl x y [id 1]) (headless-move! hl x y #:device 'touch #:id id))
 (define (up! hl x y [id 1]) (headless-up! hl x y #:device 'touch #:id id))
+(define (cancel! hl [id 1]) (headless-cancel! hl 0 0 #:device 'touch #:id id))
 
 (test-case "a tap clicks, shows as pressed meanwhile, and hovers nowhere"
   (define b (button "OK" #:action (did! 'ok)))
@@ -230,3 +231,75 @@
     (check-equal? (opens? (column own) own answer how) (not (eq? answer #t)) (format "~a ~a" how answer))
     (define inner (a-canvas))
     (check-equal? (opens? (column #:context-menu (menu-of 'outer) inner) inner answer how) (not (eq? answer #t)) (format "~a ~a, its parent's" how answer))))
+
+;; ---- the system takes the finger for itself
+(test-case "a cancelled finger presses nothing, wherever it was, and the next one taps"
+  (define b (button "OK" #:action (did! 'ok)))
+  (define hl (show b))      ; it fills the window, so its corner is where a cancel says that it is
+  (down! hl 2 2)
+  (check-true (has-state? b 'pressed))
+  (cancel! hl)
+  (check-false (has-state? b 'pressed))
+  (check-equal? log '())
+  (check-false (root-next-deadline (headless-root hl)) "and no menu is waited for")
+  (down! hl 2 2) (up! hl 2 2)
+  (check-equal? log '(ok)))
+
+(test-case "of two fingers only the cancelled one is let go"
+  (define a (button "A" #:action (did! 'a))) (define b (button "B" #:action (did! 'b)))
+  (define hl (show (row a b)))
+  (define-values (ax ay) (center a)) (define-values (bx by) (center b))
+  (down! hl ax ay 1) (down! hl bx by 2)
+  (cancel! hl 1)
+  (up! hl bx by 2)
+  (check-equal? log '(b)))
+
+(test-case "a scroll that is cancelled stays where it is and does not run on"
+  (define area (scroll-area (apply column (for/list ([i 40]) (button (format "Row ~a" i) #:action (did! i))))))
+  (define hl (show area))
+  (down! hl 50 90) (move! hl 50 70) (move! hl 50 40) (move! hl 50 10)
+  (define at (scroll-area-offset area))
+  (check-true (> at 0))
+  (cancel! hl)
+  (headless-tick! hl 50) (headless-tick! hl 100)
+  (check-equal? (scroll-area-offset area) at)
+  (check-equal? log '()))
+
+(test-case "a cancelled slider can be dragged again; a cancelled drag of an element drops nothing"
+  (define s (slider #:value 0 #:on-change (did! 'slid)))
+  (define hl (show (column s)))
+  (define-values (x y) (center s))
+  (down! hl x y) (move! hl (+ x 30) y) (cancel! hl)
+  (set! log '())
+  (move! hl (+ x 50) y)
+  (check-equal? log '() "it is let go of")
+  (define from (button "From" #:drag (lambda (x y) (drag (drag-data #:text "it") #:on-end (did! 'end)))))
+  (define to (button "To"))
+  (define hl2 (show (row from to)))
+  (define-values (fx fy) (center from)) (define-values (tx ty) (center to))
+  (headless-down! hl2 fx fy) (headless-move! hl2 (+ fx 10) fy) (headless-move! hl2 tx ty)
+  (check-not-false (root-dragged (headless-root hl2)))
+  (headless-cancel! hl2 0 0)
+  (check-false (root-dragged (headless-root hl2)))
+  (check-equal? log '(end)))
+
+(test-case "a cancelled press in a text leaves the caret and the selection as they were"
+  (define el (text-view (text-document "one two three")))
+  (define hl (show el #:theme calm))
+  (define (at i) (define r (text-view-position-rect el i)) (values (rect-x r) (+ (rect-y r) 5)))
+  (define-values (x7 y) (at 7)) (define-values (x2 _y) (at 2))
+  (down! hl x7 y) (up! hl x7 y)
+  (down! hl x2 y) (cancel! hl)
+  (check-equal? (selected el) '(7 7))
+  (headless-down! hl 2 y) (headless-move! hl x7 y) (headless-up! hl x7 y)    ; the mouse selects, then presses the selection
+  (define before (selected el))
+  (headless-down! hl x2 y) (headless-cancel! hl 0 0)
+  (check-equal? (selected el) before))
+
+(test-case "events have the time that the host gave them"
+  (define times '())
+  (define c (canvas (lambda (g w h theme) (void)) #:on-pointer (lambda (e) (set! times (cons (event-time e) times)) #t)))
+  (define hl (show c))
+  (root-pointer! (headless-root hl) 'pointer-down 5 5 #:time 1234.5)
+  (root-pointer! (headless-root hl) 'pointer-up 5 5 #:time 1240)
+  (check-equal? (remove-duplicates (reverse times)) '(1234.5 1240)))

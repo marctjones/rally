@@ -16,7 +16,7 @@
 ;; A touchpad tells when the fingers are lifted, and how fast they went; that the scroll runs on is for the toolkit to do,
 ;; so it is done here, as macOS does it for its programs: 'momentum events, slowing as in GTK's own scrolled window.
 (require (rename-in racket/contract/base [-> c:->]) racket/math ffi/unsafe
-         "ffi.rkt" "../native/backend.rkt" "../native/callback.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch))
+         "ffi.rkt" "../native/backend.rkt" "../native/event-clock.rkt" "../native/callback.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch))
 (provide (contract-out
           [hear-pointer! (c:-> any/c any/c any/c (c:-> procedure? callback-type? any/c) (c:-> any/c any) (c:-> (values real? real?)) (c:-> any) any)]
           [mods-of (c:-> exact-nonnegative-integer? list?)]))
@@ -103,7 +103,12 @@
   (define e (gtk_event_controller_get_current_event c))
   (define pen? (and e (pen-event? e)))
   (tell! h (make-host-pointer (hearing-gw h) type x y #:button button #:clicks clicks #:mods (mods c)
-                              #:device (if pen? 'pen 'mouse) #:pressure (and pen? (pressure-of e)))))
+                              #:device (if pen? 'pen 'mouse) #:pressure (and pen? (pressure-of e)) #:time (time-of e))))
+;; GDK's time of an event, or now where there is none
+(define gdk-clock (make-event-clock #:wraps-at (expt 2 32)))
+(define (time-of e)
+  (define t (if e (gdk_event_get_time e) 0))
+  (if (zero? t) (current-inexact-milliseconds) (event-clock-time! gdk-clock t)))
 (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
 
 (define (pen-event? e)
@@ -205,16 +210,17 @@
     [(= type GDK_TOUCH_END)
      (define-values (x y) (event-place h e))
      (lifted! h t e sequence id x y (if (and tap (zero? id)) (vector-ref tap 3) 1))]
-    ;; the system took it for a gesture of its own: let go outside the window, it clicks nothing
-    [else (set-touch-tap! t #f) (lifted! h t e sequence id -1 -1 1)]))
-(define (lifted! h t e sequence id x y clicks)
+    ;; the system took it for a gesture of its own
+    [else (set-touch-tap! t #f) (lifted! h t e sequence id 0 0 1 #:type 'pointer-cancel)]))
+(define (lifted! h t e sequence id x y clicks #:type [type 'pointer-up])
   (hash-remove! (touch-fingers t) sequence)
-  (tell-finger! h e 'pointer-up id x y clicks)
+  (tell-finger! h e type id x y clicks)
   ;; a finger that is gone is over nothing
   (when (zero? (hash-count (touch-fingers t))) (tell! h (make-host-pointer (hearing-gw h) 'pointer-leave 0 0 #:device 'touch))))
 (define (tell-finger! h e type id x y clicks)
   (tell! h (make-host-pointer (hearing-gw h) type x y #:button (if (eq? type 'pointer-move) #f 'left) #:clicks clicks
-                              #:mods (mods-of (gdk_event_get_modifier_state e)) #:device 'touch #:id id #:pressure (pressure-of e))))
+                              #:mods (mods-of (gdk_event_get_modifier_state e)) #:device 'touch #:id id #:pressure (pressure-of e)
+                              #:time (time-of e))))
 ;; Finger 0 is pressed: how many presses in a row this one makes.
 (define (clicks-at! t time x y)
   (define tap (touch-tap t))
@@ -256,7 +262,7 @@
     [else (void)]))   ; given up
 (define (tell-gesture! h e type x y #:phase [phase #f] #:scale [by 1] #:angle [angle 0] #:direction [direction #f])
   (tell! h (make-host-gesture (hearing-gw h) type x y #:phase phase #:scale by #:angle angle #:direction direction
-                              #:mods (mods-of (gdk_event_get_modifier_state e)))))
+                              #:mods (mods-of (gdk_event_get_modifier_state e)) #:time (time-of e))))
 
 ;; ---- a scroll that runs on ------------------------------------------------------------------------------
 (define friction 4.0)           ; as GtkScrolledWindow slows

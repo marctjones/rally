@@ -334,6 +334,7 @@
     [(pointer-up)
      (when (release-selection! el) (place-at! el (event-x e) #f))
      #f]
+    [(pointer-cancel) (release-selection! el) #f]
     [(wheel) (and (not (zero? (wheel-event-dx e))) (scroll-sideways! el (wheel-event-dx e)))]
     ;; the menu about the field takes the keys for a while: the field is not left
     ;; nor is one whose text is on its way elsewhere, which the text it was dragged from has to wait for

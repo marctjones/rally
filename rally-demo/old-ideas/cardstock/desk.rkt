@@ -193,6 +193,7 @@
                (set-property! el 'aim into)
                (set-property! el 'shift (if into (cons dx dy) (at-rest el ids (first ids) dx dy)))])))
         #f]
+       [(pointer-cancel) (when hold (let-go!)) #f]
        [(pointer-up)
         (when hold
           (define-values (shift into band) (values (property el 'shift) (property el 'aim) (property el 'band)))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the driver does with each event of a backend's (backend.rkt lists them).
 (require "../../../tree/action.rkt" "../../../tree/signal.rkt" (only-in "../../../tree/paste-check.rkt" call-as-input) "../../../runtime/root.rkt" "../../../runtime/accessibility-bridge.rkt"
-         "../backend.rkt" "window.rkt" "frames.rkt" "drags.rkt" "opening.rkt" "dialogs.rkt")
+         "../backend.rkt" "work.rkt" "window.rkt" "frames.rkt" "drags.rkt" "opening.rkt" "dialogs.rkt")
 (provide dispatch! input? event-window)
 
 (define (dispatch! b e)
@@ -24,6 +24,9 @@
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     ;; a service's own news (tree/service.rkt): the driver knows nothing of it
     [(host-call? e) ((host-call-thunk e))]
+    ;; whether windows have frames meanwhile is host-seen's to say
+    [(host-life? e) (signal-set! (work-life (work-of b)) (host-life-state e))]
+    [(host-memory-low? e) (collect-garbage)]
     [else
      (define nw (window-of b (event-window e)))
      (when nw
@@ -34,6 +37,7 @@
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (give-wanted-size! nw) (note-place! nw) (request! nw)]
          [(host-move? e) (note-place! nw)]
+         [(host-metrics-changed? e) (note-metrics! nw)]
          [(host-popup-moved? e) (request! nw)]
          [(host-popups-dismissed? e) (root-dismiss-overlays! r)]
          [(host-seen? e) (note-seen! nw (host-seen-seen? e))]
@@ -42,15 +46,15 @@
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
                          #:mods (host-pointer-mods e) #:device (host-pointer-device e) #:id (host-pointer-id e)
-                         #:pressure (host-pointer-pressure e))
+                         #:pressure (host-pointer-pressure e) #:time (host-pointer-time e))
           (update-cursor! nw)]
          [(host-wheel? e)
           (root-pointer! r 'wheel (host-wheel-x e) (host-wheel-y e) #:dx (host-wheel-dx e) #:dy (host-wheel-dy e)
-                         #:mods (host-wheel-mods e) #:phase (host-wheel-phase e))]
+                         #:mods (host-wheel-mods e) #:phase (host-wheel-phase e) #:time (host-wheel-time e))]
          [(host-gesture? e)
           (root-gesture! r (host-gesture-type e) (host-gesture-x e) (host-gesture-y e) #:phase (host-gesture-phase e)
                          #:scale (host-gesture-scale e) #:angle (host-gesture-angle e)
-                         #:direction (host-gesture-direction e) #:mods (host-gesture-mods e))]
+                         #:direction (host-gesture-direction e) #:mods (host-gesture-mods e) #:time (host-gesture-time e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e) #:unshifted (host-key-unshifted e))]
          [(host-text? e) (text-input! r e)]
          ;; a window that waits for a modal one takes no drop
@@ -100,6 +104,7 @@
         [(host-file-chosen? e) (host-file-chosen-window e)]
         [(host-choice-made? e) (host-choice-made-window e)]
         [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)] [(host-seen? e) (host-seen-window e)]
+        [(host-metrics-changed? e) (host-metrics-changed-window e)]
         [(host-drag-over? e) (host-drag-over-window e)] [(host-drag-leave? e) (host-drag-leave-window e)]
         [(host-drop? e) (host-drop-window e)] [(host-drag-ended? e) (host-drag-ended-window e)]
         [(host-menu? e) (host-menu-window e)]

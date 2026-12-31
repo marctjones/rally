@@ -4,7 +4,7 @@
          (only-in "../../../tree/clipboard.rkt" set-system-clipboard! clipboard clipboard? clipboard-read clipboard-write clipboard-forms current-clipboard clip as-text)
          "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt")
 (provide (struct-out native-window) (struct-out shown) extent/c points add-window! remove-window! look-signal native-system-look ensure-started!
-  native-screens native-host-services native-host-callback screen-of native-window-placement native-window-size native-window-active? note-place!
+  native-screens native-host-services native-host-callback screen-of native-window-placement native-window-size native-window-active? note-place! note-metrics!
   native-window-to-front! owned-by blocker request! window-of native-clipboard native-set-clipboard-text! native-request-clipboard-text perform-for
   open-windows)
 
@@ -21,6 +21,7 @@
                        gone                    ; a semaphore, posted when it has closed
                        by-hand?                ; whether a test tells its root the time, and not the loop
                        [frames #:mutable] [damage #:mutable]   ; how many frames it has had, and what the last one drew
+                       metrics                 ; a signal of its host-metrics, or #f where a window has none
                        place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
                        [kept #:auto #:mutable]      ; what its custodian knows it by
                        [toned #:auto #:mutable]     ; the theme that the title bar was last made light or dark for, or #f
@@ -103,6 +104,9 @@
   (with-transaction
     (signal-set! (native-window-place nw) (place-now nw))
     (signal-set! (native-window-extent nw) (extent-now nw))))
+(define (note-metrics! nw)
+  (define metrics (native-window-metrics nw))
+  (when metrics (signal-set! metrics ((backend-window-metrics (native-window-backend nw)) (native-window-handle nw)))))
 (define (extent-now nw)
   (define-values (w h) ((backend-window-size (native-window-backend nw)) (native-window-handle nw)))
   (cons (points w) (points h)))

@@ -89,7 +89,7 @@
                     (when el (window-inspector-choose! i el))
                     (signal-set! (window-inspector-pick* i) 'pressed)
                     #t]
-    [(pointer-up) (when (eq? pick 'pressed) (signal-set! (window-inspector-pick* i) #f)) #t]
+    [(pointer-up pointer-cancel) (when (eq? pick 'pressed) (signal-set! (window-inspector-pick* i) #f)) #t]
     [(pointer-move) (when (eq? pick 'on) (outline! i (element-at (window-inspector-root i) x y))) #t]
     [else #t]))
 

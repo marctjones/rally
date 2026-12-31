@@ -1,3 +1,9 @@
+# From 0.82 to the next version
+
+- **An element or a canvas that keeps something from a `'pointer-down` to its `'pointer-up`** should let go of it at a `'pointer-cancel` too, and do nothing else then (#951):
+  `[(pointer-cancel) (set! held #f)]`. Before, the same came as a `'pointer-up` far from the element, or in the window's corner.
+- **Only for a window backend of a program's own:** `host-pointer`, `host-wheel` and `host-gesture` have a field `time` at the end; made by keyword, they need nothing (#953).
+
 # From 0.80 to 0.81
 
 - **A program that builds `native/rally-skia` from the submodule** has to build it again: its interface is number 8, and Rally does not load one of number 7.

@@ -619,6 +619,11 @@ once it is a tap, a hold where no context menu opens, or a move that nothing scr
 `#:pans` (a scroll area, a text view) scrolls it, as wheel events with a touchpad's phases, and the root lets it run on. A hold of half a second opens the
 context menu. An element hears one finger at a time, and two fingers are not a pinch yet. A pen is a mouse with a pressure.
 
+**A pointer that is cancelled** (#951): the system may take a finger that is down for a gesture of its own, and a modal window takes the pointer from the window under it. Then a
+`'pointer-cancel` comes in place of the `'pointer-up`. What was pressed lets go of what the press held and does nothing else; there is no click, no drop, and no scroll that runs on.
+An element that keeps anything from a press on has to hear both. **The time of an event** is the system's (`host/native/event-clock.rkt`, #953), so that the speed of a finger is right after a
+frame that took long.
+
 **The root's modules** (`runtime/`, #456). `root.rkt` is what hosts, tests and tools require, with the contracts. `element-services.rkt` is
 what an element's author gets of it: the focus, overlays, time, the theme, commands and hooks. `elements/`, `controls/` and `paint-kit/`
 require that one. The work is in `root/`, a module for each part, from the struct (`state.rkt`) up to a root made and closed
@@ -2689,7 +2694,13 @@ else, so the address shows the last release and never `develop`. A tag `try-manu
 release's tag, and a test finds two pages with one name (#460). It runs the manuals' examples; one that raises stops the
 release's step.
 
-There is no phone work; input events, frames and host services are shaped so that it stays possible.
+**Phones** (the milestone "Rally on phones (experimental)"). Rally is for the desktop first; phones are a trial that holds no release. No program runs on one yet. The hosts of macOS,
+Linux and Windows are Racket. On iOS and Android the system owns the process's main thread and asks questions there, so a small native library will stand on it, with
+a host in Racket over that. What a phone tells is in the backend's interface already, and the test backend can stand in for one (`#:metrics`, `rally-phone-test.rkt`):
+
+- `window-metrics`: what the system's bars, a camera and the keyboard cover. The driver keeps the tree clear of it (`driver/clear.rkt`, #955), and only the window's ground reaches under it.
+- `host-life`: whether the program is in front, in the background or about to end; and `host-memory-low`. `host-seen` says whether the window has frames meanwhile.
+- `ios` and `android` among the systems of `base/host-os.rkt`, whose look begins with the touch density.
 
 ### 13.2 When each part of the API becomes a promise
 

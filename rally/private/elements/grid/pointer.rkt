@@ -116,6 +116,7 @@
                       (define-values (what _r c) (hit el (view-x-of el e) (event-y e)))
                       (when (and (eq? what 'column-heading) (eqv? c (vector-ref d 1))) (sort-by! el c))))
                   (set-grid-state-drag! (state el) #f) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
+    [(pointer-cancel) (let-cells-go! el) (release-selection! el) (set-grid-state-drag! (state el) #f) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
     [(click) (on-click el e)]
     [(context-menu) (heading-menu! el e)]
     [(wheel)

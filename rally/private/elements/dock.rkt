@@ -157,6 +157,7 @@
        [(delete) (and (property t 'closable?) (begin (close! t) #t))]
        [else #f])]))
 
+(define (tab-let-go! t) (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f))
 (define (tab-event t e)
   (define d (dock-of t))
   (define (over?) (over-close? t (event-x e) (event-y e)))
@@ -180,8 +181,9 @@
        [(and (data t 'closing?) (over?)) (close! t)]
        ;; a plain click: the focus goes on into the pane, once it is laid out
        [(and (data t 'press) (tab-selected? t)) (show-pane! t)])
-     (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f)
+     (tab-let-go! t)
      #t]
+    [(pointer-cancel) (tab-let-go! t) #t]
     [(key-down) (tab-key t e)]
     [else #f]))
 
@@ -418,7 +420,7 @@
      (when (and drag (has-state? v 'pressed))
        (set-divider! v (+ (cdr drag) (* (divider-spot-sign spot) (- (at) (car drag))))))
      #t]
-    [(pointer-up) (data! v 'drag #f) (data! (dock-of v) 'drag #f) #t]
+    [(pointer-up pointer-cancel) (data! v 'drag #f) (data! (dock-of v) 'drag #f) #t]
     [(key-down)
      (data! (dock-of v) 'drag #f)
      (define step (* (divider-spot-sign spot) (if (mod? e 'shift) 1 10)))

@@ -109,7 +109,7 @@
        (define delta (- (if (h? el) (event-x e) (event-y e)) (car d)))
        (set-position! el (+ (cdr d) (if (rtl? el) (- delta) delta))))
      (and d #t)]
-    [(pointer-up) (and (hash-ref (element-data el) 'drag #f) (begin (hash-remove! (element-data el) 'drag) #t))]
+    [(pointer-up pointer-cancel) (and (hash-ref (element-data el) 'drag #f) (begin (hash-remove! (element-data el) 'drag) #t))]
     [(key-down)
      (define step (if (mod? e 'shift) 1 10))
      (define k (let ([k (key-event-key e)]) (if (rtl? el) (case k [(left) 'right] [(right) 'left] [else k]) k)))

@@ -230,7 +230,7 @@
     [(pointer-move)
      (and (has-state? el 'pressed)
           (or (scroll-bar-move! el (bar-down el) (event-y e)) (scroll-bar-move! el (bar-across el) (along el (event-x e)))))]
-    [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
+    [(pointer-up pointer-cancel) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(focus)
      ;; the focused element: reveal it (the event bubbles here from it)
      (define r (element-root-of el))

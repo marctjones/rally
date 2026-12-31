@@ -235,6 +235,7 @@
 (define-user32 SetFocus (_wfun _HWND -> _HWND))
 (define-user32 GetFocus (_wfun -> _HWND))
 (define-user32 GetDoubleClickTime (_wfun -> _UINT))
+(define-user32 GetMessageTime (_wfun -> _LONG))
 (define-user32 GetSystemMetricsForDpi (_wfun _int _UINT -> _int))
 (define-user32 LoadCursorW (_wfun _pointer _intptr -> _pointer))
 (define-user32 SetCursor (_wfun _pointer -> _pointer))

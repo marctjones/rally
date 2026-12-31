@@ -522,6 +522,8 @@
        (let-go! el)
        (when s (moved! el (dragging-index hold) (rect-x s) (rect-y s))))
      #f]
+    ;; what was being moved is where it was
+    [(pointer-cancel) (when (scroll-bar-release! el) (invalidate! el '(paint))) (when hold (let-go! el)) #f]
     [(pointer-leave) (unless hold (light! el #f)) #f]
     [(click)
      (define i (part-at el (event-x e) (event-y e)))

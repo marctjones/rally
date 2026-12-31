@@ -52,10 +52,17 @@
     (check-equal? (height 'macos density) (height 'linux density) (format "~a" density))))
 
 (test-case "another system's look and keys, on this one"
-  (for ([system (in-list '(macos windows linux))])
+  (for ([system (in-list '(macos windows linux ios android))])
     (parameterize ([current-host-os system]
                    [current-key-os (host-os->key-os system)])
       (check-equal? (theme-axis (rally-theme) 'os) system)
       (check-equal? (current-key-os) (host-os->key-os system))))
   (parameterize ([current-key-os 'macosx]) (check-equal? (current-key-os) 'macosx))
   (check-exn exn:fail:contract? (lambda () (current-host-os 'macosx))))
+
+(test-case "a phone's look is for fingers"
+  (for ([system (in-list '(ios android))])
+    (check-equal? (theme-axis (rally-theme #:os system) 'density) 'touch)
+    (check-equal? (theme-axis (rally-theme #:os system #:density 'compact) 'density) 'compact))
+  (check-equal? (theme-axis (rally-theme #:os 'linux) 'density) 'compact)
+  (check-equal? (map host-os->key-os '(ios android)) '(macosx unix)))

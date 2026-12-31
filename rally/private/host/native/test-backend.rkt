@@ -26,6 +26,8 @@
 ;;   (test-backend-control backend) -> its control, for who has only the backend
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
+;;            (control 'metrics! h m)   what the system covers of h becomes m, a host-metrics: a phone turned, its keyboard shown
+;;   #:metrics: a host-metrics that every window opens with, as on a phone; #f (the default): windows have none
 ;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
 ;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
 ;;            (control 'popup-place p) (list x y w h), in the window's points, without its margins
@@ -48,6 +50,7 @@
                                   #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
                                   #:secure-input! (or/c #f (-> any/c boolean? any))
                                   #:os host-os/c #:native-menu-bar? boolean?
+                                  #:metrics (or/c #f host-metrics?)
                                   #:services (listof host-service?))
                                   (values backend? procedure?))]
           [test-backend? (-> any/c boolean?)]
@@ -56,7 +59,7 @@
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
               options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
-              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable] [dark? #:auto #:mutable]) #:transparent)
+              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable] [dark? #:auto #:mutable] [metrics #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
 (struct pop (window [asked #:mutable] [presents #:mutable]))
@@ -76,7 +79,7 @@
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
                            #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
-                           #:os [os (machine-host-os)] #:native-menu-bar? [native-menu-bar? #f]
+                           #:os [os (machine-host-os)] #:native-menu-bar? [native-menu-bar? #f] #:metrics [metrics #f]
                            #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray) (memory-app-progress) (memory-keeper)
                                                       (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
@@ -137,6 +140,7 @@
                      (when (window-options-maximized? o) (maximize! t #t))
                      t)
      #:window-present! (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
+     #:window-metrics (and metrics (lambda (t) (or (twin-metrics t) metrics)))
      #:window-size (lambda (t) (values (twin-w t) (twin-h t)))
      #:window-scale twin-scale
      #:window-set-title! set-twin-title!
@@ -220,6 +224,7 @@
        (post! (host-move t))]
       [(accessibility) (twin-updates (car args))]
       [(appearance!) (set! look (car args)) (post! (host-appearance look))]
+      [(metrics!) (apply (lambda (t m) (set-twin-metrics! t m) (post! (host-metrics-changed t))) args)]
       [(resize!)
        (define t (car args))
        (set-twin-w! t (max (cadr args) (window-options-min-width (twin-options t))))

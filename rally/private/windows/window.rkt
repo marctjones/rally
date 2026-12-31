@@ -125,7 +125,7 @@
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
          (only-in "../host/native/save-name.rkt" with-ending) (only-in "../base/words.rkt" word)
          "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c current-key-os more-keys? await-more-keys!)
-         (only-in "../base/host-os.rkt" current-host-os)
+         (only-in "../base/host-os.rkt" current-host-os machine-host-os)
          (only-in "../controls/menu.rkt" menus)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip)
@@ -217,11 +217,11 @@
   (require (for-label (only-in "../host/cocoa/backend.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/backend.rkt") (only-in "../host/cocoa/app.rkt"))))
 
 (define (default-host)
-  (case (system-type 'os)
-    [(macosx) 'cocoa]
-    [(unix) 'gtk]
+  (case (machine-host-os)
+    [(macos) 'cocoa]
+    [(linux) 'gtk]
     [(windows) 'win32]
-    [else (error 'rally "no native host for ~a; set RALLY_HOST=headless for tests" (system-type 'os))]))
+    [else (error 'rally "no native host for ~a; set RALLY_HOST=headless for tests" (machine-host-os))]))
 (define (choose)
   (define h (getenv "RALLY_HOST"))
   (define (needs os name)

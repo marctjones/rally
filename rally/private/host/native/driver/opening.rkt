@@ -2,7 +2,7 @@
 ;; A window opened, resized and closed, and what it shows of its document.
 (require racket/contract/base ffi/unsafe/custodian "../../../tree/action.rkt" "../../../tree/signal.rkt" "../../../base/geom.rkt"
          "../../../runtime/root.rkt" "../../../runtime/accessibility-bridge.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt"
-         "frames.rkt" "drags.rkt")
+         "frames.rkt" "drags.rkt" "clear.rkt")
 (provide can-close/c open-native-window native-window-set-title! native-window-resize! give-wanted-size! native-window-close!
   native-window-request-close!)
 
@@ -34,7 +34,9 @@
   (define t (if followed (signal-peek followed) theme))
   (define nw-box (box #f))
   ;; the root is there before its window, which may open at the size of what the root holds
-  (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
+  ;; what the system covers of the window is only known once there is one
+  (define metrics (and (backend-window-metrics b) (signal #f #:name 'window-metrics)))
+  (define r (make-root (if metrics (clear-of metrics tree) tree) #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
                        #:clock clock
                        #:request-frame (lambda () (request! (unbox nw-box)))))
   (when follow (set-root-theme-maker! r (lambda () (follow ((backend-appearance b))))))
@@ -60,17 +62,18 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (and (not by-hand?) (settings-now)) (make-semaphore 0) by-hand? 0 '()
+  (define nw (native-window b handle r #f #f #f '() #f can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (and (not by-hand?) (settings-now)) (make-semaphore 0) by-hand? 0 '() metrics
                             (signal ((backend-window-placement b) handle) #:name 'window-placement)
                             (signal (cons (points cw) (points ch)) #:name 'window-size) (signal #f #:name 'window-active)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
+  (note-metrics! nw)
   (add-window! nw)
   (root-set-drag-out! r (lambda (d) (hand-out! nw d)))
   (attach-bridge! nw)
   (when modal?
     (root-dismiss-overlays! (native-window-root owner))
-    (let-go-of-pointer! (native-window-root owner)))
+    (root-cancel-pointers! (native-window-root owner)))   ; it is to hear no more of them
   (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
   (follow! nw followed (lambda (t) (when t (root-set-theme! r t))))
   (follow! nw title (lambda (s) (native-window-set-title! nw s)))
@@ -124,12 +127,6 @@
 (define (show-file! nw path)
   (define set-file! (backend-window-set-file! (native-window-backend nw)))
   (when set-file! (set-file! (native-window-handle nw) (and path (path->string (path->complete-path path))))))
-
-;; Ends what the pointer is doing in a window that is to hear no more of it: a release outside every element, which ends
-;; a press or a drag and makes no click, and then the pointer is gone.
-(define (let-go-of-pointer! r)
-  (root-pointer! r 'pointer-up nowhere nowhere)
-  (root-pointer! r 'pointer-leave nowhere nowhere))
 
 ;; The accessibility bridge, when the backend has one: once the backend says that somebody listens, the session diffs
 ;; the tree after each frame and hands the changes to the backend's adapter: one turn later, when the frame can be seen (tell-tree!, loop.rkt).

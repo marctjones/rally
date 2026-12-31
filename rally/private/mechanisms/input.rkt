@@ -5,7 +5,9 @@
 ;; ancestors (bubbling) until a handler answers #t.
 ;;
 ;;   pointer-event  type x y button clicks mods time device id pressure
-;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'click 'context-menu
+;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel 'click 'context-menu
+;;       After a 'pointer-down comes a 'pointer-up or a 'pointer-cancel: the system took the pointer for itself (a finger that began a
+;;       gesture of the system's, a modal window that opened). Then nothing was chosen: what the press held is let go of, and no click comes
 ;;       x y: the position in the receiving element's coordinates (set as the event bubbles)
 ;;       button: 'left 'right 'middle or #f;  clicks: 1, 2 or 3
 ;;       device: 'mouse 'touch 'pen;  id: which finger or pen, of those down at once; 0 for a mouse
@@ -38,6 +40,9 @@
 ;; More fields may come, so an event is matched by field, (struct* pointer-event ([type 'click] [x x])), and made with
 ;; the make- function of its kind; one matched or made by position does not compile (base/event-struct.rkt, #360).
 ;; Which host says what: macOS and GTK the phase of a scroll and gestures, GTK and Windows the device and the pressure (#383).
+;;
+;;   time: when it happened, in ms, as current-inexact-milliseconds counts. A host gives the system's own time where it has one, so that
+;;       the speed of a finger is right after a frame that took long
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
 (require "../base/contract.rkt" (only-in "../tree/keys.rkt" current-key-os key-mods-on key/c)

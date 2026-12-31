@@ -69,7 +69,7 @@
     [(pointer-move)
      (define held (hash-ref (element-data el) 'held #f))
      (and held (has-state? el 'pressed) (begin (move-to! el (+ (along el e) held)) #t))]
-    [(pointer-up) (hash-remove! (element-data el) 'held) #f]
+    [(pointer-up pointer-cancel) (hash-remove! (element-data el) 'held) #f]
     [(key-down) (and (null? (event-mods e)) (on-key el (key-event-key e)))]
     [else #f]))
 (define (on-key el k)

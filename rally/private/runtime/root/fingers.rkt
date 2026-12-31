@@ -2,7 +2,7 @@
 ;; What a finger means: a tap, a scroll, a long press or a press (rally #383).
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt"
          "../../drawing/theme.rkt" "state.rkt" "route.rkt" "contacts.rkt" "overlays.rkt" "drag.rkt" "commands.rkt" "press.rkt")
-(provide finger-in! pan-due run-pan! stop-pan! press-due long-presses!)
+(provide finger-in! cancel-pan! pan-due run-pan! stop-pan! press-due long-presses!)
 
 ;; What a finger means is not known when it comes down, so what it is on shows as pressed and is told nothing yet:
 ;; - lifted where it was, it is a tap: the press and the release are told together, and make a click;
@@ -121,6 +121,12 @@
        (set-root-pan! r (struct-copy pan p [vx vx] [vy vy] [time now]))
        (tell-pan! r p 'momentum dx dy now)]
       [else (stop-pan! r now)])))
+;; The system took finger id, which scrolled: the scroll ends where it is, and nothing runs on.
+(define (cancel-pan! r id time)
+  (define p (root-pan r))
+  (when (and p (eqv? (pan-id p) id))
+    (set-root-pan! r #f)
+    (tell-pan! r p 'ended 0 0 time)))
 ;; What runs on stops. -> whether anything did
 (define (stop-pan! r [now (current-inexact-milliseconds)])
   (define p (root-pan r))

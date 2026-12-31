@@ -12,9 +12,9 @@
 ;;
 ;; A mouse comes as Windows' mouse messages. Fingers and pens come as WM_POINTER's, and these are answered here, so that Windows makes
 ;; no mouse messages, scrolls or right clicks of its own from them: root.rkt says what a finger does. A finger has one number from
-;; its press to its release, the lowest that was free. One that Windows takes for itself is let go outside the window, so it
-;; clicks nothing. A drag begun with a finger is Rally's own, and is not handed to the system.
-(require racket/math ffi/unsafe ffi/unsafe/atomic "ffi.rkt" "../native/backend.rkt" (only-in "../../mechanisms/input.rkt" wheel-notch))
+;; its press to its release, the lowest that was free. One that Windows takes for itself is cancelled.
+;; A drag begun with a finger is Rally's own, and is not handed to the system.
+(require racket/math ffi/unsafe ffi/unsafe/atomic "ffi.rkt" "../native/backend.rkt" "../native/event-clock.rkt" (only-in "../../mechanisms/input.rkt" wheel-notch))
 (provide make-pointer hear-pointer! pointer-window-closes! pointer-over? set-pointer-cursor! held-mods)
 
 ;; over: the HWND the mouse is over, whose WM_MOUSELEAVE was asked for, or #f. last-press: what a double click is counted from.
@@ -62,7 +62,7 @@
     [(or (= m WM_MOUSEWHEEL) (= m WM_MOUSEHWHEEL))
      (define steps (* wheel-notch (/ (signed16 (HIWORD wp)) 120.0)))
      (define-values (dx dy) (if (= m WM_MOUSEHWHEEL) (values steps 0) (values 0 (- steps))))
-     (told from-screen (lambda (x y) ((pointer-post! p) (make-host-wheel (pointer-window p) x y #:dx dx #:dy dy #:mods (wheel-mods wp)))))]
+     (told from-screen (lambda (x y) ((pointer-post! p) (make-host-wheel (pointer-window p) x y #:dx dx #:dy dy #:mods (wheel-mods wp) #:time (message-time)))))]
     [(memv m (list WM_POINTERDOWN WM_POINTERUPDATE WM_POINTERUP WM_POINTERLEAVE WM_POINTERCAPTURECHANGED))
      (define number (LOWORD wp))
      (define kind (pointer-kind number))
@@ -76,7 +76,10 @@
 
 (define (tell! p type x y #:button [button #f] #:clicks [clicks 1] #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f])
   ((pointer-post! p) (make-host-pointer (pointer-window p) type x y #:button button #:clicks clicks #:mods (held-mods)
-                                        #:device device #:id id #:pressure pressure)))
+                                        #:device device #:id id #:pressure pressure #:time (message-time))))
+;; Windows' time of the message that is being handled: ms since the machine started, in 32 bits
+(define message-clock (make-event-clock #:wraps-at (expt 2 32)))
+(define (message-time) (event-clock-time! message-clock (bitwise-and (GetMessageTime) #xFFFFFFFF)))
 
 ;; The messages of the three buttons are three apart: left, right, middle
 (define (button-of m left) (case (- m left) [(0) 'left] [(3) 'right] [(6) 'middle] [else #f]))
@@ -111,9 +114,9 @@
   (define (tell-finger! type x y c)
     (tell! p type x y #:button (if (eq? type 'pointer-move) #f 'left) #:clicks (contact-clicks c)
            #:device 'touch #:id (contact-id c) #:pressure (touch-pressure number)))
-  (define (lifted! x y)
+  (define (lifted! x y [type 'pointer-up])
     (hash-remove! fingers number)
-    (tell-finger! 'pointer-up x y c)
+    (tell-finger! type x y c)
     (finger-gone! p))
   (cond
     [(= m WM_POINTERDOWN)
@@ -125,11 +128,10 @@
     [(not c) (void)]
     [(or (= m WM_POINTERCAPTURECHANGED) (and (= m WM_POINTERUP) (bitwise-bit-set? flags canceled-bit)))
      (set-pointer-last-press! p #f)
-     (lifted! outside outside)]
+     (lifted! 0 0 'pointer-cancel)]
     [(= m WM_POINTERUP) (lifted! x y)]
     [(= m WM_POINTERUPDATE) (tell-finger! 'pointer-move x y c)]
     [else (void)]))
-(define outside -1)
 ;; a finger that is gone is over nothing
 (define (finger-gone! p)
   (when (zero? (hash-count (pointer-fingers p))) (tell! p 'pointer-leave 0 0 #:device 'touch)))
@@ -142,9 +144,9 @@
   (define (button) (if (bitwise-bit-set? flags second-button-bit) 'right 'left))
   (define fingers (pointer-fingers p))   ; a pen that is down is there too, with its button in place of a number
   (define c (hash-ref fingers number #f))
-  (define (lifted! x y)
+  (define (lifted! x y [type 'pointer-up])
     (hash-remove! fingers number)
-    (tell-pen! 'pointer-up x y #:button (contact-id c) #:clicks (contact-clicks c)))
+    (tell-pen! type x y #:button (contact-id c) #:clicks (contact-clicks c)))
   (cond
     [(= m WM_POINTERDOWN)
      (define b (button))
@@ -155,7 +157,7 @@
     [(= m WM_POINTERLEAVE)
      (unless (and (bitwise-bit-set? flags in-range-bit) (over-own? p)) (tell-pen! 'pointer-leave 0 0))]
     [(not c) (void)]
-    [(or (= m WM_POINTERCAPTURECHANGED) (bitwise-bit-set? flags canceled-bit)) (lifted! outside outside)]
+    [(or (= m WM_POINTERCAPTURECHANGED) (bitwise-bit-set? flags canceled-bit)) (lifted! 0 0 'pointer-cancel)]
     [else (lifted! x y)]))
 
 ;; WM_POINTER's flags, by their places in the high word of wParam
@@ -186,8 +188,8 @@
     (hash-remove! (pointer-fingers p) (car g))
     (define id (contact-id (cdr g)))
     (if (symbol? id)
-        (tell! p 'pointer-up outside outside #:button id #:device 'pen)
-        (tell! p 'pointer-up outside outside #:button 'left #:device 'touch #:id id)))
+        (tell! p 'pointer-cancel 0 0 #:button id #:device 'pen)
+        (tell! p 'pointer-cancel 0 0 #:button 'left #:device 'touch #:id id)))
   (when (pair? gone) (finger-gone! p)))
 
 ;; ---- its shape ---------------------------------------------------------------------------------------------------

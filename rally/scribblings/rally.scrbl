@@ -533,8 +533,8 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 @defproc[(rally-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
                        [#:family family theme-family? rally-family]
-                       [#:density density (or/c 'compact 'normal 'touch) 'compact]
-                       [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
+                       [#:density density (or/c 'compact 'normal 'touch) (if (memq os '(ios android)) 'touch 'compact)]
+                       [#:os os (or/c 'macos 'windows 'linux 'ios 'android) (theme-axis default-theme 'os)]
                        [#:desktop desktop (or/c 'gnome 'kde) _this-desktop]
                        [#:reduced-motion? reduced-motion? boolean? #f]
                        [#:reduced-transparency? reduced-transparency? boolean? #f]
@@ -6017,10 +6017,12 @@ keywords. A pattern or a call that goes by position does not compile, and the er
                            [clicks exact-nonnegative-integer?] [mods (listof symbol?)]
                            [time real?] [device device/c] [id exact-nonnegative-integer?] [pressure pressure/c])
             #:transparent #:omit-constructor]{What the pointer did: @racket['pointer-down], @racket['pointer-up],
-@racket['pointer-move], @racket['pointer-leave], @racket['click] or @racket['context-menu], at a place in the element's own
+@racket['pointer-move], @racket['pointer-leave], @racket['pointer-cancel], @racket['click] or @racket['context-menu], at a place in the element's own
 coordinates. @racket[id] tells apart the fingers, or pens, that are down at once; a mouse's is 0. Fingers and pens are told
-on Linux; elsewhere a window may say @racket['mouse], 0 and @racket[#f] for the last three, whatever points. A touch that the
-system takes for itself ends with a @racket['pointer-up] outside the window, so it clicks nothing.}
+on Linux; elsewhere a window may say @racket['mouse], 0 and @racket[#f] for the last three, whatever points. After a
+@racket['pointer-down] comes a @racket['pointer-up] or a @racket['pointer-cancel]: the system took a finger for a gesture of its own, or a modal
+window opened. Let go of what the press held then, and do nothing else; no click comes. @racket[time] is when it happened, in milliseconds as
+@racket[current-inexact-milliseconds] counts.}
 @deftogether[(@defthing[device/c flat-contract? #:value (or/c 'mouse 'touch 'pen)]
               @defthing[pressure/c flat-contract? #:value (or/c #f (real-in 0 1))])]{What pointed, a trackpad being a
 @racket['mouse], and how hard it pressed: from 0 to 1, or @racket[#f] from a device that does not measure it.}
@@ -7498,12 +7500,12 @@ loses the keyboard. It is @racket[#f] where a system has no such thing.}
 @item{@racket[capabilities] says which system this backend is, which keyboard rules that system uses, and whether it has a
 native menu bar.}]}
 
-@defstruct*[host-capabilities ([os (or/c 'macos 'windows 'linux)]
+@defstruct*[host-capabilities ([os (or/c 'macos 'windows 'linux 'ios 'android)]
                                [key-os (or/c 'macosx 'windows 'unix)]
                                [native-menu-bar? boolean?])]{
 What a backend is, apart from the procedures it answers. @racket[os] is the system. @racket[key-os] is the keyboard those
 rules follow. @racket[native-menu-bar?] is whether the system shows the menu bar itself.}
-@defproc[(make-host-capabilities [#:os os (or/c 'macos 'windows 'linux)]
+@defproc[(make-host-capabilities [#:os os (or/c 'macos 'windows 'linux 'ios 'android)]
                                  [#:native-menu-bar? native-menu-bar? boolean? (eq? os 'macos)])
          host-capabilities?]{Capabilities for @racket[os]. @racket[key-os] follows from @racket[os]. A native menu bar is the
 default only on macOS.}
@@ -7586,27 +7588,30 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
 @racket[screen]. The system finds a place otherwise.}
 
 @defproc[(host-event? [v any/c]) boolean?]{Whether @racket[v] is one of the events below.}
-@deftogether[(@defstruct*[host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
+@deftogether[(@defstruct*[host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel)]
                                         [x real?] [y real?] [button (or/c #f 'left 'middle 'right)] [clicks exact-nonnegative-integer?]
                                         [mods (listof (or/c 'shift 'control 'alt 'meta))] [device device/c]
-                                        [id exact-nonnegative-integer?] [pressure pressure/c]) #:transparent #:omit-constructor]
-              @defproc[(make-host-pointer [window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
+                                        [id exact-nonnegative-integer?] [pressure pressure/c] [time real?]) #:transparent #:omit-constructor]
+              @defproc[(make-host-pointer [window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel)]
                                           [x real?] [y real?] [#:button button (or/c #f 'left 'middle 'right) #f]
                                           [#:clicks clicks exact-nonnegative-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                           [#:device device device/c 'mouse] [#:id id exact-nonnegative-integer? 0]
-                                          [#:pressure pressure pressure/c #f]) host-pointer?]
+                                          [#:pressure pressure pressure/c #f]
+                                          [#:time time real? (current-inexact-milliseconds)]) host-pointer?]
               @defstruct*[host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods (listof (or/c 'shift 'control 'alt 'meta))]
-                                      [phase wheel-phase/c]) #:transparent #:omit-constructor]
+                                      [phase wheel-phase/c] [time real?]) #:transparent #:omit-constructor]
               @defproc[(make-host-wheel [window any/c] [x real?] [y real?] [#:dx dx real? 0] [#:dy dy real? 0]
                                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
-                                        [#:phase phase wheel-phase/c #f]) host-wheel?]
+                                        [#:phase phase wheel-phase/c #f]
+                                        [#:time time real? (current-inexact-milliseconds)]) host-wheel?]
               @defstruct*[host-gesture ([window any/c] [type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
                                         [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
-                                        [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent #:omit-constructor]
+                                        [mods (listof (or/c 'shift 'control 'alt 'meta))] [time real?]) #:transparent #:omit-constructor]
               @defproc[(make-host-gesture [window any/c] [type gesture-type/c] [x real?] [y real?]
                                           [#:phase phase gesture-phase/c #f] [#:scale scale (and/c real? positive?) 1]
                                           [#:angle angle real? 0] [#:direction direction swipe-direction/c #f]
-                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) host-gesture?]
+                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                          [#:time time real? (current-inexact-milliseconds)]) host-gesture?]
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))]
                                     [unshifted (or/c #f char?)])
                           #:transparent]
@@ -7835,7 +7840,7 @@ gets it by @racket[dynamic-require] does not load what expands them.}
                             [#:edited-mark? edited-mark? boolean? #f]
                             [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f]
                             [#:services services list? _in-memory]
-                            [#:os os (or/c 'macos 'windows 'linux)]
+                            [#:os os (or/c 'macos 'windows 'linux 'ios 'android)]
                             [#:native-menu-bar? native-menu-bar? boolean? #f])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test. @racket[os] is the system it
 stands in for, this machine's by default. @racket[native-menu-bar?] is whether it has a native menu bar; by default it has none,

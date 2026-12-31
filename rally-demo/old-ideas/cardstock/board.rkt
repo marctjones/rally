@@ -209,6 +209,7 @@
             [(move) (when far? (set-property! el 'preview (cons (held-id hold) (moved (held-box hold) dx dy))))]
             [(size) (set-property! el 'preview (cons (held-id hold) (sized (held-box hold) (held-sides hold) dx dy)))]))
         #f]
+       [(pointer-cancel) (when hold (let-go!)) #f]
        [(pointer-up)
         (when hold
           (define p (property el 'preview))

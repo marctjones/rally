@@ -60,7 +60,7 @@
          (only-in "root/frame.rkt" root-needs-frame? root-resize! root-frame! root-natural-size)
          (only-in "root/overlays.rkt" tooltip-delay)
          (only-in "root/keys.rkt" focus-order root-key! root-text-input! root-caret-rect)
-         (only-in "root/pointer.rkt" root-cursor root-pointer! root-gesture!)
+         (only-in "root/pointer.rkt" root-cursor root-pointer! root-cancel-pointers! root-gesture!)
          (only-in "root/time.rkt" root-next-deadline root-tick! root-tooltip))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -91,14 +91,15 @@
   [root-popup-damage (-> root? (listof (cons/c element? (listof rect?))))]
   [root-paint-popup! (-> root? element? frame? (listof rect?) boolean?)]
   [root-dismiss-overlays! (-> root? void?)]
-  [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
+  [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel 'wheel) real? real?)
                       (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
                        #:dx real? #:dy real? #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c
-                       #:phase wheel-phase/c)
+                       #:phase wheel-phase/c #:time real?)
                       any)]
+  [root-cancel-pointers! (-> root? void?)]
   [root-gesture! (->* (root? gesture-type/c real? real?)
                       (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real? #:direction swipe-direction/c
-                       #:mods mods/c)
+                       #:mods mods/c #:time real?)
                       any)]
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c #:unshifted (or/c #f char?)) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)

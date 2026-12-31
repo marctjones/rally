@@ -19,7 +19,7 @@
 ;;
 ;; The colours are in colors.rkt, and the look of each control in controls.rkt.
 (require (only-in racket/string string-split) "../drawing/theme.rkt" "../drawing/font.rkt" "../drawing/paint.rkt"
-         "../drawing/fonts.rkt" "../drawing/system-look.rkt" (only-in "../base/host-os.rkt" current-host-os)
+         "../drawing/fonts.rkt" "../drawing/system-look.rkt" (only-in "../base/host-os.rkt" current-host-os phone-os?)
          "colors.rkt" "controls.rkt" "families.rkt")
 (provide rally-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
@@ -79,8 +79,8 @@
 ;; How wide the keyboard focus ring is and how far from its box: AppKit's touches the control. High contrast keeps the gap.
 (define (ring-metrics os scheme) (if (and (eq? os 'macos) (memq scheme '(light dark))) (hasheq 'focus-width 3 'focus-gap 0) (hasheq)))
 
-(define (rally-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1] #:family [family rally-family])
+(define (rally-theme #:scheme [scheme 'light] #:accent [accent #f] 
+                      #:os [os (current-host-os)] #:density [density (if (phone-os? os) 'touch 'compact)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1] #:family [family rally-family])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'rally-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
@@ -111,9 +111,9 @@
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
    #:axes (hasheq 'scheme scheme 'family (theme-family-id family) 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
-                  'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
+                  'primary-modifier (if (memq os '(macos ios)) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
-                  'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (and (eq? os 'macos) (not reduced-motion?)))
+                  'overlay-scrollbars? (or (eq? os 'macos) (phone-os? os)) 'springy-scrolling? (and (memq os '(macos ios)) (not reduced-motion?)))
    #:colors (scheme-colors scheme accent os seeds)))
 
 ;; The theme the desktop asks for, with an accent that can be read.

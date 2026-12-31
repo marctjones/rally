@@ -17,7 +17,7 @@
 
 (define (on-event el e)
   ;; a row's element that was kept for a press (place-row-views!) is asked for again once the press is over
-  (when (and (list-state-row-views-held (state el)) (memq (event-type e) '(pointer-up click pointer-move pointer-leave)))
+  (when (and (list-state-row-views-held (state el)) (memq (event-type e) '(pointer-up pointer-cancel click pointer-move pointer-leave)))
     (set-list-state-row-views-held! (state el) #f)
     (invalidate! el '(measure)))
   (and (not (and (memq (event-type e) '(pointer-down click)) (on-row-control? el e)))
@@ -91,6 +91,7 @@
        [else (hover-at! el (event-x e) (event-y e))])
      #f]
     [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
+    [(pointer-cancel) (set-list-state-kept-press! (state el) #f) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(pointer-leave) (light! el #f) #f]
     [else #f]))
 ;; The row under the pointer, and where that is: a layout that places rows of other heights finds the row there again.

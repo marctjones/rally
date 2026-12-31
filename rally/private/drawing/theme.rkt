@@ -37,7 +37,7 @@
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
 (require "../base/contract.rkt" "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt"
-         (only-in "../base/host-os.rkt" current-host-os))
+         (only-in "../base/host-os.rkt" current-host-os phone-os?))
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
 ;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
@@ -121,10 +121,10 @@
           'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 
 (define (axes-of os)
-  (hasheq 'scheme 'light 'density 'compact 'os os 'desktop #f
-          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
+  (hasheq 'scheme 'light 'density (if (phone-os? os) 'touch 'compact) 'os os 'desktop #f
+          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (memq os '(macos ios)) 'cmd 'ctrl)
           'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
-          'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (eq? os 'macos)))
+          'overlay-scrollbars? (or (eq? os 'macos) (phone-os? os)) 'springy-scrolling? (and (memq os '(macos ios)) #t)))
 (define default-axes (axes-of (current-host-os)))
 
 ;; The named text styles (text-style.rkt) every theme has; #:text-styles replaces some or adds more.

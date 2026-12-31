@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The mouse, the wheel and a trackpad's gestures, from the view's callbacks (atomic mode: translate, then queue), and the pointer's shape
 ;; (layer 3, macOS only).
-(require ffi/unsafe "ffi.rkt" "app.rkt" "../native/backend.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch)
+(require ffi/unsafe "ffi.rkt" "app.rkt" "../native/backend.rkt" "../native/event-clock.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch)
          "window-state.rkt")
 (provide left event-mods mouse wheel pinched rotated swiped set-cursor! ns-cursor)
 
@@ -20,7 +20,10 @@
   (when w
     (define-values (x y) (event-point view e))
     (define clicks (if (memq type '(pointer-down pointer-up)) (max 1 (tell #:type _NSInteger e clickCount)) 1))
-    (queue-event! (make-host-pointer w type x y #:button button #:clicks clicks #:mods (event-mods e)))))
+    (queue-event! (make-host-pointer w type x y #:button button #:clicks clicks #:mods (event-mods e) #:time (time-of e)))))
+;; NSEvent's time is in seconds since the machine started
+(define ns-clock (make-event-clock))
+(define (time-of e) (event-clock-time! ns-clock (* 1000 (tell #:type _double e timestamp))))
 
 (define (wheel view e)
   (define w (owner-of view))
@@ -34,7 +37,7 @@
     (define phase (scroll-phase e))
     ;; what begins and ends a scroll is told though nothing moved
     (unless (and (zero? dx) (zero? dy) (memq phase '(#f changed momentum)))
-      (queue-event! (make-host-wheel w x y #:dx dx #:dy dy #:mods (event-mods e) #:phase phase)))))
+      (queue-event! (make-host-wheel w x y #:dx dx #:dy dy #:mods (event-mods e) #:phase phase #:time (time-of e))))))
 
 ;; NSEventPhase's bits. Fingers that only rest are PhaseMayBegin (32), which is no part of a scroll.
 (define PhaseBegan 1) (define PhaseStationary 2) (define PhaseChanged 4) (define PhaseEnded 8) (define PhaseCancelled 16)
@@ -64,7 +67,7 @@
   (when w
     (define-values (x y) (event-point view e))
     (queue-event! (make-host-gesture w type x y #:phase phase #:scale scale #:angle angle #:direction direction
-                                     #:mods (event-mods e)))))
+                                     #:mods (event-mods e) #:time (time-of e)))))
 (define least-scale 0.01)   ; a scale is never 0 or less
 (define (pinched view e)
   (gesture view e 'pinch #:phase (phase-of e) #:scale (max least-scale (+ 1.0 (tell #:type _CGFloat e magnification)))))

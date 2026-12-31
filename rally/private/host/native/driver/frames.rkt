@@ -4,9 +4,7 @@
 (require racket/list racket/match "../../../base/geom.rkt" "../../../tree/element.rkt" "../../../runtime/root.rkt" (only-in "../../../runtime/root/effects.rkt" dark-theme?)
          (only-in "../../../mechanisms/accessibility.rkt" element-semantics) (only-in "../../../tree/semantics.rkt" semantics-states)
          "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt")
-(provide nowhere popup-host-of new-frame render! note-seen! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
-
-(define nowhere -1e9)   ; not just outside the window, where a popup may be
+(provide popup-host-of new-frame render! note-seen! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
 
 ;; The root's popups, on the backend's: one is asked to move only when what places it has changed.
 (define (popup-host-of nw p)

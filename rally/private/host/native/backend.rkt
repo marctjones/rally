@@ -5,7 +5,7 @@
 ;; them: the root, the frame it draws on, frame pacing, input routing, the accessibility session. So a
 ;; backend never sees an element, and the driver never sees an OS call. It is made with keywords
 ;; (`make-backend`). What the host can do that the look and the keys ask is `capabilities`: the system
-;; (`os`, as `macos` `windows` `linux`), the key conventions (`key-os`), and whether it has a native menu bar.
+;; (`os`, as base/host-os.rkt names them), the key conventions (`key-os`), and whether it has a native menu bar.
 ;; No racket/class, no racket/gui: a process that uses a native backend need not load racket/gui at all
 ;; (GTK 4 cannot share a process with racket/gui's GTK 3).
 ;;
@@ -63,6 +63,10 @@
 ;;       whole tree comes, before it returns or, when it is called while attaching, right after that. It is
 ;;       called when a client first asks, so that no tree is made for nobody (#399, #403). Actions come back as host-accessibility-action events,
 ;;       so they run on the driver's thread.
+;;   (window-metrics h) -> host-metrics  what of the window the system covers, in points in from its edges; the field is #f where a window's content
+;;                                       is all its own, as on a desktop. safe: insets that keep clear of a camera, round corners and the
+;;                                       system's bars; keyboard: how much of the bottom the keyboard on the screen covers, 0 without one;
+;;                                       gestures: insets in which the system takes a finger for itself. A host-metrics-changed says that any did
 ;;   (window-placement h) -> placement   where it is (placement.rkt), as open-window takes it back
 ;;   (window-to-front! h)                in front of the program's other windows, with the keyboard
 ;; Popups (popups: a popup-surfaces, or #f where a host has none, and then every menu stays inside its window). One is a small
@@ -122,10 +126,14 @@
 ;;
 ;; Host events (all transparent structs; window is a handle):
 ;;   (make-host-pointer window type x y ...)             type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave
-;;                                                       and by keyword button clicks mods device id pressure, as input.rkt's
-;;   (make-host-wheel window x y ...)                    by keyword dx dy, in wheel steps (input.rkt), mods phase
+;;                                                       'pointer-cancel, and by keyword button clicks mods device id pressure
+;;                                                       time, as input.rkt's. 'pointer-cancel: the system took a pointer that was
+;;                                                       down for itself; it comes in place of the 'pointer-up, wherever it is
+;;   (make-host-wheel window x y ...)                    by keyword dx dy, in wheel steps (input.rkt), mods phase time
 ;;   (make-host-gesture window type x y ...)             type: 'pinch 'rotate 'swipe; by keyword phase scale angle direction
-;;                                                       mods, as input.rkt's gesture-event
+;;                                                       mods time, as input.rkt's gesture-event
+;;       time: when it happened by the system's own clock, in ms as current-inexact-milliseconds counts (event-clock.rkt makes the one from the
+;;       other); without it, now
 ;;       these three may get more fields, so they are made by keyword and matched by field (base/event-struct.rkt, #360)
 ;;   (host-key window type key mods unshifted)           type: 'key-down 'key-up; key as input.rkt; unshifted: the
 ;;                                                        character the key types without Shift, or #f
@@ -168,19 +176,20 @@
 (define popup-placement/c (or/c 'below 'right 'pointer))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 
-(define-event-struct host-pointer (window type x y button clicks mods device id pressure)
+(define-event-struct host-pointer (window type x y button clicks mods device id pressure time)
   #:constructor pointer #:make make-host-pointer)
 (define (make-host-pointer window type x y #:button [button #f] #:clicks [clicks 1] #:mods [mods '()]
-                           #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f])
-  (pointer window type x y button clicks mods device id pressure))
-(define-event-struct host-wheel (window x y dx dy mods phase) #:constructor wheel #:make make-host-wheel)
-(define (make-host-wheel window x y #:dx [dx 0] #:dy [dy 0] #:mods [mods '()] #:phase [phase #f])
-  (wheel window x y dx dy mods phase))
-(define-event-struct host-gesture (window type x y phase scale angle direction mods)
+                           #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f] #:time [time (current-inexact-milliseconds)])
+  (pointer window type x y button clicks mods device id pressure time))
+(define-event-struct host-wheel (window x y dx dy mods phase time) #:constructor wheel #:make make-host-wheel)
+(define (make-host-wheel window x y #:dx [dx 0] #:dy [dy 0] #:mods [mods '()] #:phase [phase #f]
+                         #:time [time (current-inexact-milliseconds)])
+  (wheel window x y dx dy mods phase time))
+(define-event-struct host-gesture (window type x y phase scale angle direction mods time)
   #:constructor gesture #:make make-host-gesture)
 (define (make-host-gesture window type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0]
-                           #:direction [direction #f] #:mods [mods '()])
-  (gesture window type x y phase scale angle direction mods))
+                           #:direction [direction #f] #:mods [mods '()] #:time [time (current-inexact-milliseconds)])
+  (gesture window type x y phase scale angle direction mods time))
 (struct host-key (window type key mods unshifted) #:transparent)
 (struct host-text (window type text start length) #:transparent)
 (struct host-resize (window w h scale) #:transparent)
@@ -200,7 +209,13 @@
 (struct host-popup-moved (window) #:transparent)
 (struct host-popups-dismissed (window) #:transparent)
 (struct host-seen (window seen?) #:transparent)
+(struct host-metrics-changed (window) #:transparent)
+(struct host-life (state) #:transparent)
+(struct host-memory-low () #:transparent)
 (struct host-call (thunk))
+(struct insets (left top right bottom) #:transparent)
+(struct host-metrics (safe keyboard gestures) #:transparent)
+(define life/c (or/c 'active 'inactive 'background 'ending))
 (struct host-screen (x y w h scale work) #:transparent)
 
 ;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
@@ -224,7 +239,8 @@
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
-      (host-popup-moved? v) (host-popups-dismissed? v) (host-seen? v) (host-call? v)))
+      (host-popup-moved? v) (host-popups-dismissed? v) (host-seen? v) (host-call? v)
+      (host-metrics-changed? v) (host-life? v) (host-memory-low? v)))
 
 (struct popup-surfaces (room open! place! position pixels! present! close!))
 (define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
@@ -245,6 +261,7 @@
                  popups   ; a popup-surfaces, or #f
                  window-set-edited! window-set-file! window-set-dark! window-resize!
                  window-set-secure-input!
+                 window-metrics    ; or #f
                  services
                  capabilities)
   #:constructor-name unchecked-backend)
@@ -260,7 +277,7 @@
                       #:window-begin-drag! window-begin-drag! #:window-answer-drag! window-answer-drag!
                       #:popups popups #:window-set-edited! window-set-edited! #:window-set-file! window-set-file!
                       #:window-set-dark! window-set-dark!
-                      #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input!
+                      #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input! #:window-metrics [window-metrics #f]
                       #:services services #:capabilities capabilities)
   (unchecked-backend name frame-kinds start! event-evt pump!
            open-window window-pixels! window-present! window-size window-scale window-set-title! window-close!
@@ -272,7 +289,7 @@
            window-placement window-to-front!
            window-begin-drag! window-answer-drag!
            popups window-set-edited! window-set-file! window-set-dark! window-resize!
-           window-set-secure-input! services capabilities))
+           window-set-secure-input! window-metrics services capabilities))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
 ;; make-backend is the only way to make one, and it puts the contracts on what the backend holds. So every call through a field is checked, and the fields need no
@@ -280,14 +297,14 @@
 (provide
  (except-out (struct-out backend) unchecked-backend)
  (contract-out
-  [make-host-pointer (->* (any/c (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave) real? real?)
+  [make-host-pointer (->* (any/c (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'pointer-cancel) real? real?)
                           (#:button (or/c #f 'left 'middle 'right) #:clicks exact-nonnegative-integer? #:mods mods/c
-                           #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c)
+                           #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c #:time real?)
                           host-pointer?)]
-  [make-host-wheel (->* (any/c real? real?) (#:dx real? #:dy real? #:mods mods/c #:phase wheel-phase/c) host-wheel?)]
+  [make-host-wheel (->* (any/c real? real?) (#:dx real? #:dy real? #:mods mods/c #:phase wheel-phase/c #:time real?) host-wheel?)]
   [make-host-gesture (->* (any/c gesture-type/c real? real?)
                           (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real?
-                           #:direction swipe-direction/c #:mods mods/c)
+                           #:direction swipe-direction/c #:mods mods/c #:time real?)
                           host-gesture?)]
   [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c]
                     [unshifted (or/c #f char?)])]
@@ -312,6 +329,11 @@
   [struct host-popup-moved ([window any/c])]
   [struct host-popups-dismissed ([window any/c])]
   [struct host-seen ([window any/c] [seen? boolean?])]
+  [struct host-metrics-changed ([window any/c])]
+  [struct host-life ([state life/c])]
+  [struct host-memory-low ()]
+  [struct insets ([left least/c] [top least/c] [right least/c] [bottom least/c])]
+  [struct host-metrics ([safe insets?] [keyboard least/c] [gestures insets?])]
   [struct host-call ([thunk (-> any)])]
   [backend-service (-> backend? (-> any/c any/c) (or/c #f host-service?))]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
@@ -368,5 +390,5 @@
          #:window-set-secure-input! (or/c #f (-> any/c boolean? any))
          #:services (listof host-service?)
          #:capabilities host-capabilities?)
-        (#:window-pixels! pixels/c)
+        (#:window-pixels! pixels/c #:window-metrics (or/c #f (-> any/c host-metrics?)))
         backend?)]))

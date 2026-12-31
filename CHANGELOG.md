@@ -5,6 +5,11 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 
 ## Unreleased
 
+- **A touch that the system takes for itself does nothing any more** (#951). On Linux and Windows it could click what is in a window's corner, move a shape or place a caret. Elements are now told
+  with a `'pointer-cancel` in place of the `'pointer-up`. An `#:on-event` or `#:on-pointer` that keeps something from a press on should let go of it then too; [docs/MIGRATION.md](docs/MIGRATION.md) says how.
+- Pointer, wheel and gesture events have the time at which they happened, and not the one at which Rally came to them (#953), so a scroll runs on at the finger's real speed after a slow frame.
+- For trials on phones, which nothing runs on yet: `ios` and `android` as systems for a theme, which then begins with the touch density (#955).
+
 ## 0.81, beta (31 December 2026)
 
 **A screen reader can read the PDFs that Rally writes.** No program has to change, but one that builds the native libraries itself builds them again; [docs/MIGRATION.md](docs/MIGRATION.md) says so.

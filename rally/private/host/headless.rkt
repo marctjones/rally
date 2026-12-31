@@ -45,6 +45,7 @@
   [headless-move! pointer/c]
   [headless-down! pointer/c]
   [headless-up! pointer/c]
+  [headless-cancel! pointer/c]   ; the system takes the pointer that is down for itself
   [headless-click! at/c]
   [headless-right-click! at/c]
   [headless-tick! (-> headless? real? damage/c)]
@@ -101,12 +102,13 @@
 (define (pointer! hl type x y mods #:button [button 'left] #:device [device 'mouse] #:id [id 0])
   (native-window-hear! hl (make-host-pointer (native-window-handle hl) type x y #:button button #:mods mods #:device device #:id id))
   (headless-frame! hl))
-(define-values (headless-move! headless-down! headless-up!)
+(define-values (headless-move! headless-down! headless-up! headless-cancel!)
   (let ([tells (lambda (type name)
                  (procedure-rename
                   (lambda (hl x y #:mods [mods '()] #:device [device 'mouse] #:id [id 0]) (pointer! hl type x y mods #:device device #:id id))
                   name))])
-    (values (tells 'pointer-move 'headless-move!) (tells 'pointer-down 'headless-down!) (tells 'pointer-up 'headless-up!))))
+    (values (tells 'pointer-move 'headless-move!) (tells 'pointer-down 'headless-down!) (tells 'pointer-up 'headless-up!)
+            (tells 'pointer-cancel 'headless-cancel!))))
 (define (click! hl x y mods button)
   (pointer! hl 'pointer-move x y mods) (pointer! hl 'pointer-down x y mods #:button button) (pointer! hl 'pointer-up x y mods #:button button))
 (define (headless-right-click! hl x y #:mods [mods '()]) (click! hl x y mods 'right))

@@ -24,7 +24,8 @@
 ;; watchdog: made at the first turn that has one (watchdog-of), with the clock there is then.
 ;; look: a signal of what the desktop says of looks, so what is computed from it follows its changes, or #f until it is asked for
 (struct work (backend queue timers wake [ready #:mutable] [watchdog #:mutable] [settings #:mutable] [own? #:mutable]
-                      [started #:mutable] [windows #:mutable] [look #:mutable]))
+                      [started #:mutable] [windows #:mutable] [look #:mutable]
+                      life))      ; a signal: 'active, 'inactive, 'background or 'ending, as a phone's system says; a desktop's program is active
 (define works (box '()))   ; ephemerons: backend -> work
 (define (all-works) (filter values (map ephemeron-value (unbox works))))
 (define (work-made b) (findf (lambda (w) (eq? (work-backend w) b)) (all-works)))   ; or #f
@@ -33,7 +34,7 @@
   (work-watchdog w))
 (define (work-of b)
   (or (work-made b)
-      (let ([new (make-ephemeron b (work b (box '()) (box '()) (make-semaphore 0) '() #f #f #f #f (hasheq) #f))])
+      (let ([new (make-ephemeron b (work b (box '()) (box '()) (make-semaphore 0) '() #f #f #f #f (hasheq) #f (signal 'active #:name 'host-life)))])
         (swap! works (lambda (es) (if (work-made b) es (cons new (filter ephemeron-value es)))))
         (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
