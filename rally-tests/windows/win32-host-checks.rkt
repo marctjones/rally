@@ -1021,6 +1021,18 @@ PS
         (lambda () (odd? (read-contrast!))))
   (free contrast))
 
+;; The figure is for docs/BENCHMARKS.md; the limit only finds a loop that looks again and again (#986)
+(check-case "a window at rest sleeps"
+  (settle)
+  (define used (current-process-milliseconds))
+  (define over (+ (current-inexact-milliseconds) 10000))
+  (let loop ([turns 0])
+    (define left (- over (current-inexact-milliseconds)))
+    (cond [(positive? left) (run-host-step! #:timeout (/ left 1000)) (loop (add1 turns))]
+          [else (define spent (- (current-process-milliseconds) used))
+                (eprintf "win32 host: at rest ~a ms of processor time and ~a turns in 10 s\n" spent turns)
+                (check-true (< turns 50) (format "~a turns" turns))
+                (check-true (< spent 500) (format "~a ms" spent))])))
 (check-case "the close box closes, after the program hears it"
   (SendMessageW hwnd WM_CLOSE 0 0)
   (settle)
