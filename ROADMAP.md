@@ -34,11 +34,13 @@ Beside the releases, without a number yet:
 
 A review of 0.81 against the leading toolkits (2026-12-31) found Rally's engine sound, one idea written several times above it, inner loops slower than the design needs, and work on the systems that stops half way. Marc asked the same day for all of its changes, with no regard to programs written for earlier releases. The final forms are in [docs/DESIGN.md](docs/DESIGN.md), section 14; each release below builds towards them and rewrites the sections it changes.
 
-There are 31 releases and 251 issues. Each issue says the fault or the goal, the new design, the files, how to know it is done, the measurement where speed is the point, and which model suits it (labels `model:fable`, `model:opus`, `model:sonnet`). A release keeps to one kind of change. The letters are lanes, not numbers: a release gets its number when it goes out.
+There are 31 releases and 252 issues. Each issue says the fault or the goal, the new design, the files, how to know it is done, the measurement where speed is the point, and which model suits it (labels `model:fable`, `model:opus`, `model:sonnet`). A release keeps to one kind of change. The letters are lanes, not numbers: a release gets its number when it goes out.
 
 **What is under way stays.** 0.82 goes out as it is. Graphics card drawing on Windows and Linux is finished as it is being built, with the making of the surface and the presenting kept in the Rust library. The second release of Skia's drawing (letter shapes by language, font settings, spacing, whole words in Japanese, Chinese and Thai) builds its native side before P1 and leaves the names to T1, T5 and P12. The PDF viewer comes after A6, so that it is written once in the new names. Hosts for phones are experimental, stand beside this order and hold no release.
 
-**Three decisions are open**, asked of Marc on 2026-12-31: how views are built (signals with two list forms, or a compared tree), where the hosts live (a Rust library, or Racket with checked bindings), and whether Rackmac adopts Rally's framework. The issues assume the first of each and say what changes otherwise.
+**Three decisions that had two good forms are settled** (Marc, 2026-12-31): views are built with signals and two list forms; the hosts stay in Racket, with bindings written and checked by machine; and Rackmac adopts Rally's framework once it is finished.
+
+**Racket's own faults.** Rally builds no new way round a fault of Racket's unless the fault hurts people who use Rally now. Such work carries the label `waits-for-racket` and is not done until Racket answers.
 
 Three lanes run side by side. Within a lane the order is fixed, and a release that is ready does not wait for another lane.
 
@@ -55,7 +57,7 @@ Three lanes run side by side. Within a lane the order is fixed, and a release th
 - **A9** [records and the selection](https://github.com/marctjones/rally/milestone/118) (5 issues). After A7.
 - **A10** [one collection and the table](https://github.com/marctjones/rally/milestone/119) (8 issues). After A6 and A5.
 - **A11** [modules, packages and the documents](https://github.com/marctjones/rally/milestone/120) (10 issues). After A7 to A10. The promise of stable names is made again here.
-- **A12** [Rackmac on the framework](https://github.com/marctjones/rally/milestone/121) (6 issues). After A11, and after Marc's answer on one kernel. Its first issue, public names for what Rackmac takes from `rally/private`, does not wait.
+- **A12** [Rackmac on the framework](https://github.com/marctjones/rally/milestone/121) (6 issues). After A11. Its first issue, public names for what Rackmac takes from `rally/private`, does not wait.
 
 ### Text
 
@@ -72,10 +74,10 @@ Three lanes run side by side. Within a lane the order is fixed, and a release th
 - **P3** [accessibility says more, through one bridge](https://github.com/marctjones/rally/milestone/129) (9 issues). After A1.
 - **P4** [input goes down and then up, with complete events](https://github.com/marctjones/rally/milestone/130) (8 issues). After A4.
 - **P5** [layout words](https://github.com/marctjones/rally/milestone/131) (7 issues). After A5.
-- **P6** [the host library, its interface, and Linux](https://github.com/marctjones/rally/milestone/132) (10 issues). Its first three issues are right under both answers and wait for nothing. The rest after P1 and Marc's answer on the hosts.
-- **P7** [the host library on Windows](https://github.com/marctjones/rally/milestone/133) (5 issues). After P6.
-- **P8** [the host library on macOS](https://github.com/marctjones/rally/milestone/134) (5 issues). After P7.
-- **P9** [windows, popups and system views](https://github.com/marctjones/rally/milestone/135) (10 issues). Menus on macOS at once; the rest after P6.
+- **P6** [the hosts' bindings checked by machine, the loop, and Linux on GTK](https://github.com/marctjones/rally/milestone/132) (11 issues). Its check of the bindings and the end of polling wait for nothing; the texture for GTK after graphics card drawing.
+- **P7** [Windows in Racket: generated bindings, a swap chain, and what the host owes](https://github.com/marctjones/rally/milestone/133) (5 issues). After P6; beside P8.
+- **P8** [macOS in Racket: generated bindings, the run loop's turns, and the checks left](https://github.com/marctjones/rally/milestone/134) (5 issues). After P6; beside P7.
+- **P9** [windows, popups and system views](https://github.com/marctjones/rally/milestone/135) (10 issues). Menus on macOS at once; the rest after P6's Linux issues.
 - **P10** [controls built from shared parts, overlays, fields and tiers](https://github.com/marctjones/rally/milestone/136) (14 issues). After A6 and P5.
 - **P11** [tokens, variants and motion](https://github.com/marctjones/rally/milestone/137) (9 issues). After A3; its animation value after A4.
 - **P12** [drawing completed, and the rest of Skia](https://github.com/marctjones/rally/milestone/138) (9 issues). After P1.

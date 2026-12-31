@@ -2887,8 +2887,7 @@ What stays as it is: the signal graph, `define-element` and the property table a
 once a frame, the replay check, the text model of `rally-text`, the items protocol with keys and exact scrolling, the host
 contract and its test, themes as one immutable value, contracts on a program's calls only, and the layers.
 
-Each later release builds on these final forms. A design marked open has two good forms and waits for Marc; its issues say which
-form they assume and what changes with the other.
+Each later release builds on these final forms. Marc settled the three designs that had two good forms (D3, D13, D17) on 2026-12-31.
 
 **D1. Properties are slots.** `define-element` gives each property an index at expansion time. An element holds one vector of
 slots; a slot is a value, a signal, or unset. The style resolves into a parallel vector shared by all elements of one (type,
@@ -2905,8 +2904,7 @@ are kept in the order they were added. A bound property is a direct edge from si
 `signal-ref`, `signal-peek` and `signal-observe!` raise off the interface thread; ids come from an atomic counter. Layer 1 owns
 a thread-safe queue `(call-soon thunk)`; `signal-post!` and a new `signal-post-update!` are built on it.
 
-**D3. Views: signals and two structural forms.** Open, asked of Marc 2026-12-31 (the other form is a reconciled description tree, as Humble UI and React
-have). Recommended and assumed: authors build with constructors given signals, plus `(show signal make)` for one of several
+**D3. Views: signals and two structural forms** (Marc, 2026-12-31; the other form was a reconciled description tree). Authors build with constructors given signals, plus `(show signal make)` for one of several
 children and `(each items #:key k make)` for a list, where `make` receives a signal of its item, so a changed item under the same
 key can never show old data. `signal-view`, `keyed-view`, `choose-child` and `each-child` become these two. Comparing `inputs`
 is internal to descriptions and reload. One `match-children` (key, then type and order) serves all callers. Structure changes run
@@ -2967,11 +2965,16 @@ stops when its size, natural size and minimum are unchanged. New words: a baseli
 `#:align 'baseline`, padding of one, two or four values with start and end, `margin`, `#:justify`, an `overlay` panel, grid
 tracks that know spans, `minmax` and auto-placement.
 
-**D13. Hosts.** Open, asked of Marc 2026-12-31 (the other form keeps the hosts in Racket and generates and checks their bindings). Recommended and
-assumed: a native library `rally-host` in Rust behind the existing backend contract: commands in, a ring of events out, one wake
-handle; Linux first (Wayland and X11 directly, on its own thread), then Windows with the swap chain, macOS last. The Racket
-backends stay until each native one passes `host-contract.rkt`. Until then GTK is handed a texture inside its frame clock and the
-forced Cairo renderer and the patched class table go where Rally draws on the graphics card; drawing in memory may keep Cairo, by a measurement of memory. The interface holds with the system's thread and Racket's thread apart, has no callback into Racket and no command that waits for the system, and lets a window be open without a surface, so that the experimental hosts for phones use it too.
+**D13. Hosts.** The hosts stay in Racket (Marc, 2026-12-31). Their foreign bindings are written by a generator from one table, from the
+systems' own descriptions (GObject introspection for GTK, the Win32 metadata with COM tables, the Objective-C runtime's types), and checked
+against the systems' headers in the build and on GitHub's machines. There is no native host library for the desktop systems. No wait
+polls: nested waits and alerts are woken by events. Work in atomic mode has a time budget, calls that wait are marked and made as
+blocking calls, and a frame's garbage is measured and kept low; collecting in idle time and leaving atomic mode inside a callback
+wait for Racket. Linux stays on GTK 4: a texture is handed to GTK inside its frame clock, popups are placed by GDK's positioner, Rally
+draws the title bar where the compositor draws none, and the patched class table goes; there is no direct Wayland or X11 backend. On
+Windows frames go through a swap chain made in the Rust drawing library, and TSF is bound through COM from Racket. On macOS the whole
+`NSTextInputClient` is bound in Racket, and Racket pulls AppKit's events on the main thread. The experimental hosts for phones have a
+small C interface of their own, with their backend in Racket (`host/phone/`).
 
 **D14. Accessibility.** The vocabulary grows: heading (with level), paragraph, document, landmarks, alert, status, figure, meter,
 scroll bar and the rest; states mixed, required, visited, modal, current; actions scroll into view, scroll by page, set scroll
@@ -2987,9 +2990,8 @@ location; pens report tilt, twist and tool. Gestures are `gesture-recognizer` va
 **D16. Records.** `define-record ... #:key #:label` gives the kind. Value kinds for date, time, money, reference and list-of. A
 `(selection collection)` with `current`, `select!` and `change!` that a form and a table share.
 
-**D17. One kernel.** Open, asked of Marc 2026-12-31: whether Rackmac's kernel adopts Rally's commands, work and kinds, Rally takes the kernel's, or both
-stay. Recommended: Rally's are finished first (D4, D5, D16), then Rackmac adopts them, and what it needs that they lack is filed
-as Rally's requirements.
+**D17. One kernel.** Rackmac adopts Rally's commands, work and kinds (Marc, 2026-12-31). Rally's are finished first (D4, D5, D16), and what
+Rackmac needs that they lack is filed as Rally's requirements.
 
 **D18. Tokens and variants.** Typed references (`(role 'accent)`, `(metric 'radius-md)`, `(effect 'menu-shadow)`), a component
 tier (`button.radius`) that a subtree can override, style classes as a set or typed variants, styles keyed by the type value,
