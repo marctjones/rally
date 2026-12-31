@@ -66,7 +66,7 @@
                               (button #:action delete)))
                  #:title "Expenses" #:width 420 #:height 420))
   (set-menu-bar! (menu-bar (bar-menu "&File" save)
-                           (bar-menu "&Edit" (edit-menu))))
+                           (edit-menu)))
   window)
 
 (module+ main

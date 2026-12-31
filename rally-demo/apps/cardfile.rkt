@@ -198,8 +198,8 @@
              status)
      #:width 760 #:height 480))
   (set-menu-bar!
-   (menu-bar (bar-menu "&File" (document-menu file))
-             (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)) menu-separator find)
+   (menu-bar (document-menu file)
+             (bar-menu "&Edit" undo redo menu-separator (edit-entries #:commands '(cut copy paste select-all)) menu-separator find)
              (bar-menu "&Card" add delete)))
   (if path (document-open! file path) (focus! search))
   window)

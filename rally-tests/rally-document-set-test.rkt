@@ -186,7 +186,7 @@
 
 (test-case "the set's menu has its commands in order, and they can do what the document in front allows (#496)"
   (define f (make)) (define s (fixture-set f))
-  (define entries (document-set-menu s))
+  (define entries (document-set-entries s))
   (check-equal? (for/list ([e (in-list entries)]) (cond [(action? e) (action-id e)] [(eq? e menu-separator) '-] [else 'recent]))
                 '(new open recent - save save-as - close))
   (for ([id '(new open save save-as close)]) (check-not-false (memq (document-set-action s id) entries) (format "the set's own ~a" id)))

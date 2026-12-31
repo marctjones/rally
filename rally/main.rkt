@@ -60,7 +60,7 @@
  (only-in (submod "private/elements/text.rkt" checked) text?)
  (only-in (submod "private/entry/reach.rkt" checked) root-focused set-theme-source!)
  (only-in (submod "private/mechanisms/arriving.rkt" checked) arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
- (only-in (submod "private/mechanisms/edit-menu.rkt" checked) edit-commands edit-menu)
+ (only-in (submod "private/mechanisms/edit-menu.rkt" checked) edit-commands edit-entries edit-menu)
  (only-in (submod "private/mechanisms/item-source.rkt" checked) item-source? list-source rows? tree-source)
  (only-in "private/mechanisms/items.rkt" gen:items)
  (only-in (submod "private/mechanisms/items.rkt" checked) items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
@@ -164,6 +164,7 @@
  dialog?
  easing/c
  edit-commands
+ edit-entries
  edit-menu
  edit/c
  effect-names

@@ -111,7 +111,7 @@
   (define-values (d paragraph table) (rich-text-parts))
   (define document (signal d #:equal? eq?))
   (define v (text-view document #:name "Report" #:grow 1 #:styled? #t #:typed-properties '(reviewer) #:on-change (lambda (d _tr) (signal-set! document d))))
-  (scene v (lambda () v) (place d paragraph table) (menu-bar (bar-menu "Edit" (edit-menu))) void kept))
+  (scene v (lambda () v) (place d paragraph table) (menu-bar (edit-menu)) void kept))
 (define (in-the-middle-cell d _paragraph table)
   (text-table-cell-to (text-table-cell-ref (text-table-at (state-rich-text d) table) (quotient table-rows 2) 1)))
 

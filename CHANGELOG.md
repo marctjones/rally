@@ -10,6 +10,7 @@ the stable names may change from one version to the next, and [docs/MIGRATION.md
 - **A fault in a procedure that a program gives to an element no longer stops the window** (#779). What makes, chooses, formats, checks or draws something for `signal-view`, `dock`, `slider`, `text-field`, a text view, a list or a theme is called as an action is: a fault is reported with the element and the name of the argument, and the rest of the window goes on. What a frame had still to do when it was left is done in the next one.
 - **A menu never cuts a shortcut** (#782): it is as wide as its longest label beside its longest shortcut, and where a window leaves it less, the label is cut.
 - **A child that grows in a row or in a `wrap-row` keeps the width of its longest word** (#784), as in a flexbox of the web. Where the row is too narrow for that, it runs over, and says so in the layout warnings.
+- **`edit-menu`, `document-menu` and `document-set-menu` give a menu** (#786), which goes into a bar as it is: `(menu-bar (document-menu file) (edit-menu))`. `#:title` gives it another title. The lists that they gave before are `edit-entries`, `document-entries` and `document-set-entries`. `menu-bar` takes a list of menus among its menus, and `menu` a list of entries among its entries, as `bar-menu` and `submenu` did.
 
 ## 0.81, beta (31 December 2026)
 

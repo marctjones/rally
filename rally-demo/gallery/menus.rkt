@@ -27,8 +27,8 @@
   (define open? (signal #f))
   ;; Drawn on every system. While the page shows, F10 and Alt go to this bar and not to the window's.
   (define barred
-    (menu-bar-frame (column #:padding 8 #:min-width 420 (text-field "" #:name "Note" #:placeholder "A note under a menu bar of its own"))
-                    #:os 'windows #:bar (menu-bar (bar-menu "&Note" cut copy paste) (bar-menu "&Size" sizes))))
+    (menu-bar-frame (column #:padding 8 #:min-width 420 (text-field "" #:name "Note" #:key 'note #:placeholder "A note under a menu bar of its own"))
+                    #:os 'windows #:bar (menu-bar (bar-menu "&Note" cut copy paste) (bar-menu "&Size" sizes) (edit-menu))))
     (column #:gap 12 #:padding 4 #:grow 1 #:align 'start
             (row #:gap 8 #:align 'center
                  (button "Menu" #:key 'opener #:action (lambda () (signal-set! open? #t)) #:expanded? open?
@@ -110,6 +110,14 @@
                   (headless-key! hl 'home) (headless-key! hl 'enter)
                   (expect "ran" (said el 'last) "Small")
                   (expect "closed" (menu-strip-open-menu s) #f)))
+         (check "the Edit menu runs its commands on the text that has the keyboard"
+                (lambda (hl el)
+                  (define note (part el 'note))
+                  (focus-on! hl note) (type! hl "abc")
+                  (headless-key! hl 'f10) (headless-key! hl 'left) (headless-key! hl 'down) (headless-key! hl 'end)
+                  (headless-key! hl 'enter)
+                  (type! hl "d")
+                  (expect "all of it was selected, and typed over" (text-field-value note) "d")))
          (check "F10 goes to a drawn bar, and a menu's letter runs a command"
                 (lambda (_hl _el)
                   (define ran (box #f))

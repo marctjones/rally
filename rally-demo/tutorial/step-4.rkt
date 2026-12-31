@@ -73,7 +73,7 @@
     (if (zero? left) "Nothing to do" (format "~a to do" left)))
 
   (set-menu-bar!
-   (menu-bar (bar-menu "&Edit" (edit-menu))
+   (menu-bar (edit-menu)
              (bar-menu "&Tasks" remove-done menu-separator hide-done)))
   (open-window (column (toolbar #:name "Tasks" remove-done hide-done)
                        (column #:grow 1 #:padding 12 #:gap 8

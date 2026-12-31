@@ -255,12 +255,12 @@
   (if (menu-bar*? theirs) theirs (apply menu-bar (append
    (if (and d (not (store-file keep)))
        (list (bar-menu (word 'file-menu)
-                       (append (document-menu d)
-                               (if (store-steps? keep) (list menu-separator (action 'save-without-steps (word 'save-without-steps) #:run (lambda () (document-save-copy! d #:content work-forget-steps)))) '()))))
+                       (document-entries d)
+                       (if (store-steps? keep) (list menu-separator (action 'save-without-steps (word 'save-without-steps) #:run (lambda () (document-save-copy! d #:content work-forget-steps)))) '())))
        '())
    (list (bar-menu (word 'edit-menu)
-                   (append (if state (list (work-undo-action state) (work-redo-action state) menu-separator) '())
-                           (edit-menu #:commands '(cut copy paste select-all)))))
+                   (if state (list (work-undo-action state) (work-redo-action state) menu-separator) '())
+                   (edit-entries #:commands '(cut copy paste select-all))))
    (cond [theirs theirs]
          [(null? commands) '()]
          [else (list (bar-menu (word 'commands-menu) commands))])))))

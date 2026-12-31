@@ -18,8 +18,8 @@
 ;;       that menu, and Left or Escape comes back out, one level; a command chosen anywhere closes them
 ;;       all, as does a press outside. Its entries are what a menu's are, so submenus nest.
 ;;   menu-separator                                         a line between groups
-;;   (menu entries #:on-close thunk #:keys hash)            the element; (menu-entries m) gives them
-;;       back. on-close runs when an item runs, before its action. keys: more key bindings, as an
+;;   (menu entries #:on-close thunk #:keys hash)            the element; a list among the entries is spliced in, and
+;;       (menu-entries m) gives them back. on-close runs when an item runs, before its action. keys: more key bindings, as an
 ;;       element's #:keys (a menu bar's Left and Right)
 ;;   (menu-set-entries! m entries)   new entries for an open menu, in place: the same element, the
 ;;                                   highlight kept on the same position
@@ -30,7 +30,7 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require "../base/contract.rkt" "../tree/element.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed) "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
+(require "../base/contract.rkt" (only-in racket/list flatten) "../tree/element.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed) "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
          (only-in "../mechanisms/menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
                   submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? submenu*-on menu-entry-off-because
                   menu-command*? menu-command*-label menu-command*-action menu-command*-on
@@ -43,7 +43,7 @@
   (or (menu-item? v) (menu-entry? v)
       (and (submenu*? v) (andmap given-entry? (submenu*-items v)))))
 (define entries/c (listof (or/c menu-item? 'separator submenu*?)))
-(define given/c (listof given-entry?))
+(define given/c (listof (or/c given-entry? (listof given-entry?))))
 (define keys/c (hash/c key-spec/c (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
@@ -313,7 +313,7 @@
   (make-menu given #:on-close on-close #:keys keys #:back #f))
 ;; back: for a submenu, what takes the keys back to the menu it opened from
 (define (make-menu given #:on-close on-close #:keys keys #:back back)
-  (define entries (map as-item given))
+  (define entries (map as-item (flatten given)))
   (define el
     (list-view #:source (entries-source entries (lambda () (open-index el)) (lambda () (eq? (property el 'direction) 'rtl)))
                #:role 'menu #:style 'menu
@@ -329,7 +329,7 @@
   el)
 
 (define (menu-set-entries! el given)
-  (define entries (map as-item given))
+  (define entries (map as-item (flatten given)))
   (unless (equal? entries (menu-entries el))
     (define sel (menu-highlight el))
     (hash-set! (element-data el) 'menu-entries entries)

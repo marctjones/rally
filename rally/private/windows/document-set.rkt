@@ -9,7 +9,7 @@
 ;;                   #:show! (lambda (id) ...)                   puts it in front, in a tab of its own when it has none
 ;;                   #:remove! (lambda (id) ...)))               takes its tab away
 ;;   (open-document-set-window files (dock #:layout layout ...))
-;;   (set-menu-bar! (menu-bar (bar-menu "&File" (document-set-menu files)) ...))
+;;   (set-menu-bar! (menu-bar (document-set-menu files) ...))
 ;;
 ;; An id is a positive integer that is never used again in one run, so it can be the name of a dock's pane. Where the tabs are
 ;; is the program's; the set knows which documents there are. It begins and ends them, so nothing else calls document-close!.
@@ -34,7 +34,8 @@
   [document-set-close! (->* (document-set? id/c) ((-> any) #:ask? any/c) void?)]
   [document-set-leave! (-> document-set? (-> any) void?)]
   [document-set-action (-> document-set? (or/c 'new 'open 'save 'save-as 'close) action?)]
-  [document-set-menu (-> document-set? (listof menu-entry?))]))
+  [document-set-menu (->* (document-set?) (#:title string?) bar-menu*?)]
+  [document-set-entries (-> document-set? (listof menu-entry?))]))
 
 ;; ids: a signal of the open ones, in the order they were opened. table: id -> document, also of one that is just being opened,
 ;; whose content may already be asked for. front: a signal of a document or #f
@@ -66,7 +67,8 @@
   s)
 
 (define (document-set-action s id) (cdr (assq id (documents-actions s))))
-(define (document-set-menu s)
+(define (document-set-menu s #:title [title (word 'file-menu)]) (bar-menu title (document-set-entries s)))
+(define (document-set-entries s)
   (define (a id) (document-set-action s id))
   (list (a 'new) (a 'open) (recent-files-menu (lambda (p) (document-set-open! s p))) menu-separator
         (a 'save) (a 'save-as) menu-separator (a 'close)))

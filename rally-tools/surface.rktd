@@ -501,7 +501,7 @@
     dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?))
   ("rally/private/mechanisms/edit-menu.rkt"
    ((rally)
-    edit-commands edit-menu))
+    edit-commands edit-entries edit-menu))
   ("rally/private/mechanisms/grid-source.rkt"
    ((rally/grid)
     cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align
@@ -773,11 +773,11 @@
     script-part? script-parts script-problems script-result script-run script? steps->script steps-done))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents)
-    document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!
+    document-set document-set-action document-set-close! document-set-entries document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents)
-    document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
+    document document-action document-check! document-close! document-entries document-kept document-leave! document-menu document-moved! document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-save-copy! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"

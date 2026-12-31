@@ -5,7 +5,7 @@
 ;; what it shows in place: the same menu items change their labels and states, so nothing the
 ;; platform allocates grows as an application updates its menus (rackmac's Windows menu leak).
 ;;
-;;   (menu-bar menu ...)                       the bar
+;;   (menu-bar menu ...)                       the bar; a list of menus is spliced in
 ;;   (bar-menu label item ...)                 one menu; items are actions (action.rkt), commands and
 ;;                                             separators, or lists of them
 ;;   (menu-command label action #:shortcut s #:enabled? e #:checked? c #:checkable? k #:icon i)
@@ -73,7 +73,7 @@
  menu-separator
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out submenu*)
  (contract-out
-  [menu-bar (-> bar-menu*? ... menu-bar*?)]
+  [menu-bar (-> (or/c bar-menu*? (listof bar-menu*?)) ... menu-bar*?)]
   [bar-menu (-> string? (or/c menu-entry? (listof menu-entry?)) ... bar-menu*?)]
   [submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c menu-entry? (listof menu-entry?))) submenu*?)]
   [bar-items-commands (-> (listof menu-entry?) (listof menu-command*?))]
@@ -121,7 +121,7 @@
 (define menu-separator 'separator)
 (define (menu-separator? v) (eq? v menu-separator))
 
-(define (menu-bar . menus) (menu-bar* menus))
+(define (menu-bar . menus) (menu-bar* (flatten menus)))
 (define (bar-menu label . items) (bar-menu* label (flatten items)))
 (define (submenu label #:enabled? [enabled? #t] . items) (submenu* label (flatten items) (on-value enabled?)))
 ;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which

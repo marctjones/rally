@@ -10,7 +10,7 @@
 (define (pressed!) (set! presses (add1 presses)))
 (define window (open-window (column (button "Go" #:action pressed!)
                                     (door-read-only (column (button "Inside" #:action pressed!) (text-field "typed" #:name "Line")))
-                                    (text-field "free" #:name "Open") (button "Paste" #:action (findf (lambda (a) (and (action? a) (eq? (action-id a) 'paste))) (edit-menu))))
+                                    (text-field "free" #:name "Open") (button "Paste" #:action (findf (lambda (a) (and (action? a) (eq? (action-id a) 'paste))) (edit-entries))))
                             #:title "Asks" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
 

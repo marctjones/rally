@@ -47,7 +47,7 @@
          "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
          "line-input.rkt" "../drawing/text-layout.rkt"
-         (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
+         (only-in "../mechanisms/edit-menu.rkt" edit-entries edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
          "../paint-kit/base.rkt")
 (provide invalid invalid? invalid-message parse-with    ; base/invalid.rkt has them
          (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
@@ -208,7 +208,7 @@
   (and (hash-ref (element-data el) 'selection-drawn? #f)
        (text-input-on-selection? (state el) (shown-text el (text-field-text el)) (font el) (scroll-of el) (inner-w el) (- x box-pad-x))))
 ;; Its own menu: a password can be put in, but not taken out.
-(define (own-menu el) (edit-menu #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
+(define (own-menu el) (edit-entries #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
 
 ;; Puts the caret, or with extend? the selection's end, at the character nearest x.
 (define (place-at! el x extend?)

@@ -16,7 +16,7 @@
 ;; A window with a menu bar above el
 (define (window . els)
   (set! ran '())
-  (define f (menu-bar-frame (apply column #:grow 1 els) #:bar (menu-bar (bar-menu "&File" commands) (bar-menu "&Edit" (edit-menu))) #:os 'unix))
+  (define f (menu-bar-frame (apply column #:grow 1 els) #:bar (menu-bar (bar-menu "&File" commands) (edit-menu)) #:os 'unix))
   (values f (make-headless f #:width 500 #:height 400 #:theme test-theme)))
 (define (keys! h . ks)
   (for/last ([k (in-list ks)])

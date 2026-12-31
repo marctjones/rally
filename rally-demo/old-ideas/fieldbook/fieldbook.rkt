@@ -222,7 +222,7 @@
   (values ws (fieldbook-window ws path)))
 (window (fieldbook-window ws path) "Fieldbook" #:document file #:width 1360 #:height 860
         #:on-open (lambda () (when path (document-open! file path)))
-        #:menus (menu-bar (bar-menu "&File" (document-menu file) menu-separator (a 'without-history)) (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (edit-menu #:commands '(cut copy paste select-all)))
+        #:menus (menu-bar (bar-menu "&File" (document-entries file) menu-separator (a 'without-history)) (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (edit-entries #:commands '(cut copy paste select-all)))
                           (bar-menu "&Record" (a 'new) (a 'delete) menu-separator (a 'find) (a 'all))
                           (bar-menu "&Try" (for/list ([id '(what-if compare-what-if keep-what-if drop-what-if)]) (command-called tries id)) menu-separator (command-called tries 'plan-week) (command-called tries 'stop-planning))
                           (bar-menu "&Bring In" (a 'rows) (a 'paste-rows) (a 'sample-rows) menu-separator (a 'copy))

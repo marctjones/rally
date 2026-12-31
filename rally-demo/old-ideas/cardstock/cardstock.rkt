@@ -81,8 +81,8 @@
                     (cond [path (document-open! this-document path)]
                           [(and here (eq? 'card first-seen)) (opened! here)])
                     (tell! this-window (signal-of this-work) (signal-of here) (signal-of build?) (signal-of band) (signal-of helping?) this-document go! (signal-of standing-door) (signal-of seen-as)))
-        #:menus (menu-bar (bar-menu "&File" (document-menu this-document) menu-separator bring-in without-steps)
-                          (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)))
+        #:menus (menu-bar (bar-menu "&File" (document-entries this-document) menu-separator bring-in without-steps)
+                          (bar-menu "&Edit" undo redo menu-separator (edit-entries #:commands '(cut copy paste select-all)))
                           (bar-menu "&Card" new-one delete-one menu-separator previous next go-back menu-separator build show-steps)
                           (bar-menu "&Help" say-or-do let-in))
   (kept stack (first-stack))

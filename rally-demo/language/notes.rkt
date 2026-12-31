@@ -11,8 +11,8 @@
 ;; path: a file to begin with, or #f. tell!: given the document, for a test
 (window (notes [path #f] #:tell [tell! void]) #:width 640 #:height 480
         #:document file #:focus area
-        #:menus (menu-bar (bar-menu "&File" (document-menu file))
-                          (bar-menu "&Edit" (edit-menu) menu-separator find next previous))
+        #:menus (menu-bar (document-menu file)
+                          (bar-menu "&Edit" (edit-entries) menu-separator find next previous))
         #:on-open (lambda () (tell! file) (when path (document-open! file path)))
   (state note "")
   (state sought "")

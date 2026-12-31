@@ -228,7 +228,7 @@
        (split-pane #:position 240 #:min 140 #:max 480 #:grow 1 folders files)
        (row #:padding 8 (text about #:live 'polite #:style-class 'secondary)))))
   (set-menu-bar! (menu-bar (bar-menu "&File" open-chosen choose up refresh)
-                           (bar-menu "&Edit" copy-path (edit-menu #:commands '(select-all)))
+                           (bar-menu "&Edit" copy-path (edit-entries #:commands '(select-all)))
                            (bar-menu "&View" show-hidden)))
   (while-attached! files
     (lambda () (lambda () (for ([p (in-hash-values places)]) (items-fetch-stop! (place-entries p))))))

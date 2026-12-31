@@ -5,7 +5,7 @@
 ;;
 ;;   (define d (document content #:read read-notes #:write write-notes #:recovery "Notes"))
 ;;   (open-document-window d (column editor))
-;;   (set-menu-bar! (menu-bar (bar-menu "&File" (document-menu d)) ...))
+;;   (set-menu-bar! (menu-bar (document-menu d) ...))
 ;;
 ;; The program says what a document is: content is a signal of what a person edits, an immutable value; read makes such a
 ;; value from a file and write puts one in a file. Everything else follows. What the document is to the outside, its
@@ -37,7 +37,8 @@
   [document-kept (-> document? signal?)]
   [document-not-kept (-> document? signal?)]
   [document-action (-> document? (or/c 'new 'open 'save 'save-as 'close) action?)]
-  [document-menu (-> document? (listof menu-entry?))]
+  [document-menu (->* (document?) (#:title string?) bar-menu*?)]
+  [document-entries (-> document? (listof menu-entry?))]
   [document-new! (-> document? void?)]
   [document-open! (-> document? path-string? boolean?)]
   [document-save! (->* (document?) ((-> any)) void?)]
@@ -107,7 +108,8 @@
   d)
 
 (define (document-action d id) (cdr (assq id (document*-actions d))))
-(define (document-menu d)
+(define (document-menu d #:title [title (word 'file-menu)]) (bar-menu title (document-entries d)))
+(define (document-entries d)
   (define (a id) (document-action d id))
   (define (reopen p) (document-leave! d (lambda () (document-open! d p))))
   (list (a 'new) (a 'open) (recent-files-menu reopen) menu-separator (a 'save) (a 'save-as) menu-separator (a 'close)))

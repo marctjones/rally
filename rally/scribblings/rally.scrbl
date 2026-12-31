@@ -781,7 +781,7 @@ no @racket[#:name].}
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
 that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces. A right press opens
-a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
+a menu of the editing commands (@racket[edit-entries]), of which a password's field offers Paste and Select All;
 @racket[#:context-menu] gives another, and @racket[#f] none.
 
 A second click selects the word there and a third all of the text; in a password's field a second click selects all.
@@ -2098,10 +2098,11 @@ Down on the closed choice step through them. @racket[#:label], @racket[#:selecte
 @subsection{Menus}
 @declare-exporting[rally]
 
-@defproc[(menu [entries (listof menu-entry?)]
+@defproc[(menu [entries (listof (or/c menu-entry? (listof menu-entry?)))]
                [#:on-close on-close (or/c #f (-> any)) #f]
                [#:keys keys hash? (hash)])
-         element?]{A menu of @tech{actions}, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
+         element?]{A menu of @tech{actions}, for @racket[#:context-menu] or a popup. A list among the entries is
+spliced in. @racket[on-close] runs when an
 item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
 @defproc[(menu-entry? [v any/c]) boolean?]{What a menu, a menu of a menu bar and a submenu take: an @tech{action},
 @racket[menu-separator], or a @racket[submenu] of these. One list serves all three, and a @racket[toolbar] too.}
@@ -2120,7 +2121,7 @@ the submenu keeps it open while it crosses the rows below; a row it stops on is 
 The macOS menu bar shows it as a menu beside its row too, and updates it in place. So does the menu of a tray icon on
 Windows.}
 @defproc[(menu? [v any/c]) boolean?]{}
-@defproc[(menu-set-entries! [m menu?] [entries (listof menu-entry?)]) void?]{
+@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-entry? (listof menu-entry?)))]) void?]{
 Gives an open menu new entries in place: the same element, the highlight on the same position. An open
 submenu whose row is still a submenu takes its new entries the same way.}
 
@@ -2130,11 +2131,13 @@ submenu whose row is still a submenu takes its new entries the same way.}
 A menu bar as plain data: what @racket[set-menu-bar!] (in @racketmodname[rally]) shows,
 natively on macOS and drawn by Rally (@racketmodname[rally/private/elements/menu-strip]) on Windows and
 Linux.
-@defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{A menu bar of these menus, from left to right.}
-@defproc[(bar-menu [label string?] [item (or/c menu-entry? (listof menu-entry?))] ...) bar-menu*?]{A menu
+@defproc[(menu-bar [menu (or/c bar-menu? (listof bar-menu?))] ...) menu-bar?]{A menu bar of these menus, from left to right. A list of
+menus is spliced in. The usual ones are made by @racket[edit-menu] and @racket[document-menu].}
+@defproc[(bar-menu [label string?] [item (or/c menu-entry? (listof menu-entry?))] ...) bar-menu?]{A menu
 of @tech{actions}, separators and submenus. A list of them, as a toolbar or a context menu takes,
 is spliced in. An item may also be a signal of a list of them, which the menu follows, as Open Recent does.}
-@defthing[menu-separator 'separator]{A line between groups of a menu.}
+@defthing[menu-separator 'separator]{A line between groups of a menu. It is a value, so it is written without parentheses; @racket[toolbar-separator] is
+a function, since it takes a direction.}
 
 @defproc[(shortcut->string [s (or/c #f shortcut/c)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
@@ -2171,7 +2174,7 @@ is, so a Copy button copies from the text field the person is in, and is dimmed 
 with its title that opens its menu below it.}
 @defproc[(toolbar? [v any/c]) boolean?]{}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
-         element?]{}
+         element?]{A line between groups of a @racket[toolbar], an element. Among a toolbar's arguments @racket[menu-separator] does too.}
 
 @subsection{Tabs}
 @declare-exporting[rally]
@@ -3016,26 +3019,32 @@ know the type leaves the event alone, and the key is lost to no other element.
 @subsection{The editing commands}
 @declare-exporting[rally]
 
-The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
-@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: @racket[edit-menu] for a menu bar, and @racket[edit-entries] for a menu that has
+more, a @racket[toolbar] or a @racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
-@defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
+@defproc[(edit-menu [#:title title string? "&Edit"]
+                    [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
-                    [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
+                    [#:run run (or/c #f (-> edit/c any)) #f]) bar-menu?]{The Edit menu of a @racket[menu-bar], with
+@racket[edit-entries] in it. Its usual title is Rally's word for it (@racket[current-words]).}
+@defproc[(edit-entries [#:commands commands (listof edit/c) edit-commands]
+                       [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
+                       [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
 standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
 usual order whatever theirs is, in Rally's words (@racket[current-words]), each with the key @racket[keymap] has for it. The element with
 the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do.
 Where the element with the focus takes no such command, as a button that was just clicked, @racket[run] is given its name. An
-application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Put more before it or after it
-for a menu that has both.}
+application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Where a menu has
+more, the list goes among its other entries.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
-(define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define note (text-field "recieve" #:context-menu (lambda () (list spelling (edit-entries #:commands '(cut copy paste))))))
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-entries))
 (define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
-(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
+(define bar (menu-bar (edit-menu)))
+(define larger (menu-bar (bar-menu "&Edit" (edit-entries) menu-separator find)))]
 
 @subsection{Rally's own words}
 @declare-exporting[rally]
@@ -3053,7 +3062,7 @@ that takes what is put in and returns the text, for a language with more plurals
 @examples[#:eval ev
 (hash-ref english-words 'select-all)
 (parameterize ([current-words (hasheq 'select-all "Alles auswählen")])
-  (map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu #:commands '(copy select-all))))]
+  (map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-entries #:commands '(copy select-all))))]
 
 @subsection[#:tag "drag"]{Drag and drop}
 @declare-exporting[rally/element rally/transfer]
@@ -5038,7 +5047,7 @@ Every element accepts these properties:
       (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)], and Shift with a
       digit or sign means the Shift key and that key (@racket['(meta shift #\7)]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
-      nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
+      nothing or the element; a text field and a text view have one of their own (@racket[edit-entries]);
       @racket[#:tooltip].}
 @item{Drag and drop: @racket[#:drag], a procedure of a position in the element that gives what a press there drags, and
       @racket[#:drop], a @racket[drop-target] (@secref["drag"]).}
