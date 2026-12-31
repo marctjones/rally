@@ -33,7 +33,7 @@
 ;;                                       the answer says nothing
 ;;   (window-pixels! h wide high) -> (cons pointer stride) or #f     memory for the window's next frame of pixels in memory, that many wide and high, which the backend
 ;;                                       shows without a copy (#765). It holds anything. It takes the place of what this gave for the window before, on which nobody
-;;                                       draws again, and is there for as long as a frame has it. What the window shows stays until the
+;;                                       draws again, and is there until the first pump! after the window is closed. What the window shows stays until the
 ;;                                       frame is presented. #f, and so the field, where a backend has none: the driver takes memory of its own
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)

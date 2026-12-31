@@ -184,16 +184,18 @@
 (define (popup-pixels! p wide high) (and (gpop-open? p) (strips-pixels! (gpop-strips p) wide high)))
 (define (popup-present! p bm damage)
   (when (gpop-open? p) (show-frame! (gpop-strips p) bm damage)))
-(define (popup-close! p)
+(define (popup-close! p #:with-another? [with-another? #f])
   (when (gpop-open? p)
     (set-gpop-open?! p #f)
     (define gw (gpop-window p))
-    (for-each popup-close! (popups-on p))   ; GTK wants them gone first
+    ;; GTK wants them gone first. The driver may not know yet, and draw on one
+    (for ([q (in-list (popups-on p))]) (popup-close! q #:with-another? #t))
     (set-gwin-popups! gw (remq p (gwin-popups gw)))
     (call-as-atomic (lambda ()
                       (gtk_popover_popdown (gpop-popover p))
                       (gtk_widget_unparent (gpop-popover p))))
-    (drop-strips! (gpop-strips p))
+    (define free! (drop-strips! (gpop-strips p)))
+    (unless with-another? (retire! free!))
     (retire! (gpop-callbacks p))))
 
 ;; For make-backend.

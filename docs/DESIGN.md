@@ -720,7 +720,7 @@ paints all of it again in memory and goes on there.
 On Linux and Windows the driver draws on memory that the host gave (`window-pixels!`, and `pixels!` for a popup, #765), and the host shows it from there, so a finished frame is not copied and the window is held once. On Linux the
 nodes of GTK's drawing read their strip of it when GTK draws them (`host/gtk/strips.rkt`); on Windows it is the bitmap that Windows copies from (`host/win32/surface.rkt`). What the window shows meanwhile may have no part of a frame that is half drawn. It has none: Skia
 draws a frame in one call, and both systems ask for the picture on the thread that dispatches, never during that call. When the size changes, the old picture stays until the new frame is presented: Windows has another bitmap for the
-new one, and on Linux Cairo makes a copy for the nodes that GTK still has as their surface goes. The memory is there for as long as a frame has its pointer, also after the window is closed. A frame on other memory is copied, as before.
+new one, and on Linux Cairo makes a copy for the nodes that GTK still has as their surface goes. When a window or a popup closes, its memory stays until the next turn of the driver, which may be drawing just then. A frame on other memory is copied, as before.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.

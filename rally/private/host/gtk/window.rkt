@@ -155,7 +155,7 @@
                       (gtk_window_destroy (gwin-window gw))
                       (g_object_unref (gwin-im gw))))
     (when (gwin-visit gw) (call-as-atomic (lambda () (visit-over! gw))))
-    (drop-strips! (gwin-strips gw))
+    (retire! (drop-strips! (gwin-strips gw)))
     ;; without this a closed window stays in what AT-SPI shows of the program
     (forget-bridge! gw)
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame

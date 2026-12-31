@@ -157,8 +157,6 @@
         (pump-all))
       (define last-one (drawn-on ((backend-window-pixels! b) w 50 60) 50 60))
       (close! w)
-      (pump-all)
-      (collect-garbage)
       (check-equal? (picture-wide ((drawing-backend-read-frame (current-drawing-backend)) last-one)) 50)
       (check-false ((backend-window-pixels! b) w 10 10) "a closed window has none")))
 

@@ -12,7 +12,7 @@
 ;;          win32-window-composition, win32-window-scale-of
 ;;
 ;; Every handle's lifetime is explicit: a window owns its HWND, its popups (popups.rkt), one surface (surface.rkt; replaced only
-;; when the window's pixel size changes; its bitmap also belongs to the frame drawn on it, and goes with the last of the two), its icon, and its
+;; when the window's pixel size changes; its bitmap, which the driver may still draw on in that turn, goes at the next pump), its icon, and its
 ;; AccessKit adapter; close! frees them all, in that order's reverse. The process owns one window
 ;; class, one message-only window (the clipboard's owner) and the task dialog's activation context.
 ;; rally-tests/windows/win32-host-checks.rkt holds the counts to a budget.
@@ -798,7 +798,7 @@
   (make-backend
    #:name 'win32 #:frame-kinds '() #:start! start!
    #:event-evt (lambda () (event-queue-evt queue))
-   #:pump! (lambda () (event-take! queue))
+   #:pump! (lambda () (call-as-atomic free-what-was-let-go!) (event-take! queue))
    #:open-window open-window #:window-pixels! window-pixels! #:window-present! present! #:window-size window-size #:window-scale scale-of
    #:window-set-title! set-title!
    #:window-close! close! #:window-request-frame! request-frame!

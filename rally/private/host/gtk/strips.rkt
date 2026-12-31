@@ -13,7 +13,8 @@
 ;;   (strips-pixels! st wide high)      memory for a frame of that many pixels to be drawn on: (cons pointer stride). It takes the place of what was given before,
 ;;                                      which nobody may use again; what GTK shows stays as it was until the next show-frame!
 ;;   (show-frame! st frame damage)      shows the part of the frame that damage touches, in points, and all of it when its size is new. A frame on other memory is copied
-;;   (drop-strips! st)                  lets go of them, and draws no more. The memory goes when no frame has it
+;;   (drop-strips! st)                  lets go of them, and draws no more. -> a procedure that frees the memory, once nobody draws on a frame there. Without
+;;                                      it, that goes when no frame has it
 ;;   (strips-wide st) (strips-high st) (strips-scale st)   of the last frame, in pixels; 0, 0 and 1 before the first
 ;;   (strips-draw-times st)             ms that GTK's calls for the drawing took, newest first, the last 240
 ;;   (strip-points scale)               how many points high a strip is
@@ -35,8 +36,10 @@
   (vector-for-each* gsk_render_node_unref (strips-nodes st))
   (set-strips-nodes! st (vector))
   (drop-surface! st)
+  (define memory (strips-memory st))
   (set-strips-memory! st #f)
-  (set-strips-room! st 0))
+  (set-strips-room! st 0)
+  (lambda () (when memory (free-memory memory))))
 ;; Before anything else is written there: nodes that GTK still has are given a copy by Cairo as the surface goes.
 (define (drop-surface! st)
   (when (strips-surface st)

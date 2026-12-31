@@ -8,15 +8,16 @@
 ;;                                    old and next may be #f. Whichever is not it goes
 ;;   (surface-show! s frame damage)   -> the RECTs of the damaged rectangles, or of all of it where damage is #f. Of a frame on other memory they are copied
 ;;   (surface-argb s x y)             a pixel as (list alpha red green blue), or #f outside it (tests)
-;;   (let-go-of-surface! s)           Windows copies from it no more; the memory goes when no frame has it
+;;   (let-go-of-surface! s)           Windows copies from it no more. The driver may still draw there in this turn, so its memory goes by
+;;   (free-what-was-let-go!)          which the driver's next turn calls
 ;;   (free-surface! s)                its memory too, at once: no frame is on it that anybody uses
 ;;   (make-dib wide high)             such a bitmap alone -> (values HBITMAP pointer); the caller deletes it
 (require ffi/unsafe racket/math "ffi.rkt" "../../base/geom.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
-(provide make-surface surface-pixels surface-for surface-show! surface-argb let-go-of-surface! free-surface! make-dib
+(provide make-surface surface-pixels surface-for surface-show! surface-argb let-go-of-surface! free-what-was-let-go! free-surface! make-dib
          surface-dc surface-wide surface-high)
 
-(struct surface (dc free! replaced bits wide high))   ; free!: deletes the bitmap, once; replaced: what the context held before
+(struct surface (dc bitmap replaced bits wide high))   ; replaced: what the context held before
 
 (define (make-dib wide high)
   (define header (make-BITMAPINFOHEADER (ctype-sizeof _BITMAPINFOHEADER) wide (- high) 1 32 BI_RGB 0 0 0 0 0))
@@ -26,11 +27,8 @@
 
 (define (make-surface wide high)
   (define-values (bitmap bits) (make-dib wide high))
-  (define there? #t)
-  (define (free!) (when there? (set! there? #f) (DeleteObject bitmap)))
-  (register-finalizer bits (lambda (_bits) (free!)))   ; a frame has the pointer, and may outlive the window
   (define dc (CreateCompatibleDC #f))
-  (surface dc free! (SelectObject dc bitmap) bits wide high))
+  (surface dc bitmap (SelectObject dc bitmap) bits wide high))
 (define (surface-pixels s) (cons (surface-bits s) (* 4 (surface-wide s))))
 (define (surface-of? s f) (and s (eq? (surface-bits s) (frame-pointer f))))
 (define (surface-for old next f)
@@ -40,12 +38,19 @@
   (when (and old (not (eq? s old))) (free-surface! old))
   (when (and next (not (eq? s next))) (let-go-of-surface! next))
   s)
+(define let-go-of '())   ; their bitmaps
 (define (let-go-of-surface! s)
   (SelectObject (surface-dc s) (surface-replaced s))
-  (void (DeleteDC (surface-dc s))))
+  (DeleteDC (surface-dc s))
+  (set! let-go-of (cons (surface-bitmap s) let-go-of)))
+(define (free-what-was-let-go!)
+  (for-each DeleteObject let-go-of)
+  (set! let-go-of '()))
 (define (free-surface! s)
-  (let-go-of-surface! s)
-  (void ((surface-free! s))))
+  (SelectObject (surface-dc s) (surface-replaced s))
+  (DeleteObject (surface-bitmap s))
+  (DeleteDC (surface-dc s))
+  (void))
 
 (define (surface-show! s f damage)
   (define theirs? (not (surface-of? s f)))

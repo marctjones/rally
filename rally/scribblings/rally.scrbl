@@ -7456,7 +7456,7 @@ system's loop has ready, and returns the queued events, the oldest first.}
 @item{@racket[window-present!] is given a frame, at the window's scale, and the rectangles that changed. A frame that
 is not on memory of the backend's own it copies before it returns, since the driver draws on the same frame again.}
 @item{@racket[window-pixels!] gives such memory for a frame of as many pixels, wide and high: a pointer, and how many bytes there
-are from one row to the next. The backend shows the frame from there, without a copy. The memory takes the place of what the window had before, and stays for as long as a frame has it.
+are from one row to the next. The backend shows the frame from there, without a copy. The memory takes the place of what the window had before, and stays until the first @racket[pump!] after the window is closed.
 @racket[#f], as the answer or as the field: the driver takes memory of its own.}
 @item{@racket[window-request-frame!] is answered by one @racket[host-frame] event at the display's next refresh.}
 @item{@racket[window-set-input-enabled!] says whether an element that takes text has the focus, so that keys go through the

@@ -18,8 +18,8 @@
   (if b (set-box! b (cons v (unbox b))) (set! kept (cons v kept)))
   v)
 (define (cb proc type) (keep! (foreign-callback proc type)))
-(define retired '())   ; the boxes of windows closed since the last pump
-(define (retire! callbacks) (set! retired (cons callbacks retired)))
+(define retired '())   ; the boxes of windows closed since the last pump, and procedures that let go of what else they had
+(define (retire! it) (set! retired (cons it retired)))
 (define (connect! obj signal type proc) (g_signal_connect_data obj signal (cb proc type) #f #f 0))
 
 ;; ---- GLib's loop as a Racket evt ----------------------------------------------------------------
@@ -59,7 +59,8 @@
 (define (pump-glib!)
   (define closed retired)
   (run-ready!)
-  (set! retired (remq* closed retired)))
+  (set! retired (remq* closed retired))
+  (for ([it (in-list closed)] #:when (procedure? it)) (it)))
 
 ;; Signal types, each with what a handler answers when it raises: not handled, or stop.
 (define resize-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
